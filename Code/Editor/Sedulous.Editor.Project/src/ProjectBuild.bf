@@ -63,7 +63,11 @@ static class ProjectBuild
 	public static bool FindCheckout(StringView dataRoot, String outCheckout)
 	{
 		outCheckout.Clear();
-		let trimmed = scope String(dataRoot);
+		if (dataRoot.IsEmpty)
+			return false;
+		// Absolute whatever the editor was started with (`--data-root Data`): the generated
+		// workspace names the engine's projects by this path, from a folder of its own.
+		let trimmed = System.IO.Path.GetFullPath(dataRoot, .. scope .());
 		while (trimmed.EndsWith("/") || trimmed.EndsWith("\\"))
 			trimmed.RemoveFromEnd(1);
 		if (trimmed.IsEmpty)
@@ -101,7 +105,9 @@ static class ProjectBuild
 		{
 			if (entry.Path.IsEmpty)
 				continue;
-			let dir = PathJoin(projectDir, entry.Path, .. scope .());
+			// Absolute whatever the project was opened by: the generated workspace names each part
+			// by this path, and resolves a relative one against its own folder, not the project's.
+			let dir = System.IO.Path.GetFullPath(PathJoin(projectDir, entry.Path, .. scope .()), .. scope .());
 			let manifest = scope PluginManifest();
 			if ((PluginManifest.Load(dir, manifest) case .Err) || (manifest.Id != entry.Id))
 			{

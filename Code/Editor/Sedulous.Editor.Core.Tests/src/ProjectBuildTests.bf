@@ -126,6 +126,7 @@ class ProjectBuildTests
 		Test.Assert(ProjectBuild.FindCheckout(PathJoin(bed.Checkout, "Data", .. scope .()), found));
 		Test.Assert(found == bed.Checkout);
 		Test.Assert(ProjectBuild.FindCheckout(scope $"{bed.Checkout}/Data/", found), "a trailing slash too");
+		Test.Assert(ProjectBuild.FindCheckout(scope $"{cRoot}/checkout/Data", found) && (found == bed.Checkout), "a relative data root, made absolute");
 		Test.Assert(!ProjectBuild.FindCheckout(PathJoin(bed.ProjectDir, "Data", .. scope .()), found));
 		Test.Assert(found.IsEmpty);
 		Test.Assert(!ProjectBuild.FindCheckout("", found));
@@ -171,6 +172,21 @@ class ProjectBuildTests
 
 		let exe = ProjectBuild.ExecutablePath(bed.ProjectDir, "NativeGame", false, "Debug", .. scope .());
 		Test.Assert(exe.StartsWith(scope $"{bed.ProjectDir}/.cache/build/build/Debug_{BuildLayout.HostPlatformName}/NativeGamePlayer/NativeGamePlayer"), exe);
+	}
+
+	/// A project opened by a relative path (`--project Data/SampleProjects/NativeSample`) still
+	/// names its packages' parts by absolute path: the workspace resolves a relative one against
+	/// its own folder, under the project's .cache, where no part is.
+	[Test]
+	public static void AProjectOpenedByARelativePathNamesItsPartsByAbsolutePath()
+	{
+		let bed = scope Bed();
+		let relative = PathJoin(cRoot, "Native Game", .. scope .());
+		let error = scope String();
+		Test.Assert(ProjectBuild.Generate(relative, bed.Settings, bed.Checkout, error) case .Ok, error);
+		let space = bed.Read("BeefSpace.toml", .. scope .());
+		Test.Assert(space.Contains(scope $"\"NativeGame.Engine\" = {{Path = \"{bed.ProjectDir}/Plugins/NativeGame/NativeGame.Engine\"}}"), space);
+		Test.Assert(!space.Contains(scope $"Path = \"{cRoot}"), space);
 	}
 
 	/// A generate that changes nothing writes nothing, so the build after it has nothing to do;

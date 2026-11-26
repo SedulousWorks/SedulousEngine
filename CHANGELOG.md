@@ -264,6 +264,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: Project > Build Project works for an editor started with relative paths (`--project
+  Data/SampleProjects/NativeSample --data-root Data`); the engine's projects and the packages' parts
+  were not found.
 - Scripting: a game script that does not load says why its run did not start (the script's own
   error), not only that it did not instantiate.
 - MCP: `plugin_list` reports a plugin's number and colour settings, and `plugin_settings_set` sets
