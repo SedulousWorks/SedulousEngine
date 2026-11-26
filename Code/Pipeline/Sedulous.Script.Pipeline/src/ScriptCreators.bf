@@ -37,6 +37,60 @@ static class ScriptCreators
 		}
 	}
 
+	/// The Native Behavior creator's label, as File > New and asset_create name it.
+	public const String cNativeBehaviorCreator = "Native Behavior";
+
+	/// File > New's Native Behavior: an asset naming the built-in native class of the asset's own
+	/// name, when there is one; the class is the asset's field to set otherwise. Not counted by
+	/// CountFor: it is there whatever languages are.
+	public static void RegisterNative(AssetCreatorRegistry registry)
+	{
+		registry.Register(new AssetCreator(cNativeBehaviorCreator, "Scripts", typeof(NativeBehaviorAsset), new (context) =>
+			{
+				return CreateNative(context);
+			}));
+	}
+
+	/// The built-in native class whose own name is `name` ("Spinner" names NativeSample.Spinner);
+	/// null when none is, or several are (in two namespaces: the asset's field says which).
+	public static Type NativeClassNamed(StringView name)
+	{
+		Type found = null;
+		let own = scope String();
+		for (let type in Type.Types)
+		{
+			if (!NativeBehaviorTypes.IsNativeBehavior(type))
+				continue;
+			own.Clear();
+			type.GetName(own);
+			if (own != name)
+				continue;
+			if (found != null)
+				return null;
+			found = type;
+		}
+		return found;
+	}
+
+	/// A new Native Behavior asset named from the context, its class the native class of that name
+	/// when exactly one is built in.
+	public static Instance CreateNative(AssetCreationContext context)
+	{
+		let target = context.Target;
+		if (target == null)
+			return null;
+		let name = target.UniqueInstanceName(context.NameOr("NativeBehavior"), .. scope .());
+		let instance = target.CreateInstance(name, typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
+		if (instance == null)
+			return null;
+		let asset = scope NativeBehaviorAsset();
+		if (let type = NativeClassNamed(name))
+			type.GetFullName(asset.ClassName);
+		if (!(instance.WriteObject(asset) case .Ok))
+			return null;
+		return instance;
+	}
+
 	/// How many creators Register makes: three per language with a cook, and one more for each of
 	/// those whose classes build in a project.
 	public static int CountFor(int languages, int projectLanguages) => languages * 3 + projectLanguages;

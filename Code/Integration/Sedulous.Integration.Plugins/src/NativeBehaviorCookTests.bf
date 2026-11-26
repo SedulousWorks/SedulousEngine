@@ -6,6 +6,9 @@ using Sedulous.Script;
 using Sedulous.Script.Resource;
 using Sedulous.Script.Pipeline;
 using Sedulous.Engine.Behavior;
+using Sedulous.Editor.Project;
+using Sedulous.Pipeline.Core;
+using Sedulous.Core.IO;
 
 namespace Sedulous.Integration.Plugins;
 
@@ -138,5 +141,36 @@ class NativeBehaviorCookTests
 		Test.Assert(object.LastBy == "rock");
 		Test.Assert(!components.Get(target).Behaviors[0].Faulted);
 		scene.Stop();
+	}
+
+	/// File > New's Native Behavior names the built-in class of the asset's own name, and leaves the
+	/// class to set when none has it.
+	[Test]
+	public static void TheNativeBehaviorCreatorNamesTheClassOfTheAssetsName()
+	{
+		ScriptPipeline.RegisterAll(); // the asset types an editor registers as it starts
+		let dir = PathJoin(System.IO.Directory.GetCurrentDirectory(.. scope .()), "scratch_native_behavior_creator", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+
+		let named = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "NativeCookTarget"));
+		Test.Assert(named != null);
+		Test.Assert(named.Name == "NativeCookTarget");
+		let read = named.ReadObject();
+		defer delete read;
+		Test.Assert(read != null, scope String(named.TypeName));
+		Test.Assert((read as NativeBehaviorAsset).ClassName == cTarget);
+
+		let unnamed = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "Nowhere"));
+		Test.Assert(unnamed != null);
+		let other = unnamed.ReadObject();
+		defer delete other;
+		Test.Assert(other != null);
+		Test.Assert((other as NativeBehaviorAsset).ClassName.IsEmpty); // the asset's field to set
+		Test.Assert(ScriptCreators.NativeClassNamed("Nowhere") == null);
 	}
 }

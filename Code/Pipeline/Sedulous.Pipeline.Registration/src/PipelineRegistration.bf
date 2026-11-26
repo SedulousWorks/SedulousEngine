@@ -81,7 +81,7 @@ static class PipelineRegistration
 	public const int cImporterCount = 13;
 	/// The creators every build has; the scripts add three per language with a cook on top, and
 	/// a project creator for each whose classes build together (ScriptCreators.CountFor).
-	public const int cCreatorCount = 32 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence
+	public const int cCreatorCount = 33 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior
 
 	/// The pipeline surface the script cooks compile against, made by the type registration
 	/// and released by Teardown.
@@ -246,6 +246,7 @@ static class PipelineRegistration
 		VegetationCreators.Register(registry);
 		TextureCreators.Register(registry);
 		ScriptCreators.Register(registry);
+		ScriptCreators.RegisterNative(registry);
 	}
 
 	/// Fills `registry` with every OS file importer the engine ships, the drag and drop
