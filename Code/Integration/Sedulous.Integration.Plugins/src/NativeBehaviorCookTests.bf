@@ -9,6 +9,9 @@ using Sedulous.Engine.Behavior;
 using Sedulous.Editor.Project;
 using Sedulous.Pipeline.Core;
 using Sedulous.Core.IO;
+using Sedulous.Json;
+using Sedulous.Mcp;
+using Sedulous.Editor.Mcp;
 
 namespace Sedulous.Integration.Plugins;
 
@@ -172,5 +175,70 @@ class NativeBehaviorCookTests
 		Test.Assert(other != null);
 		Test.Assert((other as NativeBehaviorAsset).ClassName.IsEmpty); // the asset's field to set
 		Test.Assert(ScriptCreators.NativeClassNamed("Nowhere") == null);
+	}
+
+	/// A behavior class is cooked from a script's asset and from a native behavior's: the reference
+	/// picker offers both, and the project's run behavior takes a Native Behavior asset, through
+	/// project_settings_set as through Project Settings.
+	[Test]
+	public static void TheRunBehaviorTakesANativeBehaviorsAsset()
+	{
+		ScriptPipeline.RegisterAll();
+		let builders = scope BuilderRegistry();
+		builders.Register(new ScriptClassAssetBuilder());
+		builders.Register(new NativeBehaviorAssetBuilder());
+		let assets = scope System.Collections.List<Type>();
+		SceneReference.SourceAssetTypesFor(builders, typeof(BehaviorClass), assets);
+		Test.Assert(assets.Contains(typeof(ScriptClassAsset)) && assets.Contains(typeof(NativeBehaviorAsset)));
+
+		let dir = PathJoin(System.IO.Directory.GetCurrentDirectory(.. scope .()), "scratch_native_run_behavior", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let session = scope ProjectSession();
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project; // after the server, which is made below it
+		session.Project = project;
+		let native = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "NativeCookTarget"));
+		let other = project.SourceDb.RootGroup.CreateInstance("Odd", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
+		Test.Assert((native != null) && (other != null));
+
+		let server = scope McpServer();
+		ProjectInfoTool.Register(server, session, builders);
+		let arguments = JsonValue.MakeObject();
+		arguments.Set("runBehaviorId", JsonValue.MakeString(native.Id.ToString(.. scope .())));
+		let result = scope String();
+		Test.Assert(Call(server, "project_settings_set", arguments, result), result);
+		Test.Assert(project.Settings.RunBehaviorId == native.Id);
+
+		// What is no behavior's asset is refused, the refusal naming every type the setting takes.
+		let scene = project.SourceDb.RootGroup.CreateInstance("Level", "Sedulous.Scene.Resource.SceneDocument");
+		let refused = JsonValue.MakeObject();
+		refused.Set("runBehaviorId", JsonValue.MakeString(scene.Id.ToString(.. scope .())));
+		Test.Assert(!Call(server, "project_settings_set", refused, result..Clear()));
+		Test.Assert(result.Contains("ScriptClassAsset") && result.Contains("NativeBehaviorAsset"), result);
+	}
+
+	/// A tools/call through the real JSON-RPC path; the tool's text into `outText`, true when it
+	/// succeeded. The arguments are consumed.
+	static bool Call(McpServer server, StringView tool, JsonValue arguments, String outText)
+	{
+		let parameters = JsonValue.MakeObject();
+		parameters.Set("name", JsonValue.MakeString(tool));
+		parameters.Set("arguments", arguments);
+		let request = JsonValue.MakeObject();
+		defer delete request;
+		request.Set("jsonrpc", JsonValue.MakeString("2.0"));
+		request.Set("id", JsonValue.MakeNumber(1));
+		request.Set("method", JsonValue.MakeString("tools/call"));
+		request.Set("params", parameters);
+		let line = scope String();
+		Test.Assert(server.HandleLine(request.ToString(.. scope String()), line) == .Answered);
+		let response = JsonValue.Parse(line);
+		defer delete response;
+		let answer = response.Get("result");
+		outText.Set(answer.Get("content").At(0).Get("text").AsString());
+		return !answer.Get("isError").AsBool();
 	}
 }

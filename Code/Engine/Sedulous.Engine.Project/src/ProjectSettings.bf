@@ -54,9 +54,9 @@ class ProjectSettings
 	/// The mixer layout applied at startup. Nil for the built in one.
 	[Setting("Default bus layout", "AudioBusLayoutAsset", "(built-in)", "Audio")]
 	public Guid DefaultBusLayoutId;
-	/// The run behavior the player and the Game tab start: a script asset whose class derives
-	/// from RunBehavior. Nil for none.
-	[Setting("Run behavior", "ScriptClassAsset", "(none)", "Startup"), SettingSummary("Run behavior"), Renamed(12, "startupScriptId")]
+	/// The run behavior the player and the Game tab start: an asset that cooks to a behavior class
+	/// deriving from RunBehavior (a script's, a native behavior's). Nil for none.
+	[Setting("Run behavior", "BehaviorClass", "(none)", "Startup"), SettingSummary("Run behavior"), Renamed(12, "startupScriptId")]
 	public Guid RunBehaviorId;
 	/// The cooked font the game UI defaults to. Nil for the development fallback.
 	[Setting("Default UI font", "FontAsset", "(built-in)", "UI"), SettingSummary("UI font")]

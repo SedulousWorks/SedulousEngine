@@ -386,16 +386,41 @@ class SceneReference
 		{
 			if (cooked == null)
 				continue;
-			Type asset = null;
+			// Every builder making the cooked form gives its asset type: a behavior class is cooked
+			// from a script's asset and from a native behavior's.
+			var made = false;
 			builders.ForEach(scope [&](builder) =>
 				{
-					if ((asset == null) && (builder.ProductType == cooked))
-						asset = builder.AssetType;
+					let asset = builder.AssetType;
+					if ((builder.ProductType != cooked) || (asset == null))
+						return;
+					made = true;
+					if (!outAssets.Contains(asset))
+						outAssets.Add(asset);
 				});
-			if (asset != null)
-				outAssets.Add(asset);
-			else if (authored)
+			if (!made && authored)
 				outAssets.Add(cooked);
+		}
+	}
+
+	/// SourceAssetTypesFor the product whose own type name is `productName` ("BehaviorClass");
+	/// nothing when no factory makes a product of that name.
+	public static void SourceAssetTypesForNamed(BuilderRegistry builders, StringView productName, List<Type> outAssets)
+	{
+		let described = scope List<ResourceFactoryDesc*>();
+		EngineComposition.FactoryDescriptions(described);
+		let name = scope String();
+		for (let desc in described)
+		{
+			if (desc.Product == null)
+				continue;
+			name.Clear();
+			desc.Product.GetName(name);
+			if (name == productName)
+			{
+				SourceAssetTypesFor(builders, desc.Product, outAssets, described);
+				return;
+			}
 		}
 	}
 

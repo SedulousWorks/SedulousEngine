@@ -5,6 +5,7 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
+using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
 using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
@@ -20,7 +21,7 @@ static class ExportPresetTools
 {
 	private static StringView[3] cConfigs = .("Debug", "Release", "Test");
 
-	public static void Register(McpServer server, ProjectSession session)
+	public static void Register(McpServer server, ProjectSession session, BuilderRegistry builders = null)
 	{
 		server.RegisterTool("export_presets",
 			"The open project's export presets and the export templates this machine has. Each preset: its fields as export_preset_set takes them (name, platform, templateId - \"\" resolves by platform and config - playerName, outputSubdir, additionalFiles, config - \"\" is Release - stageSymbols, pruneToReachable, includeShaderSource (ship custom shaders' HLSL too; off by default), and the display overrides: overridesRender with renderWidth/renderHeight/renderFit, overridesWindow with windowWidth/windowHeight/windowMode/windowResizable, overridesOrientation with orientation; an Android64 preset also has its app's: androidApplicationId (as com.studio.game), androidVersionCode, androidVersionName, androidLabel (\"\": the project's name), androidIcon (a square PNG in the project), androidPackage (Apk, Bundle or Both), androidKeystore (\"\": the debug key) and androidKeyAlias; the keystore's password is never a field: the export reads ANDROID_KEYSTORE_PASSWORD), qualityLevelId (the quality level the platform starts at, one of the project's qualityLevelIds; \"\" is the project's default), and `template`: the id it resolves to here, or null when this machine has no template for it. A project without export_presets.xml has one synthesized preset for the host (`synthesized`: true). Each template: id, name, platform, config, engineVersion, notes, host (the player beside this tool, not an installed bundle). export_preset_set changes them; project_export runs one.",
@@ -30,12 +31,12 @@ static class ExportPresetTools
 		let fields = scope List<FieldInfo>();
 		SettingFields.Of(typeof(ExportPreset), fields);
 		let schema = scope SchemaBuilder();
-		ReflectedFields.AddToSchema(schema, fields);
+		ReflectedFields.AddToSchema(schema, fields, builders);
 		schema.Boolean("remove", "delete the preset instead; nothing but `name` may be given");
 		server.RegisterTool("export_preset_set",
 			scope $"Create, change or remove one export preset of the open project, by `name` (required): only what is given changes, a field name that is no preset field is refused with the list, and a new preset starts as the host's platform, Release. `platform` takes one of {ExportPlatform.List(.. scope .())} and `config` Debug, Release, Test or \"\" (Release); a choice takes one of its values by name (renderFit, windowMode, orientation); qualityLevelId must be one of the project's qualityLevelIds, \"\" for the project's default. The android* fields are an Android64 preset's alone, and an application id is checked as Android takes it. Checked in full before anything changes, then saved to export_presets.xml (a project with none starts from its synthesized host preset, which stays). A templateId need not exist on this machine - presets travel with the project and templates do not - so the result's `template` says whether it resolves here. Returns the presets as export_presets does.",
 			schema.Build(), .Overwrites,
-			new (arguments, outResult, outError) => Set(session, arguments, outResult, outError));
+			new (arguments, outResult, outError) => Set(session, arguments, outResult, outError, builders));
 	}
 
 	/// The presets on disk, else the synthesized default. True when they came from the file.
@@ -125,7 +126,7 @@ static class ExportPresetTools
 		}
 	}
 
-	private static bool Set(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError)
+	private static bool Set(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError, BuilderRegistry builders)
 	{
 		if (!session.IsOpen)
 		{
@@ -170,7 +171,7 @@ static class ExportPresetTools
 		// Everything is checked before anything changes: a refusal leaves the file as it was.
 		let changes = scope List<ReflectedFields.Change>();
 		defer ClearAndDeleteItems(changes);
-		if (!ReflectedFields.Check(arguments, fields, project.SourceDb, changes, outError))
+		if (!ReflectedFields.Check(arguments, fields, project.SourceDb, changes, outError, builders))
 			return false;
 		// The platform the engine targets and a config it builds. A template need not exist
 		// here: presets travel with the project and templates do not.

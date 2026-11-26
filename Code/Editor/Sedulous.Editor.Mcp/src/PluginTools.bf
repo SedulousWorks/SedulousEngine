@@ -6,6 +6,7 @@ using Sedulous.Core.Serialization;
 using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
+using Sedulous.Pipeline.Core;
 using Sedulous.Runtime;
 using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
@@ -23,7 +24,7 @@ namespace Sedulous.Editor.Mcp;
 /// nothing here can read them, so nothing here changes them.
 static class PluginTools
 {
-	public static void Register(McpServer server, ProjectSession session)
+	public static void Register(McpServer server, ProjectSession session, BuilderRegistry builders = null)
 	{
 		server.RegisterTool("plugin_list",
 			"The plugins the open project enables, in its order: each entry's id, path (a project-local package; empty for the engine's), platforms (empty is every platform its manifest supports), and its state in this host on `platform`: loaded, notEnabled (not enabled on this platform), refused, missing, or pending (enabled after the project opened: it loads when the project next opens), with the reason when it is not loaded. unsupportedPlatforms lists platforms the entry names that its manifest does not support. A loaded plugin with settings reports them (`settings`, as project_info reports the project's), and settingsEditable says whether plugin_settings_set may change them; any other entry's settings are kept as written. `available` lists what the project could enable: each package in its Plugins folder no entry names and each plugin this host links that no entry enables (path empty), with name, version, parts and platforms; `offered` false with a `problem` when it cannot be enabled (its manifest does not read or suit this engine, or its id is taken). Enable one with plugin_enable (its id, and its path for a package).",
@@ -81,7 +82,7 @@ static class PluginTools
 				.Map("settings", "the settings to change, by name", true)
 				.Build(),
 			.Adjusts,
-			new (arguments, outResult, outError) => SetSettings(session, arguments, outResult, outError));
+			new (arguments, outResult, outError) => SetSettings(session, arguments, outResult, outError, builders));
 
 		server.RegisterTool("plugin_scaffold",
 			"Scaffold the game's native code, as the editor's Add Native Code does: the game's plugin package, Plugins/<Game> (its name from the project's), with the `parts` asked for (Engine, Pipeline, Tooling, Editor; default Engine), each <Game>.<Kind>/ with its BeefProj.toml and a source whose Load finds the service its host hands that kind. A package already there gains the parts it lacks. Lists them in its Plugin.xml, enables the package in the project and saves. Refused when every part asked for is there, or Plugins/ holds another folder of that name; it never overwrites code. The editor's Project > Build Project builds it into the project's own editor and player. Returns the package's id, path and parts.",
@@ -343,7 +344,7 @@ static class PluginTools
 		return SaveList(session, outResult, outError);
 	}
 
-	private static bool SetSettings(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError)
+	private static bool SetSettings(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError, BuilderRegistry builders)
 	{
 		if (!session.IsOpen)
 		{
@@ -402,7 +403,7 @@ static class PluginTools
 		// Everything is checked before anything changes: a refusal leaves the settings as they were.
 		let changes = scope List<ReflectedFields.Change>();
 		defer ClearAndDeleteItems(changes);
-		if (!ReflectedFields.Check(given, fields, project.SourceDb, changes, outError))
+		if (!ReflectedFields.Check(given, fields, project.SourceDb, changes, outError, builders))
 			return false;
 		ReflectedFields.Apply(settings, changes);
 		if ((EnabledPlugin.WriteSettings((ISerializable)settings, entry.Settings) case .Err) || (project.SaveSettings() case .Err))

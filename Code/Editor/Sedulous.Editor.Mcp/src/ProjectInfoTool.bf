@@ -5,6 +5,7 @@ using Sedulous.Core;
 using Sedulous.Content;
 using Sedulous.Json;
 using Sedulous.Mcp;
+using Sedulous.Pipeline.Core;
 using Sedulous.Engine.Project;
 
 namespace Sedulous.Editor.Mcp;
@@ -16,7 +17,7 @@ namespace Sedulous.Editor.Mcp;
 /// own: it is one of the quality levels.
 static class ProjectInfoTool
 {
-	public static void Register(McpServer server, ProjectSession session)
+	public static void Register(McpServer server, ProjectSession session, BuilderRegistry builders = null)
 	{
 		server.RegisterTool("project_info",
 			"Details about the currently open project: name, directory, sources root, code root (the Code/ folder a source path starting Code/ names: scripts and script project files), and `settings`, keyed by the names project_settings_set takes: each asset setting (defaultSceneId, runBehaviorId, defaultInputMapId, defaultBusLayoutId, defaultUiThemeId, loadingDocumentId, defaultUiFontId, guiLoadingDocumentId, the engine GUI's loading screen) as {guid, path} or null when unset, uiFontIds (the other UI fonts) and guiStyleSheetIds (the engine GUI's sheets, in order over its theme) each a list of {guid, path}, the display (renderWidth/renderHeight, the resolution the game draws at, 0 for its output's size, and renderFit; the player's windowWidth, windowHeight, windowMode and windowResizable; orientation, Any, Landscape or Portrait, the shape the game is made for, presented turned on a window of the other shape), name, and the quality: qualityLevelIds, the game's Render Quality levels in the order an options menu lists them, a list of {guid, path}, and defaultQualityId, the one it starts at where no export preset picks another, null for the list's last; and `settingCategories`, the dialog's tabs in order, each with its settings' names.",
@@ -26,11 +27,11 @@ static class ProjectInfoTool
 		let fields = scope List<FieldInfo>();
 		SettingFields.Of(typeof(ProjectSettings), fields);
 		let schema = scope SchemaBuilder();
-		ReflectedFields.AddToSchema(schema, fields);
+		ReflectedFields.AddToSchema(schema, fields, builders);
 		server.RegisterTool("project_settings_set",
 			"Change the open project's settings, what the editor's Project Settings dialog edits, by the names project_info reports: only what is given changes, and a name that is no setting is refused with the list. Every asset setting must name an asset of its type (the refusal says which), \"\" clears it; a list setting (uiFontIds, the fonts the game UI loads beside the default, each a family a label picks with font-family; guiStyleSheetIds, the engine GUI's sheets, each over those before it) takes the whole list, [] for none; a count takes its range (the display's sizes), a choice one of its values by name (renderFit, windowMode), a flag true or false; qualityLevelIds lists the game's Render Quality assets in an options menu's order and defaultQualityId, one of them as the call leaves the list, is the level it starts at where no export preset picks another (\"\": the list's last). Checked in full before anything changes, then saved to the manifest; the editor re-applies what depends on them (the game UI's font and theme). Returns the settings and their categories as project_info does.",
 			schema.Build(), .Adjusts,
-			new (arguments, outResult, outError) => Set(session, arguments, outResult, outError));
+			new (arguments, outResult, outError) => Set(session, arguments, outResult, outError, builders));
 	}
 
 	private static bool Info(ProjectSession session, JsonValue outResult, String outError)
@@ -71,7 +72,7 @@ static class ProjectInfoTool
 		return categories;
 	}
 
-	private static bool Set(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError)
+	private static bool Set(ProjectSession session, JsonValue arguments, JsonValue outResult, String outError, BuilderRegistry builders)
 	{
 		if (!session.IsOpen)
 		{
@@ -90,7 +91,7 @@ static class ProjectInfoTool
 		// were.
 		let changes = scope List<ReflectedFields.Change>();
 		defer ClearAndDeleteItems(changes);
-		if (!ReflectedFields.Check(arguments, fields, project.SourceDb, changes, outError))
+		if (!ReflectedFields.Check(arguments, fields, project.SourceDb, changes, outError, builders))
 			return false;
 		// The default quality must be one of the levels, as they stand after this call.
 		List<Guid> levels = settings.QualityLevelIds;

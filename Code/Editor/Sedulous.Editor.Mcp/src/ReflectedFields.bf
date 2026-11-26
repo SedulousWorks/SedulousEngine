@@ -6,6 +6,7 @@ using Sedulous.Content;
 using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Engine.Project;
+using Sedulous.Pipeline.Core;
 
 namespace Sedulous.Editor.Mcp;
 
@@ -99,24 +100,63 @@ static class ReflectedFields
 		return json;
 	}
 
-	/// One argument per field, as reflection describes it.
-	public static void AddToSchema(SchemaBuilder schema, Span<FieldInfo> fields)
+	/// The asset types a setting's AssetType takes: when it names what assets cook to (the run
+	/// behavior's BehaviorClass), every type `builders` make it from (a script's, a native
+	/// behavior's), as the editor's reference picker reads it; otherwise, or with no builders, the
+	/// type it names. OWNED by the caller.
+	public static void AcceptedAssetTypes(BuilderRegistry builders, StringView named, List<String> outNames)
+	{
+		if (builders != null)
+		{
+			let assets = scope List<Type>();
+			SceneReference.SourceAssetTypesForNamed(builders, named, assets);
+			for (let asset in assets)
+				outNames.Add(asset.GetName(.. new String()));
+		}
+		if (outNames.IsEmpty)
+			outNames.Add(new String(named));
+	}
+
+	/// `names` for a sentence: "A", "A or B", "A, B or C".
+	public static void AssetTypesText(Span<String> names, String outText)
+	{
+		for (int i < names.Length)
+		{
+			if (i > 0)
+				outText.Append((i + 1 == names.Length) ? " or " : ", ");
+			outText.Append(names[i]);
+		}
+	}
+
+	/// One argument per field, as reflection describes it; an asset setting's types as `builders`
+	/// make what it names (AcceptedAssetTypes).
+	public static void AddToSchema(SchemaBuilder schema, Span<FieldInfo> fields, BuilderRegistry builders = null)
 	{
 		let key = scope String();
 		let text = scope String();
+		let accepted = scope List<String>();
+		defer { ClearAndDeleteItems!(accepted); }
+		let acceptedText = scope String();
 		for (let field in fields)
 		{
 			SettingFields.Key(field, key..Clear());
 			SettingFields.KindOf(field, let kind);
 			let setting = SettingFields.Setting(field).Value;
 			text.Clear();
+			ClearAndDeleteItems!(accepted);
+			acceptedText.Clear();
+			if (setting.AssetType != null)
+			{
+				AcceptedAssetTypes(builders, setting.AssetType, accepted);
+				AssetTypesText(accepted, acceptedText);
+			}
 			switch (kind)
 			{
 			case .AssetList:
-				text.AppendF("{}: the guids of assets of type {}, in order; the whole list, [] for none", setting.Label, setting.AssetType);
+				text.AppendF("{}: the guids of assets of type {}, in order; the whole list, [] for none", setting.Label, acceptedText);
 				schema.Arr(key, "string", text);
 			case .Asset:
-				text.AppendF("{}: the guid of an asset of type {}; \"\" clears it ({})", setting.Label, setting.AssetType, setting.EmptyText);
+				text.AppendF("{}: the guid of an asset of type {}; \"\" clears it ({})", setting.Label, acceptedText, setting.EmptyText);
 				schema.Str(key, text);
 			case .TextList:
 				text.AppendF("{}: the whole list, [] for none", setting.Label);
@@ -159,7 +199,7 @@ static class ReflectedFields
 
 	/// One guid naming an asset of the setting's type in `db`; the refusal, naming `place`,
 	/// appended to outError when it does not.
-	private static bool CheckAsset(ContentDatabase db, StringView place, StringView assetType, StringView text, out Guid id, String outError)
+	private static bool CheckAsset(ContentDatabase db, StringView place, List<String> accepted, StringView text, out Guid id, String outError)
 	{
 		id = .Empty;
 		if (Guid.Parse(text) case .Ok(let parsed))
@@ -175,12 +215,13 @@ static class ReflectedFields
 			outError.AppendF("`{}`: no asset with guid {} in the project", place, text);
 			return false;
 		}
-		if (!IsType(instance, assetType))
+		for (let type in accepted)
 		{
-			outError.AppendF("`{}` takes an asset of type {}; '{}' is of type {}", place, assetType, instance.Name, instance.TypeName);
-			return false;
+			if (IsType(instance, type))
+				return true;
 		}
-		return true;
+		outError.AppendF("`{}` takes an asset of type {}; '{}' is of type {}", place, AssetTypesText(accepted, .. scope .()), instance.Name, instance.TypeName);
+		return false;
 	}
 
 	/// Checks every argument that names one of `fields` against its kind: an asset must exist
@@ -188,9 +229,11 @@ static class ReflectedFields
 	/// its range, a number within its range when it has one, a colour three or four channels of 0
 	/// to 1, a choice one of its cases, a flag a bool. The changes, OWNED by the caller, or
 	/// false with the refusal.
-	public static bool Check(JsonValue arguments, Span<FieldInfo> fields, ContentDatabase db, List<Change> outChanges, String outError)
+	public static bool Check(JsonValue arguments, Span<FieldInfo> fields, ContentDatabase db, List<Change> outChanges, String outError, BuilderRegistry builders = null)
 	{
 		let key = scope String();
+		let accepted = scope List<String>();
+		defer { ClearAndDeleteItems!(accepted); }
 		for (let field in fields)
 		{
 			SettingFields.Key(field, key..Clear());
@@ -202,24 +245,27 @@ static class ReflectedFields
 			change.Field = field;
 			SettingFields.KindOf(field, out change.Kind);
 			let setting = SettingFields.Setting(field).Value;
+			ClearAndDeleteItems!(accepted);
+			if (setting.AssetType != null)
+				AcceptedAssetTypes(builders, setting.AssetType, accepted);
 			switch (change.Kind)
 			{
 			case .AssetList:
 				if (!value.IsArray)
 				{
-					outError.AppendF("`{}` takes an array of {} guids", key, setting.AssetType);
+					outError.AppendF("`{}` takes an array of {} guids", key, AssetTypesText(accepted, .. scope .()));
 					return false;
 				}
 				for (int i < value.Count)
 				{
-					if (!CheckAsset(db, scope $"{key}[{i}]", setting.AssetType, value.At(i).AsString(), let id, outError))
+					if (!CheckAsset(db, scope $"{key}[{i}]", accepted, value.At(i).AsString(), let id, outError))
 						return false;
 					if (!change.Ids.Contains(id))
 						change.Ids.Add(id); // once each
 				}
 			case .Asset:
 				let text = value.AsString();
-				if (!text.IsEmpty && !CheckAsset(db, key, setting.AssetType, text, out change.Id, outError))
+				if (!text.IsEmpty && !CheckAsset(db, key, accepted, text, out change.Id, outError))
 					return false;
 			case .TextList:
 				if (!value.IsArray)

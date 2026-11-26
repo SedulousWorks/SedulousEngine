@@ -36,8 +36,8 @@ static class EngineTools
 	{
 		ReflectionTools.Register(server);
 		ScriptTools.Register(server, PipelineRegistration.Surface);
-		ProjectInfoTool.Register(server, session);
-		PluginTools.Register(server, session);
+		ProjectInfoTool.Register(server, session, builders);
+		PluginTools.Register(server, session, builders);
 		AssetTools.Register(server, session);
 		AssetWriteTools.Register(server, session, importers, operations);
 		AssetCreateTools.Register(server, session, creators, operations);
@@ -58,7 +58,7 @@ static class EngineTools
 		MaterialShaderTool.Register(server, session, paths.ShaderLibrary);
 		ScriptCreateTool.Register(server, session);
 		NativeBehaviorTools.Register(server, session);
-		ExportPresetTools.Register(server, session);
+		ExportPresetTools.Register(server, session, builders);
 		ProjectExportTool.Register(server, session, operations);
 
 		// The scene format reference, generated from this host's own registrations (a game's
