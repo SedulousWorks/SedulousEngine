@@ -446,6 +446,17 @@ naming them. `script_validate` returns the class it plays as `className`, and it
 declarations file (`as.predefined`) for an external editor's completion; write it into the
 project's folder, and again after an engine update.
 
+**Native behaviors**: a run, scene or entity behavior written in native code is a class a project's
+plugin builds in, marked `[NativeBehavior]` and deriving from `RunBehavior`, `SceneBehavior` or
+`EntityBehavior`. `native_behavior_list` lists the ones this host has: each one's `className` (its
+full name), `name`, `kind`, `properties` (the fields it marks `[BehaviorProperty]`, with their
+types and defaults), `handlers` (its `On<Name>` methods, by the names scripts use: `onStart`), an
+`error` when it would not cook, and `assets`, the open project's Native Behavior assets naming it.
+`asset_create` with creator `Native Behavior` and the class's `name` makes its asset, the class
+filled from the name; `asset_cook` cooks it to a class an entity, a scene or the project names as
+it names a script's (`script_validate` has nothing to check: the class is compiled code). A plugin's
+classes are built into the editor, so a changed class needs the editor rebuilt.
+
 **Shaders**: a custom shader is one `.hlsl` with a `properties` block declaring its materials'
 parameters, in one of two kinds. A SURFACE shader (a `// surface: lit` or `// surface: unlit`
 line) holds `void Surface(SurfaceInput input, inout SurfaceOutput surface)` and optionally

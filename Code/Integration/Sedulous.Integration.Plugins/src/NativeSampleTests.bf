@@ -23,6 +23,10 @@ using Sedulous.Editor.Mcp;
 using Sedulous.VFS;
 using NativeSample;
 using NativeSample.Notes;
+using Sedulous.Run;
+using Sedulous.Script.Resource;
+using Sedulous.Engine.Behavior;
+using Sedulous.Engine.Run;
 
 namespace Sedulous.Integration.Plugins;
 
@@ -547,6 +551,157 @@ static class NativeSampleTests
 		}
 		for (let child in group.Groups)
 			ReadAll(child, ref read, ref spins);
+	}
+
+	/// The game's logic in native code: an agent lists the package's native behaviors, makes their
+	/// assets by name and cooks them, and they run with no script runtime: Bobber bobs an entity in
+	/// a scene and NativeGame counts the run's frames.
+	[Test]
+	public static void AnAgentListsTheGamesNativeBehaviorsMakesAndCooksTheirAssetsAndTheyRun()
+	{
+		ScriptPipeline.RegisterAll(); // the asset types, the Native Behavior one among them
+		ScriptResources.RegisterAll(); // the cooked class's type, read back by its name
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_plugins_native_behaviors", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Native Behaviors") case .Ok);
+		{
+			let project = EditorProject.Open(dir);
+			defer delete project;
+			Entries(project.Settings.Plugins);
+			Test.Assert(project.SaveSettings() case .Ok);
+		}
+
+		let builders = scope BuilderRegistry();
+		builders.Register(new NativeBehaviorAssetBuilder());
+		let importers = scope ImporterRegistry();
+		let creators = scope AssetCreatorRegistry();
+		ScriptCreators.RegisterNative(creators);
+		let pluginTools = scope McpPluginServices();
+		let server = scope McpServer();
+		server.Paths.AddFolder(Directory.GetCurrentDirectory(.. scope .()));
+		let session = scope ProjectSession();
+		let owner = scope ProjectOwner();
+		owner.PluginRegistries = PipelineRegistries(builders, importers, creators);
+		owner.PluginTools = pluginTools;
+		let operations = scope InlineProjectOperations(session, builders, "", "");
+		AssetWriteTools.Register(server, session, importers, operations);
+		AssetCreateTools.Register(server, session, creators, operations);
+		NativeBehaviorTools.Register(server, session);
+		ProjectOpenTools.Register(server, session, owner);
+		pluginTools.AttachServer(server, session);
+		let opened = scope String();
+		Test.Assert(Call(server, "project_open", Arguments("directory", dir), opened), opened);
+
+		let listed = scope String();
+		Test.Assert(Call(server, "native_behavior_list", JsonValue.MakeObject(), listed), listed);
+		{
+			let json = JsonValue.Parse(listed);
+			defer delete json;
+			let bobber = Find(json.Get("classes"), "Bobber");
+			Test.Assert(bobber != null, listed);
+			Test.Assert(bobber.Get("kind").AsString() == "EntityBehavior");
+			Test.Assert(bobber.Get("className").AsString() == "NativeSample.Bobber");
+			Test.Assert(bobber.Get("properties").Count == 2); // height, period
+			Test.Assert(bobber.Get("properties").At(0).Get("name").AsString() == "height");
+			Test.Assert(bobber.Get("assets").Count == 0);
+			Test.Assert(Find(json.Get("classes"), "Showcase").Get("kind").AsString() == "SceneBehavior");
+			let game = Find(json.Get("classes"), "NativeGame");
+			Test.Assert(game.Get("kind").AsString() == "RunBehavior");
+			Test.Assert(game.Get("properties").Count == 0); // its frame count is its own
+		}
+
+		Guid bobberId = default;
+		Guid gameId = default;
+		for (let name in StringView[?]("Bobber", "NativeGame"))
+		{
+			let create = JsonValue.MakeObject();
+			create.Set("creator", JsonValue.MakeString(ScriptCreators.cNativeBehaviorCreator));
+			create.Set("name", JsonValue.MakeString(name));
+			let made = scope String();
+			Test.Assert(Call(server, "asset_create", create, made), made);
+			let madeJson = JsonValue.Parse(made);
+			defer delete madeJson;
+			let id = Guid.Parse(madeJson.Get("guid").AsString()).Get();
+			if (name == "Bobber")
+				bobberId = id;
+			else
+				gameId = id;
+		}
+		{
+			let again = scope String();
+			Test.Assert(Call(server, "native_behavior_list", JsonValue.MakeObject(), again), again);
+			let json = JsonValue.Parse(again);
+			defer delete json;
+			Test.Assert(Find(json.Get("classes"), "Bobber").Get("assets").Count == 1); // the asset now names it
+		}
+		let cooked = scope String();
+		Test.Assert(Call(server, "asset_cook", JsonValue.MakeObject(), cooked), cooked);
+		{
+			let cookedJson = JsonValue.Parse(cooked);
+			defer delete cookedJson;
+			Test.Assert(cookedJson.Get("failed").AsInt() == 0, cooked);
+		}
+		let bobber = scope BehaviorClass();
+		let game = scope BehaviorClass();
+		ReadCooked(session, bobberId, bobber);
+		ReadCooked(session, gameId, game);
+		Test.Assert(bobber.Language == NativeBehaviorTypes.cLanguage);
+		Test.Assert(bobber.Kind == .Entity);
+
+		// Bobber bobs its entity: a quarter of a two-second bob puts it at the top, its height up.
+		{
+			let run = scope RunBase("native");
+			let host = scope BehaviorRunHost();
+			let scene = scope Sedulous.Scene.Scene("native");
+			scene.SetRun(run);
+			BehaviorScene.AddBehaviorSceneManagers(scene);
+			scene.GetSystem<BehaviorSystem>().SetRunHost(host);
+			let cube = scene.CreateEntity("cube");
+			let attached = new AttachedBehavior();
+			attached.BehaviorClass.SetDirect(bobber);
+			scene.GetSystem<BehaviorComponentManager>().Add(cube).Behaviors.Add(attached);
+			scene.Start();
+			scene.SetSimulationEnabled(true);
+			scene.Update(0.25f);
+			scene.Update(0.25f);
+			Test.Assert(Math.Abs(scene.GetLocalTransform(cube).Position.Y - 0.25f) < 0.01f, scope $"{scene.GetLocalTransform(cube).Position.Y}");
+			Test.Assert(host.Scripts.Runtime == null); // no script runtime was made
+			scene.Stop();
+		}
+
+		// NativeGame counts the run's frames as the run's behavior.
+		{
+			let run = scope ApplicationRun();
+			Test.Assert(run.StartRunBehavior(game), scope String(run.RunBehaviorFault));
+			for (int i < 3)
+				run.TickScript(1.0f / 60.0f, 1.0f);
+			var frames = ScriptValue.Nil;
+			Test.Assert(run.GetRunBehaviorProperty("frames", ref frames));
+			Test.Assert(frames.AsInt == 3);
+			run.StopRunBehavior();
+		}
+	}
+
+	/// The cooked class `id` names, read into `outClass`.
+	private static void ReadCooked(ProjectSession session, Guid id, BehaviorClass outClass)
+	{
+		let read = session.Project.CookedDb.ReadObject(id);
+		defer delete read;
+		let source = read as BehaviorClassSource;
+		Test.Assert(source != null);
+		outClass.From(source);
+	}
+
+	/// The class named `name` in a native_behavior_list's classes; null when none is.
+	private static JsonValue Find(JsonValue classes, StringView name)
+	{
+		for (int i < classes.Count)
+		{
+			if (classes.At(i).Get("name").AsString() == name)
+				return classes.At(i);
+		}
+		return null;
 	}
 
 	private static JsonValue Arguments(StringView key, StringView value)
