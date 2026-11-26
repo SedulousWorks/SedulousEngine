@@ -459,6 +459,47 @@ property with its description as the tooltip and saves per instance values over 
   word fails the cook, as does a replicated Entity or asset reference (it means nothing on
   another machine).
 
+## Behaviors in native code
+
+A behavior can be Beef code in a plugin of the project (its Engine part), with no script language
+at all. The class derives from `RunBehavior`, `SceneBehavior` or `EntityBehavior`
+(`Sedulous.Engine.Behavior`), is marked `[NativeBehavior]` and has a constructor taking nothing.
+Its handlers are its methods named as a script's are with the first letter raised (`OnStart`,
+`OnUpdate`, `OnHit` for the `Hit` event, `OnPing` for the `Ping` message), and its properties the
+fields it marks `[BehaviorProperty]`, named as a script's with the first letter lowered (`Height`
+is `height`). Numbers reach a handler as the types it declares.
+
+```
+[NativeBehavior]
+class Bobber : EntityBehavior
+{
+	[BehaviorProperty, Description("Metres from the middle to either end")]
+	public float Height = 0.25f;
+
+	public void OnUpdate(float deltaTime)
+	{
+		var local = Scene.GetLocalTransform(Entity);
+		// ... move it
+		Scene.SetLocalTransform(Entity, local);
+	}
+}
+```
+
+- A property's type is a number, a bool, a String, a Color, a Float3, an EntityHandle, or a Guid
+  naming an asset of the type it gives (`[BehaviorProperty("AudioClip")] public Guid HitSound;`);
+  `[BehaviorProperty("", true)]` replicates it. A marked field of another type fails the cook,
+  naming it. A field without the mark is the class's own: never written from outside.
+- An entity behavior reads its entity and its scene (`Entity`, `Scene`), a scene behavior its
+  scene. `FindService<T>()` reaches the run's services, as a script reaches a facade.
+  `Fault(reason)` disables it as a script error disables a script's, the reason logged.
+- In the project, File > New > Native Behavior makes the class's asset, named like the class (the
+  asset Bobber names the built-in Bobber; when no class or several have the name, the asset's Class
+  is the field to set). It is set on an entity, a scene or the project as a script's class is.
+- Two differences from a script: the plugins are built into the editor and the player, so a
+  changed class needs them rebuilt, and a crash in one is a crash, though the report names it
+  (`In: Bobber.onUpdate on 'cube'`). Scripts do not see native classes by name; they reach them
+  through messages and events.
+
 ## Working through the MCP tools
 
 - `script_api`: the live bound API. Read it before writing code.
