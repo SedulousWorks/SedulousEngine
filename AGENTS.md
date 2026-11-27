@@ -92,7 +92,8 @@ through the MCP tools, **PaperKid**, rebuilt the same way (its authoring scripts
 **Shader Gallery**, Raptor's custom shaders sample ported the same way (its scripts in `Tools/`),
 **Masquerade**, Raptor's networked masked ball ported the same way (its scripts in `Tools/`), and
 **NativeSample**, a game's own native code: a plugin package of all four parts (projects of the
-workspace, linked by Integration.Plugins) and a scene its Spin component turns, built through the
+workspace, linked by Integration.Plugins), a scene its Spin component turns, and its game logic as
+native behaviors, built through the
 project's own editor by its scripts in `Tools/`.
 Their `Cooked/`, `.cache/`, `Editor/` and `Dist/` are generated and ignored. Integration.Mcp
 checks that PaperKid, the Shader Gallery and Masquerade read at the current data versions and cook;

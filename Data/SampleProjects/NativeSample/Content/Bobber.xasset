@@ -1,0 +1,15 @@
+<root>
+	<string name="guid">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+	<string name="typeName">Sedulous.Script.Pipeline.NativeBehaviorAsset</string>
+	<string name="source"/>
+	<array name="dataVersions" count="1">
+		<u64 name="type">13598402432218568897</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName"/>
+			<string name="className">NativeSample.Bobber</string>
+		</object>
+	</object>
+</root>

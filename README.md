@@ -151,7 +151,8 @@ dissolve, waves and a flag that move their vertices, the built-in PBR) and then 
 
 **NativeSample** is the reference for a game's own native Beef code: a plugin package with all
 four parts (runtime, pipeline, tooling and editor), built into the project's own editor and player
-(Project > Build Project), and a scene of cubes its native Spin component turns.
+(Project > Build Project), a scene of cubes its native Spin component turns, and its game logic as
+behaviors written in Beef with no script.
 
 ## Repository layout
 

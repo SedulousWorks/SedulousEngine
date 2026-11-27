@@ -8,10 +8,10 @@
 		<string name="engineVersion">0.1.0</string>
 		<string name="defaultSceneId">277157da-5977-e541-92d4-0e6e1eab95f1</string>
 		<string name="defaultScene">Scenes/Spinners</string>
-		<string name="runBehavior"/>
+		<string name="runBehavior">NativeGame</string>
 		<string name="defaultInputMapId">00000000-0000-0000-0000-000000000000</string>
 		<string name="defaultBusLayoutId">00000000-0000-0000-0000-000000000000</string>
-		<string name="runBehaviorId">00000000-0000-0000-0000-000000000000</string>
+		<string name="runBehaviorId">9a36a0ad-ab4e-9541-9ad4-7b8cb5878226</string>
 		<string name="defaultUiFontId">00000000-0000-0000-0000-000000000000</string>
 		<array name="uiFontIds" count="0"/>
 		<u32 name="renderWidth">0</u32>
@@ -36,5 +36,6 @@
 			<string>7428b779-f477-5241-b3cb-a34134b6ed81</string>
 		</array>
 		<string name="defaultQualityId">7428b779-f477-5241-b3cb-a34134b6ed81</string>
+		<array name="mcpFolders" count="0"/>
 	</object>
 </root>
