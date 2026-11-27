@@ -787,10 +787,12 @@ class SequencePanel
 			let name = new String(binding.Name);
 			let entity = mPreview.BoundEntity(name);
 			let handle = (entity == .Empty) ? EntityHandle.Invalid : mScene.FindEntity(entity);
-			let playedBy = handle.IsAssigned ? mScene.GetEntityName(handle) : "no one";
-			mMenu.AddItem(scope $"{name} (played by {playedBy}): fill with the selection", new [=this, =name] () => { CastSelected(name); } ~ delete name).Enabled = selected;
+			let label = handle.IsAssigned
+				? scope $"Bind {name} to selection (now {mScene.GetEntityName(handle)})"
+				: scope $"Bind {name} to selection (unbound)";
+			mMenu.AddItem(label, new [=this, =name] () => { CastSelected(name); } ~ delete name).Enabled = selected;
 		}
-		mMenu.AddItem("Add a part for the selection", new [=this] () => { AddPartForSelected(); }).Enabled = selected;
+		mMenu.AddItem("Add part for selection", new [=this] () => { AddPartForSelected(); }).Enabled = selected;
 		mMenu.OpenBelow(mCast, mCast);
 	}
 
