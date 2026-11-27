@@ -146,6 +146,52 @@ class NativeBehaviorCookTests
 		scene.Stop();
 	}
 
+	/// A scene that is not running (an editor page not simulating) never drains its behaviors'
+	/// queue: an entity event posted then is heard by nothing and kept by nothing, and one queued
+	/// before a stop does not reach the next run.
+	[Test]
+	public static void OnlyARunningScenesBehaviorsHearEntityEventsAndAStopDropsWhatWasQueued()
+	{
+		let cooked = scope BehaviorClassSource();
+		let why = scope String();
+		Test.Assert(NativeBehaviorHarvest.Harvest(NativeBehaviorTypes.FindClass(cTarget), cooked, why), why);
+		let product = scope BehaviorClass();
+		product.From(cooked);
+
+		let run = scope RunBase("native");
+		let host = scope BehaviorRunHost();
+		let scene = scope Scene("native");
+		scene.SetRun(run);
+		BehaviorScene.AddBehaviorSceneManagers(scene);
+		scene.GetSystem<BehaviorSystem>().SetRunHost(host);
+		let components = scene.GetSystem<BehaviorComponentManager>();
+		let target = scene.CreateEntity("target");
+		let rock = scene.CreateEntity("rock");
+		let behavior = new AttachedBehavior();
+		behavior.BehaviorClass.SetDirect(product);
+		components.Add(target).Behaviors.Add(behavior);
+		var by = EntityEventArg.FromEntity(rock);
+		void Hit() => scene.PostEntityEvent(.(target, "Hit", .(&by, 1)));
+		int32 Hits() => ((components.Get(target).Behaviors[0].Instance as NativeBehaviorObject).Object as NativeCookTarget).Hits;
+
+		Hit(); // before the scene starts: nothing hears it, nothing keeps it
+		scene.Start();
+		scene.SetSimulationEnabled(true);
+		scene.Update(1.0f / 60.0f);
+		Test.Assert(Hits() == 0);
+
+		Hit(); // running: heard at the next update
+		scene.Update(1.0f / 60.0f);
+		Test.Assert(Hits() == 1);
+
+		Hit(); // queued, then the scene stops before it is drained
+		scene.Stop();
+		scene.Start();
+		scene.Update(1.0f / 60.0f);
+		Test.Assert(Hits() == 0); // a new object, which heard nothing
+		scene.Stop();
+	}
+
 	/// File > New's Native Behavior names the built-in class of the asset's own name, and leaves the
 	/// class to set when none has it.
 	[Test]

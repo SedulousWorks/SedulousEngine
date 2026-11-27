@@ -1057,6 +1057,9 @@ class Scene : IScriptWeaklyHeld
 	/// sink keeps its own queue and delivers at its own safe point.
 	public void PostEntityEvent(EntityEvent entityEvent)
 	{
+		// A sink only takes the event in (it queues it); one that posted again would clear the flag
+		// under the outer post, and the asserts on adding and removing sinks would miss it.
+		System.Diagnostics.Debug.Assert(!mPostingEntityEvent, "an entity event posted from a sink");
 		mPostingEntityEvent = true;
 		for (let sink in mEntityEventSinks)
 			sink.OnEntityEvent(this, entityEvent);

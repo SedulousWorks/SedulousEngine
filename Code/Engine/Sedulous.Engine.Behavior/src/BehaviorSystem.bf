@@ -120,7 +120,10 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 	/// HasHandler, as messages are.
 	public void OnEntityEvent(Scene scene, EntityEvent entityEvent)
 	{
-		if (!entityEvent.Target.IsAssigned || entityEvent.Name.IsEmpty)
+		// Only a running scene's behaviors hear what happens to their entities: a scene not started
+		// (an editor page that is not simulating) never drains its queue, and an event kept from
+		// before a start would arrive as if it had just happened.
+		if (!mStarted || !entityEvent.Target.IsAssigned || entityEvent.Name.IsEmpty)
 			return;
 		let pending = new PendingScriptMessage();
 		pending.Target = entityEvent.Target;
