@@ -127,13 +127,13 @@ edit_payload(created("Minimap", "RenderTextureAsset", "Render Texture", "Texture
 
 # The scripts' assets (render.py writes their sources): the Game, each block's Level, and the
 # behaviours.
-SCRIPTS = {"PaperKidGame": "game", "Level": "level"}
+SCRIPTS = {"PaperKidGame": "run", "Level": "scene"}
 for behaviour in ("Bike", "FollowCamera", "Fx", "MapMarkers", "Obstacle", "Paper", "Pedestrian", "Pet", "Stroller",
                   "Subscriber", "Vehicle"):
-    SCRIPTS[behaviour] = "behavior"
-for name, tier in SCRIPTS.items():
+    SCRIPTS[behaviour] = "entity"
+for name, kind in SCRIPTS.items():
     if (name, "ScriptClassAsset") not in existing():
-        r = mcp("script_create", {"name": name, "language": "angelscript", "tier": tier, "group": "Scripts"})
+        r = mcp("script_create", {"name": name, "language": "angelscript", "kind": kind, "group": "Scripts"})
         print("created", name, r.get("guid"))
 
 # The Blender models (Tools/blender/*.py write them into <raw-dir>): the kid on his bike, and the

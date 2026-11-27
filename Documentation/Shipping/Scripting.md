@@ -503,13 +503,14 @@ class Bobber : EntityBehavior
 ## Working through the MCP tools
 
 - `script_api`: the live bound API. Read it before writing code.
-- `script_create` seeds the tier's starter; `script_validate` is the loop; scripts are
+- `script_create` seeds the starter of a kind of behavior (`kind`: entity, scene or run);
+  `script_validate` is the loop; scripts are
   project assets, imported and cooked like any other (see Assets.md).
 - Coroutines: a handler may `yield()` and continue on a later tick.
-- A scene page's Simulate (`simulate_start`) runs that scene's behaviors and Level script as a
+- A scene page's Simulate (`simulate_start`) runs that scene's behaviors and scene behavior as a
   run of its own, one per page: their own runtime, coroutine clock and `Gui` root. What they push
   on screen draws over the page's viewport (and so in `viewport_screenshot`), and goes when the
-  Simulate stops. It runs no Game script and has no save of its own; test those with play in
+  Simulate stops. It runs no run behavior and has no save of its own; test those with play in
   editor.
 
 ## Gotchas

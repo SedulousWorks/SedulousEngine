@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Sedulous.Core;
+using Sedulous.Script;
 using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
@@ -11,7 +12,7 @@ using static Sedulous.Integration.Mcp.McpCalls;
 
 namespace Sedulous.Integration.Mcp;
 
-/// script_validate and script_create over the real cooks: every tier's starter compiles
+/// script_validate and script_create over the real cooks: every kind's starter compiles
 /// through the tool, broken source reports a line, a created asset's file validates, and
 /// names uniquify.
 static class ScriptToolsTests
@@ -30,18 +31,18 @@ static class ScriptToolsTests
 		// The harvest names `on` handlers; the game's launch/update/exit are invoked by
 		// name by the run and are not handlers, so the run starter proves its class only. Each
 		// starter's class is named after its asset.
-		for (let (tier, className, handler, kind) in scope (ScriptTier, StringView, StringView, StringView)[](
-			(.Behavior, "Coin", "onUpdate", "EntityBehavior"), (.Level, "Arena", "onStart", "SceneBehavior"), (.Game, "Heist", "", "RunBehavior")))
+		for (let (starterKind, className, handler, kind) in scope (BehaviorKind, StringView, StringView, StringView)[](
+			(.Entity, "Coin", "onUpdate", "EntityBehavior"), (.Scene, "Arena", "onStart", "SceneBehavior"), (.Run, "Heist", "", "RunBehavior")))
 		{
 			let starter = scope String();
-			cook.NewAssetTemplate(tier, className, starter);
+			cook.NewAssetTemplate(starterKind, className, starter);
 			let ok = CallOk(server, "script_validate", With(With(With(Obj(), "source", starter), "language", "angelscript"), "name", "Starter.as"));
 			defer delete ok;
-			Test.Assert(ok.Get("valid").AsBool(), scope $"{tier}: {ok.Get("errors").ToString(.. scope .())}");
+			Test.Assert(ok.Get("valid").AsBool(), scope $"{starterKind}: {ok.Get("errors").ToString(.. scope .())}");
 			Test.Assert(ok.Get("errors").Count == 0);
-			Test.Assert(ok.Get("className").AsString() == className, scope $"{tier} -> {ok.Get("className").AsString()}");
-			Test.Assert(ok.Get("kind").AsString() == kind, scope $"{tier}: {ok.Get("kind").AsString()}");
-			Test.Assert(handler.IsEmpty || HasString(ok.Get("handlers"), handler), scope $"{tier}: {handler} harvested");
+			Test.Assert(ok.Get("className").AsString() == className, scope $"{starterKind} -> {ok.Get("className").AsString()}");
+			Test.Assert(ok.Get("kind").AsString() == kind, scope $"{starterKind}: {ok.Get("kind").AsString()}");
+			Test.Assert(handler.IsEmpty || HasString(ok.Get("handlers"), handler), scope $"{starterKind}: {handler} harvested");
 			Test.Assert(ok.Get("checkLevel").AsString() == "compile");
 		}
 
@@ -105,7 +106,7 @@ static class ScriptToolsTests
 		Test.Assert(created.Get("name").AsString() == "Mover");
 		// A new script is in the project's Code/ folder, in its group's folder there.
 		Test.Assert(created.Get("fileName").AsString() == "Code/gameplay/Mover.as");
-		Test.Assert(created.Get("tier").AsString() == "behavior");
+		Test.Assert(created.Get("kind").AsString() == "entity");
 		let sourceFile = scope String(created.Get("sourceFile").AsString());
 		Test.Assert(FileExists(sourceFile), "the starter is on disk");
 		Test.Assert(sourceFile.EndsWith("/Code/gameplay/Mover.as"), sourceFile);
@@ -137,8 +138,8 @@ static class ScriptToolsTests
 		Test.Assert(File.ReadAllText(scope String(spaced.Get("sourceFile").AsString()), spacedSource) case .Ok);
 		Test.Assert(spacedSource.Contains("class _3dPlayerController"), spacedSource);
 
-		// The game tier seeds a run behavior named after the asset.
-		let game = CallOk(server, "script_create", With(With(With(Obj(), "name", "Main"), "language", "angelscript"), "tier", "game"));
+		// The run kind seeds a run behavior named after the asset.
+		let game = CallOk(server, "script_create", With(With(With(Obj(), "name", "Main"), "language", "angelscript"), "kind", "run"));
 		defer delete game;
 		let gameSource = scope String();
 		Test.Assert(File.ReadAllText(scope String(game.Get("sourceFile").AsString()), gameSource) case .Ok);

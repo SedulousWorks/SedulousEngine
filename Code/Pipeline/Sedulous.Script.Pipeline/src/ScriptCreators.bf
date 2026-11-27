@@ -9,8 +9,8 @@ using Sedulous.VFS;
 
 namespace Sedulous.Script.Pipeline;
 
-/// The script domain's New Asset creators: for every language with a registered cook, a
-/// Behavior, a Level and a Game class from the cook's starter for that tier, and for one whose
+/// The script domain's New Asset creators: for every language with a registered cook, an Entity,
+/// a Scene and a Run Behavior from the cook's starter for that kind, and for one whose
 /// classes build together its project file too. The source file lands in the sources folder and
 /// the asset points at it. Registered AFTER the cooks are.
 static class ScriptCreators
@@ -26,9 +26,9 @@ static class ScriptCreators
 			ScriptLanguageCooks.ExtensionOf(language, suffix);
 			if (suffix.IsEmpty)
 				suffix.Set(language);
-			Add(registry, language, suffix, .Behavior, "Behavior", "NewBehavior");
-			Add(registry, language, suffix, .Level, "Level", "NewLevel");
-			Add(registry, language, suffix, .Game, "Game", "NewGame");
+			Add(registry, language, suffix, .Entity);
+			Add(registry, language, suffix, .Scene);
+			Add(registry, language, suffix, .Run);
 			// A language whose classes build together needs its project file: one creator for it,
 			// seeded from the project build's template.
 			let project = ScriptAssemblyCooks.Find(language);
@@ -105,15 +105,31 @@ static class ScriptCreators
 			} ~ { delete languageId; delete suffixCopy; }));
 	}
 
-	private static void Add(AssetCreatorRegistry registry, StringView language, StringView fileSuffix, ScriptTier tier, StringView tierLabel, StringView baseName)
+	/// A new script's name, and its class's when the asset gives none: NewEntityBehavior,
+	/// NewSceneBehavior, NewRunBehavior.
+	public static StringView BaseNameOf(BehaviorKind kind)
+	{
+		switch (kind)
+		{
+		case .Scene: return "NewSceneBehavior";
+		case .Run: return "NewRunBehavior";
+		default: return "NewEntityBehavior";
+		}
+	}
+
+	/// A creator for `language`'s behaviors of `kind`, named for the kind ("angelscript Entity
+	/// Behavior").
+	private static void Add(AssetCreatorRegistry registry, StringView language, StringView fileSuffix, BehaviorKind kind)
 	{
 		let languageId = new String(language);
 		let suffixCopy = new String(fileSuffix);
-		let stem = new String(baseName);
-		registry.Register(new AssetCreator(scope $"{language} {tierLabel}", "Scripts", typeof(ScriptClassAsset), new [=languageId, =suffixCopy, =tier, =stem](context) =>
+		let label = scope $"{language} {BehaviorKinds.TypeName(kind)}";
+		// "EntityBehavior" as the editor's menus write it: "Entity Behavior".
+		label.Replace("Behavior", " Behavior");
+		registry.Register(new AssetCreator(label, "Scripts", typeof(ScriptClassAsset), new [=languageId, =suffixCopy, =kind](context) =>
 			{
-				return CreateScript(context, languageId, suffixCopy, tier, stem);
-			} ~ { delete languageId; delete suffixCopy; delete stem; }));
+				return CreateScript(context, languageId, suffixCopy, kind, BaseNameOf(kind));
+			} ~ { delete languageId; delete suffixCopy; }));
 	}
 
 	/// A behaviour's class name from its asset's name: the letters, digits and underscores, a
@@ -132,11 +148,11 @@ static class ScriptCreators
 			outClass.Insert(0, '_');
 	}
 
-	/// A new class from the language cook's starter for `tier`: the source file in the project's
+	/// A new class from the language cook's starter for `kind`: the source file in the project's
 	/// Code/ folder, in its group's folder there (the next free name when another file has that
 	/// one), and the asset pointing at it. Refused without a sources folder or for a name that is
 	/// not one file name.
-	public static Instance CreateScript(AssetCreationContext context, StringView languageId, StringView fileSuffix, ScriptTier tier, StringView baseName)
+	public static Instance CreateScript(AssetCreationContext context, StringView languageId, StringView fileSuffix, BehaviorKind kind, StringView baseName)
 	{
 		let target = context.Target;
 		if ((target == null) || context.SourcesRoot.IsEmpty)
@@ -150,7 +166,7 @@ static class ScriptCreators
 			return null;
 		let starter = scope String();
 		let className = ClassNameFor(name, baseName, .. scope .());
-		cook.NewAssetTemplate(tier, className, starter);
+		cook.NewAssetTemplate(kind, className, starter);
 		let path = context.FileOf(fileName, .. scope .());
 		CreateDirectory(PathParent(path, .. scope .()));
 		if (!(WriteFile(path, .((uint8*)starter.Ptr, starter.Length)) case .Ok))

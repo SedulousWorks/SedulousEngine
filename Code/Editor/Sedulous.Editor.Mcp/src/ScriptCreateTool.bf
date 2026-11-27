@@ -5,26 +5,31 @@ using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Script.Pipeline;
+using Sedulous.Script;
 
 namespace Sedulous.Editor.Mcp;
 
 /// script_create: the editor's New Asset recipe, headless. The chosen backend's own starter
-/// for the tier, never hand written text, goes to Code/<group>/<name>.<ext>, and a script asset
+/// for the kind of behavior, never hand written text, goes to Code/<group>/<name>.<ext>, and a script asset
 /// envelope names it. The name uniquifies rather than overwrites. The description teaches
 /// the loop: edit the FILE, script_validate, asset_cook to make the class attachable.
 static class ScriptCreateTool
 {
-	private static StringView[3] cTiers = .("behavior", "level", "game");
+	private static StringView[3] cKinds = .("entity", "scene", "run");
 
-	public static ScriptTier ParseTier(StringView name)
+	/// The kind of behavior `name` names (entity, scene, run); an entity's for any other.
+	public static BehaviorKind ParseKind(StringView name)
 	{
 		switch (name)
 		{
-		case "level": return .Level;
-		case "game": return .Game;
-		default: return .Behavior;
+		case "scene": return .Scene;
+		case "run": return .Run;
+		default: return .Entity;
 		}
 	}
+
+	/// The name script_create takes for `kind`.
+	public static StringView KindName(BehaviorKind kind) => (kind == .Scene) ? "scene" : ((kind == .Run) ? "run" : "entity");
 
 	public static void Register(McpServer server, ProjectSession session)
 	{
@@ -38,11 +43,11 @@ static class ScriptCreateTool
 		let schema = scope SchemaBuilder();
 		schema.Str("name", "the asset name (also the source file stem)", true);
 		schema.Enum("language", choices, "the script backend", true);
-		schema.Enum("tier", cTiers, "which starter to seed (default behavior)");
+		schema.Enum("kind", cKinds, "the kind of behavior whose starter it seeds (default entity)");
 		schema.Str("group", "source-DB group path to place it in (slash-joined; default root)");
 		server.RegisterTool("script_create",
 			"""
-			Create a new script asset from the backend's starter template: writes Code/<group>/<name>.<ext> (the project's code folder, in the group's folder there) with the tier's starter source and creates the script asset referencing it. Tiers: 'behavior' (per-entity, attach via a Behavior component), 'level' (per-scene, reserved class Level, set in the scene's Scene Behavior settings), 'game' (the run's orchestrator, reserved class Game). Returns the asset guid and the source file path - edit the FILE to write your gameplay code, use script_validate as the loop, then asset_cook to make the class attachable.
+			Create a new script asset from the backend's starter template: writes Code/<group>/<name>.<ext> (the project's code folder, in the group's folder there) with the kind's starter source, its class named after the asset, and creates the script asset referencing it. Kinds: 'entity' (an EntityBehavior, set on an entity's Behavior component), 'scene' (a SceneBehavior, set in the scene's Scene Behavior settings), 'run' (a RunBehavior, the game's own object, set as the project's run behavior). Returns the asset guid and the source file path - edit the FILE to write your gameplay code, use script_validate as the loop, then asset_cook to make the class attachable.
 			""",
 			schema.Build(), .Creates,
 			new (arguments, outResult, outError) => Create(session, arguments, outResult, outError));
@@ -69,7 +74,7 @@ static class ScriptCreateTool
 			outError.AppendF("the '{}' backend is not available in this host (it may be disabled in this build)", language);
 			return false;
 		}
-		let tier = ParseTier(McpTools.ArgString(arguments, "tier", .. scope .()));
+		let kind = ParseKind(McpTools.ArgString(arguments, "kind", .. scope .()));
 
 		// The same creation File > New and asset_create run: the starter written to the project's
 		// Code/ folder, a behaviour's class named after the asset, the asset pointing at the file.
@@ -77,8 +82,8 @@ static class ScriptCreateTool
 		let group = McpTools.ResolveGroupPath(root, McpTools.ArgString(arguments, "group", .. scope .()));
 		let sourcesRoot = session.Project.SourcesRoot(.. scope .());
 		let codeRoot = session.Project.CodeRoot(.. scope .());
-		let instance = ScriptCreators.CreateScript(.(group, root, sourcesRoot, requestedName, default, codeRoot), language, suffix, tier,
-			(tier == .Level) ? "NewLevel" : ((tier == .Game) ? "NewGame" : "NewBehavior"));
+		let instance = ScriptCreators.CreateScript(.(group, root, sourcesRoot, requestedName, default, codeRoot), language, suffix, kind,
+			ScriptCreators.BaseNameOf(kind));
 		if (instance == null)
 		{
 			outError.AppendF("could not create '{}': the source file under '{}' or the asset did not write (log_read says which)", requestedName, codeRoot);
@@ -98,7 +103,7 @@ static class ScriptCreateTool
 		outResult.Set("guid", McpTools.GuidToJson(instance.Id));
 		outResult.Set("name", JsonValue.MakeString(name));
 		outResult.Set("language", JsonValue.MakeString(language));
-		outResult.Set("tier", JsonValue.MakeString(tier == .Level ? "level" : (tier == .Game ? "game" : "behavior")));
+		outResult.Set("kind", JsonValue.MakeString(KindName(kind)));
 		outResult.Set("sourceFile", JsonValue.MakeString(path));
 		outResult.Set("fileName", JsonValue.MakeString(fileName));
 		return true;

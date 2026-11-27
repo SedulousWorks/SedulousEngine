@@ -167,6 +167,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Editor and MCP: the script creators are named for the kind of behavior they make,
+  **angelscript Entity Behavior**, **angelscript Scene Behavior** and **angelscript Run Behavior**,
+  where they were Behavior, Level and Game, and their starters' comments say so. A new script is
+  NewEntityBehavior (or NewSceneBehavior, NewRunBehavior). `script_create` takes `kind` (`entity`,
+  `scene` or `run`) in place of `tier`.
 - Projects: a new project starts with every primitive (cube, sphere, plane, cylinder, cone and
   torus), not only the first three. The editor's `--seed-primitives` is gone: `--seed` now seeds
   them all.

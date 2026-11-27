@@ -606,11 +606,11 @@ static class ScriptClassCookTests
 		let importer = scope ScriptFileImporter();
 		Test.Assert(importer.Accepts("as") && !importer.Accepts("lua"));
 		let template = scope String();
-		ScriptLanguageCooks.Find("angelscript").NewAssetTemplate(.Behavior, "", template);
-		Test.Assert(template.Contains("class NewBehavior") && template.Contains("onUpdate"));
+		ScriptLanguageCooks.Find("angelscript").NewAssetTemplate(.Entity, "", template);
+		Test.Assert(template.Contains("class NewEntityBehavior") && template.Contains("onUpdate"));
 	}
 
-	/// Each tier's starter declares its class named after the asset, deriving from its tier's
+	/// Each kind's starter declares its class named after the asset, deriving from its kind's
 	/// behavior kind.
 	/// That they compile against the engine
 	/// surface is the MCP golden's to prove: this suite's cook binds the fixture surface, which
@@ -620,13 +620,13 @@ static class ScriptClassCookTests
 	{
 		Registered();
 		let cook = ScriptLanguageCooks.Find("angelscript");
-		for (let (tier, name, className) in scope (ScriptTier, StringView, StringView)[](
-			(.Behavior, "Coin", "class Coin : EntityBehavior"), (.Level, "Arena", "class Arena : SceneBehavior"), (.Game, "Heist", "class Heist : RunBehavior")))
+		for (let (kind, name, className) in scope (BehaviorKind, StringView, StringView)[](
+			(.Entity, "Coin", "class Coin : EntityBehavior"), (.Scene, "Arena", "class Arena : SceneBehavior"), (.Run, "Heist", "class Heist : RunBehavior")))
 		{
 			let source = scope String();
-			cook.NewAssetTemplate(tier, name, source);
-			Test.Assert(source.Contains(className), scope $"{tier}");
-			Test.Assert(!source.Contains("{CLASSNAME}"), scope $"{tier}");
+			cook.NewAssetTemplate(kind, name, source);
+			Test.Assert(source.Contains(className), scope $"{kind}");
+			Test.Assert(!source.Contains("{CLASSNAME}"), scope $"{kind}");
 		}
 	}
 

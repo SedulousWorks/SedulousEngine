@@ -18,10 +18,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from snowgen import mcp, assets
 
-SCRIPTS = {"Snowline": "game"}
+SCRIPTS = {"Snowline": "run"}
 for behaviour in ("Avalanche", "Board", "Expire", "Finish", "FollowCamera", "Gap", "Gate", "Gem", "Ghost", "Kicker",
                   "PlayerGhost", "TrackMark"):
-    SCRIPTS[behaviour] = "behavior"
+    SCRIPTS[behaviour] = "entity"
 SCREENS = ("Title", "Hud", "Pause", "Finish", "Ending")
 COURSES = ("Meadow", "Forest", "Ridge")
 
@@ -36,9 +36,9 @@ for course in COURSES:
         path = os.path.join(HERE, "generated", "Thumbs", course + ".png")
         print("thumbnail", course, mcp("asset_import", {"source": path, "group": "UI/Thumbs", "importer": "Texture"})["guid"])
 
-for name, tier in SCRIPTS.items():
+for name, kind in SCRIPTS.items():
     if not have(name, "ScriptClassAsset"):
-        r = mcp("script_create", {"name": name, "language": "angelscript", "tier": tier, "group": "Scripts"})
+        r = mcp("script_create", {"name": name, "language": "angelscript", "kind": kind, "group": "Scripts"})
         print("created", name, r.get("guid"))
 subprocess.run([sys.executable, os.path.join(HERE, "render.py"), "--draft"] + list(SCRIPTS), check=True)
 

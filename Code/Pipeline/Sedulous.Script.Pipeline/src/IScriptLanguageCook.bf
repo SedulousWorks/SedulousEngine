@@ -18,9 +18,10 @@ interface IScriptLanguageCook
 	/// them; nought: none.
 	uint64 SurfaceHash => 0;
 
-	/// The source a new asset of this language and tier starts with, its class `className` (a
-	/// valid identifier: ScriptCreators.ClassNameFor makes one), deriving from the tier's kind.
-	void NewAssetTemplate(ScriptTier tier, StringView className, String outSource);
+	/// The source a new asset of this language and kind of behavior starts with, its class
+	/// `className` (a valid identifier: ScriptCreators.ClassNameFor makes one) deriving from the
+	/// kind's base.
+	void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource);
 
 	/// Compiles `source` and harvests the class it plays into the record, reporting anything
 	/// wrong into `problems`. The class is the one deriving from a behavior kind

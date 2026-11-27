@@ -87,7 +87,7 @@ class ScriptPageTests
 			Context.SetProject(Project);
 			let cook = ScriptLanguageCooks.Find("angelscript");
 			Test.Assert(cook != null);
-			cook.NewAssetTemplate(.Behavior, "Hero", Source);
+			cook.NewAssetTemplate(.Entity, "Hero", Source);
 			Test.Assert(System.IO.File.WriteAllText(PathJoin(Project.SourcesRoot(.. scope .()), "Hero.as", .. scope .()), Source) case .Ok);
 			let typeName = typeof(ScriptClassAsset).GetFullName(.. scope .());
 			Hero = Project.SourceDb.RootGroup.CreateInstance("Hero", typeName);

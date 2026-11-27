@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using Sedulous.Core;
+using Sedulous.Script;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Content;
@@ -39,7 +40,7 @@ class CompanionedAsset : Asset
 /// imports code; it compiles nothing.
 class AdoptedLanguageCook : IScriptLanguageCook
 {
-	public void NewAssetTemplate(ScriptTier tier, StringView className, String outSource)
+	public void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource)
 	{
 		outSource.AppendF("class {}", className);
 	}

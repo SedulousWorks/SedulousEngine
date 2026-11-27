@@ -80,11 +80,11 @@ class AngelScriptCook : IScriptLanguageCook
 		}
 	}
 
-	public void NewAssetTemplate(ScriptTier tier, StringView className, String outSource)
+	public void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource)
 	{
-		switch (tier)
+		switch (kind)
 		{
-		case .Level:
+		case .Scene:
 			outSource.Append("""
 				// A scene behavior, one per scene: set it on the scene's Scene Behavior settings.
 				// `scene` is filled in by the engine; the handlers run by their names while the
@@ -94,14 +94,14 @@ class AngelScriptCook : IScriptLanguageCook
 				{
 					Scene@ scene;
 
-					void onStart() { Print("Level started"); }
+					void onStart() { Print("Scene started"); }
 					void onUpdate(float dt) {}
 					void onFixedUpdate(float dt) {}
 					void onStop() {}
 				}
 
 				""");
-		case .Game:
+		case .Run:
 			outSource.Append("""
 				// A run behavior, the game's orchestrator, one per run: set it as the project's.
 				// `Run` is the application run: load the opening scene from onStart(),
@@ -109,15 +109,15 @@ class AngelScriptCook : IScriptLanguageCook
 				// handlers receive them.
 				class {CLASSNAME} : RunBehavior
 				{
-					void onStart() { Print("Game launched"); }
+					void onStart() { Print("Run started"); }
 					void onUpdate(float dt) {}
 					void onStop() {}
 				}
 
 				""");
-		case .Behavior:
+		default:
 			outSource.Append("""
-				// A behaviour: attach it to an entity through a Behavior component. An annotated
+				// An entity behavior: set it on an entity's Behavior component. An annotated
 				// field, `[default, "description"]` in front of it, is a property the editor
 				// shows and sets; `self` and `scene` are filled in by the engine; `on` handlers
 				// run by their names.
@@ -133,7 +133,7 @@ class AngelScriptCook : IScriptLanguageCook
 
 				""");
 		}
-		outSource.Replace("{CLASSNAME}", className.IsEmpty ? "NewBehavior" : className);
+		outSource.Replace("{CLASSNAME}", className.IsEmpty ? ScriptCreators.BaseNameOf(kind) : className);
 	}
 
 	public void ListIncludes(StringView source, List<String> outPaths) => AngelScriptRuntime.IncludesOf(source, outPaths);

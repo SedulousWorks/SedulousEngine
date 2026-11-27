@@ -65,7 +65,7 @@ class StandInClassCook : IScriptLanguageCook
 	/// Nought, so the class builder's version stays the shell's plus the other cooks'.
 	public int32 CookVersion => 0;
 
-	public void NewAssetTemplate(ScriptTier tier, StringView className, String outSource)
+	public void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource)
 	{
 		outSource.AppendF("class {}", className);
 	}
