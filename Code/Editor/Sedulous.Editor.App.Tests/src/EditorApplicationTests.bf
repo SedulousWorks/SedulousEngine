@@ -57,6 +57,26 @@ static class EditorApplicationTests
 		return false;
 	}
 
+	/// Open With This Build starts the project's own editor as this run is: its data root, and
+	/// MCP served as this run serves it, so an agent's port answers again in the new editor.
+	[Test]
+	public static void TheProjectsOwnEditorStartsServingMcpAsThisRunDoes()
+	{
+		let config = scope EditorAppConfig();
+		config.DataRoot.Set("Data");
+		let args = scope List<String>();
+		defer { ClearAndDeleteItems!(args); }
+		config.RelaunchArgs("Data/SampleProjects/NativeSample", args);
+		Test.Assert(scope String()..Join(" ", args) == "--project Data/SampleProjects/NativeSample --data-root Data");
+
+		ClearAndDeleteItems!(args);
+		config.McpEnabled = true;
+		config.McpPort = 7420;
+		config.McpAllowedFolders.Add(new .("/tmp/shots"));
+		config.RelaunchArgs("Data/SampleProjects/NativeSample", args);
+		Test.Assert(scope String()..Join(" ", args) == "--project Data/SampleProjects/NativeSample --data-root Data --mcp --mcp-port 7420 --mcp-allow-path /tmp/shots");
+	}
+
 	[Test]
 	public static void WithNoWindowStartupStartsNothingAndShutdownHasNothingToStop()
 	{

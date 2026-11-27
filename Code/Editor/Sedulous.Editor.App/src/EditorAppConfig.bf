@@ -52,6 +52,29 @@ class EditorAppConfig
 	public bool McpEnabled = false;
 	public uint32 McpPort = 0;
 	public List<String> McpAllowedFolders = new .() ~ DeleteContainerAndItems!(_);
+
+	/// The arguments that start another editor on `projectDir` as this run is: its data root,
+	/// and the MCP host as this run serves it (--mcp, --mcp-port, each --mcp-allow-path), so a
+	/// project opened in its own build answers an agent on the same port. OWNED by the caller.
+	public void RelaunchArgs(StringView projectDir, List<String> outArgs)
+	{
+		outArgs.Add(new .("--project"));
+		outArgs.Add(new .(projectDir));
+		outArgs.Add(new .("--data-root"));
+		outArgs.Add(new .(DataRoot));
+		if (McpEnabled)
+			outArgs.Add(new .("--mcp"));
+		if (McpPort != 0)
+		{
+			outArgs.Add(new .("--mcp-port"));
+			outArgs.Add(McpPort.ToString(.. new .()));
+		}
+		for (let folder in McpAllowedFolders)
+		{
+			outArgs.Add(new .("--mcp-allow-path"));
+			outArgs.Add(new .(folder));
+		}
+	}
 	/// --release-files <url or folder>: where the Samples tab reads this version's release files
 	/// instead of GitHub: a base URL, or a folder Code/Tools/pack-samples.py wrote, served on
 	/// loopback (to try the tab before a release carries samples). Empty: the release itself.

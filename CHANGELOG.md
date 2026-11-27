@@ -264,6 +264,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: Project > Open With This Build starts the project's editor serving MCP as the editor it
+  came from does (`--mcp`, `--mcp-port`, `--mcp-allow-path`).
 - Editor: Project > Build Project works for an editor started with relative paths (`--project
   Data/SampleProjects/NativeSample --data-root Data`); the engine's projects and the packages' parts
   were not found.

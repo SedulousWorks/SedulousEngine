@@ -1248,8 +1248,8 @@ class EditorApplication : IApplication
 	}
 
 	/// Project > Open With This Build: starts the project's own editor (Build Project's, in
-	/// Debug) on the project and this editor's data root, then this one exits the usual way,
-	/// asking about unsaved pages.
+	/// Debug) on the project and this editor's data root, serving MCP as this one does, then this
+	/// one exits the usual way, asking about unsaved pages.
 	private void OpenWithThisBuild()
 	{
 		let project = mSession.Project;
@@ -1262,7 +1262,13 @@ class EditorApplication : IApplication
 			mContext.Notify(.Error, "Build Project first: the project's own editor is not built.");
 			return;
 		}
-		if (!Sedulous.Core.Process.Start(editor, scope StringView[]("--project", project.Directory, "--data-root", mConfig.DataRoot)))
+		let args = scope List<String>();
+		defer { ClearAndDeleteItems!(args); }
+		mConfig.RelaunchArgs(project.Directory, args);
+		let views = scope List<StringView>();
+		for (let arg in args)
+			views.Add(arg);
+		if (!Sedulous.Core.Process.Start(editor, views))
 		{
 			mContext.Notify(.Error, scope $"Could not start '{editor}'.");
 			return;
