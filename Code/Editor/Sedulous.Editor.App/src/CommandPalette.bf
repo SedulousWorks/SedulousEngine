@@ -95,7 +95,10 @@ class CommandPalette
 	/// What the hint says while it has nothing else to say: the markup's.
 	private String mIdleHint = new .() ~ delete _;
 	/// BORROWED: what it opened over, last.
-	private SceneRoot mRoot = null;
+	/// The root it opened over, held weakly: a window closing destroys its root before the
+	/// pickers of the editor go, and one that is gone reads as closed, so nothing reaches it.
+	private Element<SceneRoot> mRoot = null ~ delete _;
+	private SceneRoot Root => (mRoot != null) ? mRoot.Get() : null;
 	/// The actions shown now, in their order. The registry's.
 	private List<EditorActionDeclaration> mShown = new .() ~ delete _;
 	/// A row per action shown, each a reference of ours (the list holds its own).
@@ -152,7 +155,8 @@ class CommandPalette
 		let dispatcher = root.EventDispatcher;
 		if ((mContent == null) || (dispatcher == null) || IsOpen)
 			return false;
-		mRoot = root;
+		delete mRoot;
+		mRoot = new .(root);
 		if (mSearch != null)
 			mSearch.Text = default;
 		Filter(default);
@@ -174,10 +178,17 @@ class CommandPalette
 	public void Close()
 	{
 		if (IsOpen)
-			mRoot.EventDispatcher.ClosePopup(mContent);
+			Root.EventDispatcher.ClosePopup(mContent);
 	}
 
-	public bool IsOpen => (mRoot != null) && (mContent != null) && (mRoot.EventDispatcher != null) && mRoot.EventDispatcher.IsPopupOpen(mContent);
+	public bool IsOpen
+	{
+		get
+		{
+			let root = Root;
+			return (root != null) && (mContent != null) && (root.EventDispatcher != null) && root.EventDispatcher.IsPopupOpen(mContent);
+		}
+	}
 
 	/// Filters for `text`, as typing it in the field does.
 	public void SetQuery(StringView text)

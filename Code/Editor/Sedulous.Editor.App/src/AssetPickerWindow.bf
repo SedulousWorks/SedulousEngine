@@ -114,7 +114,10 @@ class AssetPickerWindow
 	private Node mContent ~ _?.ReleaseRef();
 	private AssetPickerServices mServices ~ delete _;
 	/// BORROWED: what it opened over, last.
-	private SceneRoot mRoot = null;
+	/// The root it opened over, held weakly: a window closing destroys its root before the
+	/// pickers of the editor go, and one that is gone reads as closed, so nothing reaches it.
+	private Element<SceneRoot> mRoot = null ~ delete _;
+	private SceneRoot Root => (mRoot != null) ? mRoot.Get() : null;
 	// The frame's: the tree holds them.
 	private TextField mSearch = null;
 	private TreeView mTree = null;
@@ -293,7 +296,8 @@ class AssetPickerWindow
 			delete request;
 			return false;
 		}
-		mRoot = root;
+		delete mRoot;
+		mRoot = new .(root);
 		delete mRequest;
 		mRequest = request;
 		mQuery.Clear();
@@ -340,10 +344,17 @@ class AssetPickerWindow
 	public void Close()
 	{
 		if (IsOpen)
-			mRoot.EventDispatcher.ClosePopup(mContent);
+			Root.EventDispatcher.ClosePopup(mContent);
 	}
 
-	public bool IsOpen => (mRoot != null) && (mContent != null) && (mRoot.EventDispatcher != null) && mRoot.EventDispatcher.IsPopupOpen(mContent);
+	public bool IsOpen
+	{
+		get
+		{
+			let root = Root;
+			return (root != null) && (mContent != null) && (root.EventDispatcher != null) && root.EventDispatcher.IsPopupOpen(mContent);
+		}
+	}
 
 	/// Tiles or a list, kept with the project for the next pick.
 	public void SetTiles(bool tiles)

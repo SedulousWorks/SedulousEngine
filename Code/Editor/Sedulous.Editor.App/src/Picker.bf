@@ -226,7 +226,10 @@ class Picker
 	/// What the keys do, the foot's when the lit item says nothing.
 	private String mKeysHint = new .() ~ delete _;
 	/// BORROWED: what it opened over, last.
-	private SceneRoot mRoot = null;
+	/// The root it opened over, held weakly: a window closing destroys its root before the
+	/// pickers of the editor go, and one that is gone reads as closed, so nothing reaches it.
+	private Element<SceneRoot> mRoot = null ~ delete _;
+	private SceneRoot Root => (mRoot != null) ? mRoot.Get() : null;
 	/// What it was opened with last; an empty one before.
 	private PickerRequest mRequest = new .() ~ delete _;
 	private List<Row> mRows = new .() ~ delete _;
@@ -324,7 +327,8 @@ class Picker
 			delete request;
 			return false;
 		}
-		mRoot = root;
+		delete mRoot;
+		mRoot = new .(root);
 		// The rows view the old request's strings: none are left once it goes.
 		mRows.Clear();
 		mSections.Clear();
@@ -351,10 +355,17 @@ class Picker
 	public void Close()
 	{
 		if (IsOpen)
-			mRoot.EventDispatcher.ClosePopup(mContent);
+			Root.EventDispatcher.ClosePopup(mContent);
 	}
 
-	public bool IsOpen => (mRoot != null) && (mContent != null) && (mRoot.EventDispatcher != null) && mRoot.EventDispatcher.IsPopupOpen(mContent);
+	public bool IsOpen
+	{
+		get
+		{
+			let root = Root;
+			return (root != null) && (mContent != null) && (root.EventDispatcher != null) && root.EventDispatcher.IsPopupOpen(mContent);
+		}
+	}
 
 	/// Filters for `text`, as typing it in the search does.
 	public void SetQuery(StringView text)

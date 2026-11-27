@@ -97,7 +97,8 @@ static class AssetPickerWindowTests
 			Context.SetProject(null);
 			delete Context;
 			delete Store;
-			Root.ReleaseRef();
+			if (Root != null)
+				Root.ReleaseRef();
 			delete Project;
 			RemoveDirectoryRecursive(Dir);
 		}
@@ -144,6 +145,20 @@ static class AssetPickerWindowTests
 				});
 			Layout();
 		}
+	}
+
+	/// A window closing destroys its root before the editor's pickers go: the asset picker then
+	/// reads as closed, and destroying it reaches no root.
+	[Test]
+	public static void AnAssetPickerOutlivesTheRootItOpenedOver()
+	{
+		let bed = scope Bed();
+		bed.Open(bed.Barrel.Id);
+		Test.Assert(bed.Picker.IsOpen);
+		bed.Root.ReleaseRef();
+		bed.Root = null;
+		Test.Assert(!bed.Picker.IsOpen);
+		DeleteAndNullify!(bed.Picker);
 	}
 
 	[Test]

@@ -40,7 +40,8 @@ static class PickerTests
 		public ~this()
 		{
 			DeleteAndNullify!(View); // closed while the root is there
-			Root.ReleaseRef();
+			if (Root != null)
+				Root.ReleaseRef();
 		}
 
 		public Sedulous.GUI.EventDispatcher Dispatcher => Root.EventDispatcher;
@@ -134,6 +135,20 @@ static class PickerTests
 
 	/// A tree's rows indented in its order; a search keeps the groups above each match, dimmed, so
 	/// two of one name read apart; the current lit only when it matches, else the first match.
+	/// A window closing destroys its root before the editor's pickers go: the picker then reads as
+	/// closed, and destroying it reaches no root (it closed itself through the one it kept).
+	[Test]
+	public static void APickerOutlivesTheRootItOpenedOver()
+	{
+		let bed = scope PickerBed();
+		bed.Open(bed.Materials());
+		Test.Assert(bed.View.IsOpen);
+		bed.Root.ReleaseRef();
+		bed.Root = null;
+		Test.Assert(!bed.View.IsOpen);
+		DeleteAndNullify!(bed.View);
+	}
+
 	[Test]
 	public static void ATreesRowsIndentedInItsOrderASearchKeepsTheGroupsAboveEachMatchDimmed()
 	{
