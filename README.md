@@ -42,9 +42,17 @@ This is the second iteration of the engine. The previous one continues on the `v
   vegetation.
 - **Animation:** skeletal clips, animation graphs, IK, root motion and property animation.
 - **Networking** with state replication.
+- **Sequences:** a timeline sequencer for cutscenes that animates entities, plays clips and
+  sounds, cuts between cameras, fades and holds, edited in a panel below the viewport.
+- **Dialogue** (an official plugin): conversations as text files, with choices, flags, the game's
+  own commands and staging, checked as they are written, and a stock dialogue box.
 - **Scripting** in AngelScript over a generated binding of the engine's `[Scriptable]` surface:
-  behaviours per entity, a level script per scene and a game script per run, with coroutines,
-  events and an in-editor debugger.
+  entity, scene and run behaviors, with coroutines, events, messages and an in-editor debugger.
+  The same behaviors can be written in Beef instead.
+- **Plugins:** official plugins a project enables, and a project's own native Beef code as a
+  plugin package of up to four parts: components and the scene systems that update them,
+  behaviors in Beef and script types; asset types and their cooks; MCP tools and export steps;
+  editor pages and actions.
 - **UI:** a retained-mode GUI with flex, grid and stack layouts, `.xml` markup, CSS sheets
   (cascade, variables, transitions, animations, media queries), shaped bidirectional text,
   keyboard and gamepad navigation, data binding, world-space UI, a game kit for screens and
@@ -59,8 +67,9 @@ This is the second iteration of the engine. The previous one continues on the `v
 - **Asset pipeline:** importers for glTF, FBX, OBJ, images, audio and fonts; cooks per asset
   type; BC7 and ASTC texture compression.
 - **Export** to the desktop player, the web (WebAssembly with WebGPU), the Steam Deck and Android
-  (an APK or an App Bundle), from per-target presets and player templates. Headless tools can run all of it from the command
-  line.
+  (an APK or an App Bundle), from per-target presets. A template export copies a ready-built
+  player; a native export builds the game's own player with its native code in it. Headless tools
+  can run all of it from the command line.
 - **Agent tooling:** an MCP host (`Sedulous.Tools.Mcp`) exposes the engine's reflection, the
   script API and project operations (import, cook, scene validation, export, health checks). The
   editor serves the same tools over HTTP for its open project, plus its pages and play in editor,
