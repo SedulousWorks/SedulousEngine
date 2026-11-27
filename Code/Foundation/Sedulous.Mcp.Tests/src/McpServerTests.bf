@@ -713,13 +713,18 @@ class McpServerTests
 		server.RegisterTool("plugins", "swaps a plugin's tools", scope SchemaBuilder().Build(), .Rebuilds,
 			new [=server] (arguments, outResult, outError) =>
 			{
+				let before = server.ToolCount;
 				Test.Assert(server.UnregisterTool("echo"));
 				for (int i < 64)
 				{
 					server.RegisterTool(scope String()..AppendF("added{}", i), "added", scope SchemaBuilder().Build(), .ReadOnly,
 						new (a, r, e) => true);
 				}
-				Test.Assert(!server.HasTool("added0"), "not yet: after this returns");
+				// The table does not move until this returns, but a name answers as it will stand:
+				// one queued to come is taken, one queued to go is free.
+				Test.Assert(server.ToolCount == before);
+				Test.Assert(server.HasTool("added0"));
+				Test.Assert(!server.HasTool("echo"));
 				return true;
 			});
 		let answer = Ask(server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"plugins\",\"arguments\":{}}}");

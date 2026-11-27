@@ -123,7 +123,19 @@ class McpServer
 			outNames.Add(new .(tool.Name));
 	}
 
-	public bool HasTool(StringView name) => FindTool(name) != null;
+	/// Whether `name` is served, as the table stands once the changes a running handler queued
+	/// apply: a plugin reloaded from a tool call removes its old tools and adds its new ones in one
+	/// handler, and a name queued to leave is free for the tool that replaces it.
+	public bool HasTool(StringView name)
+	{
+		var served = FindTool(name) != null;
+		for (let change in mPendingToolChanges)
+		{
+			if (change.Remove ? (change.Name == name) : (change.Tool.Name == name))
+				served = !change.Remove;
+		}
+		return served;
+	}
 
 	/// Removes the tool `name` (a plugin's, as it unloads); false when there is none. A call to
 	/// it in flight ends with it, its state deleted; when its transport hands it back, it is a

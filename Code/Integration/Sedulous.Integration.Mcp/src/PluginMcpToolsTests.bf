@@ -108,6 +108,12 @@ static class PluginMcpToolsTests
 			Test.Assert(info.Get("settings") != null, "still the engine's");
 		}
 
+		// Opened again while its plugin is loaded, from a tool call as an agent's reload is: the old
+		// tool leaves and the new one takes its name, though the table's changes wait for the call.
+		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+		Test.Assert(server.ToolCount == engineTools + 1);
+		delete CallOk(server, "greeter_hello", Obj());
+
 		// A server started after the plugin loaded serves it too, and leaves it as it stops.
 		{
 			let later = scope McpServer();
