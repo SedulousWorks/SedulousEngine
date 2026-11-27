@@ -27,6 +27,7 @@ using Sedulous.Run;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Run;
+using Sedulous.Script.AngelScript;
 
 namespace Sedulous.Integration.Plugins;
 
@@ -179,6 +180,84 @@ static class NativeSampleTests
 			Test.Assert(surface.Find(cSpin).Plugin.IsEmpty, "the leaked one untouched, none added");
 			host.Unload();
 		}
+	}
+
+	/// A project's own component is reached from scripts as an engine component is: with the
+	/// package enabled, a behavior gives its entity a Spin (addTo), reads it back (of), and takes it
+	/// off (removeFrom), on the surface the package published to.
+	[Test]
+	public static void AScriptReachesThePackagesSpinComponentAsAnEngineComponent()
+	{
+		AngelScriptBackend.Register();
+		let surface = scope ScriptSurface();
+		EngineScriptSurface.Populate(surface);
+		ScriptSurfaces.Register(surface);
+		defer ScriptSurfaces.Unregister(surface);
+		let engineServices = scope EnginePluginServices();
+		let entries = scope List<EnabledPlugin>();
+		defer { ClearAndDeleteItems!(entries); }
+		Entries(entries);
+		let subsystems = scope SubsystemManager();
+		let plugins = scope PluginHost(subsystems, .Player, EngineVersion.String);
+		Test.Assert(engineServices.Attach(plugins));
+		Test.Assert(plugins.AddRegistered() case .Ok);
+		plugins.Load((Span<EnabledPlugin>)entries, scope .());
+		defer plugins.Unload();
+
+		let source = """
+			class Spinner : EntityBehavior
+			{
+				Entity self;
+				float read = 0;
+				bool gone = false;
+				void onStart()
+				{
+					SpinComponent::addTo(self).TurnsPerSecond = 2.5f;
+					read = SpinComponent::of(self).TurnsPerSecond;
+					gone = SpinComponent::removeFrom(self) && (SpinComponent::of(self) is null);
+				}
+			}
+			""";
+		let host = scope BehaviorRunHost();
+		host.Scripts.Configure = new (runtime) =>
+			{
+				runtime.Bind(surface);
+				ClearAndDeleteItems!(runtime.Problems); // the binding's known gaps are not this test's
+			};
+		let runtime = host.Scripts.EnsureRuntime(AngelScriptBackend.cLanguage);
+		Test.Assert(runtime.Compile("harvest", "Spinner.as", source), "it compiles against the published Spin");
+		let record = scope BehaviorClassSource();
+		record.Language.Set(AngelScriptBackend.cLanguage);
+		record.ClassName.Set("Spinner");
+		record.Kind = .Entity;
+		record.SourceName.Set("Spinner.as");
+		record.Source.Set(source);
+		Test.Assert(ScriptHarvest.Harvest(runtime, "harvest", "Spinner", record));
+		runtime.DiscardModule("harvest");
+		let spinner = scope BehaviorClass();
+		spinner.From(record);
+
+		let run = scope RunBase("spins");
+		let scene = scope Sedulous.Scene.Scene("spins");
+		scene.SetRun(run);
+		BehaviorScene.AddBehaviorSceneManagers(scene);
+		scene.AddSystem<SpinManager>();
+		scene.GetSystem<BehaviorSystem>().SetRunHost(host);
+		let e = scene.CreateEntity("spinner");
+		let behavior = new AttachedBehavior();
+		behavior.BehaviorClass.SetDirect(spinner);
+		scene.GetSystem<BehaviorComponentManager>().Add(e).Behaviors.Add(behavior);
+		scene.Start();
+		scene.SetSimulationEnabled(true);
+		scene.Update(1.0f / 60.0f);
+		let instance = scene.GetSystem<BehaviorComponentManager>().Get(e).Behaviors[0].Instance;
+		Test.Assert(instance != null);
+		var read = ScriptValue.Nil;
+		var gone = ScriptValue.Nil;
+		Test.Assert(instance.GetProperty("read", ref read) && (Math.Abs(read.AsNumber - 2.5) < 0.0001), "addTo gave it one, of read it");
+		Test.Assert(instance.GetProperty("gone", ref gone) && gone.AsBool, "removeFrom took it off");
+		Test.Assert(!scene.GetSystem<SpinManager>().HasComponent(e));
+		scene.Stop();
 	}
 
 	/// A script using the package's own type cannot run where the project does not enable the
