@@ -669,30 +669,33 @@ class SDL3ShellTests
 		if (!fixture.Usable)
 			return;
 		let input = fixture.Shell.Input;
+		// Pads already connected to the machine hold the first numbers; the test's own come after.
+		fixture.Shell.ProcessEvents();
+		let existing = input.GamepadCount;
 		let first = AttachVirtualPad();
 		let second = AttachVirtualPad();
 		if ((first == 0) || (second == 0))
 			return; // no virtual joysticks in this SDL
 		fixture.Shell.ProcessEvents();
-		Test.Assert(input.GamepadCount == 2, scope $"{input.GamepadCount} pads");
-		let secondPad = input.GetGamepad(1);
+		Test.Assert(input.GamepadCount == existing + 2, scope $"{input.GamepadCount} pads");
+		let secondPad = input.GetGamepad(existing + 1);
 		Test.Assert(secondPad != null);
 
 		SDL3.SDL_DetachVirtualJoystick(first);
 		fixture.Shell.ProcessEvents();
-		Test.Assert(input.GetGamepad(0) == null, "its slot is empty");
-		Test.Assert(input.GetGamepad(1) === secondPad, "the other keeps its number");
-		Test.Assert(secondPad.Index == 1);
+		Test.Assert(input.GetGamepad(existing) == null, "its slot is empty");
+		Test.Assert(input.GetGamepad(existing + 1) === secondPad, "the other keeps its number");
+		Test.Assert(secondPad.Index == existing + 1);
 
 		let third = AttachVirtualPad(); // a pad plugged in takes the free slot
 		fixture.Shell.ProcessEvents();
-		Test.Assert(input.GetGamepad(0) != null, "the new pad took the free slot");
-		Test.Assert(input.GetGamepad(0).Index == 0);
-		Test.Assert(input.GamepadCount == 2);
+		Test.Assert(input.GetGamepad(existing) != null, "the new pad took the free slot");
+		Test.Assert(input.GetGamepad(existing).Index == existing);
+		Test.Assert(input.GamepadCount == existing + 2);
 
 		SDL3.SDL_DetachVirtualJoystick(second);
 		fixture.Shell.ProcessEvents();
-		Test.Assert(input.GamepadCount == 1, "trailing empty slots go");
+		Test.Assert(input.GamepadCount == existing + 1, "trailing empty slots go");
 		SDL3.SDL_DetachVirtualJoystick(third);
 		fixture.Shell.ProcessEvents();
 	}
