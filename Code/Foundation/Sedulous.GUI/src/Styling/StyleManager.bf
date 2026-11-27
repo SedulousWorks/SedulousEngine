@@ -387,6 +387,19 @@ class StyleManager
 		}
 	}
 
+	/// Styles a subtree that has just joined the tree, for an owner that must measure it before
+	/// the frame's own style pass reaches it (a popup as it opens). What that pass must still see
+	/// is left pending: a restyle of everything (a new sheet, media or fonts) and a viewport
+	/// resize, which ApplyTree consumes and which would otherwise never reach the rest of the tree.
+	public void ApplyNewSubtree(Node node)
+	{
+		let all = mAllDirty;
+		let resized = mViewportResized;
+		ApplyTree(node);
+		mAllDirty = mAllDirty || all;
+		mViewportResized = mViewportResized || resized;
+	}
+
 	/// How many widgets the last ApplyTree restyled (none in a frame where nothing changed).
 	public uint32 LastRestyleCount => mLastRestyleCount;
 	/// How many widgets it keeps a style for (a destroyed one's go at the next sweep).

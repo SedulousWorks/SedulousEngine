@@ -132,6 +132,20 @@ class GUIContext : RefCounted
 		}
 	}
 
+	/// What styles a popup's subtree as it opens, the host's (the one owning the sheet), so a popup
+	/// opened the frame its markup was built is styled before it is measured. Borrowed; null: such
+	/// a popup is measured at its markup's own sizes first.
+	public IStylePass StylePass
+	{
+		get => mStylePass;
+		set
+		{
+			mStylePass = value;
+			for (let root in mRoots)
+				root.EventDispatcher.StylePass = value;
+		}
+	}
+
 	/// The fonts its text asks for (a rich text's own faces); borrowed.
 	public IFontService FontService
 	{
@@ -397,12 +411,14 @@ class GUIContext : RefCounted
 	private Observable mActiveChanged = new .() ~ delete _;
 	private uint32 mLastBindingCount = 0;
 	private IRootPlaces mRootPlaces = null; // the host's
+	private IStylePass mStylePass = null; // the host's
 
 	// A root made in this context: it hands the root's dispatcher the places.
 	private void AddRoot(SceneRoot root)
 	{
 		mRoots.Add(root);
 		root.EventDispatcher.RootPlaces = mRootPlaces;
+		root.EventDispatcher.StylePass = mStylePass;
 	}
 
 	// A root goes: the others' drags forget it.

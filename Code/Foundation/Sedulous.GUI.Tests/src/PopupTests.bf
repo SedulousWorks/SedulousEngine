@@ -275,6 +275,82 @@ class PopupTests
 		Test.Assert(page.ChildCount == 0);
 	}
 
+	/// A host's style pass: the subtree restyled through ApplyNewSubtree, as GuiHost's does.
+	private class TestStylePass : IStylePass
+	{
+		public StyleManager Styles;
+
+		public void StyleSubtree(Node node) => Styles.ApplyNewSubtree(node);
+	}
+
+	private static PopupOptions CentredFit()
+	{
+		let options = new PopupOptions();
+		options.Centered = true;
+		options.FitContent = true;
+		return options;
+	}
+
+	/// A dialog built from markup and opened in the same frame is measured by PlacePopups before
+	/// the frame's own style pass has reached it. Without the GUI's style pass it measures at its
+	/// markup's own sizes and is placed on those: it opens small in a corner, then resizes and
+	/// re-centres in view once the pass arrives.
+	[Test]
+	public static void OneOpenedTheFrameItsMarkupWasBuiltIsStyledBeforeItIsMeasured()
+	{
+		let root = SceneFixtures.NewScene(400.0f, 300.0f);
+		defer root.ReleaseRef();
+		let sheet = scope StyleSheet();
+		CSSParser.Parse(".wide { width: 200px; height: 100px; }", sheet);
+		let styles = scope StyleManager(sheet);
+		let pass = scope TestStylePass();
+		pass.Styles = styles;
+		let d = root.EventDispatcher;
+
+		let bare = new Panel();
+		defer bare.ReleaseRef();
+		bare.AddClass("wide");
+		d.OpenPopup(root, bare, CentredFit());
+		Test.Assert(!Near(bare.Size.X, 200.0f)); // nothing styled it before it was measured
+
+		d.StylePass = pass;
+		let popup = new Panel();
+		defer popup.ReleaseRef();
+		popup.AddClass("wide");
+		d.OpenPopup(root, popup, CentredFit());
+		Test.Assert(Near(popup.Size.X, 200.0f) && Near(popup.Size.Y, 100.0f), scope $"{popup.Size}"); // its sheet's size, as it opens
+		Test.Assert(Near(popup.Position.X, 100.0f) && Near(popup.Position.Y, 100.0f), scope $"{popup.Position}"); // centred at once
+		d.StylePass = null;
+	}
+
+	/// ApplyTree consumes the flag that says everything must be restyled (a new sheet, media or
+	/// fonts). Styling a popup through it as the popup opens would swallow that, and the rest of
+	/// the tree would never see the new sheet.
+	[Test]
+	public static void StylingOneAsItOpensLeavesARestyleOfEverythingForTheFramesOwnPass()
+	{
+		let root = SceneFixtures.NewScene(400.0f, 300.0f);
+		defer root.ReleaseRef();
+		let other = new Panel();
+		defer other.ReleaseRef();
+		other.AddClass("wide");
+		root.AddChild(other);
+		let styles = scope StyleManager(scope StyleSheet());
+		styles.ApplyTree(root); // everything clean, so only a pending restyle can reach `other`
+		let sheet = scope StyleSheet();
+		CSSParser.Parse(".wide { width: 200px; }", sheet);
+		styles.StyleSheet = sheet;
+
+		let popup = new Panel();
+		defer popup.ReleaseRef();
+		popup.AddClass("wide");
+		styles.ApplyNewSubtree(popup); // as the dispatcher's pass does while the popup opens
+		root.EventDispatcher.OpenPopup(root, popup, CentredFit());
+
+		styles.ApplyTree(root); // the frame's own pass, which must still reach the rest
+		Test.Assert(Near(other.LayoutStyle.Width.Resolve(0.0f).GetValueOrDefault(-1.0f), 200.0f));
+	}
+
 	[Test]
 	public static void OneSizedByItsContentGrowsWhenItsContentDoesATooltipWhoseFontArrivesLate()
 	{

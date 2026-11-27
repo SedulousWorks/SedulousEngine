@@ -265,6 +265,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: a dialog or popup opened from markup appears at its own size and place at once, rather
+  than small in a corner and then resizing, in the editor and in a game.
 - Editor: Project > Open With This Build starts the project's editor serving MCP as the editor it
   came from does (`--mcp`, `--mcp-port`, `--mcp-allow-path`).
 - Editor: Project > Build Project works for an editor started with relative paths (`--project

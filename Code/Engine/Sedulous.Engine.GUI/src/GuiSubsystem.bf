@@ -64,6 +64,21 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	/// Declared first, so it goes last: every root holds a reference to it.
 	private GUIContext mContext = new .() ~ _.ReleaseRef();
 	private StyleManager mStyles = new .() ~ delete _;
+	/// Styles a popup's subtree as it opens, before the dispatcher measures it, so a screen or
+	/// prompt built and shown in the same frame opens at its sheet's size rather than at its
+	/// markup's and then moving.
+	private class Styling : IStylePass
+	{
+		private StyleManager mStyles; // borrowed: the subsystem's
+
+		public this(StyleManager styles)
+		{
+			mStyles = styles;
+		}
+
+		public void StyleSubtree(Node node) => mStyles.ApplyNewSubtree(node);
+	}
+	private Styling mStyling = null ~ delete _;
 	private GuiResourceProvider mResources = new .() ~ delete _;
 	/// The built-in font; the project's, when it names a default. Borrowed by the context, the
 	/// style manager and the renderer.
@@ -148,6 +163,8 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 		mDataFileSystem = dataFileSystem;
 		mContext.ResourceProvider = mResources;
 		mStyles.ResourceProvider = mResources; // the sheets' @import, url() and fonts
+		mStyling = new .(mStyles);
+		mContext.StylePass = mStyling; // a popup is styled before it is measured as it opens
 		// A script's root is its run's screen tier, the shared one with no run (the player's),
 		// asked at each call: none before OnInit makes it, nor after shutdown drops it, so a
 		// script still running then finds no root rather than a freed one.
@@ -161,6 +178,7 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 		DropTiers();
 		delete mRenderState;
 		mRenderState = null;
+		mContext.StylePass = null; // the context may outlive the pass, which goes with this
 	}
 
 	/// The GUI: its data, keymap, commands and resources. Named apart from

@@ -173,6 +173,38 @@ class GuiHost
 		}
 	}
 
+	/// Styles a subtree when the GUI asks, so a popup opened the frame its markup was built is
+	/// measured at its sheet's sizes rather than at the markup's own: with the pane's own styles
+	/// when it has them (another GUI's), else the host's, so a subtree is resolved against the
+	/// sheet its root is drawn with.
+	private class Styling : IStylePass
+	{
+		private GuiHost mHost; // borrowed: the host owns it
+
+		public this(GuiHost host)
+		{
+			mHost = host;
+		}
+
+		public void StyleSubtree(Node node)
+		{
+			let root = node.RootNode;
+			for (let attached in mHost.mAttached)
+			{
+				for (let pane in attached.Data.Panes)
+				{
+					if (pane.Root !== root)
+						continue;
+					let styles = (pane.Styles != null) ? pane.Styles : mHost.mStyles;
+					styles.MediaContext = pane.Root.MediaContext;
+					styles.ApplyNewSubtree(node);
+					return;
+				}
+			}
+			mHost.mStyles.ApplyNewSubtree(node); // a root the host does not hold: its own sheet
+		}
+	}
+
 	// What GuiOffscreen draws with (the C++ friend): the device, shaders, fonts, baker and clear.
 	internal GraphicsDevice mDevice; // borrowed
 	private Sedulous.Shell.IShell mShell; // borrowed
@@ -180,6 +212,7 @@ class GuiHost
 	internal VgShaderSet mShaders; // borrowed modules
 	private GUIContext mContext = new .() ~ _.ReleaseRef();
 	private StyleManager mStyles = new .() ~ delete _;
+	private Styling mStyling = null ~ delete _;
 	private ShellClipboard mClipboard = null ~ delete _;
 	private Sedulous.Shell.InputRouter mRouter = null ~ delete _;
 	private Sedulous.Input.InputKindTracker mInputKind = new .() ~ delete _; // the host's, from the shell's devices
@@ -218,6 +251,8 @@ class GuiHost
 		mPlaces = new .(this);
 		mContext.FontService = fonts;
 		mContext.RootPlaces = mPlaces; // a drag goes on from window to window
+		mStyling = new .(this);
+		mContext.StylePass = mStyling; // a popup is styled before it is measured as it opens
 		mStyles.FontService = fonts;
 		mClipboard = new .(shell);
 		mRouter = new .(shell.Input);
@@ -239,6 +274,7 @@ class GuiHost
 	public ~this()
 	{
 		mContext.RootPlaces = null;
+		mContext.StylePass = null;
 		for (var hosted in ref mContents)
 			Unbind(ref hosted);
 		mContents.Clear();

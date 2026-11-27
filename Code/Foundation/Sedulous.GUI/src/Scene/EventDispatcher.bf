@@ -141,6 +141,16 @@ interface IRootPlaces
 	bool ToScreen(EventDispatcher dispatcher, Float2 local, out Float2 screen);
 }
 
+/// Resolves a sheet over a subtree on demand, supplied by the host that owns the styles. A popup
+/// is measured as it opens, so one whose markup was built this frame would otherwise be measured
+/// before any style pass had reached it: at the markup's own sizes and with no font, then again
+/// once the frame's style pass arrives, opening small in a corner and then resizing in view.
+interface IStylePass
+{
+	/// Styles the subtree under `node`, as the frame's own style pass does.
+	void StyleSubtree(Node node);
+}
+
 class EventDispatcher
 {
 	/// A finger down: its id, where it went down and where it is now (device pixels).
@@ -1170,6 +1180,14 @@ class EventDispatcher
 		set => mRootPlaces = value;
 	}
 
+	/// What styles a popup's subtree as it opens (its GUIContext's, set by the host); null: a popup
+	/// built this frame is measured at its markup's own sizes first. Borrowed.
+	public IStylePass StylePass
+	{
+		get => mStylePass;
+		set => mStylePass = value;
+	}
+
 	/// The dispatcher whose root a drag from here is over now (its own, or another root's of the
 	/// GUI); null while it is over none (outside every root) or no drag goes.
 	public EventDispatcher DragOver => (mDragActive && !mDragOutside) ? mDragOver : null;
@@ -1392,6 +1410,13 @@ class EventDispatcher
 		popup.InTopLayer = true;
 		popup.RouteStop = options.Modal;
 		mPopups.Add(entry);
+		// Styled before PlacePopups measures it: a popup whose markup was built this frame has been
+		// styled by nothing yet, so it would measure at the markup's own sizes and with no font, be
+		// placed on that, and be measured again once the frame's style pass arrives. Joining the
+		// tree leaves it style-dirty whether or not it was open before, so this is the restyle that
+		// pass would have done, run early; the pass then finds the subtree clean.
+		if (mStylePass != null)
+			mStylePass.StyleSubtree(popup);
 		PlacePopups();
 		popup.Enter(); // the sheet's entrance plays (`:entering`), each time it opens
 		if (focusing)
@@ -3559,6 +3584,7 @@ class EventDispatcher
 	private float mDragHoverOpenDelay = 0.6f;
 	private Node mDragRestNode = null; // compared, never followed
 	private IRootPlaces mRootPlaces = null; // the GUI's (its host's); borrowed
+	private IStylePass mStylePass = null; // the GUI's (its host's); borrowed
 	private EventDispatcher mDragOver = null; // the root's a drag is over (this, or another root's)
 	private Float2 mDragOverAt = .(); // the pointer in that root
 	private bool mDragOutside = false; // over no root
