@@ -31,8 +31,9 @@ struct Handle<TTag> : IHashable, IEquatable<Handle<TTag>>
 	public static Self Invalid => .();
 
 	/// Assigned by a pool once; says nothing of whether its value is still there (the pool's Get
-	/// and IsLive answer that).
-	public bool IsValid => Index != cInvalidIndex;
+	/// and IsLive answer that). By the generation, which a pool never makes 0 (its id is 1 to
+	/// 255): a handle zeroed as a field, an array element or a `default` is invalid too.
+	public bool IsValid => Generation != 0;
 	/// The id of the pool that made it (1 to 255).
 	public uint32 PoolId => Generation >> HandlePoolIds.cPoolIdShift;
 	/// Its slot's count when it was made.

@@ -42,6 +42,12 @@ class HandlePoolTests
 
 		Test.Assert(pool.Get(ThingHandle.Invalid) == null);
 		Test.Assert(pool.Get(ThingHandle()) == null);
+		// Zeroed, as a field, an array element or a default is: invalid, though its slot is 0.
+		Test.Assert(!default(ThingHandle).IsValid);
+		Test.Assert(!ThingHandle.Invalid.IsValid);
+		Test.Assert(pool.Get(default(ThingHandle)) == null);
+		let first = pool.Allocate(1);
+		Test.Assert(pool.Get(.(first.Index, 0)) == null);
 		Test.Assert(pool.Get(ThingHandle(c.Index, 0)) == null); // count 0 is never a live one
 	}
 
