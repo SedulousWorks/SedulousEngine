@@ -19,10 +19,10 @@ class TerrainSplatTextureCache
 		/// The raster's UID, never its address.
 		public uint64 Key = 0;
 		public uint64 Version = 0;
-		public ITexture WeightTexture = null;
-		public ITextureView WeightView = null;
-		public ITexture IndexTexture = null;
-		public ITextureView IndexView = null;
+		public TextureHandle WeightTexture = .Invalid;
+		public TextureViewHandle WeightView = .Invalid;
+		public TextureHandle IndexTexture = .Invalid;
+		public TextureViewHandle IndexView = .Invalid;
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
@@ -48,7 +48,7 @@ class TerrainSplatTextureCache
 			if (entry.Key != weights.Uid)
 				continue;
 
-			if ((entry.Version == version) && (entry.WeightView != null))
+			if ((entry.Version == version) && (entry.WeightView.IsValid))
 				return .(entry.WeightView, entry.IndexView);
 
 			RetireOrDestroy(device, entry);
@@ -87,10 +87,10 @@ class TerrainSplatTextureCache
 	}
 
 	private static bool BuildOne(IDevice device, uint32 width, uint32 height, TextureFormat format,
-		Span<uint8> pixels, StringView label, out ITexture outTexture, out ITextureView outView)
+		Span<uint8> pixels, StringView label, out TextureHandle outTexture, out TextureViewHandle outView)
 	{
-		outTexture = null;
-		outView = null;
+		outTexture = .Invalid;
+		outView = .Invalid;
 
 		var textureDesc = TextureDesc();
 		textureDesc.Format = format;
@@ -109,7 +109,7 @@ class TerrainSplatTextureCache
 		{
 			var owned = texture;
 			device.DestroyTexture(ref owned);
-			outTexture = null;
+			outTexture = .Invalid;
 			return false;
 		}
 		outView = view;
@@ -167,21 +167,21 @@ class TerrainSplatTextureCache
 		mRetire.Retire(entry.IndexView);
 		mRetire.Retire(entry.IndexTexture);
 
-		entry.WeightView = null;
-		entry.WeightTexture = null;
-		entry.IndexView = null;
-		entry.IndexTexture = null;
+		entry.WeightView = .Invalid;
+		entry.WeightTexture = .Invalid;
+		entry.IndexView = .Invalid;
+		entry.IndexTexture = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)
 	{
-		if (entry.WeightView != null)
+		if (entry.WeightView.IsValid)
 			device.DestroyTextureView(ref entry.WeightView);
-		if (entry.WeightTexture != null)
+		if (entry.WeightTexture.IsValid)
 			device.DestroyTexture(ref entry.WeightTexture);
-		if (entry.IndexView != null)
+		if (entry.IndexView.IsValid)
 			device.DestroyTextureView(ref entry.IndexView);
-		if (entry.IndexTexture != null)
+		if (entry.IndexTexture.IsValid)
 			device.DestroyTexture(ref entry.IndexTexture);
 	}
 }

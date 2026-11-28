@@ -77,13 +77,13 @@ static class VGSceneRenderer
 			return null;
 		defer device.DestroyTextureView(ref targetView);
 
-		ITexture msaa = null;
-		ITextureView msaaView = null;
+		TextureHandle msaa = .Invalid;
+		TextureViewHandle msaaView = .Invalid;
 		defer
 		{
-			if (msaaView != null)
+			if (msaaView.IsValid)
 				device.DestroyTextureView(ref msaaView);
-			if (msaa != null)
+			if (msaa.IsValid)
 				device.DestroyTexture(ref msaa);
 		}
 
@@ -146,16 +146,16 @@ static class VGSceneRenderer
 		renderer.RenderLayers(encoder, 0, slice);
 
 		encoder.TransitionTexture(target, .Undefined, .RenderTarget);
-		if (msaa != null)
+		if (msaa.IsValid)
 			encoder.TransitionTexture(msaa, .Undefined, .RenderTarget);
 		encoder.TransitionTexture(depthStencil, .Undefined, .DepthStencilWrite);
 
 		var color = ColorAttachment();
-		color.View = (msaaView != null) ? msaaView : targetView;
-		color.ResolveTarget = (msaaView != null) ? targetView : null;
+		color.View = (msaaView.IsValid) ? msaaView : targetView;
+		color.ResolveTarget = (msaaView.IsValid) ? targetView : TextureViewHandle.Invalid;
 		color.LoadOp = .Clear;
 		// The multisampled samples are not wanted after the resolve.
-		color.StoreOp = (msaaView != null) ? .DontCare : .Store;
+		color.StoreOp = (msaaView.IsValid) ? .DontCare : .Store;
 		color.ClearValue = ClearColor.Black;
 
 		var depth = DepthStencilAttachment();

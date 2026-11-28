@@ -65,9 +65,9 @@ interface IDevice
 	// ---- creation ----
 
 	Result<BufferHandle> CreateBuffer(BufferDesc desc);
-	Result<ITexture> CreateTexture(TextureDesc desc);
-	Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc);
-	Result<ISampler> CreateSampler(SamplerDesc desc);
+	Result<TextureHandle> CreateTexture(TextureDesc desc);
+	Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc);
+	Result<SamplerHandle> CreateSampler(SamplerDesc desc);
 	Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc);
 	Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc);
 	Result<IBindGroup> CreateBindGroup(BindGroupDesc desc);
@@ -100,15 +100,28 @@ interface IDevice
 	/// during the mapping, and Unmap then only closes the mapping.
 	void FlushRange(BufferHandle buffer, uint64 offset, uint64 size);
 
+	// ---- textures, views and samplers ----
+
+	/// What the texture was created with; null for a stale handle.
+	TextureDesc* Describe(TextureHandle texture);
+	/// What the view was created with; null for a stale handle.
+	TextureViewDesc* Describe(TextureViewHandle view);
+	/// The texture a view is of; invalid for a stale handle.
+	TextureHandle TextureOf(TextureViewHandle view);
+	/// What the sampler was created with; null for a stale handle.
+	SamplerDesc* Describe(SamplerHandle sampler);
+
 	// ---- destruction ----
 
 	/// The handle (and every copy of it) is stale at once; the buffer is freed when the GPU can
 	/// no longer use it: once every recording begun before the destroy has been submitted or
 	/// discarded, and those submissions have completed.
 	void DestroyBuffer(ref BufferHandle buffer);
-	void DestroyTexture(ref ITexture texture);
-	void DestroyTextureView(ref ITextureView view);
-	void DestroySampler(ref ISampler sampler);
+	/// As DestroyBuffer. A view stays usable while its texture is retired; a texture destroyed
+	/// before its views is freed once the GPU is done with it, and the views then name nothing.
+	void DestroyTexture(ref TextureHandle texture);
+	void DestroyTextureView(ref TextureViewHandle view);
+	void DestroySampler(ref SamplerHandle sampler);
 	void DestroyShaderModule(ref IShaderModule module);
 	void DestroyBindGroupLayout(ref IBindGroupLayout layout);
 	void DestroyBindGroup(ref IBindGroup group);

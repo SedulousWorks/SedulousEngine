@@ -7,7 +7,7 @@ namespace Sedulous.Render;
 struct ShadowBinding
 {
 	/// The cascade depth ARRAY, holding every view's layers.
-	public ITextureView SampleView = null;
+	public TextureViewHandle SampleView = .Invalid;
 	/// Declared as a read, which orders the cascade writes ahead of the shading.
 	public RGHandle Handle = .Invalid;
 
@@ -27,7 +27,7 @@ struct ShadowBinding
 
 	public this() {}
 
-	public bool HasCascades => Valid && (SampleView != null);
+	public bool HasCascades => Valid && (SampleView.IsValid);
 
 	/// True whenever the cascade map EXISTS this frame, even for a view whose scene has no
 	/// directional caster.
@@ -35,5 +35,5 @@ struct ShadowBinding
 	/// The set is bound frame globally and the shader samples it unconditionally, so EVERY
 	/// pass has to declare the read: one that does not executes against layers another view's
 	/// cascade pass has just left in an attachment layout.
-	public bool MapBound => SampleView != null;
+	public bool MapBound => SampleView.IsValid;
 }

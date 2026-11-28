@@ -13,11 +13,11 @@ class CutoutTexture
 	private const uint32 cCell = 8;
 
 	private IDevice mDevice = null;
-	private ITexture mTexture = null;
-	private ITextureView mView = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mView = .Invalid;
 
 	/// Null when the upload failed, in which case the masked demo is skipped.
-	public ITextureView View => mView;
+	public TextureViewHandle View => mView;
 
 	public this(IDevice device)
 	{
@@ -84,9 +84,9 @@ class CutoutTexture
 		if (mDevice == null)
 			return;
 
-		if (mView != null)
+		if (mView.IsValid)
 			mDevice.DestroyTextureView(ref mView);
-		if (mTexture != null)
+		if (mTexture.IsValid)
 			mDevice.DestroyTexture(ref mTexture);
 		mDevice = null;
 	}

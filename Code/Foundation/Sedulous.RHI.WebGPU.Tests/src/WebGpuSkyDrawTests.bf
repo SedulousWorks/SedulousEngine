@@ -51,7 +51,7 @@ class WebGpuSkyDrawTests
 		// declares Sampled anyway.
 		depthDesc.Usage = .DepthStencil | .Sampled;
 		var depthTexture = device.CreateTexture(depthDesc).GetValueOrDefault();
-		Test.Assert(depthTexture != null);
+		Test.Assert(depthTexture.IsValid);
 
 		var depthViewDesc = TextureViewDesc();
 		depthViewDesc.Format = .Depth32Float;
@@ -71,7 +71,7 @@ class WebGpuSkyDrawTests
 		velocityViewDesc.Dimension = .Texture2D;
 		var velocityView = device
 			.CreateTextureView(velocityTexture, velocityViewDesc).GetValueOrDefault();
-		Test.Assert(velocityView != null);
+		Test.Assert(velocityView.IsValid);
 
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cSkyWgsl.Ptr, cSkyWgsl.Length);

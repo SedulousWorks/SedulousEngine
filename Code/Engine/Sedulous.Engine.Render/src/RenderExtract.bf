@@ -464,13 +464,13 @@ static class RenderExtract
 
 	/// The view a sprite or decal draws with: the runtime override WINS, and otherwise the
 	/// cooked product behind the reference. Null means there is nothing to draw yet.
-	private static ITextureView ResolveView(ITextureView over, Ref<Texture> asset)
+	private static TextureViewHandle ResolveView(TextureViewHandle over, Ref<Texture> asset)
 	{
-		if (over != null)
+		if (over.IsValid)
 			return over;
 
 		let product = asset.Get;
-		return (product != null) ? product.View : null;
+		return (product != null) ? product.View : TextureViewHandle.Invalid;
 	}
 
 	/// Fills the snapshot with one record per visible sprite. Serial, because sprites are few.
@@ -490,7 +490,7 @@ static class RenderExtract
 					return;
 
 				let view = ResolveView(component.Texture, component.TextureAsset);
-				if (view == null)
+				if (!view.IsValid)
 					return;
 
 				let data = outScene.Add<SpriteRenderData>();
@@ -540,7 +540,7 @@ static class RenderExtract
 					return;
 
 				let view = ResolveView(component.Texture, component.TextureAsset);
-				if (view == null)
+				if (!view.IsValid)
 					return;
 
 				var instance = DecalInstance();
@@ -558,9 +558,10 @@ static class RenderExtract
 
 	/// Whether a camera can draw into `texture`, which it does as a colour attachment: an imported
 	/// image (sampled only) or a depth texture is refused, as every backend would refuse the pass.
-	public static bool CanRenderInto(ITexture texture)
+	public static bool CanRenderInto(IDevice device, TextureHandle texture)
 	{
-		return texture.Desc.Usage.HasFlag(.RenderTarget) && !TextureFormats.IsDepthFormat(texture.Desc.Format);
+		let desc = (device != null) ? device.Describe(texture) : null;
+		return (desc != null) && desc.Usage.HasFlag(.RenderTarget) && !TextureFormats.IsDepthFormat(desc.Format);
 	}
 
 	/// The first unrenderable target is logged.
@@ -578,9 +579,9 @@ static class RenderExtract
 		cameras.ForEach(scope [&] (component, entity) =>
 			{
 				let target = component.Target.Get;
-				if ((target == null) || (target.GpuTexture == null) || !scene.IsEffectivelyActive(entity))
+				if ((target == null) || (!target.GpuTexture.IsValid) || !scene.IsEffectivelyActive(entity))
 					return;
-				if (!CanRenderInto(target.GpuTexture))
+				if (!CanRenderInto(target.Device, target.GpuTexture))
 				{
 					if (!sUnrenderableTargetLogged)
 					{

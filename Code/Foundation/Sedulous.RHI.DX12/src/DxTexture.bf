@@ -26,7 +26,8 @@ class DxTexture : ITexture
 	private bool mOwnsResource = true;
 
 	public TextureDesc Desc => mDesc;
-	public ResourceState InitialState { get; set; } = .Undefined;
+	/// The device's Describe answers this.
+	public TextureDesc* DescPtr => &mDesc;
 	public ID3D12Resource* Handle => mResource;
 	public bool OwnsResource => mOwnsResource;
 

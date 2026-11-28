@@ -23,7 +23,7 @@ interface IScreenRenderer
 	/// `safeArea` is the window's safe area (ScreenOverlayView.SafeArea), empty for all of it.
 	/// `preRotation` is how the target's content is turned from the window's picture
 	/// (ScreenOverlayView.PreRotation); `width` and `height` stay the target's.
-	void RenderOverlays(ICommandEncoder encoder, ITextureView target, TextureFormat targetFormat,
-		uint32 width, uint32 height, uint32 frameIndex, ITextureView encodedTarget = null, Rectangle safeArea = .(),
+	void RenderOverlays(ICommandEncoder encoder, TextureViewHandle target, TextureFormat targetFormat,
+		uint32 width, uint32 height, uint32 frameIndex, TextureViewHandle encodedTarget = .Invalid, Rectangle safeArea = .(),
 		ContentRotation preRotation = .None);
 }

@@ -172,7 +172,7 @@ class ParticleEffectCookTests
 		// ...and the factory bound it to a live proxy that a hot reload would follow.
 		let texture = resource.SystemTexture(0);
 		Test.Assert(texture.Get != null);
-		Test.Assert(texture.Get.GpuTexture != null);
+		Test.Assert(texture.Get.GpuTexture.IsValid);
 	}
 
 	/// Its builder's version moved with the product's (each system its sub-emitters), which is what

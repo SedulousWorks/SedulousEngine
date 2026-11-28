@@ -22,15 +22,15 @@ class ValidationFixture
 	// The null backend does not track what it creates, so an undestroyed resource is a leak;
 	// the validation layer only REPORTS live ones, which is a diagnostic rather than a sweep.
 	private List<BufferHandle> mBuffers = new .() ~ delete _;
-	private List<ITexture> mTextures = new .() ~ delete _;
-	private List<ITextureView> mViews = new .() ~ delete _;
+	private List<TextureHandle> mTextures = new .() ~ delete _;
+	private List<TextureViewHandle> mViews = new .() ~ delete _;
 	private List<ICommandPool> mPools = new .() ~ delete _;
 	private List<IShaderModule> mModules = new .() ~ delete _;
 	private List<IRenderPipeline> mRenderPipelines = new .() ~ delete _;
 	private List<IComputePipeline> mComputePipelines = new .() ~ delete _;
 	private List<IFence> mFences = new .() ~ delete _;
 	private List<IPipelineLayout> mPipelineLayouts = new .() ~ delete _;
-	private List<ISampler> mSamplers = new .() ~ delete _;
+	private List<SamplerHandle> mSamplers = new .() ~ delete _;
 	private List<IBindGroup> mBindGroups = new .() ~ delete _;
 	private List<IBindGroupLayout> mBindGroupLayouts = new .() ~ delete _;
 
@@ -106,15 +106,15 @@ class ValidationFixture
 	// ---- Handing a resource over, for what a test creates itself ----
 
 	public BufferHandle Own(BufferHandle x) { if (x.IsValid) mBuffers.Add(x); return x; }
-	public ITexture Own(ITexture x) { if (x != null) mTextures.Add(x); return x; }
-	public ITextureView Own(ITextureView x) { if (x != null) mViews.Add(x); return x; }
+	public TextureHandle Own(TextureHandle x) { if (x.IsValid) mTextures.Add(x); return x; }
+	public TextureViewHandle Own(TextureViewHandle x) { if (x.IsValid) mViews.Add(x); return x; }
 	public ICommandPool Own(ICommandPool x) { if (x != null) mPools.Add(x); return x; }
 	public IShaderModule Own(IShaderModule x) { if (x != null) mModules.Add(x); return x; }
 	public IRenderPipeline Own(IRenderPipeline x) { if (x != null) mRenderPipelines.Add(x); return x; }
 	public IComputePipeline Own(IComputePipeline x) { if (x != null) mComputePipelines.Add(x); return x; }
 	public IFence Own(IFence x) { if (x != null) mFences.Add(x); return x; }
 	public IPipelineLayout Own(IPipelineLayout x) { if (x != null) mPipelineLayouts.Add(x); return x; }
-	public ISampler Own(ISampler x) { if (x != null) mSamplers.Add(x); return x; }
+	public SamplerHandle Own(SamplerHandle x) { if (x.IsValid) mSamplers.Add(x); return x; }
 	public IBindGroup Own(IBindGroup x) { if (x != null) mBindGroups.Add(x); return x; }
 	public IBindGroupLayout Own(IBindGroupLayout x) { if (x != null) mBindGroupLayouts.Add(x); return x; }
 
@@ -129,13 +129,13 @@ class ValidationFixture
 		return .Invalid;
 	}
 
-	public ITexture MakeTexture()
+	public TextureHandle MakeTexture()
 	{
 		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64);
 		textureDesc.Label = "ValidationFixture.MakeTexture";
 		if (Device.CreateTexture(textureDesc) case .Ok(let t))
 			return Own(t);
-		return null;
+		return .Invalid;
 	}
 
 	/// An open render pass with one valid colour attachment, which is what most of the

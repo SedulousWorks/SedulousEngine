@@ -39,6 +39,13 @@ class DxSwapChain : ISwapChain
 	private List<DxTexture> mTextures = new .() ~ DeleteContainerAndItems!(_);
 	private List<DxTextureView> mViews = new .() ~ DeleteContainerAndItems!(_);
 	private List<DxTextureView> mAlternateViews = new .() ~ DeleteContainerAndItems!(_);
+	/// The back buffers' handles: in the device's tables while the chain holds them, taken back
+	/// out (not retired) as it lets them go, since they are the chain's own.
+	private List<TextureHandle> mTextureHandles = new .() ~ delete _;
+	private List<TextureViewHandle> mViewHandles = new .() ~ delete _;
+	private List<TextureViewHandle> mAlternateViewHandles = new .() ~ delete _;
+	/// The device's tables, BORROWED; set before Initialize.
+	public DxTables Tables;
 
 	private DxDescriptorHeapAllocator mSrvHeap = null; // none owned, all the device's
 	private DxDescriptorHeapAllocator mRtvHeap = null;
@@ -50,18 +57,18 @@ class DxSwapChain : ISwapChain
 	public uint32 BufferCount => mBufferCount;
 	public uint32 CurrentImageIndex => mCurrentIndex;
 
-	public ITexture CurrentTexture =>
-		((int)mCurrentIndex < mTextures.Count) ? mTextures[(int)mCurrentIndex] : null;
+	public TextureHandle CurrentTexture =>
+		((int)mCurrentIndex < mTextureHandles.Count) ? mTextureHandles[(int)mCurrentIndex] : .Invalid;
 
-	public ITextureView CurrentTextureView =>
-		((int)mCurrentIndex < mViews.Count) ? mViews[(int)mCurrentIndex] : null;
+	public TextureViewHandle CurrentTextureView =>
+		((int)mCurrentIndex < mViewHandles.Count) ? mViewHandles[(int)mCurrentIndex] : .Invalid;
 
 	public TextureFormat AlternateViewFormat => mAlternate;
 	/// A desktop window is presented as it stands.
 	public Sedulous.Core.ContentRotation PreRotation => .None;
 
-	public ITextureView CurrentAlternateTextureView =>
-		((int)mCurrentIndex < mAlternateViews.Count) ? mAlternateViews[(int)mCurrentIndex] : null;
+	public TextureViewHandle CurrentAlternateTextureView =>
+		((int)mCurrentIndex < mAlternateViewHandles.Count) ? mAlternateViewHandles[(int)mCurrentIndex] : .Invalid;
 
 	public Result<void> Initialize(ID3D12Device* device, IDXGIFactory4* factory,
 		ID3D12CommandQueue* gfxQueue, DxSurface surface, SwapChainDesc d,
@@ -210,6 +217,8 @@ class DxSwapChain : ISwapChain
 			// InitializeFromExisting took its own reference, so this one goes.
 			resource.Release();
 			mTextures.Add(tex);
+			let textureHandle = Tables.Textures.Add(tex);
+			mTextureHandles.Add(textureHandle);
 
 			let view = new DxTextureView();
 			TextureViewDesc vd = .();
@@ -217,16 +226,18 @@ class DxSwapChain : ISwapChain
 			vd.Dimension = .Texture2D;
 			vd.MipLevelCount = 1;
 			vd.ArrayLayerCount = 1;
-			view.Initialize(mD3dDevice, tex, vd, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
+			view.Initialize(mD3dDevice, tex, textureHandle, vd, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
 			mViews.Add(view);
+			mViewHandles.Add(Tables.Views.Add(view));
 
 			if (mAlternate != .Undefined)
 			{
 				let alternate = new DxTextureView();
 				var ad = vd;
 				ad.Format = mAlternate;
-				alternate.Initialize(mD3dDevice, tex, ad, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
+				alternate.Initialize(mD3dDevice, tex, textureHandle, ad, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
 				mAlternateViews.Add(alternate);
+				mAlternateViewHandles.Add(Tables.Views.Add(alternate));
 			}
 		}
 
@@ -235,6 +246,19 @@ class DxSwapChain : ISwapChain
 
 	private void ReleaseBackBuffers()
 	{
+		// Out of the device's tables first: the handles go stale, the objects are freed here.
+		if (Tables != null)
+		{
+			for (int i < mViewHandles.Count)
+				Tables.Views.Remove(ref mViewHandles[i]);
+			for (int i < mAlternateViewHandles.Count)
+				Tables.Views.Remove(ref mAlternateViewHandles[i]);
+			for (int i < mTextureHandles.Count)
+				Tables.Textures.Remove(ref mTextureHandles[i]);
+		}
+		mViewHandles.Clear();
+		mAlternateViewHandles.Clear();
+		mTextureHandles.Clear();
 		// Views first: each holds descriptor slots cut against its texture.
 		for (let v in mViews)
 			v.Cleanup();

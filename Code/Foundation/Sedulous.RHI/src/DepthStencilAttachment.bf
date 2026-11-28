@@ -6,7 +6,7 @@ namespace Sedulous.RHI;
 /// and preserves the other.
 struct DepthStencilAttachment
 {
-	public ITextureView View = null;
+	public TextureViewHandle View = .Invalid;
 
 	public LoadOp DepthLoadOp = .Clear;
 	public StoreOp DepthStoreOp = .Store;

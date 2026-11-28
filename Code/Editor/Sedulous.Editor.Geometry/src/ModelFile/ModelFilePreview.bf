@@ -684,7 +684,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 		let allMaterials = !model.ImportMaterials;
 		let allTextures = !model.ImportTextures;
 		let droppedMaterials = scope List<Object>();
-		let droppedTextures = scope List<ITextureView>();
+		let droppedTextures = scope List<TextureViewHandle>();
 		int texturesFound = 0; // left out and found, drawn on the GPU or not (a test has no device)
 		for (let entry in model.Selection.Entries)
 		{
@@ -701,7 +701,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 				{
 					texturesFound++;
 					let texture = found.Product as Sedulous.Texture.Resource.Texture;
-					if ((texture != null) && (texture.View != null))
+					if ((texture != null) && (texture.View.IsValid))
 						droppedTextures.Add(texture.View);
 				}
 			}
@@ -772,7 +772,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 
 	/// `material` without the textures the import leaves out (every one when `all`), as a copy made
 	/// once per change (ours); null when it uses none of them.
-	private Sedulous.Materials.Material Without(Sedulous.Materials.Material material, bool all, List<ITextureView> dropped)
+	private Sedulous.Materials.Material Without(Sedulous.Materials.Material material, bool all, List<TextureViewHandle> dropped)
 	{
 		for (let made in mStripped)
 		{
@@ -783,8 +783,8 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 		for (int i < material.PropertyCount)
 		{
 			let property = material.GetProperty(i);
-			let texture = property.IsTexture ? material.GetDefaultTexture(i) : null;
-			if (texture == null)
+			let texture = property.IsTexture ? material.GetDefaultTexture(i) : TextureViewHandle.Invalid;
+			if (!texture.IsValid)
 				continue;
 			bool drop = all;
 			for (let each in dropped)
@@ -793,7 +793,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 				continue;
 			if (copy == null)
 				copy = material.Clone();
-			copy.SetDefaultTexture(property.Name, null); // drawn with the renderer's plain fallback
+			copy.SetDefaultTexture(property.Name, .Invalid); // drawn with the renderer's plain fallback
 		}
 		mStripped.Add((material, copy));
 		return copy;

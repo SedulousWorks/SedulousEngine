@@ -57,7 +57,7 @@ struct ViewPostConfig
 	/// Display referred grading through a strip lookup table, applied after the tone map.
 	/// The resolved view and its identity, which change detection keys on rather than on the
 	/// pointer; null is no grading.
-	public ITextureView GradingLut = null;
+	public TextureViewHandle GradingLut = .Invalid;
 	public uint64 GradingLutUid = 0;
 	/// The slice count, sixteen for a two hundred and fifty six by sixteen strip. Zero is off.
 	public float GradingLutSize = 0.0f;

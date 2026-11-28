@@ -9,8 +9,8 @@ struct BindGroupEntry
 	public BufferHandle Buffer = .Invalid;
 	public uint64 BufferOffset = 0;
 	public uint64 BufferSize = 0;
-	public ITextureView TextureView = null;
-	public ISampler Sampler = null;
+	public TextureViewHandle TextureView = .Invalid;
+	public SamplerHandle Sampler = .Invalid;
 	public IAccelStruct AccelStruct = null;
 
 	public this() {}
@@ -24,14 +24,14 @@ struct BindGroupEntry
 		return e;
 	}
 
-	public static BindGroupEntry TextureEntry(ITextureView view)
+	public static BindGroupEntry TextureEntry(TextureViewHandle view)
 	{
 		var e = BindGroupEntry();
 		e.TextureView = view;
 		return e;
 	}
 
-	public static BindGroupEntry SamplerEntry(ISampler sampler)
+	public static BindGroupEntry SamplerEntry(SamplerHandle sampler)
 	{
 		var e = BindGroupEntry();
 		e.Sampler = sampler;

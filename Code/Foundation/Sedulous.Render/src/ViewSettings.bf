@@ -26,7 +26,7 @@ struct ViewSettings
 	/// and null means the host manages it, in which case the graph touches no barrier at all.
 	/// The final state is where the graph leaves it: the render target state to present from,
 	/// or a read state for an offscreen target the caller then samples or blits.
-	public ITexture TargetTexture = null;
+	public TextureHandle TargetTexture = .Invalid;
 	public ResourceState TargetCurrentState = .RenderTarget;
 	public ResourceState TargetFinalState = .RenderTarget;
 

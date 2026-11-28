@@ -166,7 +166,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset = 0)
 	{
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
 		if ((dxBuf == null) || (slot >= 8))
 			return;
 
@@ -186,7 +186,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset = 0)
 	{
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
 		if (dxBuf == null)
 			return;
 
@@ -248,7 +248,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
 		if ((dxBuf == null) || (mCtx.DrawSig == null))
 			return;
 
@@ -266,7 +266,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
 		if ((dxBuf == null) || (mCtx.DrawIndexedSig == null))
 			return;
 
@@ -330,7 +330,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
 		if ((dxBuf == null) || (mCtx.DispatchMeshSig == null))
 			return;
 
@@ -346,8 +346,8 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint64 countOffset, uint32 maxDrawCount, uint32 stride)
 	{
 		mCtx.Counters?.Draws(maxDrawCount); // the count is on the GPU: at most this many
-		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
-		let dxCountBuf = DxBuffers.LookUp(mCtx.Buffers, countBuffer);
+		let dxBuf = DxTables.LookUp(mCtx.Tables, buffer);
+		let dxCountBuf = DxTables.LookUp(mCtx.Tables, countBuffer);
 		if ((dxBuf == null) || (dxCountBuf == null) || (mCtx.DispatchMeshSig == null))
 			return;
 
@@ -393,13 +393,15 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 			if (ca.ResolveTarget == null)
 				continue;
 
-			let srcView = ca.View as DxTextureView;
-			let dstView = ca.ResolveTarget as DxTextureView;
+			let srcView = DxTables.LookUp(mCtx.Tables, ca.View);
+			let dstView = DxTables.LookUp(mCtx.Tables, ca.ResolveTarget);
 			if ((srcView == null) || (dstView == null))
 				continue;
 
-			let srcTex = srcView.DxTextureHandle;
-			let dstTex = dstView.DxTextureHandle;
+			let srcTex = DxTables.LookUp(mCtx.Tables, srcView.Texture);
+			let dstTex = DxTables.LookUp(mCtx.Tables, dstView.Texture);
+			if ((srcTex == null) || (dstTex == null))
+				continue;
 
 			var format = srcView.Format;
 			if (format == .Undefined)

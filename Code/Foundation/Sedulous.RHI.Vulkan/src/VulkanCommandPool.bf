@@ -195,7 +195,7 @@ class VulkanCommandPool : ICommandPool
 		if (mBundleRecording == 0)
 			mBundleRecording = BeginRecording();
 		let encoder = new VulkanRenderBundleEncoder();
-		encoder.Buffers = mOwner?.Buffers;
+		encoder.Tables = mOwner?.Tables;
 		if (encoder.Initialize(mDevice, secondary, desc, mInheritedStatistics) case .Err)
 		{
 			delete encoder;

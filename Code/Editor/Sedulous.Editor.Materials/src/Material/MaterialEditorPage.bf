@@ -85,7 +85,7 @@ class MaterialEditorPage : AssetObjectPage
 	/// Retained proxies of the textures the preview material captured, and the views it captured
 	/// them at; a view change (a late cook, a reload) rebuilds the material.
 	private List<Proxy<Texture>> mPreviewTextures = new .() ~ delete _;
-	private List<ITextureView> mPreviewTextureViews = new .() ~ delete _;
+	private List<TextureViewHandle> mPreviewTextureViews = new .() ~ delete _;
 
 	/// The material's shader asset, when it is on one: its resource (the version says when it
 	/// recooked) and its property table (the rows' ranges).
@@ -167,7 +167,7 @@ class MaterialEditorPage : AssetObjectPage
 		for (int i < mPreviewTextures.Count)
 		{
 			let texture = mPreviewTextures[i].Get;
-			let live = (texture != null) ? texture.View : null;
+			let live = (texture != null) ? texture.View : TextureViewHandle.Invalid;
 			if (live !== mPreviewTextureViews[i])
 			{
 				RebuildPreviewMaterial();

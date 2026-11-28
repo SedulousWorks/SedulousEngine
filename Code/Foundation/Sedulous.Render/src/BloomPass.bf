@@ -31,12 +31,12 @@ class BloomPass
 	private IRenderPipeline mDownPipeline = null;
 	private IRenderPipeline mUpPipeline = null;
 	private uint64 mPipelineShaderVersion = 0;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
-	/// Keyed by the source view's address, with the generation beside it: the transients are
+	/// Keyed by the source view's handle, with the generation beside it: the transients are
 	/// pooled and their generations are stable across frames, so this settles rather than
 	/// rebuilding every frame; a resize bumps them and it rebuilds once.
-	private Dictionary<int, Entry> mBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, Entry> mBindGroups = new .() ~ delete _;
 
 	public this(IDevice device, ShaderSystem shaders)
 	{
@@ -260,12 +260,12 @@ class BloomPass
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(ITextureView view, uint64 generation)
+	private IBindGroup EnsureBindGroup(TextureViewHandle view, uint64 generation)
 	{
-		if (view == null)
+		if (!view.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(view);
+		let key = view;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.BindGroup != null))
@@ -308,7 +308,7 @@ class BloomPass
 			mDevice.DestroyRenderPipeline(ref mUpPipeline);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

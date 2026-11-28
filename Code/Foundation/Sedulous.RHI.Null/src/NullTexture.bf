@@ -7,7 +7,8 @@ class NullTexture : ITexture
 	private TextureDesc mDesc;
 
 	public TextureDesc Desc => mDesc;
-	public ResourceState InitialState { get; set; } = .Undefined;
+	/// The device's Describe answers this.
+	public TextureDesc* DescPtr => &mDesc;
 
 	public void Initialize(TextureDesc desc) => mDesc = desc;
 }

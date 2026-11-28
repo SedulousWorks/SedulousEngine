@@ -12,7 +12,7 @@ class RGDebugTests
 	{
 		graph.BeginFrame(0);
 		let color = graph.CreateTransient("SceneColor", .(TextureFormat.RGBA8Unorm));
-		let output = graph.ImportTarget("Backbuffer", null, null, ResourceState.Present);
+		let output = graph.ImportTarget("Backbuffer", .Invalid, .Invalid, ResourceState.Present);
 		let orphaned = graph.CreateTransient("Orphaned", .(TextureFormat.RGBA8Unorm));
 
 		graph.AddRenderPass("Scene", scope (builder) =>

@@ -11,7 +11,7 @@ interface ITransferBatch
 {
 	void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data);
 
-	void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
+	void WriteTexture(TextureHandle dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel = 0, uint32 arrayLayer = 0);
 
 	/// Submits everything staged and WAITS for it.

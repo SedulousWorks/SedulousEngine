@@ -38,7 +38,7 @@ class ViewportCaptureRecorder
 	/// armed; a failure to record is the request's failure, logged by the capture. The PNG is
 	/// what was drawn, never resampled; `renderWidth` x `renderHeight` names the resolution the
 	/// content plays at when the view drew it scaled (reported beside the written size).
-	public void Record(IDevice device, ICommandEncoder encoder, ITexture target, TextureFormat format,
+	public void Record(IDevice device, ICommandEncoder encoder, TextureHandle target, TextureFormat format,
 		uint32 width, uint32 height, ResourceState targetState, uint32 originX = 0, uint32 originY = 0,
 		uint32 renderWidth = 0, uint32 renderHeight = 0)
 	{

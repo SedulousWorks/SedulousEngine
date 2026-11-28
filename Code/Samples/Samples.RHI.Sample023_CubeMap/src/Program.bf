@@ -39,9 +39,9 @@ class CubeMapSample : SampleApp
 
 	private IShaderModule mSkyboxVertexShader = null;
 	private IShaderModule mSkyboxPixelShader = null;
-	private ITexture mCubeTexture = null;
-	private ITextureView mCubeView = null;
-	private ISampler mLinearSampler = null;
+	private TextureHandle mCubeTexture = .Invalid;
+	private TextureViewHandle mCubeView = .Invalid;
+	private SamplerHandle mLinearSampler = .Invalid;
 	private IBindGroupLayout mSkyboxLayout = null;
 	private IBindGroup mSkyboxBindGroup = null;
 	private IPipelineLayout mSkyboxPipelineLayout = null;
@@ -49,9 +49,9 @@ class CubeMapSample : SampleApp
 
 	private IShaderModule mShadowVertexShader = null;
 	private IShaderModule mShadowPixelShader = null;
-	private ITexture mDepthTexture = null;
-	private ITextureView mDepthView = null;
-	private ISampler mComparisonSampler = null;
+	private TextureHandle mDepthTexture = .Invalid;
+	private TextureViewHandle mDepthView = .Invalid;
+	private SamplerHandle mComparisonSampler = .Invalid;
 	private BufferHandle mQuadVertexBuffer = .Invalid;
 	private IBindGroupLayout mShadowLayout = null;
 	private IBindGroup mShadowBindGroup = null;
@@ -456,16 +456,16 @@ class CubeMapSample : SampleApp
 		if (mShadowBindGroup != null) mDevice.DestroyBindGroup(ref mShadowBindGroup);
 		if (mShadowLayout != null) mDevice.DestroyBindGroupLayout(ref mShadowLayout);
 		if (mQuadVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mQuadVertexBuffer);
-		if (mComparisonSampler != null) mDevice.DestroySampler(ref mComparisonSampler);
-		if (mDepthView != null) mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null) mDevice.DestroyTexture(ref mDepthTexture);
+		if (mComparisonSampler.IsValid) mDevice.DestroySampler(ref mComparisonSampler);
+		if (mDepthView.IsValid) mDevice.DestroyTextureView(ref mDepthView);
+		if (mDepthTexture.IsValid) mDevice.DestroyTexture(ref mDepthTexture);
 		if (mSkyboxPipeline != null) mDevice.DestroyRenderPipeline(ref mSkyboxPipeline);
 		if (mSkyboxPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mSkyboxPipelineLayout);
 		if (mSkyboxBindGroup != null) mDevice.DestroyBindGroup(ref mSkyboxBindGroup);
 		if (mSkyboxLayout != null) mDevice.DestroyBindGroupLayout(ref mSkyboxLayout);
-		if (mLinearSampler != null) mDevice.DestroySampler(ref mLinearSampler);
-		if (mCubeView != null) mDevice.DestroyTextureView(ref mCubeView);
-		if (mCubeTexture != null) mDevice.DestroyTexture(ref mCubeTexture);
+		if (mLinearSampler.IsValid) mDevice.DestroySampler(ref mLinearSampler);
+		if (mCubeView.IsValid) mDevice.DestroyTextureView(ref mCubeView);
+		if (mCubeTexture.IsValid) mDevice.DestroyTexture(ref mCubeTexture);
 		if (mShadowPixelShader != null) mDevice.DestroyShaderModule(ref mShadowPixelShader);
 		if (mShadowVertexShader != null) mDevice.DestroyShaderModule(ref mShadowVertexShader);
 		if (mSkyboxPixelShader != null) mDevice.DestroyShaderModule(ref mSkyboxPixelShader);

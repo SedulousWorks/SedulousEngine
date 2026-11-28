@@ -188,7 +188,7 @@ class Program
 			Console.Error.WriteLine("createSampler failed");
 			return;
 		}
-		Console.WriteLine(scope $"sampler created (aniso={sampler.Desc.MaxAnisotropy})");
+		Console.WriteLine(scope $"sampler created (aniso={device.Describe(sampler).MaxAnisotropy})");
 		device.DestroySampler(ref sampler);
 	}
 
@@ -488,8 +488,8 @@ class Program
 
 		var texture = device.CreateTexture(TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64))
 			.GetValueOrDefault();
-		ITextureView view = null;
-		if (texture != null)
+		TextureViewHandle view = .Invalid;
+		if (texture.IsValid)
 		{
 			var viewDesc = TextureViewDesc();
 			viewDesc.Format = .RGBA8Unorm;
@@ -519,11 +519,11 @@ class Program
 			device.DestroyFence(ref fence);
 		}
 
-		if (sampler != null)
+		if (sampler.IsValid)
 			device.DestroySampler(ref sampler);
-		if (view != null)
+		if (view.IsValid)
 			device.DestroyTextureView(ref view);
-		if (texture != null)
+		if (texture.IsValid)
 			device.DestroyTexture(ref texture);
 
 		device.WaitIdle();

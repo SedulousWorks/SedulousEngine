@@ -9,13 +9,13 @@ namespace Sedulous.Render;
 /// in now and the state to leave it in: shader read to sample it next, copy source to blit it.
 struct TargetState
 {
-	public ITexture Texture = null;
+	public TextureHandle Texture = .Invalid;
 	public ResourceState CurrentState = .RenderTarget;
 	public ResourceState FinalState = .RenderTarget;
 
 	public this() {}
 
-	public this(ITexture texture, ResourceState currentState, ResourceState finalState)
+	public this(TextureHandle texture, ResourceState currentState, ResourceState finalState)
 	{
 		Texture = texture;
 		CurrentState = currentState;

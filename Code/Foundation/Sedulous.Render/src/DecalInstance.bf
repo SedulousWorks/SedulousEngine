@@ -19,7 +19,7 @@ struct DecalInstance
 	public float FadeEnd = 1.30f;
 
 	/// BORROWED: the application or the resource keeps it alive.
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 
 	public this() {}
 }

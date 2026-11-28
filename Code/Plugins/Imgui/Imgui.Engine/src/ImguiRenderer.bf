@@ -29,10 +29,10 @@ class ImguiRenderer
 	private TextureFormat mPipelineFormat = .Undefined;
 	private TextureFormat mPipelineDepthStencil = .Undefined;
 
-	private ITexture mFontTexture = null;
-	private ITextureView mFontView = null;
+	private TextureHandle mFontTexture = .Invalid;
+	private TextureViewHandle mFontView = .Invalid;
 	private BufferHandle mFontStaging = .Invalid;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 	private uint32 mFontWidth = 0;
 	private uint32 mFontHeight = 0;
 	private bool mFontDirty = true;
@@ -239,10 +239,10 @@ class ImguiRenderer
 
 	/// Records the built draw data in a render pass of its own on `target`, LOADED and drawn over
 	/// the scene, for an application with no render subsystem whose overlays would draw it.
-	public void Render(ICommandEncoder encoder, ITextureView target, TextureFormat targetFormat,
+	public void Render(ICommandEncoder encoder, TextureViewHandle target, TextureFormat targetFormat,
 		uint32 width, uint32 height, ImDrawData* drawData, uint32 frameIndex)
 	{
-		if ((target == null) || (width == 0) || (height == 0))
+		if ((!target.IsValid) || (width == 0) || (height == 0))
 			return;
 
 		// The projection spans the display size the interface laid out for, which trails the
@@ -313,7 +313,7 @@ class ImguiRenderer
 		let height = (uint32)texture.Height;
 		let bytes = (uint64)width * (uint64)height * 4;
 
-		if ((mFontTexture == null) || (mFontWidth != width) || (mFontHeight != height))
+		if ((!mFontTexture.IsValid) || (mFontWidth != width) || (mFontHeight != height))
 		{
 			DestroyFont();
 
@@ -388,7 +388,7 @@ class ImguiRenderer
 	/// Rebinds the slots onto the atlas that now exists.
 	private void RebuildBindings()
 	{
-		if ((mFontView == null) || (mSampler == null))
+		if ((!mFontView.IsValid) || (!mSampler.IsValid))
 			return;
 
 		for (uint32 i < mFramesInFlight)
@@ -453,9 +453,9 @@ class ImguiRenderer
 	{
 		if (mFontStaging.IsValid)
 			mDevice.DestroyBuffer(ref mFontStaging);
-		if (mFontView != null)
+		if (mFontView.IsValid)
 			mDevice.DestroyTextureView(ref mFontView);
-		if (mFontTexture != null)
+		if (mFontTexture.IsValid)
 			mDevice.DestroyTexture(ref mFontTexture);
 	}
 
@@ -622,7 +622,7 @@ class ImguiRenderer
 
 		if (mPipeline != null)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		DestroyFont();
 		if (mPipelineLayout != null)

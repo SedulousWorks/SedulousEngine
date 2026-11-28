@@ -17,12 +17,12 @@ class BlastAtlas
 	private const uint32 cHeight = cRows * cFrameSize;
 
 	private IDevice mDevice = null;
-	private ITexture mTexture = null;
-	private ITextureView mView = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mView = .Invalid;
 
 	/// The view to bind on the blast component, or null when the upload failed. THIS OBJECT
 	/// owns the texture; Release must run while the device is still alive.
-	public ITextureView View => mView;
+	public TextureViewHandle View => mView;
 
 	public this(IDevice device)
 	{
@@ -71,9 +71,9 @@ class BlastAtlas
 			return;
 
 		mDevice.WaitIdle();
-		if (mView != null)
+		if (mView.IsValid)
 			mDevice.DestroyTextureView(ref mView);
-		if (mTexture != null)
+		if (mTexture.IsValid)
 			mDevice.DestroyTexture(ref mTexture);
 		mDevice = null;
 	}

@@ -1,5 +1,6 @@
 using System;
 using Sedulous.Core;
+using Sedulous.RHI;
 using Sedulous.Geometry;
 using Sedulous.Materials;
 using Sedulous.Render;
@@ -34,8 +35,8 @@ class ColourExtractTests
 		let builder = scope MaterialBuilder("lit");
 		let material = builder..Shader("forward").Build();
 		defer delete material;
-		// Extraction only stores the view, so a bare null backed one is enough.
-		let view = scope NullTextureView();
+		// Extraction only stores the view, so a handle no device made is enough.
+		let view = TextureViewHandle(0, (1 << 24) | 1);
 
 		let set = sets.Add(scene.CreateEntity("set"));
 		set.Mesh.SetDirect(cube);

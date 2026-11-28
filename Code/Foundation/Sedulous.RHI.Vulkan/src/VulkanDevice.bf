@@ -39,16 +39,41 @@ class VulkanDevice : IDevice
 	/// When a destroyed resource may go: its queues report their submissions and their pools
 	/// their recordings.
 	private SubmissionTracker mTracker = new .() ~ delete _;
-	/// Its buffers by handle. Encoders, bind groups and transfer batches look a handle up here as
-	/// they record; a stale handle answers null.
-	private ResourceTable<BufferTag, VulkanBuffer> mBuffers ~ delete _;
+	/// Its buffers, textures, views and samplers by handle. Encoders, bind groups and transfer
+	/// batches look a handle up here as they record; a stale handle answers null.
+	private VulkanTables mTables ~ delete _;
 
 	public SubmissionTracker Tracker => mTracker;
-	public ResourceTable<BufferTag, VulkanBuffer> Buffers => mBuffers;
+	public VulkanTables Tables => mTables;
 
 	public this()
 	{
-		mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this));
+		mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler);
+	}
+
+	private static void FreeTexture(void* context, Object held)
+	{
+		let device = (VulkanDevice)Internal.UnsafeCastToObject(context);
+		let texture = (VulkanTexture)held;
+		device.mCounters.TextureFreed(texture.AllocationSize, DeviceCounterBlock.CountsAsRenderTarget(texture.Desc));
+		texture.Cleanup(device.mDevice);
+		delete texture;
+	}
+
+	private static void FreeTextureView(void* context, Object held)
+	{
+		let device = (VulkanDevice)Internal.UnsafeCastToObject(context);
+		let view = (VulkanTextureView)held;
+		view.Cleanup(device.mDevice);
+		delete view;
+	}
+
+	private static void FreeSampler(void* context, Object held)
+	{
+		let device = (VulkanDevice)Internal.UnsafeCastToObject(context);
+		let sampler = (VulkanSampler)held;
+		sampler.Cleanup(device.mDevice);
+		delete sampler;
 	}
 
 	private static void FreeBuffer(void* context, Object held)
@@ -528,7 +553,7 @@ class VulkanDevice : IDevice
 		// Freed while the VkDevice still lives: the device is idle and going.
 		if (mDevice != .Null)
 			VulkanNative.vkDeviceWaitIdle(mDevice);
-		mBuffers.FreeAll();
+		mTables.FreeAll();
 		mTracker.FreeAll();
 
 		ClearAndDeleteItems!(mGraphicsQueues);
@@ -592,7 +617,7 @@ class VulkanDevice : IDevice
 			delete buffer;
 			return .Err;
 		}
-		let handle = mBuffers.Add(buffer);
+		let handle = mTables.Buffers.Add(buffer);
 		if (!handle.IsValid)
 		{
 			buffer.Cleanup(mDevice);
@@ -607,18 +632,18 @@ class VulkanDevice : IDevice
 
 	public BufferDesc* Describe(BufferHandle buffer)
 	{
-		let held = mBuffers.Get(buffer);
+		let held = mTables.Buffers.Get(buffer);
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+	public void* Map(BufferHandle buffer) => mTables.Buffers.Get(buffer)?.Map();
 
-	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+	public void Unmap(BufferHandle buffer) => mTables.Buffers.Get(buffer)?.Unmap();
 
 	/// Nothing more to do here: Unmap flushes the whole mapping where memory is not coherent.
 	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
-	public Result<ITexture> CreateTexture(TextureDesc desc)
+	public Result<TextureHandle> CreateTexture(TextureDesc desc)
 	{
 		let texture = new VulkanTexture();
 		if (texture.Initialize(mDevice, mAdapter, desc) case .Err)
@@ -626,26 +651,41 @@ class VulkanDevice : IDevice
 			delete texture;
 			return .Err;
 		}
+		let handle = mTables.Textures.Add(texture);
+		if (!handle.IsValid)
+		{
+			texture.Cleanup(mDevice);
+			delete texture;
+			return .Err;
+		}
 		mCounters.TextureMade(texture.AllocationSize, DeviceCounterBlock.CountsAsRenderTarget(desc));
-		return .Ok(texture);
+		return .Ok(handle);
 	}
 
-	public Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc)
+	/// Refused for a texture that is not live.
+	public Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc)
 	{
-		let source = texture as VulkanTexture;
+		let source = mTables.Textures.Get(texture);
 		if (source == null)
 			return .Err;
 
 		let view = new VulkanTextureView();
-		if (view.Initialize(mDevice, source, desc) case .Err)
+		if (view.Initialize(mDevice, source, texture, desc) case .Err)
 		{
 			delete view;
 			return .Err;
 		}
-		return .Ok(view);
+		let handle = mTables.Views.Add(view);
+		if (!handle.IsValid)
+		{
+			view.Cleanup(mDevice);
+			delete view;
+			return .Err;
+		}
+		return .Ok(handle);
 	}
 
-	public Result<ISampler> CreateSampler(SamplerDesc desc)
+	public Result<SamplerHandle> CreateSampler(SamplerDesc desc)
 	{
 		let sampler = new VulkanSampler();
 		if (sampler.Initialize(mDevice, desc) case .Err)
@@ -653,7 +693,40 @@ class VulkanDevice : IDevice
 			delete sampler;
 			return .Err;
 		}
-		return .Ok(sampler);
+		let handle = mTables.Samplers.Add(sampler);
+		if (!handle.IsValid)
+		{
+			sampler.Cleanup(mDevice);
+			delete sampler;
+			return .Err;
+		}
+		return .Ok(handle);
+	}
+
+	// ---- IDevice: textures, views and samplers ----
+
+	public TextureDesc* Describe(TextureHandle texture)
+	{
+		let held = mTables.Textures.Get(texture);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureViewDesc* Describe(TextureViewHandle view)
+	{
+		let held = mTables.Views.Get(view);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureHandle TextureOf(TextureViewHandle view)
+	{
+		let held = mTables.Views.Get(view);
+		return (held != null) ? held.Texture : .Invalid;
+	}
+
+	public SamplerDesc* Describe(SamplerHandle sampler)
+	{
+		let held = mTables.Samplers.Get(sampler);
+		return (held != null) ? held.DescPtr : null;
 	}
 
 	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
@@ -680,7 +753,7 @@ class VulkanDevice : IDevice
 	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
 	{
 		let group = new VulkanBindGroup();
-		group.Buffers = mBuffers;
+		group.Tables = mTables;
 		if (group.Initialize(mDevice, mPoolManager, desc, mBindingShifts) case .Err)
 		{
 			delete group;
@@ -769,6 +842,7 @@ class VulkanDevice : IDevice
 			return .Err;
 
 		let swapChain = new VulkanSwapChain();
+		swapChain.Tables = mTables;
 		if (swapChain.Initialize(mDevice, mAdapter.PhysicalDevice, vulkanSurface.Handle, desc,
 			this, mSwapchainMutableFormat) case .Err)
 		{
@@ -782,36 +856,24 @@ class VulkanDevice : IDevice
 	/// could use it have completed.
 	public void DestroyBuffer(ref BufferHandle x)
 	{
-		if (mBuffers.Retire(ref x))
+		if (mTables.Buffers.Retire(ref x))
 			CollectRetired();
 	}
-	public void DestroyTexture(ref ITexture x)
+	/// As DestroyBuffer: stale at once, freed when the GPU is done with it.
+	public void DestroyTexture(ref TextureHandle x)
 	{
-		if (let resource = x as VulkanTexture)
-		{
-			mCounters.TextureFreed(resource.AllocationSize, DeviceCounterBlock.CountsAsRenderTarget(resource.Desc));
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.Textures.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyTextureView(ref ITextureView x)
+	public void DestroyTextureView(ref TextureViewHandle x)
 	{
-		if (let resource = x as VulkanTextureView)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.Views.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroySampler(ref ISampler x)
+	public void DestroySampler(ref SamplerHandle x)
 	{
-		if (let resource = x as VulkanSampler)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.Samplers.Retire(ref x))
+			CollectRetired();
 	}
 	public void DestroyShaderModule(ref IShaderModule x)
 	{

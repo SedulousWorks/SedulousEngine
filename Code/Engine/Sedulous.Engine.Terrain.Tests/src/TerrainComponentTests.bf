@@ -82,7 +82,7 @@ class TerrainComponentTests
 
 		// The first request creates and caches.
 		let first = cache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(first != null);
+		Test.Assert(first.IsValid);
 		Test.Assert(cache.Size == 1);
 
 		// The same grid at the same version hits, with no second entry.
@@ -91,17 +91,17 @@ class TerrainComponentTests
 
 		// A bumped version, which is what a sculpt produces, rebuilds IN PLACE.
 		let rebuilt = cache.GetOrCreate(fixture.Device, grid, 2);
-		Test.Assert(rebuilt != null);
+		Test.Assert(rebuilt.IsValid);
 		Test.Assert(cache.Size == 1);
 
 		// A DIFFERENT grid takes a second texture, so two terrains sharing one grid share one
 		// texture and two grids never do.
-		Test.Assert(cache.GetOrCreate(fixture.Device, other, 1) != null);
+		Test.Assert(cache.GetOrCreate(fixture.Device, other, 1).IsValid);
 		Test.Assert(cache.Size == 2);
 
 		// An empty grid yields nothing at all.
 		let empty = scope Heightfield();
-		Test.Assert(cache.GetOrCreate(fixture.Device, empty, 1) == null);
+		Test.Assert(!cache.GetOrCreate(fixture.Device, empty, 1).IsValid);
 
 		cache.Clear(fixture.Device);
 		Test.Assert(cache.Size == 0);
@@ -120,14 +120,14 @@ class TerrainComponentTests
 		{
 			let a = scope Heightfield(65, .(64.0f, 64.0f), 0.0f, 10.0f);
 			uidA = a.Uid;
-			Test.Assert(cache.GetOrCreate(fixture.Device, a, a.Version) != null);
+			Test.Assert(cache.GetOrCreate(fixture.Device, a, a.Version).IsValid);
 			Test.Assert(cache.Size == 1);
 		}
 
 		let b = scope Heightfield(65, .(64.0f, 64.0f), 0.0f, 10.0f);
 		Test.Assert(b.Uid != uidA);
 
-		Test.Assert(cache.GetOrCreate(fixture.Device, b, b.Version) != null);
+		Test.Assert(cache.GetOrCreate(fixture.Device, b, b.Version).IsValid);
 		Test.Assert(cache.Size == 2);
 
 		cache.Clear(fixture.Device);
@@ -147,11 +147,11 @@ class TerrainComponentTests
 		cache.SetRetireQueue(retire);
 
 		let grid = scope Heightfield(65, .(64.0f, 64.0f), 0.0f, 10.0f);
-		Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version) != null);
+		Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version).IsValid);
 		Test.Assert(retire.PendingCount == 0);
 
 		grid.BumpVersion();
-		Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version) != null);
+		Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version).IsValid);
 		// The old view AND its texture aged, rather than being destroyed in place.
 		Test.Assert(retire.PendingCount == 2);
 		Test.Assert(cache.Size == 1);
@@ -185,7 +185,7 @@ class TerrainComponentTests
 		{
 			let cache = scope TerrainHeightTextureCache();
 			cache.SetRetireQueue(retire);
-			Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version) != null);
+			Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version).IsValid);
 			Test.Assert(retire.PendingCount == 0);
 			cache.Clear(fixture.Device);
 			Test.Assert(cache.Size == 0);
@@ -198,7 +198,7 @@ class TerrainComponentTests
 		}
 		{
 			let cache = scope TerrainHeightTextureCache(); // no queue: direct destroy
-			Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version) != null);
+			Test.Assert(cache.GetOrCreate(fixture.Device, grid, grid.Version).IsValid);
 			cache.Clear(fixture.Device);
 			Test.Assert(cache.Size == 0);
 			Test.Assert(retire.PendingCount == 0);
@@ -234,7 +234,7 @@ class TerrainComponentTests
 		Test.Assert(manager.HoleTextureCount == 0);
 		var data = solid.Items[0] as TerrainRenderData;
 		Test.Assert(data.HoledMeshCount == 0);
-		Test.Assert(data.HoleView == null);
+		Test.Assert(!data.HoleView.IsValid);
 
 		grid.SetHole(100, 100, true); // inside the last chunk alone
 		grid.BumpVersion();
@@ -244,10 +244,10 @@ class TerrainComponentTests
 		Test.Assert(manager.HoledMeshCount(grid.Uid) == 1);
 		Test.Assert(manager.HoleTextureCount == 1, "the mask the HOLES shaders sample");
 		data = cut.Items[0] as TerrainRenderData;
-		Test.Assert(data.HoleView != null);
+		Test.Assert(data.HoleView.IsValid);
 		Test.Assert(data.HoledMeshCount == 1);
 		Test.Assert(data.HoledMeshes[0].ChunkIndex == 3);
-		Test.Assert(data.HoledMeshes[0].IndexBuffers[0] != null);
+		Test.Assert(data.HoledMeshes[0].IndexBuffers[0].IsValid);
 		// The DRAW rule: one cut sample drops no quad, the mask cutting the rim instead.
 		Test.Assert(data.HoledMeshes[0].SurfaceIndexCounts[0] == 64 * 64 * 6);
 		// The LAST chunk, which is also the one a size measured arena copy truncates.

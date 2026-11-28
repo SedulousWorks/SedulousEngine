@@ -50,13 +50,13 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size) {}
-	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region) {}
-	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region) {}
-	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region) {}
+	public void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region) {}
+	public void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region) {}
+	public void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region) {}
 
-	public void Blit(ITexture src, ITexture dst) {}
-	public void GenerateMipmaps(ITexture texture) {}
-	public void ResolveTexture(ITexture src, ITexture dst) {}
+	public void Blit(TextureHandle src, TextureHandle dst) {}
+	public void GenerateMipmaps(TextureHandle texture) {}
+	public void ResolveTexture(TextureHandle src, TextureHandle dst) {}
 
 	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count) {}
 	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}

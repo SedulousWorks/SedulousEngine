@@ -30,7 +30,7 @@ class GuiResourceProviderTests
 		let text = scope String();
 		Test.Assert(!provider.LoadText(menuPath, text), "no resource manager yet");
 		provider.SetResourceManager(project.Resources);
-		provider.SetTextureSink(new (key, view) => { told.Add((view != null) ? key : null); });
+		provider.SetTextureSink(new (key, view) => { told.Add((view.IsValid) ? key : null); });
 
 		Test.Assert(provider.LoadText(menuPath, text));
 		Test.Assert(text == "<Panel id=\"menu\"/>");

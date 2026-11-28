@@ -27,10 +27,10 @@ class MaterialSystemTests
 	{
 		let fixture = scope MaterialSystemFixture();
 		Test.Assert(fixture.System.Device == fixture.Device);
-		Test.Assert(fixture.System.DefaultSampler != null);
-		Test.Assert(fixture.System.WhiteTexture != null);
-		Test.Assert(fixture.System.NormalTexture != null);
-		Test.Assert(fixture.System.BlackTexture != null);
+		Test.Assert(fixture.System.DefaultSampler.IsValid);
+		Test.Assert(fixture.System.WhiteTexture.IsValid);
+		Test.Assert(fixture.System.NormalTexture.IsValid);
+		Test.Assert(fixture.System.BlackTexture.IsValid);
 	}
 
 	[Test]
@@ -141,7 +141,7 @@ class MaterialSystemTests
 		defer delete material;
 
 		let instance = scope MaterialInstance(material);
-		Test.Assert(fixture.System.EnsureUniformBuffer(instance) == null);
+		Test.Assert(!fixture.System.EnsureUniformBuffer(instance).IsValid);
 		// It still preps: the textures and sampler are the whole bind group.
 		Test.Assert(fixture.System.PrepareInstance(instance) != null);
 	}
@@ -164,11 +164,11 @@ class MaterialSystemTests
 		Test.Assert(group.Entries.Length == 3, "t0, t1, s0 (no uniforms)");
 		let albedo = group.Entries[0].TextureView;
 		let env = group.Entries[1].TextureView;
-		Test.Assert((albedo != null) && (env != null));
-		Test.Assert(albedo.Desc.Dimension == .Texture2D);
-		Test.Assert(env.Desc.Dimension == .TextureCube);
-		Test.Assert(env.Desc.ArrayLayerCount == 6);
-		Test.Assert(env.Texture.Desc.ArrayLayerCount == 6);
+		Test.Assert(albedo.IsValid && env.IsValid);
+		Test.Assert(fixture.Device.Describe(albedo).Dimension == .Texture2D);
+		Test.Assert(fixture.Device.Describe(env).Dimension == .TextureCube);
+		Test.Assert(fixture.Device.Describe(env).ArrayLayerCount == 6);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(env)).ArrayLayerCount == 6);
 	}
 
 	/// A sampler combination is cached, so a thousand materials wanting repeat and linear
@@ -179,7 +179,7 @@ class MaterialSystemTests
 		let fixture = scope MaterialSystemFixture();
 
 		let wrapping = fixture.System.GetOrCreateSampler(.Repeat, .Repeat);
-		Test.Assert(wrapping != null);
+		Test.Assert(wrapping.IsValid);
 		Test.Assert(fixture.System.GetOrCreateSampler(.Repeat, .Repeat) == wrapping);
 
 		Test.Assert(fixture.System.GetOrCreateSampler(.ClampToEdge, .Repeat) != wrapping);
@@ -209,7 +209,7 @@ class MaterialSystemTests
 
 		// Nothing left to detach twice.
 		Test.Assert(fixture.System.DetachBindGroup(instance) == null);
-		Test.Assert(fixture.System.DetachUniformBuffer(instance) == null);
+		Test.Assert(!fixture.System.DetachUniformBuffer(instance).IsValid);
 
 		// Retiring BOTH, which is what the contract above says and what this test was only
 		// half doing: the buffer came back owned by nobody and was dropped on the floor.

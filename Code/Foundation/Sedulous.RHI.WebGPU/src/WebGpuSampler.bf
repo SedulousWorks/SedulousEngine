@@ -19,6 +19,8 @@ sealed class WebGpuSampler : ISampler
 	private SamplerDesc mDesc;
 
 	public SamplerDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public SamplerDesc* DescPtr => &mDesc;
 	public WGPUSampler Handle => mHandle;
 
 	public ~this()

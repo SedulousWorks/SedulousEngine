@@ -22,11 +22,11 @@ class ValidatedSwapChain : ISwapChain
 	public uint32 Height => mInner.Height;
 	public uint32 BufferCount => mInner.BufferCount;
 	public uint32 CurrentImageIndex => mInner.CurrentImageIndex;
-	public ITexture CurrentTexture => mInner.CurrentTexture;
-	public ITextureView CurrentTextureView => mInner.CurrentTextureView;
+	public TextureHandle CurrentTexture => mInner.CurrentTexture;
+	public TextureViewHandle CurrentTextureView => mInner.CurrentTextureView;
 	public TextureFormat AlternateViewFormat => mInner.AlternateViewFormat;
 	public ContentRotation PreRotation => mInner.PreRotation;
-	public ITextureView CurrentAlternateTextureView => mInner.CurrentAlternateTextureView;
+	public TextureViewHandle CurrentAlternateTextureView => mInner.CurrentAlternateTextureView;
 
 	/// Acquiring twice without presenting exhausts the chain and blocks, which reads as a
 	/// hang rather than a mistake.

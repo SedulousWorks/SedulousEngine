@@ -50,11 +50,11 @@ class Viewport : UIWidget, IHostedContent
 	private VGRenderer mRenderer = null; // its window's, borrowed
 	/// What the renderer knows the colour target by: an image only in name, its pixels on the GPU.
 	private Sedulous.Image.ImageDataRef mKey = null ~ delete _;
-	private ITexture mColorTexture = null;
-	private ITextureView mColorView = null;
-	private ITextureView mColorAlternateView = null; // in its sRGB or UNORM twin, if it has one
-	private ITexture mDepthTexture = null;
-	private ITextureView mDepthView = null;
+	private TextureHandle mColorTexture = .Invalid;
+	private TextureViewHandle mColorView = .Invalid;
+	private TextureViewHandle mColorAlternateView = .Invalid; // in its sRGB or UNORM twin, if it has one
+	private TextureHandle mDepthTexture = .Invalid;
+	private TextureViewHandle mDepthView = .Invalid;
 	private ResourceState mColorState = .Undefined;
 	private ResourceState mDepthState = .Undefined;
 	private TextureFormat mColorFormat = .RGBA16Float;
@@ -186,14 +186,14 @@ class Viewport : UIWidget, IHostedContent
 	/// next frame rather than keeping its last one.
 	public void ClearPicture() => mClearPending = true;
 
-	public bool IsReady => (mColorView != null) && (mDepthView != null);
+	public bool IsReady => (mColorView.IsValid) && (mDepthView.IsValid);
 	/// The colour target in its sRGB or UNORM twin format (null: its format has none): what draws
 	/// encoded values into an sRGB target without the hardware encoding them again.
-	public ITextureView ColorAlternateView => mColorAlternateView;
+	public TextureViewHandle ColorAlternateView => mColorAlternateView;
 	/// The targets, this one's: null until it is bound and placed.
-	public ITextureView ColorView => mColorView;
-	public ITextureView DepthView => mDepthView;
-	public ITexture ColorTexture => mColorTexture;
+	public TextureViewHandle ColorView => mColorView;
+	public TextureViewHandle DepthView => mDepthView;
+	public TextureHandle ColorTexture => mColorTexture;
 	/// The colour target's state: what a renderer drawing it outside OnRender imports it from
 	/// (Undefined once it is made again), and tells the widget it left it in.
 	public ResourceState ColorState
@@ -231,7 +231,7 @@ class Viewport : UIWidget, IHostedContent
 				mRegistered = false;
 			}
 			mRenderer = renderer;
-			if ((mRenderer != null) && (mColorView != null))
+			if ((mRenderer != null) && (mColorView.IsValid))
 			{
 				mRenderer.RegisterExternalTexture(mKey, mColorView);
 				mRegistered = true;
@@ -359,7 +359,7 @@ class Viewport : UIWidget, IHostedContent
 			mHeight = height;
 			return;
 		}
-		if ((mColorTexture != null) || (mDepthTexture != null))
+		if ((mColorTexture.IsValid) || (mDepthTexture.IsValid))
 			mDevice.WaitIdle(); // frames in flight sample the old ones
 		if (mRegistered && (mRenderer != null))
 		{
@@ -378,9 +378,9 @@ class Viewport : UIWidget, IHostedContent
 		colorDesc.AlternateViewFormat = TextureFormats.SrgbTwin(mColorFormat);
 		if (mDevice.CreateTexture(colorDesc) case .Ok(let colorTexture))
 			mColorTexture = colorTexture;
-		if ((mColorTexture != null) && (mDevice.CreateTextureView(mColorTexture, .()) case .Ok(let colorView)))
+		if ((mColorTexture.IsValid) && (mDevice.CreateTextureView(mColorTexture, .()) case .Ok(let colorView)))
 			mColorView = colorView;
-		if (mColorView == null)
+		if (!mColorView.IsValid)
 		{
 			DestroyTargets();
 			return;
@@ -396,9 +396,9 @@ class Viewport : UIWidget, IHostedContent
 		let depthDesc = TextureDesc.DepthBuffer(mDepthFormat, width, height, 1, "ViewportDepth");
 		if (mDevice.CreateTexture(depthDesc) case .Ok(let depthTexture))
 			mDepthTexture = depthTexture;
-		if ((mDepthTexture != null) && (mDevice.CreateTextureView(mDepthTexture, .()) case .Ok(let depthView)))
+		if ((mDepthTexture.IsValid) && (mDevice.CreateTextureView(mDepthTexture, .()) case .Ok(let depthView)))
 			mDepthView = depthView;
-		if (mDepthView == null)
+		if (!mDepthView.IsValid)
 		{
 			DestroyTargets();
 			return;
@@ -418,21 +418,21 @@ class Viewport : UIWidget, IHostedContent
 		if (mDevice == null)
 			return;
 		// The device nulls what it destroys.
-		if (mDepthView != null)
+		if (mDepthView.IsValid)
 			mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null)
+		if (mDepthTexture.IsValid)
 			mDevice.DestroyTexture(ref mDepthTexture);
-		if (mColorAlternateView != null)
+		if (mColorAlternateView.IsValid)
 			mDevice.DestroyTextureView(ref mColorAlternateView);
-		if (mColorView != null)
+		if (mColorView.IsValid)
 			mDevice.DestroyTextureView(ref mColorView);
-		if (mColorTexture != null)
+		if (mColorTexture.IsValid)
 			mDevice.DestroyTexture(ref mColorTexture);
 	}
 
 	private void ReleaseTargets()
 	{
-		if ((mDevice != null) && ((mColorTexture != null) || (mDepthTexture != null)))
+		if ((mDevice != null) && ((mColorTexture.IsValid) || (mDepthTexture.IsValid)))
 			mDevice.WaitIdle();
 		if (mRegistered && (mRenderer != null))
 			mRenderer.UnregisterExternalTexture(mKey);

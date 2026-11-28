@@ -23,7 +23,7 @@ struct SkySnapshot
 	/// The resolved sky texture for the image modes, or null for the programmatic ones.
 	/// Change detection keys on the identity below, NEVER the pointer: a reload reuses freed
 	/// addresses.
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 	public uint64 TextureUid = 0;
 	public bool TextureIsCube = false;
 

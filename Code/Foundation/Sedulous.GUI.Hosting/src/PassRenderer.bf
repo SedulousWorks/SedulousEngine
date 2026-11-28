@@ -79,9 +79,9 @@ class GuiPassRenderer
 	private struct Texture
 	{
 		public ImageData Key;
-		public ITextureView View;
+		public TextureViewHandle View;
 
-		public this(ImageData key, ITextureView view)
+		public this(ImageData key, TextureViewHandle view)
 		{
 			Key = key;
 			View = view;
@@ -230,9 +230,9 @@ class GuiPassRenderer
 	/// An image the GUI draws by `key` (an image source the caller's resource provider answers)
 	/// sampled from `view`: told to every renderer, those made later too. Both borrowed:
 	/// UnregisterTexture before either goes.
-	public void RegisterTexture(ImageData key, ITextureView view)
+	public void RegisterTexture(ImageData key, TextureViewHandle view)
 	{
-		if ((key == null) || (view == null))
+		if ((key == null) || (!view.IsValid))
 			return;
 		UnregisterTexture(key);
 		mTextures.Add(.(key, view));

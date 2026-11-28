@@ -45,8 +45,8 @@ class SplatTextureCacheTests
 		SplatBrush.Paint(weights, 0.5f, 0.5f, 0.5f, 0.5f, 3, 1.0f);
 
 		let first = cache.GetOrCreate(fixture.Device, weights, weights.Version);
-		Test.Assert(first.WeightView != null);
-		Test.Assert(first.IndexView != null);
+		Test.Assert(first.WeightView.IsValid);
+		Test.Assert(first.IndexView.IsValid);
 		Test.Assert(first.WeightView !== first.IndexView);
 		Test.Assert(cache.Size == 1);
 
@@ -61,7 +61,7 @@ class SplatTextureCacheTests
 		// their views are retired, a submitted frame still sampling them.
 		weights.BumpVersion();
 		let second = cache.GetOrCreate(fixture.Device, weights, weights.Version);
-		Test.Assert(second.WeightView != null);
+		Test.Assert(second.WeightView.IsValid);
 		Test.Assert(second.WeightView !== first.WeightView);
 		Test.Assert(second.IndexView !== first.IndexView);
 		Test.Assert(cache.Size == 1);
@@ -86,8 +86,8 @@ class SplatTextureCacheTests
 
 		let va = cache.GetOrCreate(fixture.Device, a, a.Version);
 		let vb = cache.GetOrCreate(fixture.Device, b, b.Version);
-		Test.Assert(va.WeightView != null);
-		Test.Assert(vb.WeightView != null);
+		Test.Assert(va.WeightView.IsValid);
+		Test.Assert(vb.WeightView.IsValid);
 		Test.Assert(va.WeightView !== vb.WeightView);
 		Test.Assert(va.IndexView !== vb.IndexView);
 		Test.Assert(cache.Size == 2);
@@ -104,8 +104,8 @@ class SplatTextureCacheTests
 
 		let empty = scope SplatWeights();
 		let views = cache.GetOrCreate(fixture.Device, empty, empty.Version);
-		Test.Assert(views.WeightView == null);
-		Test.Assert(views.IndexView == null);
+		Test.Assert(!views.WeightView.IsValid);
+		Test.Assert(!views.IndexView.IsValid);
 		Test.Assert(cache.Size == 0);
 	}
 
@@ -129,7 +129,7 @@ class SplatTextureCacheTests
 		scales.Add(2.0f);
 
 		let first = cache.GetOrCreate(fixture.Device, data, scales);
-		Test.Assert(first.ArrayView != null);
+		Test.Assert(first.ArrayView.IsValid);
 		Test.Assert(first.TileScaleBuffer.IsValid);
 		Test.Assert(first.Generation == 1);
 		Test.Assert(cache.Size == 1);
@@ -146,7 +146,7 @@ class SplatTextureCacheTests
 		// cache keys on it.
 		scales[1] = 16.0f;
 		let second = cache.GetOrCreate(fixture.Device, data, scales);
-		Test.Assert(second.ArrayView != null);
+		Test.Assert(second.ArrayView.IsValid);
 		Test.Assert(second.Generation == 2);
 		Test.Assert(cache.Size == 1);
 		Test.Assert(retire.PendingCount == 3);
@@ -157,7 +157,7 @@ class SplatTextureCacheTests
 		Test.Assert(recooked.Uid != data.Uid);
 
 		let third = cache.GetOrCreate(fixture.Device, recooked, scales);
-		Test.Assert(third.ArrayView != null);
+		Test.Assert(third.ArrayView.IsValid);
 		Test.Assert(third.ArrayView !== second.ArrayView);
 		Test.Assert(cache.Size == 2);
 
@@ -179,7 +179,7 @@ class SplatTextureCacheTests
 		// Zero sized, which is what an uncooked palette looks like.
 		let bad = scope TerrainPaletteData();
 		let gpu = cache.GetOrCreate(fixture.Device, bad, scope List<float>());
-		Test.Assert(gpu.ArrayView == null);
+		Test.Assert(!gpu.ArrayView.IsValid);
 		Test.Assert(!gpu.TileScaleBuffer.IsValid);
 		Test.Assert(cache.Size == 0);
 	}

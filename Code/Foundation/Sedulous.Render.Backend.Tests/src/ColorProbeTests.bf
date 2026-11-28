@@ -23,7 +23,7 @@ class ColorProbeTests
 	private const uint32 cSize = 64;
 
 	/// An sRGB 2 x 2 texture of one grey byte value. The caller destroys both.
-	private static void MakeGreyTexture(IDevice device, uint8 value, out ITexture texture, out ITextureView view)
+	private static void MakeGreyTexture(IDevice device, uint8 value, out TextureHandle texture, out TextureViewHandle view)
 	{
 		var desc = TextureDesc();
 		desc.Format = .RGBA8UnormSrgb;

@@ -156,26 +156,26 @@ class MaterialBuilder
 
 	// ---- resource properties ----
 
-	public MaterialBuilder Texture(StringView name, ITextureView defaultView = null)
+	public MaterialBuilder Texture(StringView name, TextureViewHandle defaultView = .Invalid)
 	{
 		AddResource(name, .Texture2D);
-		if (defaultView != null)
+		if (defaultView.IsValid)
 			mMaterial.SetDefaultTexture(name, defaultView);
 		return this;
 	}
 
-	public MaterialBuilder TextureCube(StringView name, ITextureView defaultView = null)
+	public MaterialBuilder TextureCube(StringView name, TextureViewHandle defaultView = .Invalid)
 	{
 		AddResource(name, .TextureCube);
-		if (defaultView != null)
+		if (defaultView.IsValid)
 			mMaterial.SetDefaultTexture(name, defaultView);
 		return this;
 	}
 
-	public MaterialBuilder Sampler(StringView name, ISampler defaultSampler = null)
+	public MaterialBuilder Sampler(StringView name, SamplerHandle defaultSampler = .Invalid)
 	{
 		AddResource(name, .Sampler);
-		if (defaultSampler != null)
+		if (defaultSampler.IsValid)
 			mMaterial.SetDefaultSampler(name, defaultSampler);
 		return this;
 	}

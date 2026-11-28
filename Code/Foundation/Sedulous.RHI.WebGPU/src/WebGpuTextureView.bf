@@ -9,14 +9,18 @@ namespace Sedulous.RHI.WebGPU;
 /// A view onto a texture: which mips, which layers, read as which format.
 sealed class WebGpuTextureView : ITextureView
 {
-	private readonly uint64 mUniqueId = TextureViewIds.Next();
 	private WGPUTextureView mHandle;
 	private TextureViewDesc mDesc;
-	private ITexture mTexture;
+	/// By handle: a view outlives its texture's destroy without pointing at freed memory. What
+	/// the texture was created with is kept beside it, for a pass that sizes itself from it.
+	private TextureHandle mTexture;
+	private TextureDesc mTextureDesc;
 
 	public TextureViewDesc Desc => mDesc;
-	public ITexture Texture => mTexture;
-	public uint64 UniqueId => mUniqueId;
+	/// The device's Describe answers this.
+	public TextureViewDesc* DescPtr => &mDesc;
+	public TextureHandle Texture => mTexture;
+	public TextureDesc TextureDesc => mTextureDesc;
 	public WGPUTextureView Handle => mHandle;
 
 	public ~this()
@@ -28,10 +32,11 @@ sealed class WebGpuTextureView : ITextureView
 		}
 	}
 
-	public Result<void> Initialize(WGPUTexture texture, ITexture owner, TextureViewDesc desc)
+	public Result<void> Initialize(WGPUTexture texture, TextureHandle owner, TextureDesc ownerDesc, TextureViewDesc desc)
 	{
 		mDesc = desc;
 		mTexture = owner;
+		mTextureDesc = ownerDesc;
 
 		// A 1D array has no WebGPU spelling, so it fails here rather than silently
 		// becoming something else.

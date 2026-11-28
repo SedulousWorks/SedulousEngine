@@ -128,10 +128,10 @@ extension MaterialEditorPage
 				var proxy = Context.Resources.Bind<Texture>(src.TextureIds[i]);
 				proxy.Retain();
 				let texture = proxy.Get;
-				let view = (texture != null) ? texture.View : null;
+				let view = (texture != null) ? texture.View : TextureViewHandle.Invalid;
 				mPreviewTextures.Add(proxy);
 				mPreviewTextureViews.Add(view);
-				if (view != null)
+				if (view.IsValid)
 					material.SetDefaultTexture(src.TextureSlots[i], view);
 			}
 		}

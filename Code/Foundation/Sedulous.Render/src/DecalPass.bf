@@ -34,7 +34,7 @@ class DecalPass
 	private struct Draw
 	{
 		public uint32 Offset;
-		public ITextureView Texture;
+		public TextureViewHandle Texture;
 	}
 
 	private struct Retired
@@ -44,13 +44,10 @@ class DecalPass
 		public uint32 FramesLeft;
 	}
 
-	/// Keyed by the view's address, but validated against its identity on every hit: a
-	/// destroyed dynamic texture's address is reused, and the cached group would then be
-	/// pointing at something else entirely.
+	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64 ViewId;
 	}
 
 	private IDevice mDevice;
@@ -66,19 +63,19 @@ class DecalPass
 	private uint32 mPipelineSampleCount = 1;
 	private uint64 mPipelineShaderVersion = 0;
 
-	private ISampler mDepthSampler = null;
-	private ISampler mTexSampler = null;
+	private SamplerHandle mDepthSampler = .Invalid;
+	private SamplerHandle mTexSampler = .Invalid;
 
 	private IBindGroup mUboBindGroup = null;
 	private uint32 mUboBindGroupGeneration = 0xFFFFFFFF;
 	private IBindGroup mDepthBindGroup = null;
-	private ITextureView mDepthView = null;
+	private TextureViewHandle mDepthView = .Invalid;
 	private uint64 mDepthGeneration = 0;
 
 	private uint32 mLastFrame = 0xFFFFFFFF;
 	private bool mReserved = false;
 	private List<Retired> mRetired = new .() ~ delete _;
-	private Dictionary<int, TexBindGroup> mTexBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
 
 	/// This frame's draws, ACROSS all its views. A pass records a range of it, and the ring's
 	/// slots are only read once the whole graph executes, so a per view list would be gone by
@@ -146,7 +143,7 @@ class DecalPass
 
 		mDepthSampler = MakeSampler(.Nearest);
 		mTexSampler = MakeSampler(.Linear);
-		if ((mDepthSampler == null) || (mTexSampler == null))
+		if ((!mDepthSampler.IsValid) || (!mTexSampler.IsValid))
 			return .Err;
 
 		// Single sampled to begin with, and rebuilt for multisampling when a view asks.
@@ -211,7 +208,7 @@ class DecalPass
 		let first = mDraws.Count;
 		for (let decal in decals)
 		{
-			if (decal.Texture == null)
+			if (!decal.Texture.IsValid)
 				continue;
 
 			let range = mDecalRing.Allocate();
@@ -281,7 +278,7 @@ class DecalPass
 		mDecalRing.SetRetireQueue(retire);
 	}
 
-	private ISampler MakeSampler(FilterMode filter)
+	private SamplerHandle MakeSampler(FilterMode filter)
 	{
 		var desc = SamplerDesc();
 		desc.MinFilter = filter;
@@ -292,7 +289,7 @@ class DecalPass
 		desc.AddressW = .ClampToEdge;
 
 		if (!(mDevice.CreateSampler(desc) case .Ok(let sampler)))
-			return null;
+			return .Invalid;
 		return sampler;
 	}
 
@@ -358,9 +355,9 @@ class DecalPass
 	/// Keyed by the view AND its generation, with a deferred free: the depth transient is
 	/// aliased and recreated, so a cache keyed on the address alone would free a set a frame
 	/// in flight is still reading.
-	private IBindGroup EnsureDepthBindGroup(ITextureView depth, uint64 generation)
+	private IBindGroup EnsureDepthBindGroup(TextureViewHandle depth, uint64 generation)
 	{
-		if (depth == null)
+		if (!depth.IsValid)
 			return null;
 
 		if ((mDepthBindGroup != null) && (mDepthView == depth) && (mDepthGeneration == generation))
@@ -389,23 +386,13 @@ class DecalPass
 		return mDepthBindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(ITextureView texture)
+	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(texture);
-		if (mTexBindGroups.TryGetValue(key, let existing))
-		{
-			if (existing.ViewId == texture.UniqueId)
-				return existing.BindGroup;
-
-			// The address was reused: the cached group points at a DESTROYED view.
-			var stale = existing.BindGroup;
-			if (stale != null)
-				mDevice.DestroyBindGroup(ref stale);
-			mTexBindGroups.Remove(key);
-		}
+		if (mTexBindGroups.TryGetValue(texture, let existing))
+			return existing.BindGroup;
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(texture),
@@ -418,7 +405,7 @@ class DecalPass
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return null;
 
-		mTexBindGroups[key] = .() { BindGroup = bindGroup, ViewId = texture.UniqueId };
+		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
 	}
 
@@ -473,9 +460,9 @@ class DecalPass
 			mDevice.DestroyBindGroup(ref mUboBindGroup);
 		if (mPipeline != null)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mTexSampler != null)
+		if (mTexSampler.IsValid)
 			mDevice.DestroySampler(ref mTexSampler);
-		if (mDepthSampler != null)
+		if (mDepthSampler.IsValid)
 			mDevice.DestroySampler(ref mDepthSampler);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);

@@ -43,11 +43,11 @@ static class RhiTestSupport
 	///
 	/// An invalid image comes back on any failure, which a caller reads the same way it reads
 	/// a null device.
-	public static CapturedImage Readback(IDevice device, ITexture colorTarget, uint32 width,
+	public static CapturedImage Readback(IDevice device, TextureHandle colorTarget, uint32 width,
 		uint32 height)
 	{
 		let image = new CapturedImage();
-		if ((colorTarget == null) || (width == 0) || (height == 0))
+		if ((!colorTarget.IsValid) || (width == 0) || (height == 0))
 			return image;
 
 		// Every backend wants 256 byte rows in the buffer, whatever the image's own width is: it is

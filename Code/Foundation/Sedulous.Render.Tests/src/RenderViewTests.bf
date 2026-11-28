@@ -45,7 +45,7 @@ class RenderViewTests
 		settings.ViewportWidth = 960;
 		settings.ViewportHeight = 540;
 		settings.Scene = .(1280, 720);
-		view.Bind(null, .(), settings, null, .RGBA8Unorm, 1280, 540);
+		view.Bind(null, .(), settings, .Invalid, .RGBA8Unorm, 1280, 540);
 		Test.Assert(view.IsScaled);
 		Test.Assert((view.Width == 1280) && (view.Height == 720), "the chain runs at the scene size");
 		Test.Assert((view.ViewportX == 0) && (view.ViewportWidth == 1280) && (view.ViewportHeight == 720));
@@ -53,7 +53,7 @@ class RenderViewTests
 		Test.Assert((view.OutputViewportX == 160) && (view.OutputViewportWidth == 960) && (view.OutputViewportHeight == 540));
 
 		settings.Scene = .(960, 540);
-		view.Bind(null, .(), settings, null, .RGBA8Unorm, 1280, 540);
+		view.Bind(null, .(), settings, .Invalid, .RGBA8Unorm, 1280, 540);
 		Test.Assert(!view.IsScaled, "the viewport's own size is not a scale");
 		Test.Assert((view.Width == 1280) && (view.ViewportX == 160));
 	}
@@ -84,7 +84,7 @@ class RenderViewTests
 		camera.View = Float4x4.LookAtRH(camera.Position, .(1200.0f, 0.0f, -400.0f), .(0, 1, 0));
 		camera.Projection = Projection();
 		let view = scope RenderView();
-		view.Bind(scene, camera, .(), null, .RGBA8Unorm, 64, 64);
+		view.Bind(scene, camera, .(), .Invalid, .RGBA8Unorm, 64, 64);
 
 		var context = RenderRecordContext.ForCamera(view, 3.0f, 2.5f);
 		Test.Assert(context.View == view);
@@ -105,7 +105,7 @@ class RenderViewTests
 		let far = AddMeshAt(scene, 50.0f, RenderCategories.Opaque);
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch);
@@ -124,7 +124,7 @@ class RenderViewTests
 		let far = AddMeshAt(scene, 50.0f, RenderCategories.Transparent);
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch);
@@ -143,7 +143,7 @@ class RenderViewTests
 		let opaqueFar = AddMeshAt(scene, 90.0f, RenderCategories.Opaque);
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch);
@@ -164,7 +164,7 @@ class RenderViewTests
 		behind.WorldRadius = 1.0f;
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch, true);
@@ -185,7 +185,7 @@ class RenderViewTests
 		behind.WorldCenter = .(0, 0, 500);
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch, false);
@@ -214,7 +214,7 @@ class RenderViewTests
 		let scene = scope ExtractedScene();
 		let view = scope RenderView();
 
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 		Test.Assert((view.ViewportX == 0) && (view.ViewportY == 0));
 		Test.Assert((view.ViewportWidth == 800) && (view.ViewportHeight == 600));
 
@@ -222,7 +222,7 @@ class RenderViewTests
 		settings.ViewportX = 400;
 		settings.ViewportWidth = 400;
 		settings.ViewportHeight = 300;
-		view.Bind(scene, LookingForward(), settings, null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), settings, .Invalid, .BGRA8Unorm, 800, 600);
 
 		Test.Assert(view.ViewportX == 400);
 		Test.Assert((view.ViewportWidth == 400) && (view.ViewportHeight == 300));
@@ -236,7 +236,7 @@ class RenderViewTests
 	{
 		let scene = scope ExtractedScene();
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let before = view.Camera.Projection;
 		view.ApplyProjectionJitter(0.01f, -0.02f);
@@ -256,13 +256,13 @@ class RenderViewTests
 		AddMeshAt(scene, 10.0f, RenderCategories.Opaque);
 
 		let view = scope RenderView();
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 
 		let scratch = scope List<DrawItem>();
 		view.BuildDrawList(scratch);
 		Test.Assert(view.DrawList.Length == 1);
 
-		view.Bind(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		view.Bind(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 		Test.Assert(view.DrawList.IsEmpty);
 	}
 
@@ -342,20 +342,20 @@ class RenderViewTests
 		let frame = scope RenderFrame(device, registry, 2);
 		Test.Assert(frame.ViewCulling); // on by default, for every host
 
-		let culled = frame.AddView(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		let culled = frame.AddView(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 		Test.Assert(culled.DrawList.Length == 1);
 		Test.Assert(culled.CulledCount == 1);
 
 		// The view opting out draws everything even with the frame's switch on.
 		var optOut = ViewSettings();
 		optOut.FrustumCull = false;
-		let all = frame.AddView(scene, LookingForward(), optOut, null, .BGRA8Unorm, 800, 600);
+		let all = frame.AddView(scene, LookingForward(), optOut, .Invalid, .BGRA8Unorm, 800, 600);
 		Test.Assert(all.DrawList.Length == 2);
 		Test.Assert(all.CulledCount == 0);
 
 		// And the frame's switch off overrides a view that would have culled.
 		frame.SetViewCulling(false);
-		let none = frame.AddView(scene, LookingForward(), .(), null, .BGRA8Unorm, 800, 600);
+		let none = frame.AddView(scene, LookingForward(), .(), .Invalid, .BGRA8Unorm, 800, 600);
 		Test.Assert(none.DrawList.Length == 2);
 		Test.Assert(none.CulledCount == 0);
 	}

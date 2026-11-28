@@ -223,7 +223,7 @@ class ViewportHostingTests
 		Test.Assert(resizes == 1);
 		Test.Assert(lastWidth == 128);
 		Test.Assert(lastHeight == 64);
-		let desc = bed.Viewport.ColorTexture.Desc;
+		let desc = bed.Device.Raw.Describe(bed.Viewport.ColorTexture);
 		Test.Assert(desc.Width == 128);
 		Test.Assert(desc.Height == 64);
 		Test.Assert(desc.Usage.HasFlag(.CopySrc)); // a capture copies it out
@@ -250,7 +250,7 @@ class ViewportHostingTests
 		bed.Frame(bed.Main);
 		Test.Assert(bed.Viewport.ColorFormat == .RGBA16Float);
 		Test.Assert(bed.Viewport.DepthFormat == .Depth32Float);
-		Test.Assert(bed.Viewport.ColorTexture.Desc.Format == .RGBA16Float);
+		Test.Assert(bed.Device.Raw.Describe(bed.Viewport.ColorTexture).Format == .RGBA16Float);
 		int resizes = 0;
 		bed.Viewport.OnResized = new [&resizes] (width, height) => { resizes++; };
 
@@ -259,7 +259,7 @@ class ViewportHostingTests
 		Test.Assert(bed.Viewport.IsReady);
 		Test.Assert(bed.Viewport.ColorFormat == .RGBA8Unorm);
 		Test.Assert(bed.Viewport.DepthFormat == .Depth24PlusStencil8);
-		Test.Assert(bed.Viewport.ColorTexture.Desc.Format == .RGBA8Unorm);
+		Test.Assert(bed.Device.Raw.Describe(bed.Viewport.ColorTexture).Format == .RGBA8Unorm);
 		Test.Assert(bed.Viewport.RenderWidth == 320); // at the size it had
 
 		bed.Viewport.SetFormats(.RGBA8Unorm, .Depth24PlusStencil8); // the same: nothing made
@@ -336,10 +336,10 @@ class ViewportHostingTests
 	{
 		let bed = scope ViewportBed();
 		bed.Frame(bed.Main);
-		Test.Assert(bed.Viewport.ColorAlternateView == null); // RGBA16Float: no twin
+		Test.Assert(!bed.Viewport.ColorAlternateView.IsValid); // RGBA16Float: no twin
 		bed.Viewport.SetFormats(.RGBA8UnormSrgb, bed.Viewport.DepthFormat);
 		bed.Frame(bed.Main);
-		Test.Assert(bed.Viewport.ColorAlternateView != null);
+		Test.Assert(bed.Viewport.ColorAlternateView.IsValid);
 	}
 
 	[Test]

@@ -8,10 +8,10 @@ namespace Sedulous.RenderGraph;
 /// flight, so it is destroyed a whole buffering cycle later rather than now.
 struct DeferredDeletion
 {
-	public ITexture Texture = null;
-	public ITextureView View = null;
+	public TextureHandle Texture = .Invalid;
+	public TextureViewHandle View = .Invalid;
 	/// A second view of the same texture, which is the depth only one.
-	public ITextureView SecondView = null;
+	public TextureViewHandle SecondView = .Invalid;
 	public BufferHandle Buffer = .Invalid;
 
 	public this() {}
@@ -21,11 +21,11 @@ struct DeferredDeletion
 		if (device == null)
 			return;
 
-		if (SecondView != null)
+		if (SecondView.IsValid)
 			device.DestroyTextureView(ref SecondView);
-		if (View != null)
+		if (View.IsValid)
 			device.DestroyTextureView(ref View);
-		if (Texture != null)
+		if (Texture.IsValid)
 			device.DestroyTexture(ref Texture);
 		if (Buffer.IsValid)
 			device.DestroyBuffer(ref Buffer);

@@ -46,8 +46,8 @@ extension GuiSubsystem
 						let was = c.RenderTextureView;
 						let target = mRenderState.EnsureTarget(c.RenderRoot, tier.Scene, entity, Math.Max(c.RenderTextureWidth, 1),
 							Math.Max(c.RenderTextureHeight, 1));
-						c.RenderTexture = (target != null) ? target.Texture : null;
-						c.RenderTextureView = (target != null) ? target.View : null;
+						c.RenderTexture = (target != null) ? target.Texture : TextureHandle.Invalid;
+						c.RenderTextureView = (target != null) ? target.View : TextureViewHandle.Invalid;
 						ShowTexture(sprites, decals, entity, was, c.RenderTextureView);
 						if ((target == null) || !c.Visible || !tier.Scene.IsEffectivelyActive(entity))
 							return; // the texture kept, not drawn
@@ -68,8 +68,8 @@ extension GuiSubsystem
 						let width = (uint32)pixels.X + 2 * cPanelEdge;
 						let height = (uint32)pixels.Y + 2 * cPanelEdge;
 						let target = mRenderState.EnsureTarget(c.RenderRoot, tier.Scene, entity, width, height);
-						c.RenderTexture = (target != null) ? target.Texture : null;
-						c.RenderTextureView = (target != null) ? target.View : null;
+						c.RenderTexture = (target != null) ? target.Texture : TextureHandle.Invalid;
+						c.RenderTextureView = (target != null) ? target.View : TextureViewHandle.Invalid;
 						let shown = c.Visible && tier.Scene.IsEffectivelyActive(entity);
 						if (sprites != null)
 						{
@@ -101,19 +101,19 @@ extension GuiSubsystem
 			bool sceneHere = false;
 			for (let tier in mSceneTiers)
 				sceneHere = sceneHere || (tier.Scene === target.Scene);
-			if (sceneHere && (target.View != null))
+			if (sceneHere && (target.View.IsValid))
 			{
 				if (let sprites = target.Scene.GetSystem<SpriteComponentManager>())
 				{
 					let sprite = sprites.Get(target.Entity);
 					if ((sprite != null) && (sprite.Texture === target.View))
-						sprite.Texture = null;
+						sprite.Texture = .Invalid;
 				}
 				if (let decals = target.Scene.GetSystem<DecalComponentManager>())
 				{
 					let decal = decals.Get(target.Entity);
 					if ((decal != null) && (decal.Texture === target.View))
-						decal.Texture = null;
+						decal.Texture = .Invalid;
 				}
 			}
 			if ((mRenderState.RetireQueue == null) && !waited)
@@ -130,18 +130,18 @@ extension GuiSubsystem
 	/// A render-texture canvas's entity's own sprite and decal shown its texture (the same
 	/// override a script would set); one that showed the old one lets it go.
 	private static void ShowTexture(SpriteComponentManager sprites, DecalComponentManager decals, EntityHandle entity,
-		ITextureView was, ITextureView now)
+		TextureViewHandle was, TextureViewHandle now)
 	{
 		if (sprites != null)
 		{
 			let sprite = sprites.Get(entity);
-			if ((sprite != null) && ((now != null) || (sprite.Texture === was)))
+			if ((sprite != null) && ((now.IsValid) || (sprite.Texture === was)))
 				sprite.Texture = now;
 		}
 		if (decals != null)
 		{
 			let decal = decals.Get(entity);
-			if ((decal != null) && ((now != null) || (decal.Texture === was)))
+			if ((decal != null) && ((now.IsValid) || (decal.Texture === was)))
 				decal.Texture = now;
 		}
 	}

@@ -32,10 +32,10 @@ class TerrainRenderData : RenderData
 
 	/// The R8 hole MASK, null for a grid with no holes: the HOLES pixel shaders sample it
 	/// bilinearly to shape a holed chunk's rim.
-	public ITextureView HoleView = null;
+	public TextureViewHandle HoleView = .Invalid;
 
 	/// The height texture, fetched exactly rather than filtered.
-	public ITextureView HeightView = null;
+	public TextureViewHandle HeightView = .Invalid;
 
 	// ---- placement, and how a sample becomes a world height ----
 
@@ -58,26 +58,26 @@ class TerrainRenderData : RenderData
 	// ---- the splat material ----
 
 	/// The blend weights.
-	public ITextureView WeightView = null;
+	public TextureViewHandle WeightView = .Invalid;
 	/// The layer indices, read EXACTLY: filtering these would interpolate one layer id into
 	/// another and produce a layer nobody painted.
-	public ITextureView IndexView = null;
+	public TextureViewHandle IndexView = .Invalid;
 
 	/// The BASE layer, which shows wherever the painted weights do not sum to one. A null map
 	/// binds a stand in rather than branching in the shader.
-	public ITextureView BaseAlbedoView = null;
-	public ITextureView BaseNormalView = null;
-	public ITextureView BaseOrmView = null;
-	public ITextureView BaseHeightView = null;
+	public TextureViewHandle BaseAlbedoView = .Invalid;
+	public TextureViewHandle BaseNormalView = .Invalid;
+	public TextureViewHandle BaseOrmView = .Invalid;
+	public TextureViewHandle BaseHeightView = .Invalid;
 	public float BaseTileScale = 1.0f;
 
 	/// The paint palette: one array slice per layer, cook resized to a common size, with the
 	/// per layer tile scales beside it.
-	public ITextureView PaletteArrayView = null;
-	public ITextureView NormalArrayView = null;
-	public ITextureView OrmArrayView = null;
-	public ITextureView HeightArrayView = null;
-	public ITextureView MaskArrayView = null;
+	public TextureViewHandle PaletteArrayView = .Invalid;
+	public TextureViewHandle NormalArrayView = .Invalid;
+	public TextureViewHandle OrmArrayView = .Invalid;
+	public TextureViewHandle HeightArrayView = .Invalid;
+	public TextureViewHandle MaskArrayView = .Invalid;
 	public BufferHandle TileScaleBuffer = .Invalid;
 	/// Part of the renderer's bind group key, so a rebuilt palette is noticed. Never an
 	/// address.

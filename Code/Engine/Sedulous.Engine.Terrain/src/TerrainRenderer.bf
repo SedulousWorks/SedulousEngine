@@ -103,21 +103,17 @@ class TerrainRenderer : Renderer
 		public this() {}
 	}
 
-	/// Keyed by the view's address, VALIDATED by its identity: a destroyed view's address is
-	/// handed straight back to the next allocation, and the cached group would then be
-	/// sampling a dead image.
+	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct HeightBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64 ViewId;
 	}
 
-	/// The holed twin, keyed by the MASK view and validated by both identities.
+	/// The holed twin, keyed by the MASK view and validated by the height view it was built with.
 	private struct HeightHoleBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64 HeightId;
-		public uint64 HoleId;
+		public TextureViewHandle Height;
 	}
 
 	/// The same contract over the whole splat set: index, weight, base albedo, palette, then
@@ -125,7 +121,7 @@ class TerrainRenderer : Renderer
 	private struct MaterialBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64[11] Ids;
+		public TextureViewHandle[11] Views;
 		public uint64 TileGeneration;
 	}
 
@@ -158,7 +154,7 @@ class TerrainRenderer : Renderer
 
 	private IBindGroup mViewBindGroup = null;
 	private uint32 mViewBindGroupGeneration = 0;
-	private ITextureView mViewBindGroupShadow = null;
+	private TextureViewHandle mViewBindGroupShadow = .Invalid;
 	private uint64 mViewBindGroupShadowGeneration = 0;
 
 	/// The depth and shadow cast pass keeps its OWN view group, bound to the stand in shadow
@@ -166,45 +162,45 @@ class TerrainRenderer : Renderer
 	/// its own render attachment.
 	private IBindGroup mDepthViewBindGroup = null;
 	private uint32 mDepthViewBindGroupGeneration = 0;
-	private ITextureView mDepthViewBindGroupShadow = null;
+	private TextureViewHandle mDepthViewBindGroupShadow = .Invalid;
 	private uint64 mDepthViewBindGroupShadowGeneration = 0;
 
 	private IBindGroup mChunkBindGroup = null;
 	private uint32 mChunkBindGroupGeneration = 0;
 
-	private Dictionary<int, HeightBindGroup> mHeightBindGroups = new .() ~ delete _;
-	private Dictionary<int, HeightHoleBindGroup> mHeightHoleBindGroups = new .() ~ delete _;
-	private Dictionary<int, MaterialBindGroup> mMaterialBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, HeightBindGroup> mHeightBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, HeightHoleBindGroup> mHeightHoleBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, MaterialBindGroup> mMaterialBindGroups = new .() ~ delete _;
 
 	/// Repeat and trilinear, for the base and the palette slices. The splat rasters are read
 	/// exactly, so they have no sampler at all.
-	private ISampler mAlbedoSampler = null;
+	private SamplerHandle mAlbedoSampler = .Invalid;
 	/// The hole mask's bilinear clamp sampler: the rim is that mask's half iso line.
-	private ISampler mHoleSampler = null;
+	private SamplerHandle mHoleSampler = .Invalid;
 	/// The stand ins an absent slot binds: zero weights read as pure base, and a white base
 	/// leaves the albedo untinted.
-	private ITexture mWhiteTexture = null;
-	private ITextureView mWhiteView = null;
-	private ITexture mZeroWeightTexture = null;
-	private ITextureView mZeroWeightView = null;
-	private ITexture mZeroIndexTexture = null;
-	private ITextureView mZeroIndexView = null;
-	private ITexture mWhiteArrayTexture = null;
-	private ITextureView mWhiteArrayView = null;
-	private ITexture mFlatNormalTexture = null;
-	private ITextureView mFlatNormalView = null;
-	private ITexture mFlatNormalArrayTexture = null;
-	private ITextureView mFlatNormalArrayView = null;
-	private ITexture mDefaultOrmTexture = null;
-	private ITextureView mDefaultOrmView = null;
-	private ITexture mDefaultOrmArrayTexture = null;
-	private ITextureView mDefaultOrmArrayView = null;
-	private ITexture mMidHeightTexture = null;
-	private ITextureView mMidHeightView = null;
-	private ITexture mMidHeightArrayTexture = null;
-	private ITextureView mMidHeightArrayView = null;
-	private ITexture mOpaqueMaskArrayTexture = null;
-	private ITextureView mOpaqueMaskArrayView = null;
+	private TextureHandle mWhiteTexture = .Invalid;
+	private TextureViewHandle mWhiteView = .Invalid;
+	private TextureHandle mZeroWeightTexture = .Invalid;
+	private TextureViewHandle mZeroWeightView = .Invalid;
+	private TextureHandle mZeroIndexTexture = .Invalid;
+	private TextureViewHandle mZeroIndexView = .Invalid;
+	private TextureHandle mWhiteArrayTexture = .Invalid;
+	private TextureViewHandle mWhiteArrayView = .Invalid;
+	private TextureHandle mFlatNormalTexture = .Invalid;
+	private TextureViewHandle mFlatNormalView = .Invalid;
+	private TextureHandle mFlatNormalArrayTexture = .Invalid;
+	private TextureViewHandle mFlatNormalArrayView = .Invalid;
+	private TextureHandle mDefaultOrmTexture = .Invalid;
+	private TextureViewHandle mDefaultOrmView = .Invalid;
+	private TextureHandle mDefaultOrmArrayTexture = .Invalid;
+	private TextureViewHandle mDefaultOrmArrayView = .Invalid;
+	private TextureHandle mMidHeightTexture = .Invalid;
+	private TextureViewHandle mMidHeightView = .Invalid;
+	private TextureHandle mMidHeightArrayTexture = .Invalid;
+	private TextureViewHandle mMidHeightArrayView = .Invalid;
+	private TextureHandle mOpaqueMaskArrayTexture = .Invalid;
+	private TextureViewHandle mOpaqueMaskArrayView = .Invalid;
 	/// One float, holding a tile scale of one.
 	private BufferHandle mDummyTileBuffer = .Invalid;
 
@@ -213,11 +209,11 @@ class TerrainRenderer : Renderer
 
 	/// The shadow receive pair: the comparison sampler, and a one by one array depth map bound
 	/// when no caster exists this frame, so the set stays complete.
-	private ISampler mShadowSampler = null;
-	private ITexture mDummyShadowTexture = null;
-	private ITextureView mDummyShadowView = null;
+	private SamplerHandle mShadowSampler = .Invalid;
+	private TextureHandle mDummyShadowTexture = .Invalid;
+	private TextureViewHandle mDummyShadowView = .Invalid;
 	/// BORROWED: the cascade array, or the stand in.
-	private ITextureView mActiveShadowView = null;
+	private TextureViewHandle mActiveShadowView = .Invalid;
 	private uint64 mActiveShadowGeneration = 0;
 	/// The stand in depth left its undefined layout once, so a caster less frame never samples
 	/// an image that was never written.
@@ -335,7 +331,7 @@ class TerrainRenderer : Renderer
 
 			let data = item.Data as TerrainRenderData;
 			if ((data == null) || (data.Chunks == null) || (data.Nodes == null)
-				|| (data.HeightView == null) || (data.ChunkCount == 0))
+				|| (!data.HeightView.IsValid) || (data.ChunkCount == 0))
 				continue;
 
 			mFrameViewAllocations++;
@@ -385,20 +381,20 @@ class TerrainRenderer : Renderer
 				uniforms.ShadowFarFade = context.Cascades.FarFade;
 			}
 
-			let hasWeights = (data.WeightView != null) && (data.IndexView != null)
-				&& (data.PaletteArrayView != null) && (data.PaletteCount > 0);
+			let hasWeights = (data.WeightView.IsValid) && (data.IndexView.IsValid)
+				&& (data.PaletteArrayView.IsValid) && (data.PaletteCount > 0);
 			uniforms.PaletteCount = (float)data.PaletteCount;
 			uniforms.WeightsBound = hasWeights ? 1 : 0;
 			uniforms.BaseTileScale = data.BaseTileScale;
-			uniforms.BaseBound = (data.BaseAlbedoView != null) ? 1 : 0;
+			uniforms.BaseBound = (data.BaseAlbedoView.IsValid) ? 1 : 0;
 
 			// Height blending off leaves the linear weighting, byte for byte.
-			let heightBound = (data.BaseHeightView != null) || (data.HeightArrayView != null);
+			let heightBound = (data.BaseHeightView.IsValid) || (data.HeightArrayView.IsValid);
 			uniforms.HeightBlendContrast = data.HeightBlendContrast;
 			uniforms.HeightMapsBound = heightBound ? 1 : 0;
 
 			// And the coverage multiply is skipped the same way.
-			let maskBound = data.MaskArrayView != null;
+			let maskBound = data.MaskArrayView.IsValid;
 			uniforms.MaskMapsBound = maskBound ? 1 : 0;
 
 			Internal.MemCpy(viewRange.Ptr, &uniforms, sizeof(GpuTerrainView));
@@ -413,8 +409,8 @@ class TerrainRenderer : Renderer
 				continue;
 
 			// A cut terrain also carries the HOLES twin and the mask set, for its holed chunks.
-			let holePso = (data.HoleView != null) ? EnsurePipeline(context.ColorFormat, context.SampleCount, true) : null;
-			let holeBindGroup = (data.HoleView != null)
+			let holePso = (data.HoleView.IsValid) ? EnsurePipeline(context.ColorFormat, context.SampleCount, true) : null;
+			let holeBindGroup = (data.HoleView.IsValid)
 				? EnsureHeightHoleBindGroup(data.HeightView, data.HoleView)
 				: null;
 
@@ -511,7 +507,7 @@ class TerrainRenderer : Renderer
 
 			let data = item.Data as TerrainRenderData;
 			if ((data == null) || (data.Chunks == null) || (data.Nodes == null)
-				|| (data.HeightView == null) || (data.ChunkCount == 0))
+				|| (!data.HeightView.IsValid) || (data.ChunkCount == 0))
 				continue;
 
 			mFrameViewAllocations++;
@@ -553,7 +549,7 @@ class TerrainRenderer : Renderer
 
 			IRenderPipeline holePso = null;
 			IBindGroup holeBindGroup = null;
-			if (data.HoleView != null)
+			if (data.HoleView.IsValid)
 			{
 				holePso = pick
 					? EnsurePickPipeline(context.ColorFormat, context.DepthFormat, true)
@@ -627,10 +623,10 @@ class TerrainRenderer : Renderer
 	/// This frame's cascade array; null means no caster, which binds the stand in and samples
 	/// fully lit. Terrain takes only the directional cascades, so the local atlas hook stays
 	/// as the base leaves it.
-	public override void SetShadowMap(ITextureView shadowMap, uint64 generation)
+	public override void SetShadowMap(TextureViewHandle shadowMap, uint64 generation)
 	{
-		mActiveShadowView = (shadowMap != null) ? shadowMap : mDummyShadowView;
-		mActiveShadowGeneration = (shadowMap != null) ? generation : 0;
+		mActiveShadowView = (shadowMap.IsValid) ? shadowMap : mDummyShadowView;
+		mActiveShadowGeneration = (shadowMap.IsValid) ? generation : 0;
 	}
 
 	/// Terrain has no skinning. It takes this hook, the only one holding the OUTER encoder
@@ -639,7 +635,7 @@ class TerrainRenderer : Renderer
 	/// written, which the validation layers reject.
 	public override void UploadSkinning(Span<ExtractedScene> scenes, ICommandEncoder encoder)
 	{
-		if (!mDummyDepthInitialized && (mDummyShadowTexture != null))
+		if (!mDummyDepthInitialized && (mDummyShadowTexture.IsValid))
 		{
 			encoder.TransitionTexture(mDummyShadowTexture, .Undefined, .DepthStencilRead);
 			mDummyDepthInitialized = true;
@@ -757,8 +753,8 @@ class TerrainRenderer : Renderer
 			ref mDepthViewBindGroupShadowGeneration);
 	}
 
-	private IBindGroup BuildViewBindGroup(ITextureView shadowView, uint64 shadowGeneration,
-		ref IBindGroup bindGroup, ref uint32 bindGroupGeneration, ref ITextureView cachedShadow,
+	private IBindGroup BuildViewBindGroup(TextureViewHandle shadowView, uint64 shadowGeneration,
+		ref IBindGroup bindGroup, ref uint32 bindGroupGeneration, ref TextureViewHandle cachedShadow,
 		ref uint64 cachedShadowGeneration)
 	{
 		let generation = mViewRing.Generation;
@@ -774,7 +770,7 @@ class TerrainRenderer : Renderer
 		if (bindGroup != null)
 			BindGroups.Retire(mDevice, mRetire, ref bindGroup);
 
-		if ((!mViewRing.Buffer.IsValid) || (shadowView == null))
+		if ((!mViewRing.Buffer.IsValid) || (!shadowView.IsValid))
 			return null;
 
 		var entries = BindGroupEntry[3](
@@ -821,21 +817,13 @@ class TerrainRenderer : Renderer
 		return mChunkBindGroup;
 	}
 
-	private IBindGroup EnsureHeightBindGroup(ITextureView view)
+	private IBindGroup EnsureHeightBindGroup(TextureViewHandle view)
 	{
-		if (view == null)
+		if (!view.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(view);
-		if (mHeightBindGroups.TryGetValue(key, var found))
-		{
-			if (found.ViewId == view.UniqueId)
-				return found.BindGroup;
-
-			if (found.BindGroup != null)
-				RetireBindGroup(ref found.BindGroup);
-			mHeightBindGroups.Remove(key);
-		}
+		if (mHeightBindGroups.TryGetValue(view, let found))
+			return found.BindGroup;
 
 		var entry = BindGroupEntry.TextureEntry(view);
 
@@ -845,28 +833,26 @@ class TerrainRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
 			return null;
 
-		mHeightBindGroups[key] = .() { BindGroup = created, ViewId = view.UniqueId };
+		mHeightBindGroups[view] = .() { BindGroup = created };
 		return created;
 	}
 
 	/// Set two for a HOLED chunk: the height texture, the mask and the bilinear sampler.
 	///
-	/// Keyed by the MASK view's address and validated against BOTH identities, for the reason
-	/// the height group is: an address is handed straight back to the next allocation.
-	private IBindGroup EnsureHeightHoleBindGroup(ITextureView height, ITextureView hole)
+	/// Keyed by the MASK view's handle and validated against the height view's.
+	private IBindGroup EnsureHeightHoleBindGroup(TextureViewHandle height, TextureViewHandle hole)
 	{
-		if ((height == null) || (hole == null) || (mHoleSampler == null))
+		if ((!height.IsValid) || (!hole.IsValid) || (!mHoleSampler.IsValid))
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(hole);
-		if (mHeightHoleBindGroups.TryGetValue(key, var found))
+		if (mHeightHoleBindGroups.TryGetValue(hole, var found))
 		{
-			if ((found.HeightId == height.UniqueId) && (found.HoleId == hole.UniqueId))
+			if (found.Height == height)
 				return found.BindGroup;
 
 			if (found.BindGroup != null)
 				RetireBindGroup(ref found.BindGroup);
-			mHeightHoleBindGroups.Remove(key);
+			mHeightHoleBindGroups.Remove(hole);
 		}
 
 		// Positional, in the layout's entry order: height, mask, then the sampler.
@@ -879,54 +865,55 @@ class TerrainRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
 			return null;
 
-		mHeightHoleBindGroups[key] = .() {
-			BindGroup = created, HeightId = height.UniqueId, HoleId = hole.UniqueId
-		};
+		mHeightHoleBindGroups[hole] = .() { BindGroup = created, Height = height };
 		return created;
 	}
 
-	/// The splat material set. Keyed by the WEIGHT view's address, but validated against the
-	/// identity of EVERY view plus the tile buffer's generation: addresses alias across a
-	/// reload, and identities do not.
+	private static bool SameViews(TextureViewHandle[11] a, TextureViewHandle[11] b)
+	{
+		for (int i < 11)
+		{
+			if (a[i] != b[i])
+				return false;
+		}
+		return true;
+	}
+
+	/// The splat material set. Keyed by the WEIGHT view's handle, but validated against EVERY
+	/// view plus the tile buffer's generation.
 	private IBindGroup EnsureMaterialBindGroup(TerrainRenderData data)
 	{
 		// An absent slot binds a stand in, which is what keeps the shader free of a branch per
 		// map: zero weights and indices read as pure base, a white base leaves it untinted.
-		let index = (data.IndexView != null) ? data.IndexView : mZeroIndexView;
-		let weight = (data.WeightView != null) ? data.WeightView : mZeroWeightView;
-		let @base = (data.BaseAlbedoView != null) ? data.BaseAlbedoView : mWhiteView;
-		let palette = (data.PaletteArrayView != null) ? data.PaletteArrayView : mWhiteArrayView;
+		let index = (data.IndexView.IsValid) ? data.IndexView : mZeroIndexView;
+		let weight = (data.WeightView.IsValid) ? data.WeightView : mZeroWeightView;
+		let @base = (data.BaseAlbedoView.IsValid) ? data.BaseAlbedoView : mWhiteView;
+		let palette = (data.PaletteArrayView.IsValid) ? data.PaletteArrayView : mWhiteArrayView;
 		let tiles = (data.TileScaleBuffer.IsValid) ? data.TileScaleBuffer : mDummyTileBuffer;
 		let tileGeneration = (data.TileScaleBuffer.IsValid) ? data.TileScaleGeneration : 0;
 
-		let baseNormal = (data.BaseNormalView != null) ? data.BaseNormalView : mFlatNormalView;
-		let normalArray = (data.NormalArrayView != null)
+		let baseNormal = (data.BaseNormalView.IsValid) ? data.BaseNormalView : mFlatNormalView;
+		let normalArray = (data.NormalArrayView.IsValid)
 			? data.NormalArrayView
 			: mFlatNormalArrayView;
-		let baseOrm = (data.BaseOrmView != null) ? data.BaseOrmView : mDefaultOrmView;
-		let ormArray = (data.OrmArrayView != null) ? data.OrmArrayView : mDefaultOrmArrayView;
-		let baseHeight = (data.BaseHeightView != null) ? data.BaseHeightView : mMidHeightView;
-		let heightArray = (data.HeightArrayView != null)
+		let baseOrm = (data.BaseOrmView.IsValid) ? data.BaseOrmView : mDefaultOrmView;
+		let ormArray = (data.OrmArrayView.IsValid) ? data.OrmArrayView : mDefaultOrmArrayView;
+		let baseHeight = (data.BaseHeightView.IsValid) ? data.BaseHeightView : mMidHeightView;
+		let heightArray = (data.HeightArrayView.IsValid)
 			? data.HeightArrayView
 			: mMidHeightArrayView;
-		let maskArray = (data.MaskArrayView != null) ? data.MaskArrayView : mOpaqueMaskArrayView;
+		let maskArray = (data.MaskArrayView.IsValid) ? data.MaskArrayView : mOpaqueMaskArrayView;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(weight);
-		if (mMaterialBindGroups.TryGetValue(key, var found))
+		let views = TextureViewHandle[11](index, weight, @base, palette, baseNormal, normalArray, baseOrm, ormArray,
+			baseHeight, heightArray, maskArray);
+		if (mMaterialBindGroups.TryGetValue(weight, var found))
 		{
-			let matches = (found.Ids[0] == index.UniqueId) && (found.Ids[1] == weight.UniqueId)
-				&& (found.Ids[2] == @base.UniqueId) && (found.Ids[3] == palette.UniqueId)
-				&& (found.Ids[4] == baseNormal.UniqueId) && (found.Ids[5] == normalArray.UniqueId)
-				&& (found.Ids[6] == baseOrm.UniqueId) && (found.Ids[7] == ormArray.UniqueId)
-				&& (found.Ids[8] == baseHeight.UniqueId) && (found.Ids[9] == heightArray.UniqueId)
-				&& (found.Ids[10] == maskArray.UniqueId)
-				&& (found.TileGeneration == tileGeneration);
-			if (matches)
+			if (SameViews(found.Views, views) && (found.TileGeneration == tileGeneration))
 				return found.BindGroup;
 
 			if (found.BindGroup != null)
 				RetireBindGroup(ref found.BindGroup);
-			mMaterialBindGroups.Remove(key);
+			mMaterialBindGroups.Remove(weight);
 		}
 
 		let tilesSize = (data.TileScaleBuffer.IsValid)
@@ -956,11 +943,9 @@ class TerrainRenderer : Renderer
 
 		var entry = MaterialBindGroup();
 		entry.BindGroup = created;
-		entry.Ids = .(index.UniqueId, weight.UniqueId, @base.UniqueId, palette.UniqueId,
-			baseNormal.UniqueId, normalArray.UniqueId, baseOrm.UniqueId, ormArray.UniqueId,
-			baseHeight.UniqueId, heightArray.UniqueId, maskArray.UniqueId);
+		entry.Views = views;
 		entry.TileGeneration = tileGeneration;
-		mMaterialBindGroups[key] = entry;
+		mMaterialBindGroups[weight] = entry;
 		return created;
 	}
 
@@ -1513,7 +1498,7 @@ class TerrainRenderer : Renderer
 	}
 
 	private Result<void> CreateFallback(StringView label, TextureFormat format, bool array,
-		ref ITexture outTexture, ref ITextureView outView)
+		ref TextureHandle outTexture, ref TextureViewHandle outView)
 	{
 		var textureDesc = TextureDesc();
 		textureDesc.Format = format;
@@ -1577,10 +1562,10 @@ class TerrainRenderer : Renderer
 		queue.DestroyTransferBatch(ref batch);
 	}
 
-	private static void Write(ITransferBatch batch, ITexture texture, ref uint8[4] pixel,
+	private static void Write(ITransferBatch batch, TextureHandle texture, ref uint8[4] pixel,
 		TextureDataLayout layout)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return;
 
 		batch.WriteTexture(texture, .(&pixel[0], 4), layout, .(1, 1, 1));
@@ -1645,13 +1630,13 @@ class TerrainRenderer : Renderer
 		if (mGridVertexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mGridVertexBuffer);
 
-		if (mDummyShadowView != null)
+		if (mDummyShadowView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyShadowView);
-		if (mDummyShadowTexture != null)
+		if (mDummyShadowTexture.IsValid)
 			mDevice.DestroyTexture(ref mDummyShadowTexture);
-		if (mShadowSampler != null)
+		if (mShadowSampler.IsValid)
 			mDevice.DestroySampler(ref mShadowSampler);
-		mActiveShadowView = null;
+		mActiveShadowView = .Invalid;
 
 		DestroyFallback(ref mWhiteTexture, ref mWhiteView);
 		DestroyFallback(ref mZeroWeightTexture, ref mZeroWeightView);
@@ -1667,9 +1652,9 @@ class TerrainRenderer : Renderer
 
 		if (mDummyTileBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyTileBuffer);
-		if (mAlbedoSampler != null)
+		if (mAlbedoSampler.IsValid)
 			mDevice.DestroySampler(ref mAlbedoSampler);
-		if (mHoleSampler != null)
+		if (mHoleSampler.IsValid)
 			mDevice.DestroySampler(ref mHoleSampler);
 
 		if (mDepthPipelineLayout != null)
@@ -1693,11 +1678,11 @@ class TerrainRenderer : Renderer
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
 	}
 
-	private void DestroyFallback(ref ITexture texture, ref ITextureView view)
+	private void DestroyFallback(ref TextureHandle texture, ref TextureViewHandle view)
 	{
-		if (view != null)
+		if (view.IsValid)
 			mDevice.DestroyTextureView(ref view);
-		if (texture != null)
+		if (texture.IsValid)
 			mDevice.DestroyTexture(ref texture);
 	}
 }

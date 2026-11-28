@@ -28,7 +28,7 @@ class TonemapPass
 	private PipelineEntry[cMaxPipelineFormats] mPipelines = .();
 
 	/// Linear and clamped, for the bloom composite.
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
 	/// A view's bind group for one frame in flight, and what it was built from.
 	private struct Slot
@@ -129,8 +129,8 @@ class TonemapPass
 
 		// Both are optional, and an unbound slot falls back to the scene view: any valid
 		// texture will do, because the shader gates on the flags rather than on the binding.
-		let autoOn = (autoExposure.View != null) && autoExposure.Enabled;
-		let gradeOn = (grading.View != null) && (grading.LutSize >= 2.0f);
+		let autoOn = (autoExposure.View.IsValid) && autoExposure.Enabled;
+		let gradeOn = (grading.View.IsValid) && (grading.LutSize >= 2.0f);
 
 		var push = TonemapPush();
 		push.Exposure = exposure;
@@ -153,10 +153,10 @@ class TonemapPass
 		push.Fade = copyOnly ? .(0, 0, 0, 0) : fade;
 
 		let load = clearColor ? LoadOp.Clear : LoadOp.Load;
-		let autoView = autoOn ? autoExposure.View : null;
+		let autoView = autoOn ? autoExposure.View : TextureViewHandle.Invalid;
 		let autoGeneration = autoOn ? autoExposure.Generation : 0;
 		let autoHandle = autoExposure.Handle;
-		let lutView = gradeOn ? grading.View : null;
+		let lutView = gradeOn ? grading.View : TextureViewHandle.Invalid;
 		let lutUid = gradeOn ? grading.Uid : 0;
 
 		graph.AddRenderPass("tonemap", scope (builder) =>
@@ -165,7 +165,7 @@ class TonemapPass
 				builder.ReadTexture(hdr);
 				builder.ReadTexture(bloom);
 				builder.ReadTexture(ao);
-				if ((autoView != null) && autoHandle.IsValid)
+				if ((autoView.IsValid) && autoHandle.IsValid)
 					builder.ReadTexture(autoHandle);
 
 				builder.SetViewport(viewportX, viewportY, viewportWidth, viewportHeight);
@@ -180,8 +180,8 @@ class TonemapPass
 						inputs.Set(1, graph.GetTextureView(bloom), graph.GetTextureGeneration(bloom));
 						inputs.Set(2, graph.GetTextureView(ao), graph.GetTextureGeneration(ao));
 						// Unused bindings take the HDR view, as the layout needs a texture there.
-						inputs.Set(3, (autoView != null) ? autoView : hdrView, (autoView != null) ? autoGeneration : hdrGeneration);
-						inputs.Set(4, (lutView != null) ? lutView : hdrView, (lutView != null) ? lutUid : hdrGeneration);
+						inputs.Set(3, (autoView.IsValid) ? autoView : hdrView, (autoView.IsValid) ? autoGeneration : hdrGeneration);
+						inputs.Set(4, (lutView.IsValid) ? lutView : hdrView, (lutView.IsValid) ? lutUid : hdrGeneration);
 						let bindGroup = EnsureBindGroup(viewUse, frameIndex, inputs);
 						if (bindGroup == null)
 							return;
@@ -328,7 +328,7 @@ class TonemapPass
 
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

@@ -12,6 +12,8 @@ class VulkanSampler : ISampler
 	private VkSampler mSampler;
 
 	public SamplerDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public SamplerDesc* DescPtr => &mDesc;
 	public VkSampler Handle => mSampler;
 
 	public Result<void> Initialize(VkDevice device, SamplerDesc desc)

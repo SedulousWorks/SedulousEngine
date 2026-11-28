@@ -17,8 +17,8 @@ class RGExecutionTests
 		public IDevice Device;
 		public ICommandPool Pool;
 		public ICommandEncoder Encoder;
-		public ITexture Backbuffer;
-		public ITextureView BackbufferView;
+		public TextureHandle Backbuffer;
+		public TextureViewHandle BackbufferView;
 
 		public this()
 		{
@@ -45,10 +45,10 @@ class RGExecutionTests
 	/// One frame: a transient written and then read into the back buffer, answering the
 	/// transient's identity and view.
 	private static void RunFrame(RenderGraph graph, Harness harness, int32 frameIndex,
-		out uint64 outGeneration, out ITextureView outView)
+		out uint64 outGeneration, out TextureViewHandle outView)
 	{
 		var generation = (uint64)0;
-		ITextureView view = null;
+		TextureViewHandle view = .Invalid;
 
 		graph.SetOutputSize(64, 64);
 		graph.BeginFrame(frameIndex);
@@ -93,7 +93,7 @@ class RGExecutionTests
 		RunFrame(graph, harness, 1, let secondGeneration, let secondView);
 
 		Test.Assert(firstGeneration != 0, "a fresh allocation gets a real identity");
-		Test.Assert(firstView != null);
+		Test.Assert(firstView.IsValid);
 		Test.Assert(secondGeneration == firstGeneration, "the same description came out of the pool");
 		Test.Assert(secondView == firstView);
 	}
@@ -295,7 +295,7 @@ class RGExecutionTests
 		let unused = graph.CreateTransient("Unused", .(TextureFormat.RGBA8Unorm, 64, 64));
 
 		Test.Assert(graph.Compile() case .Ok);
-		Test.Assert(graph.GetTexture(unused) == null);
+		Test.Assert(!graph.GetTexture(unused).IsValid);
 	}
 
 	/// The pool ages out what nothing has asked for, so a target that stops being used does
@@ -339,7 +339,7 @@ class RGExecutionTests
 		var different = desc;
 		different.Width = 32;
 		Test.Assert(!pool.TryAcquire(different, let missTexture, let missView, let missGeneration));
-		Test.Assert(missTexture == null);
+		Test.Assert(!missTexture.IsValid);
 		Test.Assert(missGeneration == 0);
 
 		Test.Assert(pool.TryAcquire(desc, var hitTexture, var hitView, let hitGeneration));

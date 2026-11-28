@@ -6,15 +6,15 @@ namespace Sedulous.RenderGraph;
 struct PooledTexture
 {
 	public TextureDesc Desc = .();
-	public ITexture Texture = null;
-	public ITextureView View = null;
+	public TextureHandle Texture = .Invalid;
+	public TextureViewHandle View = .Invalid;
 	/// The stable identity of THIS physical texture, carried across pool reuse.
 	public uint64 Generation = 0;
 	public int32 UnusedFrames = 0;
 
 	public this() {}
 
-	public this(TextureDesc desc, ITexture texture, ITextureView view, uint64 generation)
+	public this(TextureDesc desc, TextureHandle texture, TextureViewHandle view, uint64 generation)
 	{
 		Desc = desc;
 		Texture = texture;

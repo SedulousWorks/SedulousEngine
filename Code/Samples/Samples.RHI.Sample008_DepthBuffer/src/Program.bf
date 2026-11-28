@@ -44,8 +44,8 @@ class DepthBufferSample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
-	private ITexture mDepthTexture = null;
-	private ITextureView mDepthView = null;
+	private TextureHandle mDepthTexture = .Invalid;
+	private TextureViewHandle mDepthView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -61,9 +61,9 @@ class DepthBufferSample : SampleApp
 	/// since this sample is about the depth attachment itself.
 	private void RecreateDepth(uint32 width, uint32 height)
 	{
-		if (mDepthView != null)
+		if (mDepthView.IsValid)
 			mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null)
+		if (mDepthTexture.IsValid)
 			mDevice.DestroyTexture(ref mDepthTexture);
 
 		let textureDesc = TextureDesc.DepthBuffer(.Depth24PlusStencil8, width, height, 1,
@@ -234,8 +234,8 @@ class DepthBufferSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mDepthView != null) mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null) mDevice.DestroyTexture(ref mDepthTexture);
+		if (mDepthView.IsValid) mDevice.DestroyTextureView(ref mDepthView);
+		if (mDepthTexture.IsValid) mDevice.DestroyTexture(ref mDepthTexture);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);

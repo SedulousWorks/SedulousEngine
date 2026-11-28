@@ -23,7 +23,7 @@ class AoPass
 	private struct Entry
 	{
 		public IBindGroup BindGroup;
-		public ITextureView Second;
+		public TextureViewHandle Second;
 		public uint64 Generation;
 	}
 
@@ -48,13 +48,13 @@ class AoPass
 	private IRenderPipeline mApplyPipeline = null;
 	private uint64 mPipelineShaderVersion = 0;
 
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
-	/// Keyed by the first texture's address, with the second and the combined generation
-	/// beside it. The graph ALIASES its transients, so a cache on the addresses alone
+	/// Keyed by the first texture's handle, with the second and the combined generation
+	/// beside it. The graph ALIASES its transients, so a cache on the handles alone
 	/// thrashes mid frame; a replaced group is retired rather than freed, because the frame
 	/// that used it may still be in flight.
-	private Dictionary<int, Entry> mBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, Entry> mBindGroups = new .() ~ delete _;
 	private List<Retired> mRetired = new .() ~ delete _;
 	private uint32 mLastFrame = 0xFFFFFFFF;
 
@@ -422,12 +422,12 @@ class AoPass
 		}
 	}
 
-	private IBindGroup EnsureBindGroup(ITextureView first, ITextureView second, uint64 generation)
+	private IBindGroup EnsureBindGroup(TextureViewHandle first, TextureViewHandle second, uint64 generation)
 	{
-		if ((first == null) || (second == null))
+		if ((!first.IsValid) || (!second.IsValid))
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(first);
+		let key = first;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Second == second)
@@ -485,7 +485,7 @@ class AoPass
 		if (mApplyLayout != null)
 			mDevice.DestroyPipelineLayout(ref mApplyLayout);
 
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

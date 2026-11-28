@@ -21,7 +21,7 @@ interface ICommandEncoder
 	/// One texture between two states. Provided here rather than left to callers because a
 	/// single transition is the overwhelmingly common case and building a group by hand for
 	/// it is noise.
-	void TransitionTexture(ITexture texture, ResourceState oldState, ResourceState newState)
+	void TransitionTexture(TextureHandle texture, ResourceState oldState, ResourceState newState)
 	{
 		TextureBarrier barrier = .();
 		barrier.Texture = texture;
@@ -47,18 +47,18 @@ interface ICommandEncoder
 
 	void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size);
-	void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region);
-	void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region);
-	void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region);
+	void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region);
+	void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region);
+	void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region);
 
 	/// A SCALED copy, unlike CopyTextureToTexture, so source and destination need not match
 	/// in size.
-	void Blit(ITexture src, ITexture dst);
+	void Blit(TextureHandle src, TextureHandle dst);
 
-	void GenerateMipmaps(ITexture texture);
+	void GenerateMipmaps(TextureHandle texture);
 
 	/// Resolves a multisampled texture into a single sampled one.
-	void ResolveTexture(ITexture src, ITexture dst);
+	void ResolveTexture(TextureHandle src, TextureHandle dst);
 
 	void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count);
 	void WriteTimestamp(IQuerySet querySet, uint32 index);

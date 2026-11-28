@@ -9,8 +9,8 @@ namespace Sedulous.RHI.Vulkan;
 /// A descriptor set filled from a bind group descriptor.
 class VulkanBindGroup : IBindGroup
 {
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public VulkanTables Tables;
 	private VkDevice mDevice;
 	private VulkanBindGroupLayout mLayout;
 	private VkDescriptorPool mPool;
@@ -103,7 +103,7 @@ class VulkanBindGroup : IBindGroup
 			switch (layoutEntry.Type)
 			{
 			case .UniformBuffer, .StorageBufferReadOnly, .StorageBufferReadWrite:
-				let buffer = VulkanBuffers.LookUp(Buffers, entry.Buffer);
+				let buffer = VulkanTables.LookUp(Tables, entry.Buffer);
 				if (buffer == null)
 					continue;
 				bufferInfos[bufferCount] = .()
@@ -118,7 +118,7 @@ class VulkanBindGroup : IBindGroup
 				bufferCount++;
 
 			case .SampledTexture, .StorageTextureReadOnly, .StorageTextureReadWrite:
-				let view = entry.TextureView as VulkanTextureView;
+				let view = VulkanTables.LookUp(Tables, entry.TextureView);
 				if (view == null)
 					continue;
 
@@ -127,7 +127,7 @@ class VulkanBindGroup : IBindGroup
 				{
 					// A sampled depth texture is read in the DEPTH_STENCIL read only
 					// layout; the shader read only layout is for colour alone.
-					let texture = view.Texture as VulkanTexture;
+					let texture = VulkanTables.LookUp(Tables, view.Texture);
 					layout = ((texture != null) && TextureFormats.IsDepthFormat(texture.Desc.Format))
 						? .VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
 						: .VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -144,7 +144,7 @@ class VulkanBindGroup : IBindGroup
 				imageCount++;
 
 			case .Sampler, .ComparisonSampler:
-				let sampler = entry.Sampler as VulkanSampler;
+				let sampler = VulkanTables.LookUp(Tables, entry.Sampler);
 				if (sampler == null)
 					continue;
 				imageInfos[imageCount] = .() { sampler = sampler.Handle };
@@ -212,7 +212,7 @@ class VulkanBindGroup : IBindGroup
 			switch (layoutEntry.Type)
 			{
 			case .BindlessStorageBuffers:
-				let buffer = VulkanBuffers.LookUp(Buffers, entry.Buffer);
+				let buffer = VulkanTables.LookUp(Tables, entry.Buffer);
 				if (buffer == null)
 					continue;
 				bufferInfos[bufferCount] = .()
@@ -225,7 +225,7 @@ class VulkanBindGroup : IBindGroup
 				bufferCount++;
 
 			case .BindlessTextures, .BindlessStorageTextures:
-				let view = entry.TextureView as VulkanTextureView;
+				let view = VulkanTables.LookUp(Tables, entry.TextureView);
 				if (view == null)
 					continue;
 				imageInfos[imageCount] = .()
@@ -239,7 +239,7 @@ class VulkanBindGroup : IBindGroup
 				imageCount++;
 
 			case .BindlessSamplers:
-				let sampler = entry.Sampler as VulkanSampler;
+				let sampler = VulkanTables.LookUp(Tables, entry.Sampler);
 				if (sampler == null)
 					continue;
 				imageInfos[imageCount] = .() { sampler = sampler.Handle };

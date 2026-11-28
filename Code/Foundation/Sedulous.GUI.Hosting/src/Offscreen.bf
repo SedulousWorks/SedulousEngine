@@ -45,8 +45,8 @@ class GuiOffscreen
 	private VGRenderer mRenderer = new .() ~ delete _;
 	private VGPassTargets mTargets = new .() ~ delete _;
 	private VGContext mCanvas = null ~ delete _;
-	private ITexture mTexture = null;
-	private ITextureView mView = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -73,9 +73,9 @@ class GuiOffscreen
 		desc.Usage = desc.Usage | .CopySrc;
 		if (device.CreateTexture(desc) case .Ok(let texture))
 			mTexture = texture;
-		if ((mTexture != null) && (device.CreateTextureView(mTexture, .()) case .Ok(let view)))
+		if ((mTexture.IsValid) && (device.CreateTextureView(mTexture, .()) case .Ok(let view)))
 			mView = view;
-		if ((mView != null) && (device.CreateCommandPool(.Graphics) case .Ok(let pool)))
+		if ((mView.IsValid) && (device.CreateCommandPool(.Graphics) case .Ok(let pool)))
 			mPool = pool;
 		if ((mPool != null) && (device.CreateFence(0) case .Ok(let fence)))
 			mFence = fence;
@@ -121,9 +121,9 @@ class GuiOffscreen
 			device.DestroyFence(ref mFence);
 		if (mPool != null)
 			device.DestroyCommandPool(ref mPool);
-		if (mView != null)
+		if (mView.IsValid)
 			device.DestroyTextureView(ref mView);
-		if (mTexture != null)
+		if (mTexture.IsValid)
 			device.DestroyTexture(ref mTexture);
 	}
 
@@ -131,7 +131,7 @@ class GuiOffscreen
 	public uint32 Width => mWidth;
 	public uint32 Height => mHeight;
 	/// The colour target the last draw went into (left in ShaderRead). This one's.
-	public ITexture Texture => mTexture;
+	public TextureHandle Texture => mTexture;
 
 	/// `root` styled, laid out at this target's size (at its own display scale) and drawn, the
 	/// GPU's work waited for. False when the target is not ready.

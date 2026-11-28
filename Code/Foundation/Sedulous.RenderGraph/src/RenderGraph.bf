@@ -36,7 +36,7 @@ class RenderGraph
 	private List<List<DeferredDeletion>> mDeferredDeletions = new .() ~ DeleteContainerAndItems!(_);
 	/// The per subresource views made this frame, which live only as long as the pass that
 	/// wanted them.
-	private List<ITextureView> mSubresourceViews = new .() ~ delete _;
+	private List<TextureViewHandle> mSubresourceViews = new .() ~ delete _;
 
 	/// Made the first frame the profiler is armed; never, where the device has no timestamps.
 	private GraphProfiler mGpuProfiler = null ~ delete _;
@@ -277,21 +277,23 @@ class RenderGraph
 	}
 
 	/// Registers a texture that survives frames. NOT OWNED: the caller made it and keeps it.
-	public RGHandle RegisterPersistent(StringView name, ITexture texture, ITextureView view)
+	public RGHandle RegisterPersistent(StringView name, TextureHandle texture, TextureViewHandle view)
 	{
 		let resource = new RenderGraphResource(name, .Texture, .Persistent);
 		resource.Texture = texture;
+		resource.TakeExtent(mDevice);
 		resource.TextureView = view;
 		resource.PersistentData = new PersistentResource(texture, view);
 		return AddResource(resource);
 	}
 
 	/// The ping pong variant, which is what a temporal effect reads its history out of.
-	public RGHandle RegisterPersistentPingPong(StringView name, ITexture first, ITexture second,
-		ITextureView firstView, ITextureView secondView)
+	public RGHandle RegisterPersistentPingPong(StringView name, TextureHandle first, TextureHandle second,
+		TextureViewHandle firstView, TextureViewHandle secondView)
 	{
 		let resource = new RenderGraphResource(name, .Texture, .Persistent);
 		resource.Texture = first;
+		resource.TakeExtent(mDevice);
 		resource.TextureView = firstView;
 		resource.PersistentData = new PersistentResource(first, second, firstView, secondView);
 		return AddResource(resource);
@@ -302,22 +304,21 @@ class RenderGraph
 	/// The CURRENT state says what it is in now, and without one the texture's own initial
 	/// state is assumed; the FINAL state is what the graph leaves it in, which is how a
 	/// presentable image is handed back ready to present.
-	public RGHandle ImportTarget(StringView name, ITexture texture, ITextureView view,
+	public RGHandle ImportTarget(StringView name, TextureHandle texture, TextureViewHandle view,
 		ResourceState? finalState = null, ResourceState? currentState = null)
 	{
 		let resource = new RenderGraphResource(name, .Texture, .Imported);
 		resource.Texture = texture;
+		resource.TakeExtent(mDevice);
 		resource.TextureView = view;
 		resource.FinalState = finalState;
-		resource.LastKnownState = (currentState != null)
-			? currentState.Value
-			: ((texture != null) ? texture.InitialState : .Undefined);
+		resource.LastKnownState = (currentState != null) ? currentState.Value : .Undefined;
 		return AddResource(resource);
 	}
 
 	/// The depth variant, carrying the depth only view a sampler needs.
-	public RGHandle ImportTarget(StringView name, ITexture texture, ITextureView view,
-		ITextureView depthOnlyView, ResourceState? finalState = null,
+	public RGHandle ImportTarget(StringView name, TextureHandle texture, TextureViewHandle view,
+		TextureViewHandle depthOnlyView, ResourceState? finalState = null,
 		ResourceState? currentState = null)
 	{
 		let handle = ImportTarget(name, texture, view, finalState, currentState);
@@ -356,17 +357,17 @@ class RenderGraph
 
 	// ---- reaching resources, which is what an execute body does ----
 
-	public ITexture GetTexture(RGHandle handle)
+	public TextureHandle GetTexture(RGHandle handle)
 	{
 		if (!(ResolveChecked(handle) case .Ok(let resource)))
-			return null;
+			return .Invalid;
 		return (resource.PersistentData != null) ? resource.PersistentData.CurrentTexture : resource.Texture;
 	}
 
-	public ITextureView GetTextureView(RGHandle handle)
+	public TextureViewHandle GetTextureView(RGHandle handle)
 	{
 		if (!(ResolveChecked(handle) case .Ok(let resource)))
-			return null;
+			return .Invalid;
 		return (resource.PersistentData != null) ? resource.PersistentData.CurrentView : resource.TextureView;
 	}
 
@@ -382,11 +383,11 @@ class RenderGraph
 		return 0;
 	}
 
-	public ITextureView GetDepthOnlyTextureView(RGHandle handle)
+	public TextureViewHandle GetDepthOnlyTextureView(RGHandle handle)
 	{
 		if (ResolveChecked(handle) case .Ok(let resource))
 			return resource.DepthOnlyView;
-		return null;
+		return .Invalid;
 	}
 
 	public BufferHandle GetBuffer(RGHandle handle)
@@ -406,6 +407,7 @@ class RenderGraph
 
 		resource.PersistentData.Swap();
 		resource.Texture = resource.PersistentData.CurrentTexture;
+		resource.TakeExtent(mDevice);
 		resource.TextureView = resource.PersistentData.CurrentView;
 	}
 
@@ -965,6 +967,7 @@ class RenderGraph
 					&& mTexturePool.TryAcquire(desc, let texture, let view, let generation))
 				{
 					resource.Texture = texture;
+					resource.TakeExtent(mDevice);
 					resource.TextureView = view;
 					// A reused physical texture keeps the identity it had.
 					resource.TextureGeneration = generation;
@@ -1024,9 +1027,9 @@ class RenderGraph
 			if ((resource == null) || (resource.Lifetime != .Transient))
 				continue;
 
-			if ((resource.ResourceType == .Texture) && (resource.Texture != null))
+			if ((resource.ResourceType == .Texture) && (resource.Texture.IsValid))
 			{
-				if ((mTexturePool != null) && (resource.TextureView != null))
+				if ((mTexturePool != null) && (resource.TextureView.IsValid))
 				{
 					let desc = resource.TextureDesc.ToTextureDesc(resource.Name);
 					mTexturePool.ReturnToPool(desc, resource.Texture, resource.TextureView,
@@ -1034,7 +1037,7 @@ class RenderGraph
 
 					// The depth only view is not pooled with it: the next acquirer makes its
 					// own from whichever format it asked for.
-					if (resource.DepthOnlyView != null)
+					if (resource.DepthOnlyView.IsValid)
 					{
 						var deletion = DeferredDeletion();
 						deletion.View = resource.DepthOnlyView;
@@ -1050,9 +1053,9 @@ class RenderGraph
 					deletions.Add(deletion);
 				}
 
-				resource.Texture = null;
-				resource.TextureView = null;
-				resource.DepthOnlyView = null;
+				resource.Texture = .Invalid;
+				resource.TextureView = .Invalid;
+				resource.DepthOnlyView = .Invalid;
 			}
 			else if ((resource.ResourceType == .Buffer) && (resource.Buffer.IsValid))
 			{
@@ -1068,14 +1071,14 @@ class RenderGraph
 
 	/// A view of one slice of a texture, for an attachment that named a subresource. It lives
 	/// for the frame and is then deferred like anything else.
-	private ITextureView CreateSubresourceView(RGHandle handle, RGSubresourceRange subresource)
+	private TextureViewHandle CreateSubresourceView(RGHandle handle, RGSubresourceRange subresource)
 	{
 		if (mDevice == null)
-			return null;
+			return .Invalid;
 
 		let texture = GetTexture(handle);
-		if (texture == null)
-			return null;
+		if (!texture.IsValid)
+			return .Invalid;
 
 		var desc = TextureViewDesc();
 		desc.BaseMipLevel = subresource.BaseMipLevel;
@@ -1085,7 +1088,7 @@ class RenderGraph
 		desc.Dimension = (desc.ArrayLayerCount == 1) ? .Texture2D : .Texture2DArray;
 
 		if (!(mDevice.CreateTextureView(texture, desc) case .Ok(let view)))
-			return null;
+			return .Invalid;
 
 		mSubresourceViews.Add(view);
 		return view;
@@ -1132,14 +1135,12 @@ class RenderGraph
 		}
 
 		let view = GetTextureView(handle);
-		if ((view == null) || (view.Texture == null))
+		let desc = view.IsValid ? mDevice.Describe(mDevice.TextureOf(view)) : null;
+		if ((desc == null) || (desc.Width == 0) || (desc.Height == 0))
 			return false;
 
-		if ((view.Texture.Desc.Width == 0) || (view.Texture.Desc.Height == 0))
-			return false;
-
-		outWidth = view.Texture.Desc.Width;
-		outHeight = view.Texture.Desc.Height;
+		outWidth = desc.Width;
+		outHeight = desc.Height;
 		return true;
 	}
 
@@ -1156,10 +1157,10 @@ class RenderGraph
 		// Dropping one frame's pass beats corrupting every frame after it.
 		for (let target in pass.ColorTargets)
 		{
-			if (GetTextureView(target.Handle) == null)
+			if (!GetTextureView(target.Handle).IsValid)
 				return;
 		}
-		if ((pass.DepthTarget != null) && (GetTextureView(pass.DepthTarget.Value.Handle) == null))
+		if ((pass.DepthTarget != null) && !GetTextureView(pass.DepthTarget.Value.Handle).IsValid)
 			return;
 
 		// A bundle pass records its bundles NOW, while the encoder is still recording and
@@ -1176,13 +1177,13 @@ class RenderGraph
 		for (let target in pass.ColorTargets)
 		{
 			var view = GetTextureView(target.Handle);
-			if (view == null)
+			if (!view.IsValid)
 				continue;
 
 			if (!target.Subresource.IsAll)
 			{
 				let subView = CreateSubresourceView(target.Handle, target.Subresource);
-				if (subView != null)
+				if (subView.IsValid)
 					view = subView;
 			}
 
@@ -1197,7 +1198,7 @@ class RenderGraph
 			if (target.ResolveHandle.IsValid)
 			{
 				let resolveView = GetTextureView(target.ResolveHandle);
-				if (resolveView != null)
+				if (resolveView.IsValid)
 					attachment.ResolveTarget = resolveView;
 			}
 
@@ -1208,12 +1209,12 @@ class RenderGraph
 		{
 			let depth = pass.DepthTarget.Value;
 			var view = GetTextureView(depth.Handle);
-			if (view != null)
+			if (view.IsValid)
 			{
 				if (!depth.Subresource.IsAll)
 				{
 					let subView = CreateSubresourceView(depth.Handle, depth.Subresource);
-					if (subView != null)
+					if (subView.IsValid)
 						view = subView;
 				}
 

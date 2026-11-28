@@ -22,7 +22,7 @@ struct DecalComponent : ISerializable, IComponentResources
 {
 	/// A runtime override, which WINS over the asset. BORROWED. Code only; a script sets the
 	/// asset.
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 	/// The cooked texture: what an editor picks, what a script sets and what serializes.
 	[Scriptable]
 	public Ref<Texture> TextureAsset = .(Guid());

@@ -51,8 +51,8 @@ class ThumbnailStage
 
 	// GPU objects, created lazily on the first Render with a live device.
 	private IDevice mDevice = null;
-	private ITexture mTarget = null;
-	private ITextureView mTargetView = null;
+	private TextureHandle mTarget = .Invalid;
+	private TextureViewHandle mTargetView = .Invalid;
 	private BufferHandle mReadback = .Invalid;
 	private Sedulous.RHI.ResourceState mTargetState = .Undefined;
 
@@ -279,9 +279,9 @@ class ThumbnailStage
 			mDevice.WaitIdle(); // an in-flight readback copy may still reference these
 			if (mReadback.IsValid)
 				mDevice.DestroyBuffer(ref mReadback);
-			if (mTargetView != null)
+			if (mTargetView.IsValid)
 				mDevice.DestroyTextureView(ref mTargetView);
-			if (mTarget != null)
+			if (mTarget.IsValid)
 				mDevice.DestroyTexture(ref mTarget);
 			mDevice = null;
 		}
@@ -296,7 +296,7 @@ class ThumbnailStage
 
 	private bool EnsureGpuObjects()
 	{
-		if (mTarget != null)
+		if (mTarget.IsValid)
 			return true;
 		if (mHost.Graphics == null)
 			return false;
@@ -308,15 +308,15 @@ class ThumbnailStage
 		desc.Height = cRenderSize;
 		desc.Format = .RGBA16Float;
 		desc.Usage = .RenderTarget | .CopySrc;
-		if (!(mDevice.CreateTexture(desc) case .Ok(out mTarget)) || (mTarget == null))
+		if (!(mDevice.CreateTexture(desc) case .Ok(out mTarget)) || (!mTarget.IsValid))
 		{
-			mTarget = null;
+			mTarget = .Invalid;
 			return false;
 		}
-		if (!(mDevice.CreateTextureView(mTarget, .()) case .Ok(out mTargetView)) || (mTargetView == null))
+		if (!(mDevice.CreateTextureView(mTarget, .()) case .Ok(out mTargetView)) || (!mTargetView.IsValid))
 		{
 			mDevice.DestroyTexture(ref mTarget);
-			mTarget = null;
+			mTarget = .Invalid;
 			return false;
 		}
 		var bufferDesc = BufferDesc();
@@ -327,8 +327,8 @@ class ThumbnailStage
 		{
 			mDevice.DestroyTextureView(ref mTargetView);
 			mDevice.DestroyTexture(ref mTarget);
-			mTargetView = null;
-			mTarget = null;
+			mTargetView = .Invalid;
+			mTarget = .Invalid;
 			mReadback = .Invalid;
 			return false;
 		}

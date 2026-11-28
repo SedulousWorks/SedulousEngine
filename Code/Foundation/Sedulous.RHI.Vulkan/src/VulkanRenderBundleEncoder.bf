@@ -12,8 +12,8 @@ namespace Sedulous.RHI.Vulkan;
 /// than taken from the pass that later executes it.
 class VulkanRenderBundleEncoder : IRenderBundleEncoder
 {
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public VulkanTables Tables;
 	/// What this recording has recorded, which the bundle counts each time it runs.
 	private RecordedCounts mRecorded;
 	private VkCommandBuffer mCommandBuffer;
@@ -131,7 +131,7 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		var handle = vulkanBuffer.Handle;
@@ -141,7 +141,7 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset)
 	{
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdBindIndexBuffer(mCommandBuffer, vulkanBuffer.Handle, offset,
@@ -169,7 +169,7 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		mRecorded.Draws += drawCount;
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndirect(mCommandBuffer, vulkanBuffer.Handle, offset, drawCount,
@@ -179,7 +179,7 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		mRecorded.Draws += drawCount;
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndexedIndirect(mCommandBuffer, vulkanBuffer.Handle, offset,

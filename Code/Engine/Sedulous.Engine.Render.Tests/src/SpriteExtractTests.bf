@@ -18,8 +18,8 @@ class SpriteExtractTests
 		let scene = scope Scene("world");
 		let sprites = scene.AddSystem<SpriteComponentManager>();
 
-		// Extraction only stores the view, so a bare null backed one is enough.
-		let view = scope NullTextureView();
+		// Extraction only stores the view, so a handle no device made is enough.
+		let view = TextureViewHandle(0, (1 << 24) | 1);
 
 		let entity = scene.CreateEntity("panel");
 		let sprite = sprites.Add(entity);

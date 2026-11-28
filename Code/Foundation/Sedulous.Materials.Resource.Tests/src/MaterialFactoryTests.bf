@@ -158,7 +158,7 @@ class MaterialFactoryTests
 		Test.Assert(material.Get != null);
 		let slot = material.Get.GetPropertyIndex("AlbedoMap");
 		Test.Assert(slot >= 0);
-		Test.Assert(material.Get.GetDefaultTexture(slot) != null, "the slot was filled");
+		Test.Assert(material.Get.GetDefaultTexture(slot).IsValid, "the slot was filled");
 
 		let dependencies = scope System.Collections.List<Guid>();
 		fixture.Manager.GetDependencies(id, dependencies);
@@ -222,8 +222,8 @@ class MaterialFactoryTests
 		let material = fixture.Manager.Bind<Material>(id);
 
 		Test.Assert(material.Get != null, "an unbindable slot is not a failed material");
-		Test.Assert(material.Get.GetDefaultTexture(material.Get.GetPropertyIndex("AlbedoMap"))
-			== null, "left unbound for the system to fill");
+		Test.Assert(!material.Get.GetDefaultTexture(material.Get.GetPropertyIndex("AlbedoMap")).IsValid,
+			"left unbound for the system to fill");
 	}
 
 	/// A NIL id is not a failed bind, it is a slot nobody assigned. It must not even be

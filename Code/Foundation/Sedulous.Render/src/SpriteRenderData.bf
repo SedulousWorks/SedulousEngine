@@ -28,5 +28,5 @@ class SpriteRenderData : RenderData
 	public Float3 AxisRight = .(1.0f, 0.0f, 0.0f);
 	public Float3 AxisUp = .(0.0f, 1.0f, 0.0f);
 
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 }

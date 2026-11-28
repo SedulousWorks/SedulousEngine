@@ -21,8 +21,8 @@ class PassRendererTests
 	{
 		public NullRhiBed Rhi = new .();
 		public GuiPassRenderer Renderer;
-		public ITexture Target;
-		public ITextureView View;
+		public TextureHandle Target;
+		public TextureViewHandle View;
 		public GUIContext Context = new .();
 
 		public this()

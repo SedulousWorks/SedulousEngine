@@ -100,11 +100,11 @@ class DescriptorTests
 		let buffer = BindGroupEntry.BufferEntry(.Invalid, 64, 256);
 		Test.Assert(buffer.BufferOffset == 64);
 		Test.Assert(buffer.BufferSize == 256);
-		Test.Assert(buffer.TextureView == null);
-		Test.Assert(buffer.Sampler == null);
+		Test.Assert(!buffer.TextureView.IsValid);
+		Test.Assert(!buffer.Sampler.IsValid);
 		Test.Assert(buffer.AccelStruct == null);
 
-		let texture = BindGroupEntry.TextureEntry(null);
+		let texture = BindGroupEntry.TextureEntry(.Invalid);
 		Test.Assert(texture.BufferSize == 0, "a texture entry leaves the buffer fields alone");
 		Test.Assert(!texture.Buffer.IsValid, "and names no buffer");
 	}
@@ -172,7 +172,7 @@ class DescriptorTests
 		Test.Assert(color.LoadOp == .Clear);
 		Test.Assert(color.StoreOp == .Store);
 		Test.Assert(color.ClearValue.A == 1);
-		Test.Assert(color.ResolveTarget == null);
+		Test.Assert(!color.ResolveTarget.IsValid);
 
 		let depth = DepthStencilAttachment();
 		Test.Assert(depth.DepthClearValue == Depth.ClearValue, "the far plane under the depth convention");

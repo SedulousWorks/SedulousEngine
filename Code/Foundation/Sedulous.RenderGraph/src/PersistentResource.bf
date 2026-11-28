@@ -14,8 +14,8 @@ class PersistentResource
 	/// The current slot and one previous.
 	public const int SlotCount = 2;
 
-	private ITexture[SlotCount] mTextures = .(null, null);
-	private ITextureView[SlotCount] mViews = .(null, null);
+	private TextureHandle[SlotCount] mTextures = .(.Invalid, .Invalid);
+	private TextureViewHandle[SlotCount] mViews = .(.Invalid, .Invalid);
 	private int mCurrentIndex = 0;
 	private bool mIsPingPong = false;
 
@@ -27,14 +27,14 @@ class PersistentResource
 	/// subresources disagree. Otherwise the single state above is the whole answer.
 	public List<ResourceState> SubresourceStates = new .() ~ delete _;
 
-	public this(ITexture texture, ITextureView view)
+	public this(TextureHandle texture, TextureViewHandle view)
 	{
 		mTextures[0] = texture;
 		mViews[0] = view;
 	}
 
 	/// The ping pong, or double buffered, variant.
-	public this(ITexture first, ITexture second, ITextureView firstView, ITextureView secondView)
+	public this(TextureHandle first, TextureHandle second, TextureViewHandle firstView, TextureViewHandle secondView)
 	{
 		mIsPingPong = true;
 		mTextures[0] = first;
@@ -43,15 +43,15 @@ class PersistentResource
 		mViews[1] = secondView;
 	}
 
-	public ITexture CurrentTexture => mTextures[mCurrentIndex];
-	public ITextureView CurrentView => mViews[mCurrentIndex];
+	public TextureHandle CurrentTexture => mTextures[mCurrentIndex];
+	public TextureViewHandle CurrentView => mViews[mCurrentIndex];
 
 	/// Last frame's slot, or this frame's when there is only one: a single buffered history
 	/// reads what it is about to overwrite, which is the caller's business rather than a
 	/// reason to answer null.
-	public ITexture PreviousTexture =>
+	public TextureHandle PreviousTexture =>
 		mIsPingPong ? mTextures[(mCurrentIndex + SlotCount - 1) % SlotCount] : mTextures[mCurrentIndex];
-	public ITextureView PreviousView =>
+	public TextureViewHandle PreviousView =>
 		mIsPingPong ? mViews[(mCurrentIndex + SlotCount - 1) % SlotCount] : mViews[mCurrentIndex];
 
 	public bool IsPingPong => mIsPingPong;
@@ -64,7 +64,7 @@ class PersistentResource
 
 	/// Re-points the active slot, which is what a resize does after the external texture is
 	/// recreated.
-	public void UpdateTexture(ITexture texture, ITextureView view)
+	public void UpdateTexture(TextureHandle texture, TextureViewHandle view)
 	{
 		mTextures[mCurrentIndex] = texture;
 		mViews[mCurrentIndex] = view;

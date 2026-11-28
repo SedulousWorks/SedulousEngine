@@ -21,10 +21,21 @@ class NullDevice : IDevice
 	/// open. A submission completes as it is made here.
 	private SubmissionTracker mTracker = new .() ~ delete _;
 	private ResourceTable<BufferTag, NullBuffer> mBuffers ~ delete _;
+	private ResourceTable<TextureTag, NullTexture> mTextures ~ delete _;
+	private ResourceTable<TextureViewTag, NullTextureView> mViews ~ delete _;
+	private ResourceTable<SamplerTag, NullSampler> mSamplers ~ delete _;
+
+	/// Its textures and views by handle; a swap chain's images join them while it holds them.
+	public ResourceTable<TextureTag, NullTexture> Textures => mTextures;
+	public ResourceTable<TextureViewTag, NullTextureView> Views => mViews;
 
 	public this()
 	{
-		mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this));
+		let context = Internal.UnsafeCastToPtr(this);
+		mBuffers = new .(mTracker, => FreeBuffer, context);
+		mTextures = new .(mTracker, => FreeTexture, context);
+		mViews = new .(mTracker, => FreeObject, context);
+		mSamplers = new .(mTracker, => FreeObject, context);
 		mGraphicsQueue.Track(this, mTracker, mTracker.AddQueue());
 		mComputeQueue.Track(this, mTracker, mTracker.AddQueue());
 		mTransferQueue.Track(this, mTracker, mTracker.AddQueue());
@@ -35,7 +46,11 @@ class NullDevice : IDevice
 
 	public ~this()
 	{
-		// Everything left is freed while the counters it reports to are still here.
+		// Everything left is freed while the counters it reports to are still here; views before
+		// the textures they are of.
+		mSamplers.FreeAll();
+		mViews.FreeAll();
+		mTextures.FreeAll();
 		mBuffers.FreeAll();
 		mTracker.FreeAll();
 	}
@@ -46,6 +61,19 @@ class NullDevice : IDevice
 		let buffer = (NullBuffer)held;
 		device.mCounters.BufferFreed(buffer.Desc.Size);
 		delete buffer;
+	}
+
+	private static void FreeTexture(void* context, Object held)
+	{
+		let device = (NullDevice)Internal.UnsafeCastToObject(context);
+		let texture = (NullTexture)held;
+		device.mCounters.TextureFreed(DeviceCounterBlock.EstimateTextureBytes(texture.Desc), DeviceCounterBlock.CountsAsRenderTarget(texture.Desc));
+		delete texture;
+	}
+
+	private static void FreeObject(void* context, Object held)
+	{
+		delete held;
 	}
 
 	/// Everything submitted is complete: frees what no open recording can still use.
@@ -139,26 +167,73 @@ class NullDevice : IDevice
 	/// Nothing to flush: the mapping is the buffer's own memory.
 	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
-	public Result<ITexture> CreateTexture(TextureDesc desc)
+	public Result<TextureHandle> CreateTexture(TextureDesc desc)
 	{
 		let texture = new NullTexture();
 		texture.Initialize(desc);
+		let handle = mTextures.Add(texture);
+		if (!handle.IsValid)
+		{
+			delete texture;
+			return .Err;
+		}
 		mCounters.TextureMade(DeviceCounterBlock.EstimateTextureBytes(desc), DeviceCounterBlock.CountsAsRenderTarget(desc));
-		return .Ok(texture);
+		return .Ok(handle);
 	}
 
-	public Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc)
+	/// Refused for a texture that is not live: there is nothing to view.
+	public Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc)
 	{
+		if (mTextures.Get(texture) == null)
+			return .Err;
 		let view = new NullTextureView();
 		view.Initialize(texture, desc);
-		return .Ok(view);
+		let handle = mViews.Add(view);
+		if (!handle.IsValid)
+		{
+			delete view;
+			return .Err;
+		}
+		return .Ok(handle);
 	}
 
-	public Result<ISampler> CreateSampler(SamplerDesc desc)
+	public Result<SamplerHandle> CreateSampler(SamplerDesc desc)
 	{
 		let sampler = new NullSampler();
 		sampler.Initialize(desc);
-		return .Ok(sampler);
+		let handle = mSamplers.Add(sampler);
+		if (!handle.IsValid)
+		{
+			delete sampler;
+			return .Err;
+		}
+		return .Ok(handle);
+	}
+
+	// ---- textures, views and samplers ----
+
+	public TextureDesc* Describe(TextureHandle texture)
+	{
+		let held = mTextures.Get(texture);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureViewDesc* Describe(TextureViewHandle view)
+	{
+		let held = mViews.Get(view);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureHandle TextureOf(TextureViewHandle view)
+	{
+		let held = mViews.Get(view);
+		return (held != null) ? held.Texture : .Invalid;
+	}
+
+	public SamplerDesc* Describe(SamplerHandle sampler)
+	{
+		let held = mSamplers.Get(sampler);
+		return (held != null) ? held.DescPtr : null;
 	}
 
 	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
@@ -220,7 +295,7 @@ class NullDevice : IDevice
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
 	{
 		let swapChain = new NullSwapChain();
-		swapChain.Initialize(desc, desc.PreRotate ? DisplayTurn : .None);
+		swapChain.Initialize(this, desc, desc.PreRotate ? DisplayTurn : .None);
 		return .Ok(swapChain);
 	}
 
@@ -237,15 +312,21 @@ class NullDevice : IDevice
 			CollectRetired();
 	}
 
-	public void DestroyTexture(ref ITexture texture)
+	public void DestroyTexture(ref TextureHandle texture)
 	{
-		if (texture != null)
-			mCounters.TextureFreed(DeviceCounterBlock.EstimateTextureBytes(texture.Desc), DeviceCounterBlock.CountsAsRenderTarget(texture.Desc));
-		delete texture;
-		texture = null;
+		if (mTextures.Retire(ref texture))
+			CollectRetired();
 	}
-	public void DestroyTextureView(ref ITextureView view) { delete view; view = null; }
-	public void DestroySampler(ref ISampler sampler) { delete sampler; sampler = null; }
+	public void DestroyTextureView(ref TextureViewHandle view)
+	{
+		if (mViews.Retire(ref view))
+			CollectRetired();
+	}
+	public void DestroySampler(ref SamplerHandle sampler)
+	{
+		if (mSamplers.Retire(ref sampler))
+			CollectRetired();
+	}
 	public void DestroyShaderModule(ref IShaderModule module) { delete module; module = null; }
 	public void DestroyBindGroupLayout(ref IBindGroupLayout layout) { delete layout; layout = null; }
 	public void DestroyBindGroup(ref IBindGroup group) { delete group; group = null; }

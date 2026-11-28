@@ -119,7 +119,7 @@ class RGCullingTests
 	{
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
-		let backbuffer = graph.ImportTarget("Backbuffer", null, null, ResourceState.Present);
+		let backbuffer = graph.ImportTarget("Backbuffer", .Invalid, .Invalid, ResourceState.Present);
 
 		graph.AddRenderPass("Present", scope (builder) =>
 			{
@@ -354,7 +354,7 @@ class RGCullingTests
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
 		let lit = graph.CreateTransient("Lit", .(TextureFormat.RGBA8Unorm));
-		let history = graph.ImportTarget("History", null, null);
+		let history = graph.ImportTarget("History", .Invalid, .Invalid);
 		let output = graph.CreateTransient("Out", .(TextureFormat.RGBA8Unorm));
 
 		graph.AddRenderPass("Light", scope (builder) =>
@@ -390,7 +390,7 @@ class RGCullingTests
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
 		let input = graph.CreateTransient("Input", .(TextureFormat.RGBA8Unorm));
-		let target = graph.ImportTarget("Target", null, null);
+		let target = graph.ImportTarget("Target", .Invalid, .Invalid);
 
 		graph.AddRenderPass("MakeInput", scope (builder) =>
 			{

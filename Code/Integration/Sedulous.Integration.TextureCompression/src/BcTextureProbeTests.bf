@@ -64,7 +64,7 @@ class BcTextureProbeTests
 
 			let view = BcTextureProbe.MakeSolidBcTexture(fixture.Device, c.Format, c.R, c.G, c.B,
 				var tex);
-			Test.Assert(view != null, scope $"{fixture.Kind} {c.Name}: the source texture built");
+			Test.Assert(view.IsValid, scope $"{fixture.Kind} {c.Name}: the source texture built");
 
 			let img = BcTextureProbe.RenderTexturedCube(fixture, view);
 			defer delete img;
@@ -96,7 +96,7 @@ class BcTextureProbeTests
 	private static void ProbePaddedUpload(BcProbeFixture fixture)
 	{
 		let view = BcTextureProbe.MakePaddedRgba8Texture(fixture.Device, var tex);
-		Test.Assert(view != null, scope $"{fixture.Kind}: the padded texture built");
+		Test.Assert(view.IsValid, scope $"{fixture.Kind}: the padded texture built");
 
 		let img = BcTextureProbe.RenderTexturedCube(fixture, view);
 		defer delete img;

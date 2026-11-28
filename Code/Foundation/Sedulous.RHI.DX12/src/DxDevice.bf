@@ -38,10 +38,33 @@ class DxDevice : IDevice
 	private SubmissionTracker mTracker = new .() ~ delete _;
 	/// Its buffers by handle. Encoders, bind groups and transfer batches look a handle up here as
 	/// they record; a stale handle answers null.
-	private ResourceTable<BufferTag, DxBuffer> mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this)) ~ delete _;
+	private DxTables mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler) ~ delete _;
 
 	public SubmissionTracker Tracker => mTracker;
-	public ResourceTable<BufferTag, DxBuffer> Buffers => mBuffers;
+	public DxTables Tables => mTables;
+
+	private static void FreeTexture(void* context, Object held)
+	{
+		let device = (DxDevice)Internal.UnsafeCastToObject(context);
+		let texture = (DxTexture)held;
+		device.mCounters.TextureFreed(DeviceCounterBlock.EstimateTextureBytes(texture.Desc), DeviceCounterBlock.CountsAsRenderTarget(texture.Desc));
+		texture.Cleanup();
+		delete texture;
+	}
+
+	private static void FreeTextureView(void* context, Object held)
+	{
+		let view = (DxTextureView)held;
+		view.Cleanup();
+		delete view;
+	}
+
+	private static void FreeSampler(void* context, Object held)
+	{
+		let sampler = (DxSampler)held;
+		sampler.Cleanup();
+		delete sampler;
+	}
 
 	private static void FreeBuffer(void* context, Object held)
 	{
@@ -355,7 +378,7 @@ class DxDevice : IDevice
 	{
 		WaitIdle();
 		// Freed while the D3D12 device still lives: the device is idle and going.
-		mBuffers.FreeAll();
+		mTables.FreeAll();
 		mTracker.FreeAll();
 
 		for (let q in mGraphicsQueues) q.Cleanup();
@@ -439,7 +462,7 @@ class DxDevice : IDevice
 			delete b;
 			return .Err;
 		}
-		let handle = mBuffers.Add(b);
+		let handle = mTables.Buffers.Add(b);
 		if (!handle.IsValid)
 		{
 			b.Cleanup();
@@ -453,18 +476,18 @@ class DxDevice : IDevice
 
 	public BufferDesc* Describe(BufferHandle buffer)
 	{
-		let held = mBuffers.Get(buffer);
+		let held = mTables.Buffers.Get(buffer);
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+	public void* Map(BufferHandle buffer) => mTables.Buffers.Get(buffer)?.Map();
 
-	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+	public void Unmap(BufferHandle buffer) => mTables.Buffers.Get(buffer)?.Unmap();
 
 	/// Nothing to flush: an upload heap's memory is coherent.
 	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
-	public Result<ITexture> CreateTexture(TextureDesc desc)
+	public Result<TextureHandle> CreateTexture(TextureDesc desc)
 	{
 		let t = new DxTexture();
 		if (t.Initialize(mDevice, desc) case .Err)
@@ -472,31 +495,47 @@ class DxDevice : IDevice
 			delete t;
 			return .Err;
 		}
+		let handle = mTables.Textures.Add(t);
+		if (!handle.IsValid)
+		{
+			t.Cleanup();
+			delete t;
+			return .Err;
+		}
 		SetDebugName((ID3D12Object*)t.Handle, desc.Label);
 		// The description's size: the driver may pad (GetResourceAllocationInfo would say).
 		mCounters.TextureMade(DeviceCounterBlock.EstimateTextureBytes(desc), DeviceCounterBlock.CountsAsRenderTarget(desc));
-		return .Ok(t);
+		return .Ok(handle);
 	}
 
-	public Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc)
+	/// Refused for a texture that is not live.
+	public Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc)
 	{
-		let dxTex = texture as DxTexture;
+		let dxTex = mTables.Textures.Get(texture);
 		if (dxTex == null)
 		{
-			GlobalLog(.Error, "DxDevice: the texture is not a DxTexture");
+			GlobalLog(.Error, "DxDevice: the texture is not live");
 			return .Err;
 		}
 
 		let v = new DxTextureView();
-		if (v.Initialize(mDevice, dxTex, desc, mSrvHeap, mRtvHeap, mDsvHeap) case .Err)
+		if (v.Initialize(mDevice, dxTex, texture, desc, mSrvHeap, mRtvHeap, mDsvHeap) case .Err)
 		{
+			v.Cleanup();
 			delete v;
 			return .Err;
 		}
-		return .Ok(v);
+		let handle = mTables.Views.Add(v);
+		if (!handle.IsValid)
+		{
+			v.Cleanup();
+			delete v;
+			return .Err;
+		}
+		return .Ok(handle);
 	}
 
-	public Result<ISampler> CreateSampler(SamplerDesc desc)
+	public Result<SamplerHandle> CreateSampler(SamplerDesc desc)
 	{
 		let s = new DxSampler();
 		if (s.Initialize(mDevice, desc, mSamplerHeap) case .Err)
@@ -504,7 +543,38 @@ class DxDevice : IDevice
 			delete s;
 			return .Err;
 		}
-		return .Ok(s);
+		let handle = mTables.Samplers.Add(s);
+		if (!handle.IsValid)
+		{
+			s.Cleanup();
+			delete s;
+			return .Err;
+		}
+		return .Ok(handle);
+	}
+
+	public TextureDesc* Describe(TextureHandle texture)
+	{
+		let held = mTables.Textures.Get(texture);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureViewDesc* Describe(TextureViewHandle view)
+	{
+		let held = mTables.Views.Get(view);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public TextureHandle TextureOf(TextureViewHandle view)
+	{
+		let held = mTables.Views.Get(view);
+		return (held != null) ? held.Texture : .Invalid;
+	}
+
+	public SamplerDesc* Describe(SamplerHandle sampler)
+	{
+		let held = mTables.Samplers.Get(sampler);
+		return (held != null) ? held.DescPtr : null;
 	}
 
 	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
@@ -532,7 +602,7 @@ class DxDevice : IDevice
 	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
 	{
 		let g = new DxBindGroup();
-		g.Buffers = mBuffers;
+		g.Tables = mTables;
 		if (g.Initialize(mDevice, desc, mCpuSrvHeap, mCpuSamplerHeap, mGpuSamplerHeap, mSamplerTables) case .Err)
 		{
 			delete g;
@@ -737,31 +807,27 @@ class DxDevice : IDevice
 	/// could use it have completed.
 	public void DestroyBuffer(ref BufferHandle buffer)
 	{
-		if (mBuffers.Retire(ref buffer))
+		if (mTables.Buffers.Retire(ref buffer))
 			CollectRetired();
 	}
 
-	public void DestroyTexture(ref ITexture texture)
+	/// As DestroyBuffer: stale at once, freed when the GPU is done with it.
+	public void DestroyTexture(ref TextureHandle texture)
 	{
-		if (let r = texture as DxTexture)
-		{
-			mCounters.TextureFreed(DeviceCounterBlock.EstimateTextureBytes(r.Desc), DeviceCounterBlock.CountsAsRenderTarget(r.Desc));
-			r.Cleanup();
-			delete r;
-		}
-		texture = null;
+		if (mTables.Textures.Retire(ref texture))
+			CollectRetired();
 	}
 
-	public void DestroyTextureView(ref ITextureView view)
+	public void DestroyTextureView(ref TextureViewHandle view)
 	{
-		if (let r = view as DxTextureView) { r.Cleanup(); delete r; }
-		view = null;
+		if (mTables.Views.Retire(ref view))
+			CollectRetired();
 	}
 
-	public void DestroySampler(ref ISampler sampler)
+	public void DestroySampler(ref SamplerHandle sampler)
 	{
-		if (let r = sampler as DxSampler) { r.Cleanup(); delete r; }
-		sampler = null;
+		if (mTables.Samplers.Retire(ref sampler))
+			CollectRetired();
 	}
 
 	public void DestroyShaderModule(ref IShaderModule module)
@@ -1179,6 +1245,7 @@ class DxDevice : IDevice
 			return .Err;
 
 		let sc = new DxSwapChain();
+		sc.Tables = mTables;
 		if (sc.Initialize(mDevice, mAdapter.Factory, mGraphicsQueues[0].Handle, dxSurface, desc,
 			mSrvHeap, mRtvHeap, mDsvHeap) case .Err)
 		{

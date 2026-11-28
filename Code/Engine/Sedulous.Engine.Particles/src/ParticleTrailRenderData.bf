@@ -9,7 +9,7 @@ class ParticleTrailRenderData : ParticleRenderDataBase
 {
 	public TrailVertex* Vertices = null;
 	public uint32 VertexCount = 0;
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 	public ParticleBlendMode Blend = .Alpha;
 
 	public this()

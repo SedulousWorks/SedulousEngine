@@ -23,13 +23,10 @@ class SpriteRenderer : Renderer
 	/// Two matrices, padded up to the dynamic uniform alignment.
 	private const uint64 cViewSlotSize = 256;
 
-	/// Keyed by the view's address, but validated against its identity on every hit: a
-	/// destroyed dynamic texture's address is reused, and the cached group would then be
-	/// sampling a dead image.
+	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64 ViewId;
 	}
 
 	private static uint16[1] sCategories = .(RenderCategories.Transparent);
@@ -44,7 +41,7 @@ class SpriteRenderer : Renderer
 	private IBindGroupLayout mViewLayout = null;
 	private IBindGroupLayout mTexLayout = null;
 	private IPipelineLayout mPipelineLayout = null;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 
 	private IBindGroup mViewBindGroup = null;
@@ -52,7 +49,7 @@ class SpriteRenderer : Renderer
 
 	private List<SpritePipelineEntry> mPipelines = new .() ~ delete _;
 	private TextureFormat mDepthFormat = .Depth32Float;
-	private Dictionary<int, TexBindGroup> mTexBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
 
 	public this(IDevice device, ShaderSystem shaders, uint32 framesInFlight)
 	{
@@ -268,23 +265,13 @@ class SpriteRenderer : Renderer
 		return mViewBindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(ITextureView texture)
+	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(texture);
-		if (mTexBindGroups.TryGetValue(key, let existing))
-		{
-			if (existing.ViewId == texture.UniqueId)
-				return existing.BindGroup;
-
-			// The address was reused: the cached group points at a DESTROYED view.
-			var stale = existing.BindGroup;
-			if (stale != null)
-				mDevice.DestroyBindGroup(ref stale);
-			mTexBindGroups.Remove(key);
-		}
+		if (mTexBindGroups.TryGetValue(texture, let existing))
+			return existing.BindGroup;
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(texture),
@@ -297,7 +284,7 @@ class SpriteRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return null;
 
-		mTexBindGroups[key] = .() { BindGroup = bindGroup, ViewId = texture.UniqueId };
+		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
 	}
 
@@ -415,7 +402,7 @@ class SpriteRenderer : Renderer
 
 		if (mIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);

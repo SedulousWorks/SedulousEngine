@@ -15,7 +15,7 @@ class RenderView
 	private ViewCamera mCamera = .();
 	private ViewSettings mSettings = .();
 
-	private ITextureView mTarget = null;
+	private TextureViewHandle mTarget = .Invalid;
 	private TextureFormat mTargetFormat = .BGRA8Unorm;
 	/// The size the scene chain runs at, which the transients are sized to: the FULL target,
 	/// or with a scene size of its own (IsScaled), that size.
@@ -50,7 +50,7 @@ class RenderView
 
 	/// Binds this view to a snapshot, a camera and a target for the current frame.
 	public void Bind(ExtractedScene scene, ViewCamera camera, ViewSettings settings,
-		ITextureView target, TextureFormat targetFormat, uint32 width, uint32 height)
+		TextureViewHandle target, TextureFormat targetFormat, uint32 width, uint32 height)
 	{
 		mScene = scene;
 		mCamera = camera;
@@ -152,7 +152,7 @@ class RenderView
 	public ExtractedScene Scene => mScene;
 	public ViewCamera Camera => mCamera;
 	public ViewSettings Settings => mSettings;
-	public ITextureView Target => mTarget;
+	public TextureViewHandle Target => mTarget;
 	public TextureFormat TargetFormat => mTargetFormat;
 	public uint32 Width => mWidth;
 	public uint32 Height => mHeight;

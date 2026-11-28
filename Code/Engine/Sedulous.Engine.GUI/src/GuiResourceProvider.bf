@@ -26,7 +26,7 @@ class GuiResourceProvider : IResourceProvider
 {
 	/// Told when an image key starts or stops standing for a texture (`view` null: it stops):
 	/// the renderers that draw the GUI. The key and the view are borrowed.
-	public typealias TextureSink = delegate void(ImageData key, ITextureView view);
+	public typealias TextureSink = delegate void(ImageData key, TextureViewHandle view);
 
 	/// A document or a sheet read: its binding, and the product it last answered with.
 	private class Text
@@ -106,7 +106,7 @@ class GuiResourceProvider : IResourceProvider
 		{
 			if (entry.Key != null)
 			{
-				Tell(entry.Key, null);
+				Tell(entry.Key, .Invalid);
 				mRetired.Add(entry.Key);
 				entry.Key = null;
 			}
@@ -135,7 +135,7 @@ class GuiResourceProvider : IResourceProvider
 			if ((entry.Key != null) && (entry.Uid != 0))
 			{
 				let texture = entry.Texture.Get;
-				Tell(entry.Key, (texture != null) ? texture.View : null);
+				Tell(entry.Key, (texture != null) ? texture.View : TextureViewHandle.Invalid);
 			}
 		}
 	}
@@ -267,7 +267,7 @@ class GuiResourceProvider : IResourceProvider
 		return (mResources != null) ? mResources.Database.GetInstance(id) : null;
 	}
 
-	private void Tell(ImageData key, ITextureView view)
+	private void Tell(ImageData key, TextureViewHandle view)
 	{
 		if ((mSink != null) && (key != null))
 			mSink(key, view);
@@ -313,7 +313,7 @@ class GuiResourceProvider : IResourceProvider
 	private bool Refresh(TextureImage entry)
 	{
 		let texture = entry.Texture.Get;
-		let uid = ((texture != null) && (texture.View != null)) ? texture.Uid : 0;
+		let uid = ((texture != null) && (texture.View.IsValid)) ? texture.Uid : 0;
 		if (uid == entry.Uid)
 			return false;
 		let arrived = (entry.Uid == 0) && (uid != 0);
@@ -323,13 +323,13 @@ class GuiResourceProvider : IResourceProvider
 			// kept for the views that hold it.
 			if (entry.Key != null)
 			{
-				Tell(entry.Key, null);
+				Tell(entry.Key, .Invalid);
 				mRetired.Add(entry.Key);
 			}
 			entry.Key = new ImageDataRef(texture.Width, texture.Height);
 		}
 		entry.Uid = uid;
-		Tell(entry.Key, (uid != 0) ? texture.View : null);
+		Tell(entry.Key, (uid != 0) ? texture.View : TextureViewHandle.Invalid);
 		return arrived;
 	}
 

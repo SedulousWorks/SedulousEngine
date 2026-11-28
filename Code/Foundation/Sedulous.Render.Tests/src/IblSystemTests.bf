@@ -207,7 +207,7 @@ class IblSystemTests
 		retire.Initialize(fixture.Device, 2);
 		ibl.SetRetireQueue(retire);
 		defer { retire.Flush(); ibl.SetRetireQueue(null); }
-		Test.Assert(contextA.PrefilterView.Texture.Desc.Width == 256);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextA.PrefilterView)).Width == 256);
 		ibl.SetPrefilterResolution(128);
 		{
 			let graph = scope RenderGraph(fixture.Device);
@@ -216,8 +216,8 @@ class IblSystemTests
 			Test.Assert(ibl.Prepare(sceneB, image, sun, graph) === contextB);
 			Test.Assert(PrefilterPasses(graph) == 2 * bake);
 		}
-		Test.Assert(contextA.PrefilterView.Texture.Desc.Width == 128);
-		Test.Assert(contextB.PrefilterView.Texture.Desc.Width == 128);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextA.PrefilterView)).Width == 128);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextB.PrefilterView)).Width == 128);
 		Test.Assert(retire.PendingCount == 4, "each context's old cube and its view");
 		{
 			let graph = scope RenderGraph(fixture.Device);

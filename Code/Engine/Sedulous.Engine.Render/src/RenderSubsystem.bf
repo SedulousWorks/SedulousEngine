@@ -152,8 +152,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	// flight may be reading it, and recreates at the new size.
 	private bool mOverlayDsProbed = false;
 	private TextureFormat mOverlayDsFormat = .Undefined;
-	private ITexture mOverlayDsTexture = null;
-	private ITextureView mOverlayDsView = null;
+	private TextureHandle mOverlayDsTexture = .Invalid;
+	private TextureViewHandle mOverlayDsView = .Invalid;
 	private uint32 mOverlayDsWidth = 0;
 	private uint32 mOverlayDsHeight = 0;
 
@@ -798,9 +798,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	/// idle, or never used it, so nothing is still reading it.
 	private void ReleaseOverlayDepth()
 	{
-		if (mOverlayDsView != null)
+		if (mOverlayDsView.IsValid)
 			mDevice.DestroyTextureView(ref mOverlayDsView);
-		if (mOverlayDsTexture != null)
+		if (mOverlayDsTexture.IsValid)
 			mDevice.DestroyTexture(ref mOverlayDsTexture);
 	}
 
@@ -938,13 +938,13 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 	/// Collects a scene, seen from its primary camera or from the override, into the frame.
 	/// Between the brackets.
-	public void RenderScene(Scene scene, ITextureView target, TextureFormat targetFormat,
+	public void RenderScene(Scene scene, TextureViewHandle target, TextureFormat targetFormat,
 		uint32 width, uint32 height, ViewportRect viewport = .(),
 		CameraOverride* cameraOverride = null, TargetState targetState = .(),
 		ViewPostOverride* postOverride = null, void* viewportKey = null,
 		ViewDebugView debugView = null, SceneSize sceneSize = .())
 	{
-		if ((mFrame == null) || (target == null))
+		if ((mFrame == null) || (!target.IsValid))
 			return;
 
 		// ONE extraction per scene per frame: a scene rendered through several views, which is
@@ -1241,11 +1241,11 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	/// One shared load op pass against the target, which must be in the render target state and
 	/// is left there, with every registered source drawing into it in order. The HOST calls
 	/// this once per window target, after the scene composed.
-	public void RenderOverlays(ICommandEncoder encoder, ITextureView target,
+	public void RenderOverlays(ICommandEncoder encoder, TextureViewHandle target,
 		TextureFormat targetFormat, uint32 width, uint32 height, uint32 frameIndex,
-		ITextureView encodedTarget = null, Rectangle safeArea = .(), ContentRotation preRotation = .None)
+		TextureViewHandle encodedTarget = .Invalid, Rectangle safeArea = .(), ContentRotation preRotation = .None)
 	{
-		if ((target == null) || (width == 0) || (height == 0) || mScreenOverlays.IsEmpty)
+		if ((!target.IsValid) || (width == 0) || (height == 0) || mScreenOverlays.IsEmpty)
 			return;
 
 		if (!mOverlayDsProbed)
@@ -1255,13 +1255,13 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		}
 
 		if ((mOverlayDsFormat != .Undefined)
-			&& ((mOverlayDsTexture == null) || (mOverlayDsWidth != width)
+			&& ((!mOverlayDsTexture.IsValid) || (mOverlayDsWidth != width)
 				|| (mOverlayDsHeight != height)))
 		{
 			mRetireQueue.Retire(mOverlayDsView);
 			mRetireQueue.Retire(mOverlayDsTexture);
-			mOverlayDsView = null;
-			mOverlayDsTexture = null;
+			mOverlayDsView = .Invalid;
+			mOverlayDsTexture = .Invalid;
 
 			var desc = TextureDesc();
 			desc.Dimension = .Texture2D;
@@ -1281,7 +1281,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 				else
 				{
 					mRetireQueue.Retire(mOverlayDsTexture);
-					mOverlayDsTexture = null;
+					mOverlayDsTexture = .Invalid;
 				}
 			}
 
@@ -1290,7 +1290,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		}
 
 		// Drawn through the target's UNORM view when the host gave one: the overlays blend encoded.
-		let encoded = (encodedTarget != null) && (TextureFormats.SrgbTwin(targetFormat) != .Undefined);
+		let encoded = (encodedTarget.IsValid) && (TextureFormats.SrgbTwin(targetFormat) != .Undefined);
 		var pass = RenderPassDesc();
 		var color = ColorAttachment();
 		color.View = encoded ? encodedTarget : target;
@@ -1298,7 +1298,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		color.StoreOp = .Store;
 		pass.ColorAttachments.Add(color);
 
-		let haveDs = (mOverlayDsView != null);
+		let haveDs = (mOverlayDsView.IsValid);
 		if (haveDs)
 		{
 			// The backend does not transition a pass's attachments itself. The buffer clears

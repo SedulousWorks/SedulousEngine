@@ -23,8 +23,8 @@ class TerrainHoleTextureCache
 		/// The heightfield's UID, never its address.
 		public uint64 Key = 0;
 		public uint64 Version = 0;
-		public ITexture Texture = null;
-		public ITextureView View = null;
+		public TextureHandle Texture = .Invalid;
+		public TextureViewHandle View = .Invalid;
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
@@ -45,22 +45,22 @@ class TerrainHoleTextureCache
 	///
 	/// Creates, uploads and caches on a miss, and rebuilds in place when the version moved on,
 	/// which is the hole brush's path. Answers null for an empty grid or a device failure.
-	public ITextureView GetOrCreate(IDevice device, Heightfield heightfield, uint64 version)
+	public TextureViewHandle GetOrCreate(IDevice device, Heightfield heightfield, uint64 version)
 	{
 		if (heightfield.IsEmpty)
-			return null;
+			return .Invalid;
 
 		for (let entry in mEntries)
 		{
 			if (entry.Key != heightfield.Uid)
 				continue;
 
-			if ((entry.Version == version) && (entry.View != null))
+			if ((entry.Version == version) && (entry.View.IsValid))
 				return entry.View;
 
 			RetireOrDestroy(device, entry);
 			if (!Build(device, heightfield, entry))
-				return null;
+				return .Invalid;
 
 			entry.Version = version;
 			return entry.View;
@@ -73,7 +73,7 @@ class TerrainHoleTextureCache
 		if (!Build(device, heightfield, fresh))
 		{
 			delete fresh;
-			return null;
+			return .Invalid;
 		}
 
 		mEntries.Add(fresh);
@@ -110,7 +110,7 @@ class TerrainHoleTextureCache
 		{
 			var owned = outEntry.Texture;
 			device.DestroyTexture(ref owned);
-			outEntry.Texture = null;
+			outEntry.Texture = .Invalid;
 			return false;
 		}
 		outEntry.View = view;
@@ -147,15 +147,15 @@ class TerrainHoleTextureCache
 		// Aged past every frame still in flight, and freed then.
 		mRetire.Retire(entry.View);
 		mRetire.Retire(entry.Texture);
-		entry.View = null;
-		entry.Texture = null;
+		entry.View = .Invalid;
+		entry.Texture = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)
 	{
-		if (entry.View != null)
+		if (entry.View.IsValid)
 			device.DestroyTextureView(ref entry.View);
-		if (entry.Texture != null)
+		if (entry.Texture.IsValid)
 			device.DestroyTexture(ref entry.Texture);
 	}
 }

@@ -8,14 +8,14 @@ namespace Sedulous.Render;
 struct ExposureResult
 {
 	public RGHandle Handle;
-	public ITextureView View;
+	public TextureViewHandle View;
 	/// Bumps when the underlying texture changes, so a cached bind group knows to rebuild.
 	public uint64 Generation;
 
 	public this()
 	{
 		Handle = default;
-		View = null;
+		View = .Invalid;
 		Generation = 0;
 	}
 }

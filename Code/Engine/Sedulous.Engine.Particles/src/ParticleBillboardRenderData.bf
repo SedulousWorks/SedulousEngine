@@ -16,7 +16,7 @@ class ParticleBillboardRenderData : ParticleRenderDataBase
 {
 	public ParticleBillboardInstance* Instances = null;
 	public uint32 Count = 0;
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 	/// Selects the renderer's blend pipeline.
 	public ParticleBlendMode Blend = .Alpha;
 }

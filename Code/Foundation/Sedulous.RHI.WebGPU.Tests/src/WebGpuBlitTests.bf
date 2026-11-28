@@ -30,7 +30,7 @@ class WebGpuBlitTests
 		mipDesc.MipLevelCount = 4;
 		mipDesc.Usage = .Sampled | .CopyDst | .CopySrc;
 		var mipTexture = device.CreateTexture(mipDesc).GetValueOrDefault();
-		Test.Assert(mipTexture != null);
+		Test.Assert(mipTexture.IsValid);
 
 		uint8[8 * 8 * 4] texels = .();
 		for (int i = 0; i < 64; i++)
@@ -88,7 +88,7 @@ class WebGpuBlitTests
 		var blitDesc = TextureDesc.RenderTarget(.BGRA8Unorm, 4, 4);
 		blitDesc.Usage = .RenderTarget | .CopySrc;
 		var blitTarget = device.CreateTexture(blitDesc).GetValueOrDefault();
-		Test.Assert(blitTarget != null);
+		Test.Assert(blitTarget.IsValid);
 
 		var blitEncoder = pool.CreateEncoder().GetValueOrDefault();
 		blitEncoder.Blit(mipTexture, blitTarget);
@@ -178,7 +178,7 @@ class WebGpuBlitTests
 		desc.MipLevelCount = 3;
 		desc.Usage = .Sampled | .CopyDst;
 		var texture = device.CreateTexture(desc).GetValueOrDefault();
-		Test.Assert(texture != null, "a non blit capable mip chain still creates");
+		Test.Assert(texture.IsValid, "a non blit capable mip chain still creates");
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var encoder = pool.CreateEncoder().GetValueOrDefault();

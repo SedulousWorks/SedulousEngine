@@ -35,17 +35,17 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	private uint64 mQueryScratchSize = 0;
 
 	private DeviceCounterBlock mCounters;
-	private ResourceTable<BufferTag, WebGpuBuffer> mBuffers;
+	private WebGpuTables mTables;
 
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded, here and in its
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded, here and in its
 	/// passes and bundles.
-	public ResourceTable<BufferTag, WebGpuBuffer> Buffers
+	public WebGpuTables Tables
 	{
 		set
 		{
-			mBuffers = value;
-			mRenderPass.Buffers = value;
-			mComputePass.Buffers = value;
+			mTables = value;
+			mRenderPass.Tables = value;
+			mComputePass.Tables = value;
 		}
 	}
 
@@ -85,9 +85,9 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 			let attachment = desc.ColorAttachments[i];
 			WGPURenderPassColorAttachment color = .();
 
-			if (let view = attachment.View as WebGpuTextureView)
+			if (let view = WebGpuTables.LookUp(mTables, attachment.View))
 				color.view = view.Handle;
-			if (let resolve = attachment.ResolveTarget as WebGpuTextureView)
+			if (let resolve = WebGpuTables.LookUp(mTables, attachment.ResolveTarget))
 				color.resolveTarget = resolve.Handle;
 
 			color.loadOp = WebGpuConversions.ToWgpuLoadOp(attachment.LoadOp);
@@ -106,7 +106,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		if (desc.DepthStencilAttachment.HasValue)
 		{
 			let attachment = desc.DepthStencilAttachment.Value;
-			if (let view = attachment.View as WebGpuTextureView)
+			if (let view = WebGpuTables.LookUp(mTables, attachment.View))
 				depth.view = view.Handle;
 
 			// The clear value must be FINITE even on a read only or load op plane. The
@@ -133,11 +133,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 			// only off the view, a stencil capable attachment is misjudged as depth only
 			// and the browser rejects the pass for the stencil ops it then omits.
 			var dsFormat = TextureFormat.Undefined;
-			if (let view = attachment.View as WebGpuTextureView)
+			if (let view = WebGpuTables.LookUp(mTables, attachment.View))
 			{
 				dsFormat = view.Desc.Format;
-				if ((dsFormat == .Undefined) && (view.Texture != null))
-					dsFormat = view.Texture.Desc.Format;
+				if (dsFormat == .Undefined)
+					dsFormat = view.TextureDesc.Format;
 			}
 
 			if (HasStencil(dsFormat))
@@ -176,13 +176,13 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		// mip.
 		uint32 width = 0;
 		uint32 height = 0;
-		let sized = (desc.ColorAttachments.Count > 0) ? desc.ColorAttachments[0].View
-			: (desc.DepthStencilAttachment.HasValue ? desc.DepthStencilAttachment.Value.View : null);
-		if ((sized != null) && (sized.Texture != null))
+		let sizedHandle = (desc.ColorAttachments.Count > 0) ? desc.ColorAttachments[0].View
+			: (desc.DepthStencilAttachment.HasValue ? desc.DepthStencilAttachment.Value.View : TextureViewHandle.Invalid);
+		if (let sized = WebGpuTables.LookUp(mTables, sizedHandle))
 		{
 			let mip = sized.Desc.BaseMipLevel;
-			width = Math.Max(sized.Texture.Desc.Width >> mip, 1);
-			height = Math.Max(sized.Texture.Desc.Height >> mip, 1);
+			width = Math.Max(sized.TextureDesc.Width >> mip, 1);
+			height = Math.Max(sized.TextureDesc.Height >> mip, 1);
 		}
 		// The aspects the pass holds read-only, which a bundle it executes must leave unwritten.
 		var depthReadOnly = false;
@@ -214,7 +214,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	public IRenderBundleEncoder CreateRenderBundleEncoder(RenderBundleDesc desc)
 	{
 		let encoder = new WebGpuRenderBundleEncoder();
-		encoder.Buffers = mBuffers;
+		encoder.Tables = mTables;
 		if (encoder.Initialize(mDevice, desc) case .Err)
 		{
 			delete encoder;
@@ -234,8 +234,8 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let source = WebGpuBuffers.LookUp(mBuffers, src);
-		let destination = WebGpuBuffers.LookUp(mBuffers, dst);
+		let source = WebGpuTables.LookUp(mTables, src);
+		let destination = WebGpuTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -244,7 +244,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 			destination.Handle, dstOffset, size);
 	}
 
-	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region)
 	{
 		EnsureOpen();
 		var source = MakeBufferInfo(src, region);
@@ -254,7 +254,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		wgpuCommandEncoderCopyBufferToTexture(mEncoder, &source, &destination, &extent);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		EnsureOpen();
 		var source = MakeTextureInfo(src, region);
@@ -264,10 +264,10 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		wgpuCommandEncoderCopyTextureToBuffer(mEncoder, &source, &destination, &extent);
 	}
 
-	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region)
+	public void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region)
 	{
-		let sourceTexture = src as WebGpuTexture;
-		let destinationTexture = dst as WebGpuTexture;
+		let sourceTexture = WebGpuTables.LookUp(mTables, src);
+		let destinationTexture = WebGpuTables.LookUp(mTables, dst);
 		if ((sourceTexture == null) || (destinationTexture == null))
 			return;
 
@@ -288,10 +288,10 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		wgpuCommandEncoderCopyTextureToTexture(mEncoder, &source, &destination, &extent);
 	}
 
-	public void Blit(ITexture src, ITexture dst)
+	public void Blit(TextureHandle src, TextureHandle dst)
 	{
-		let source = src as WebGpuTexture;
-		let destination = dst as WebGpuTexture;
+		let source = WebGpuTables.LookUp(mTables, src);
+		let destination = WebGpuTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -317,9 +317,9 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		wgpuTextureViewRelease(destinationView);
 	}
 
-	public void GenerateMipmaps(ITexture texture)
+	public void GenerateMipmaps(TextureHandle texture)
 	{
-		let wgpuTexture = texture as WebGpuTexture;
+		let wgpuTexture = WebGpuTables.LookUp(mTables, texture);
 		if (wgpuTexture == null)
 			return;
 
@@ -346,10 +346,10 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		}
 	}
 
-	public void ResolveTexture(ITexture src, ITexture dst)
+	public void ResolveTexture(TextureHandle src, TextureHandle dst)
 	{
-		let source = src as WebGpuTexture;
-		let destination = dst as WebGpuTexture;
+		let source = WebGpuTables.LookUp(mTables, src);
+		let destination = WebGpuTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -404,7 +404,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		uint64 dstOffset)
 	{
 		let set = querySet as WebGpuQuerySet;
-		let destination = WebGpuBuffers.LookUp(mBuffers, dst);
+		let destination = WebGpuTables.LookUp(mTables, dst);
 		if ((set == null) || (destination == null))
 			return;
 
@@ -485,7 +485,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		BufferTextureCopyRegion region)
 	{
 		WGPUTexelCopyBufferInfo info = .();
-		if (let wgpuBuffer = WebGpuBuffers.LookUp(mBuffers, buffer))
+		if (let wgpuBuffer = WebGpuTables.LookUp(mTables, buffer))
 			info.buffer = wgpuBuffer.Handle;
 
 		info.layout.offset = region.BufferOffset;
@@ -494,11 +494,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		return info;
 	}
 
-	private static WGPUTexelCopyTextureInfo MakeTextureInfo(ITexture texture,
+	private WGPUTexelCopyTextureInfo MakeTextureInfo(TextureHandle texture,
 		BufferTextureCopyRegion region)
 	{
 		WGPUTexelCopyTextureInfo info = .();
-		if (let wgpuTexture = texture as WebGpuTexture)
+		if (let wgpuTexture = WebGpuTables.LookUp(mTables, texture))
 			info.texture = wgpuTexture.Handle;
 
 		info.mipLevel = region.TextureMipLevel;

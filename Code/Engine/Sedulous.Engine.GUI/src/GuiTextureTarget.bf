@@ -15,8 +15,8 @@ class GuiTextureTarget
 	/// BORROWED, compared by identity only: the scene may be gone by the sweep.
 	public Scene Scene = null;
 	public EntityHandle Entity = .Invalid;
-	public ITexture Texture = null;
-	public ITextureView View = null;
+	public TextureHandle Texture = .Invalid;
+	public TextureViewHandle View = .Invalid;
 	/// Destroyed by the render state before the device goes (GuiRenderState.Release).
 	public VGPassTargets Pass = new .() ~ delete _;
 	public bool Multisampled = false;

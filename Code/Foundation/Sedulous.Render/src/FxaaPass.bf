@@ -24,13 +24,13 @@ class FxaaPass
 	private IBindGroupLayout mLayout = null;
 	private IPipelineLayout mPipelineLayout = null;
 	private PipelineEntry[cMaxPipelineFormats] mPipelines = .();
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
 	/// A view's bind group for one frame in flight, and the source it was built over.
 	private struct Slot
 	{
 		public IBindGroup Group;
-		public ITextureView View;
+		public TextureViewHandle View;
 		public uint64 Generation;
 	}
 	/// Per (view, frame in flight), however many views a frame has.
@@ -203,9 +203,9 @@ class FxaaPass
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, ITextureView sourceView, uint64 generation)
+	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle sourceView, uint64 generation)
 	{
-		if (sourceView == null)
+		if (!sourceView.IsValid)
 			return null;
 
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
@@ -251,7 +251,7 @@ class FxaaPass
 
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

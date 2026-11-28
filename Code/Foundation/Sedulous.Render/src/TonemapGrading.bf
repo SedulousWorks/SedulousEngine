@@ -8,7 +8,7 @@ namespace Sedulous.Render;
 /// A table of fewer than two slices, or a null view, disables it.
 struct TonemapGrading
 {
-	public ITextureView View = null;
+	public TextureViewHandle View = .Invalid;
 	public uint64 Uid = 0;
 	public float LutSize = 0.0f;
 	public float Intensity = 1.0f;

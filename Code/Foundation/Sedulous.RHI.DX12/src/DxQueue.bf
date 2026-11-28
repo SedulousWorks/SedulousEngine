@@ -148,7 +148,7 @@ class DxQueue : IQueue
 			return .Err;
 		}
 		batch.Counters = mDevice.CounterBlock;
-		batch.Buffers = mDevice.Buffers;
+		batch.Tables = mDevice.Tables;
 		batch.Timeline = mTimeline;
 		return .Ok(batch);
 	}

@@ -50,8 +50,8 @@ class StencilOutlineSample : SampleApp
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mStencilWritePipeline = null;
 	private IRenderPipeline mStencilTestPipeline = null;
-	private ITexture mDepthStencilTexture = null;
-	private ITextureView mDepthStencilView = null;
+	private TextureHandle mDepthStencilTexture = .Invalid;
+	private TextureViewHandle mDepthStencilView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -65,9 +65,9 @@ class StencilOutlineSample : SampleApp
 
 	private void RecreateDepthStencil(uint32 width, uint32 height)
 	{
-		if (mDepthStencilView != null)
+		if (mDepthStencilView.IsValid)
 			mDevice.DestroyTextureView(ref mDepthStencilView);
-		if (mDepthStencilTexture != null)
+		if (mDepthStencilTexture.IsValid)
 			mDevice.DestroyTexture(ref mDepthStencilTexture);
 
 		// A format with a STENCIL component, not just depth: the whole sample depends on
@@ -286,8 +286,8 @@ class StencilOutlineSample : SampleApp
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mStencilTestPipeline != null) mDevice.DestroyRenderPipeline(ref mStencilTestPipeline);
 		if (mStencilWritePipeline != null) mDevice.DestroyRenderPipeline(ref mStencilWritePipeline);
-		if (mDepthStencilView != null) mDevice.DestroyTextureView(ref mDepthStencilView);
-		if (mDepthStencilTexture != null) mDevice.DestroyTexture(ref mDepthStencilTexture);
+		if (mDepthStencilView.IsValid) mDevice.DestroyTextureView(ref mDepthStencilView);
+		if (mDepthStencilTexture.IsValid) mDevice.DestroyTexture(ref mDepthStencilTexture);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);

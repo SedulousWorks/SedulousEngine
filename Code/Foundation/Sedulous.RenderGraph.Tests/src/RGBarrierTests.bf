@@ -17,7 +17,7 @@ class RGBarrierTests
 		public RecordingEncoder Encoder = new .() ~ delete _;
 		public BarrierSolver Solver = new .() ~ delete _;
 
-		private List<ITexture> mTextures = new .() ~ delete _;
+		private List<TextureHandle> mTextures = new .() ~ delete _;
 		private List<RenderGraphResource> mResources = new .() ~ DeleteContainerAndItems!(_);
 
 		public this()
@@ -32,8 +32,7 @@ class RGBarrierTests
 				Device.DestroyTexture(ref texture);
 		}
 
-		public ITexture MakeTexture(uint32 mips = 1, uint32 layers = 1,
-			ResourceState initialState = .Undefined)
+		public TextureHandle MakeTexture(uint32 mips = 1, uint32 layers = 1)
 		{
 			var desc = TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64);
 			desc.Label = "RGBarrierTests.Fixture.this";
@@ -41,17 +40,17 @@ class RGBarrierTests
 			desc.ArrayLayerCount = layers;
 
 			let texture = Device.CreateTexture(desc).Value;
-			texture.InitialState = initialState;
 			mTextures.Add(texture);
 			return texture;
 		}
 
 		/// A resource over a texture. The FIXTURE owns it.
-		public RenderGraphResource AddResource(StringView name, ITexture texture,
+		public RenderGraphResource AddResource(StringView name, TextureHandle texture,
 			RGResourceLifetime lifetime = .Imported)
 		{
 			let resource = new RenderGraphResource(name, .Texture, lifetime);
 			resource.Texture = texture;
+			resource.TakeExtent(Device);
 			mResources.Add(resource);
 			return resource;
 		}
@@ -388,13 +387,13 @@ class RGBarrierTests
 			Test.Assert(barrier.NewState == .ShaderRead);
 	}
 
-	/// A TRANSIENT starts from undefined every frame, even when the pooled texture it was
-	/// handed was left in some other state by whoever had it last.
+	/// A TRANSIENT starts from undefined every frame, whatever state the pooled texture it was
+	/// handed was left in by whoever had it last.
 	[Test]
 	public static void ATransientAlwaysStartsUndefined()
 	{
 		let fixture = scope Fixture();
-		let texture = fixture.MakeTexture(1, 1, .ShaderRead);
+		let texture = fixture.MakeTexture(1, 1);
 		fixture.AddResource("Scratch", texture, .Transient);
 		fixture.Solver.Reset(fixture.Resources);
 
@@ -416,7 +415,7 @@ class RGBarrierTests
 		let texture = fixture.MakeTexture(1, 2);
 		let resource = fixture.AddResource("History", texture, .Persistent);
 		// The resource owns it once attached, so there is nothing to free here.
-		resource.PersistentData = new PersistentResource(texture, null);
+		resource.PersistentData = new PersistentResource(texture, .Invalid);
 
 		// The first frame writes one layer, so the two diverge.
 		fixture.Solver.Reset(fixture.Resources);

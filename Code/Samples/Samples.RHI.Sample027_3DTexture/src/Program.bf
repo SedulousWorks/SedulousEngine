@@ -27,11 +27,11 @@ class Texture3DSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private ITexture mVolumeTexture = null;
-	private ITextureView mVolumeView = null;
-	private ITexture mLutTexture = null;
-	private ITextureView mLutView = null;
-	private ISampler mSampler = null;
+	private TextureHandle mVolumeTexture = .Invalid;
+	private TextureViewHandle mVolumeView = .Invalid;
+	private TextureHandle mLutTexture = .Invalid;
+	private TextureViewHandle mLutView = .Invalid;
+	private SamplerHandle mSampler = .Invalid;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
 	private IPipelineLayout mPipelineLayout = null;
@@ -333,11 +333,11 @@ class Texture3DSample : SampleApp
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
-		if (mLutView != null) mDevice.DestroyTextureView(ref mLutView);
-		if (mLutTexture != null) mDevice.DestroyTexture(ref mLutTexture);
-		if (mVolumeView != null) mDevice.DestroyTextureView(ref mVolumeView);
-		if (mVolumeTexture != null) mDevice.DestroyTexture(ref mVolumeTexture);
+		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
+		if (mLutView.IsValid) mDevice.DestroyTextureView(ref mLutView);
+		if (mLutTexture.IsValid) mDevice.DestroyTexture(ref mLutTexture);
+		if (mVolumeView.IsValid) mDevice.DestroyTextureView(ref mVolumeView);
+		if (mVolumeTexture.IsValid) mDevice.DestroyTexture(ref mVolumeTexture);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

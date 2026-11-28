@@ -58,8 +58,8 @@ class RGValidationTests
 	{
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
-		let imported = graph.ImportTarget("Imported", null, null);
-		let persistent = graph.RegisterPersistent("History", null, null);
+		let imported = graph.ImportTarget("Imported", .Invalid, .Invalid);
+		let persistent = graph.RegisterPersistent("History", .Invalid, .Invalid);
 
 		graph.AddRenderPass("Reader", scope (builder) =>
 			{
@@ -210,7 +210,7 @@ class RGValidationTests
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
 		let color = graph.CreateTransient("Color", .(TextureFormat.RGBA8Unorm));
-		let output = graph.ImportTarget("Output", null, null, ResourceState.Present);
+		let output = graph.ImportTarget("Output", .Invalid, .Invalid, ResourceState.Present);
 
 		graph.AddRenderPass("Scene", scope (builder) =>
 			{

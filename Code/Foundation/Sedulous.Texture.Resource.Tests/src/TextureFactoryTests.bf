@@ -29,9 +29,9 @@ class TextureFactoryTests
 		Test.Assert(texture.Get.Width == 2);
 		Test.Assert(texture.Get.Height == 2);
 		Test.Assert(texture.Get.Format == .RGBA8UnormSrgb);
-		Test.Assert(texture.Get.GpuTexture != null);
-		Test.Assert(texture.Get.View != null, "the default sampled view a material binds");
-		Test.Assert(texture.Get.Sampler != null);
+		Test.Assert(texture.Get.GpuTexture.IsValid);
+		Test.Assert(texture.Get.View.IsValid, "the default sampled view a material binds");
+		Test.Assert(texture.Get.Sampler.IsValid);
 		Test.Assert(!texture.Get.IsCube);
 		Test.Assert(texture.Get.Uid != 0, "adopted, so it has an identity");
 	}
@@ -76,7 +76,7 @@ class TextureFactoryTests
 		let texture = manager.Bind<Texture>(id);
 		Test.Assert(texture.Get != null);
 		Test.Assert(texture.Get.IsCube);
-		Test.Assert(texture.Get.View != null);
+		Test.Assert(texture.Get.View.IsValid);
 		Test.Assert(texture.Get.Width == 4);
 	}
 
@@ -97,7 +97,7 @@ class TextureFactoryTests
 
 		let texture = manager.Bind<Texture>(id);
 		Test.Assert(texture.Get != null);
-		Test.Assert(texture.Get.GpuTexture != null);
+		Test.Assert(texture.Get.GpuTexture.IsValid);
 		Test.Assert(texture.Get.Width == 8);
 	}
 
@@ -164,8 +164,8 @@ class TextureFactoryTests
 		Test.Assert(loaded.Get.Width == reference.Get.Width);
 		Test.Assert(loaded.Get.Height == reference.Get.Height);
 		Test.Assert(loaded.Get.Format == reference.Get.Format);
-		Test.Assert(loaded.Get.GpuTexture != null);
-		Test.Assert(loaded.Get.Sampler != null);
+		Test.Assert(loaded.Get.GpuTexture.IsValid);
+		Test.Assert(loaded.Get.Sampler.IsValid);
 		Test.Assert(loaded.Get.Uid != reference.Get.Uid, "two products, two identities");
 	}
 
@@ -194,7 +194,7 @@ class TextureFactoryTests
 			Test.Assert(texture.Get != null);
 			Test.Assert(texture.State == .Ready);
 			Test.Assert(texture.Get.Width == 2);
-			Test.Assert(texture.Get.GpuTexture != null);
+			Test.Assert(texture.Get.GpuTexture.IsValid);
 		}
 	}
 
@@ -229,13 +229,13 @@ class TextureFactoryTests
 		Test.Assert(product != null);
 		Test.Assert((product.Width == 320) && (product.Height == 180));
 		Test.Assert(product.Format == .RGBA16Float);
-		Test.Assert(product.GpuTexture != null);
-		let usage = product.GpuTexture.Desc.Usage;
+		Test.Assert(product.GpuTexture.IsValid);
+		let usage = fixture.Device.Describe(product.GpuTexture).Usage;
 		Test.Assert(usage.HasFlag(.RenderTarget));
 		Test.Assert(usage.HasFlag(.Sampled));
 		Test.Assert(usage.HasFlag(.CopySrc));
-		Test.Assert(product.View != null);
-		Test.Assert(product.Sampler != null);
+		Test.Assert(product.View.IsValid);
+		Test.Assert(product.Sampler.IsValid);
 
 		Test.Assert(manager.Bind<Texture>(bad.Id).Get == null);
 

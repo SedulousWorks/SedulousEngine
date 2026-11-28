@@ -432,7 +432,7 @@ class PickSystem
 				builder.SetCopyExecute(new [=](encoder) =>
 				{
 					let src = graph.GetTexture(ids);
-					if ((src == null) || (!buffer.IsValid))
+					if ((!src.IsValid) || (!buffer.IsValid))
 						return;
 					var region = BufferTextureCopyRegion();
 					region.BytesPerRow = rowStride;

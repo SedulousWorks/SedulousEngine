@@ -174,7 +174,7 @@ class RenderFrame
 
 	private struct TargetImport
 	{
-		public ITextureView Target;
+		public TextureViewHandle Target;
 		public RGHandle Handle;
 		public uint32 Width;
 		public uint32 Height;
@@ -480,7 +480,7 @@ class RenderFrame
 	/// The scene list draws in every view of that scene; the view list draws ONLY here, which
 	/// is what keeps a camera preview's chrome out of the main view.
 	public RenderView AddView(ExtractedScene scene, ViewCamera camera, ViewSettings settings,
-		ITextureView target, TextureFormat targetFormat, uint32 width, uint32 height,
+		TextureViewHandle target, TextureFormat targetFormat, uint32 width, uint32 height,
 		void* debugScene = null, void* sceneKey = null, void* debugView = null)
 	{
 		let view = mViews.Acquire();
@@ -1081,7 +1081,7 @@ class RenderFrame
 		// ONE array shared by every view, sized for their cascades. Each view fits and renders
 		// its OWN cascades into its own layer range, and samples them.
 		let hasShadow = (mShadows != null) && anyDirectional;
-		let shadowMap = hasShadow ? mShadows.PrepareFrame(mFrameIndex, viewCount) : null;
+		let shadowMap = hasShadow ? mShadows.PrepareFrame(mFrameIndex, viewCount) : TextureViewHandle.Invalid;
 		let shadowGeneration = (mShadows != null) ? mShadows.Generation : 0;
 
 		for (int k < sceneCount)
@@ -1096,11 +1096,11 @@ class RenderFrame
 		mRealtimeAtlasDraws.Clear();
 		mStaticAtlasDraws.Clear();
 
-		ITextureView atlasView = null;
+		TextureViewHandle atlasView = .Invalid;
 		uint32 staticTileCount = 0;
 		if ((mShadows != null) && anyLocalCasters)
 			atlasView = mShadows.PrepareAtlas(mFrameIndex);
-		if (atlasView != null)
+		if (atlasView.IsValid)
 			staticTileCount = BuildLocalShadowTiles(sceneCount);
 
 		let atlasGeneration = (mShadows != null) ? mShadows.Generation : 0;
@@ -1183,8 +1183,8 @@ class RenderFrame
 	}
 
 	/// Hands the renderers this frame's shared state and sizes their transients ONCE.
-	private void PrepareRenderers(uint32 totalDraws, int sceneCount, ITextureView shadowMap,
-		uint64 shadowGeneration, ITextureView atlasView, uint64 atlasGeneration,
+	private void PrepareRenderers(uint32 totalDraws, int sceneCount, TextureViewHandle shadowMap,
+		uint64 shadowGeneration, TextureViewHandle atlasView, uint64 atlasGeneration,
 		uint32 localPassCount)
 	{
 		for (let renderer in mRegistry.Unique)
@@ -1227,7 +1227,7 @@ class RenderFrame
 		else
 		{
 			for (let renderer in mRegistry.Unique)
-				renderer.SetProbes(null, .Invalid, 0);
+				renderer.SetProbes(.Invalid, .Invalid, 0);
 		}
 
 		// Any pending programmatic environment source, before the graph executes.
@@ -1257,8 +1257,8 @@ class RenderFrame
 	}
 
 	/// Declares every pass of the frame into the one graph.
-	private void DeclareFrame(int sceneCount, bool hasShadow, ITextureView shadowMap,
-		ITextureView atlasView, uint32 staticTileCount, bool renderStatic,
+	private void DeclareFrame(int sceneCount, bool hasShadow, TextureViewHandle shadowMap,
+		TextureViewHandle atlasView, uint32 staticTileCount, bool renderStatic,
 		IRenderPipeline staticTileClear)
 	{
 		if (mViews.ActiveCount > 0)
@@ -1289,7 +1289,7 @@ class RenderFrame
 		// redraws (staticTileClear), or clears whole when it redraws every tile. Every forward
 		// pass reads the array, which orders both ahead of it and barriers it readable.
 		var atlasHandle = RGHandle.Invalid;
-		let atlasActive = (atlasView != null)
+		let atlasActive = (atlasView.IsValid)
 			&& (!mRealtimeAtlasDraws.IsEmpty || (staticTileCount > 0));
 
 		if (atlasActive)
@@ -1301,7 +1301,7 @@ class RenderFrame
 		}
 
 		var shadowHandle = RGHandle.Invalid;
-		let shadowActive = hasShadow && (shadowMap != null);
+		let shadowActive = hasShadow && (shadowMap.IsValid);
 		if (shadowActive)
 			shadowHandle = mShadows.ImportTarget(mGraph, mFrameIndex);
 
@@ -1609,7 +1609,7 @@ class RenderFrame
 		{
 			let camera = ProbeCapture.FaceCamera(task.Center, face, nearZ, farZ);
 			let view = mCaptureViews[face];
-			view.Bind(captureScene, camera, .(), null, ReflectionProbeSystem.cCubeFormat,
+			view.Bind(captureScene, camera, .(), .Invalid, ReflectionProbeSystem.cCubeFormat,
 				resolution, resolution);
 			view.BuildDrawList(mSortScratch);
 
@@ -1663,7 +1663,7 @@ class RenderFrame
 	{
 		let view = mViews.At(index);
 		let target = view.Target;
-		if (target == null)
+		if (!target.IsValid)
 			return;
 
 		let viewResourceBase = mGraph.Resources.Length;
@@ -1973,8 +1973,8 @@ class RenderFrame
 				parameters.MaxSteps = Math.Max((int32)post.SsgiMaxSteps, 1);
 				var sky = SsgiSky();
 				// The forward's own test for shading with the scene's environment.
-				if (ibl.Valid && (ibl.ShBuffer.IsValid) && (ibl.PrefilterView != null)
-					&& (ibl.BrdfView != null))
+				if (ibl.Valid && (ibl.ShBuffer.IsValid) && (ibl.PrefilterView.IsValid)
+					&& (ibl.BrdfView.IsValid))
 				{
 					sky.ShBuffer = ibl.ShBuffer;
 					sky.ShHandle = ibl.ShHandle;
@@ -2087,7 +2087,7 @@ class RenderFrame
 				let adapted = mExposurePass.DeclareExposure(mGraph, sceneColor, historySlot,
 					mFrameIndex, uvScale, uvOffset, mDeltaSeconds, post.AutoExposureSpeed,
 					(view.Scene != null) ? view.Scene.SceneSerial : 0);
-				autoExposure.Enabled = adapted.View != null;
+				autoExposure.Enabled = adapted.View.IsValid;
 				autoExposure.Handle = adapted.Handle;
 				autoExposure.View = adapted.View;
 				autoExposure.Generation = adapted.Generation;

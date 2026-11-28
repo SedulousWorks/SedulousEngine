@@ -19,9 +19,13 @@ namespace Sedulous.RHI.DX12;
 class DxTextureView : ITextureView
 {
 	private ID3D12Device* mDevice = null; // NOT owned, the device's
-	private DxTexture mTexture = null; // NOT owned, the texture outlives its views
+	/// The texture by handle, and its resource by a COM reference of the view's own (descriptors
+	/// are cut from it lazily): a view outlives its texture's destroy without pointing at freed
+	/// memory. What the texture was created with is kept beside it.
+	private TextureHandle mTexture;
+	private ID3D12Resource* mResource = null; // a reference of its own, released in Cleanup
+	private TextureDesc mTextureDesc = .();
 	private TextureViewDesc mViewDesc = .();
-	private readonly uint64 mUniqueId = TextureViewIds.Next();
 
 	private DxDescriptorHeapAllocator mSrvHeap = null; // none owned, all the device's
 	private DxDescriptorHeapAllocator mRtvHeap = null;
@@ -37,13 +41,13 @@ class DxTextureView : ITextureView
 	private bool mHasUav = false;
 
 	public TextureViewDesc Desc => mViewDesc;
-	public ITexture Texture => mTexture;
-	public uint64 UniqueId => mUniqueId;
-	public DxTexture DxTextureHandle => mTexture;
+	/// The device's Describe answers this.
+	public TextureViewDesc* DescPtr => &mViewDesc;
+	public TextureHandle Texture => mTexture;
 
 	/// The view's format, which falls back to the texture's when the view named none.
 	public TextureFormat Format =>
-		(mViewDesc.Format == .Undefined) ? mTexture.Desc.Format : mViewDesc.Format;
+		(mViewDesc.Format == .Undefined) ? mTextureDesc.Format : mViewDesc.Format;
 
 	/// BASE MIP extent: a view onto mip N is half sized per level. DX12 has no Vulkan style
 	/// render area validation, so a stale base size here would not fault, but callers such as
@@ -53,7 +57,7 @@ class DxTextureView : ITextureView
 	{
 		get
 		{
-			let w = mTexture.Desc.Width >> mViewDesc.BaseMipLevel;
+			let w = mTextureDesc.Width >> mViewDesc.BaseMipLevel;
 			return (w != 0) ? w : 1;
 		}
 	}
@@ -62,17 +66,22 @@ class DxTextureView : ITextureView
 	{
 		get
 		{
-			let h = mTexture.Desc.Height >> mViewDesc.BaseMipLevel;
+			let h = mTextureDesc.Height >> mViewDesc.BaseMipLevel;
 			return (h != 0) ? h : 1;
 		}
 	}
 
-	public Result<void> Initialize(ID3D12Device* device, DxTexture tex, TextureViewDesc d,
+	/// `tex` is the object `handle` names, read here for its resource and description.
+	public Result<void> Initialize(ID3D12Device* device, DxTexture tex, TextureHandle handle, TextureViewDesc d,
 		DxDescriptorHeapAllocator srvHeap, DxDescriptorHeapAllocator rtvHeap,
 		DxDescriptorHeapAllocator dsvHeap)
 	{
 		mDevice = device;
-		mTexture = tex;
+		mTexture = handle;
+		mTextureDesc = tex.Desc;
+		mResource = tex.Handle;
+		if (mResource != null)
+			mResource.AddRef();
 		mViewDesc = d;
 		mSrvHeap = srvHeap;
 		mRtvHeap = rtvHeap;
@@ -98,7 +107,7 @@ class DxTextureView : ITextureView
 
 		var mips = mViewDesc.MipLevelCount;
 		if (mips == 0)
-			mips = mTexture.Desc.MipLevelCount - mViewDesc.BaseMipLevel;
+			mips = mTextureDesc.MipLevelCount - mViewDesc.BaseMipLevel;
 
 		switch (mViewDesc.Dimension)
 		{
@@ -113,7 +122,7 @@ class DxTextureView : ITextureView
 			sd.Texture1DArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
 			sd.Texture1DArray.ArraySize = mViewDesc.ArrayLayerCount;
 		case .Texture2D:
-			if (mTexture.Desc.SampleCount > 1)
+			if (mTextureDesc.SampleCount > 1)
 			{
 				sd.ViewDimension = .D3D12_SRV_DIMENSION_TEXTURE2DMS;
 			}
@@ -124,7 +133,7 @@ class DxTextureView : ITextureView
 				sd.Texture2D.MipLevels = mips;
 			}
 		case .Texture2DArray:
-			if (mTexture.Desc.SampleCount > 1)
+			if (mTextureDesc.SampleCount > 1)
 			{
 				sd.ViewDimension = .D3D12_SRV_DIMENSION_TEXTURE2DMSARRAY;
 				sd.Texture2DMSArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
@@ -157,7 +166,7 @@ class DxTextureView : ITextureView
 		mSrv = mSrvHeap.Allocate();
 		if (mSrv.ptr == 0)
 			return mSrv; // no heap page could be made: nothing is written through a zero handle
-		mDevice.CreateShaderResourceView(mTexture.Handle, &sd, mSrv);
+		mDevice.CreateShaderResourceView(mResource, &sd, mSrv);
 		mHasSrv = true;
 		return mSrv;
 	}
@@ -167,7 +176,7 @@ class DxTextureView : ITextureView
 		if (mHasRtv)
 			return mRtv;
 
-		let isArray = mTexture.Desc.ArrayLayerCount > 1;
+		let isArray = mTextureDesc.ArrayLayerCount > 1;
 
 		D3D12_RENDER_TARGET_VIEW_DESC rd = .();
 		rd.Format = DxConversions.ToDxgiFormat(Format);
@@ -176,7 +185,7 @@ class DxTextureView : ITextureView
 		{
 			if (isArray)
 			{
-				if (mTexture.Desc.SampleCount > 1)
+				if (mTextureDesc.SampleCount > 1)
 				{
 					rd.ViewDimension = .D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
 					rd.Texture2DMSArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
@@ -190,7 +199,7 @@ class DxTextureView : ITextureView
 					rd.Texture2DArray.ArraySize = mViewDesc.ArrayLayerCount;
 				}
 			}
-			else if (mTexture.Desc.SampleCount > 1)
+			else if (mTextureDesc.SampleCount > 1)
 			{
 				rd.ViewDimension = .D3D12_RTV_DIMENSION_TEXTURE2DMS;
 			}
@@ -209,7 +218,7 @@ class DxTextureView : ITextureView
 		else
 		{
 			// 2DArray, Cube, CubeArray
-			if (mTexture.Desc.SampleCount > 1)
+			if (mTextureDesc.SampleCount > 1)
 			{
 				rd.ViewDimension = .D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
 				rd.Texture2DMSArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
@@ -227,7 +236,7 @@ class DxTextureView : ITextureView
 		mRtv = mRtvHeap.Allocate();
 		if (mRtv.ptr == 0)
 			return mRtv; // no heap page could be made
-		mDevice.CreateRenderTargetView(mTexture.Handle, &rd, mRtv);
+		mDevice.CreateRenderTargetView(mResource, &rd, mRtv);
 		mHasRtv = true;
 		return mRtv;
 	}
@@ -237,7 +246,7 @@ class DxTextureView : ITextureView
 		if (mHasDsv)
 			return mDsv;
 
-		let isArray = mTexture.Desc.ArrayLayerCount > 1;
+		let isArray = mTextureDesc.ArrayLayerCount > 1;
 
 		D3D12_DEPTH_STENCIL_VIEW_DESC dd = .();
 		dd.Format = DxConversions.ToDxgiFormat(Format);
@@ -246,7 +255,7 @@ class DxTextureView : ITextureView
 		{
 			if (isArray)
 			{
-				if (mTexture.Desc.SampleCount > 1)
+				if (mTextureDesc.SampleCount > 1)
 				{
 					dd.ViewDimension = .D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
 					dd.Texture2DMSArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
@@ -260,7 +269,7 @@ class DxTextureView : ITextureView
 					dd.Texture2DArray.ArraySize = mViewDesc.ArrayLayerCount;
 				}
 			}
-			else if (mTexture.Desc.SampleCount > 1)
+			else if (mTextureDesc.SampleCount > 1)
 			{
 				dd.ViewDimension = .D3D12_DSV_DIMENSION_TEXTURE2DMS;
 			}
@@ -272,7 +281,7 @@ class DxTextureView : ITextureView
 		}
 		else
 		{
-			if (mTexture.Desc.SampleCount > 1)
+			if (mTextureDesc.SampleCount > 1)
 			{
 				dd.ViewDimension = .D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
 				dd.Texture2DMSArray.FirstArraySlice = mViewDesc.BaseArrayLayer;
@@ -290,7 +299,7 @@ class DxTextureView : ITextureView
 		mDsv = mDsvHeap.Allocate();
 		if (mDsv.ptr == 0)
 			return mDsv; // no heap page could be made
-		mDevice.CreateDepthStencilView(mTexture.Handle, &dd, mDsv);
+		mDevice.CreateDepthStencilView(mResource, &dd, mDsv);
 		mHasDsv = true;
 		return mDsv;
 	}
@@ -332,13 +341,18 @@ class DxTextureView : ITextureView
 		mUav = mSrvHeap.Allocate();
 		if (mUav.ptr == 0)
 			return mUav; // no heap page could be made
-		mDevice.CreateUnorderedAccessView(mTexture.Handle, null, &ud, mUav);
+		mDevice.CreateUnorderedAccessView(mResource, null, &ud, mUav);
 		mHasUav = true;
 		return mUav;
 	}
 
 	public void Cleanup()
 	{
+		if (mResource != null)
+		{
+			mResource.Release();
+			mResource = null;
+		}
 		// Only the slots actually cut are given back.
 		if (mHasSrv)
 		{

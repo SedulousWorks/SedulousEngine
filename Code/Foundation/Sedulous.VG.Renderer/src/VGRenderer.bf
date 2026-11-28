@@ -105,9 +105,9 @@ class VGRenderer
 
 	/// Clamp, for images and padded gradients alike. Repeat would bleed the opposite edge
 	/// into the bilinear taps at zero and one.
-	private ISampler mSampler;
-	private ISampler mSamplerRepeat;
-	private ISampler mSamplerMirror;
+	private SamplerHandle mSampler;
+	private SamplerHandle mSamplerRepeat;
+	private SamplerHandle mSamplerMirror;
 
 	private List<BufferHandle> mVertexBuffers = new .() ~ delete _;
 	private List<BufferHandle> mIndexBuffers = new .() ~ delete _;
@@ -679,20 +679,20 @@ class VGRenderer
 			let target = mLayerTargets[targetIndex];
 
 			encoder.TransitionTexture(target.Color, .Undefined, .RenderTarget);
-			if (target.Msaa != null)
+			if (target.Msaa.IsValid)
 				encoder.TransitionTexture(target.Msaa, .Undefined, .RenderTarget);
-			if (target.DepthStencil != null)
+			if (target.DepthStencil.IsValid)
 				encoder.TransitionTexture(target.DepthStencil, .Undefined, .DepthStencilWrite);
 
 			var color = ColorAttachment();
-			color.View = (target.MsaaView != null) ? target.MsaaView : target.ColorView;
-			color.ResolveTarget = (target.MsaaView != null) ? target.ColorView : null;
+			color.View = (target.MsaaView.IsValid) ? target.MsaaView : target.ColorView;
+			color.ResolveTarget = (target.MsaaView.IsValid) ? target.ColorView : TextureViewHandle.Invalid;
 			color.LoadOp = .Clear;
-			color.StoreOp = (target.MsaaView != null) ? .DontCare : .Store;
+			color.StoreOp = (target.MsaaView.IsValid) ? .DontCare : .Store;
 			color.ClearValue = .(0.0f, 0.0f, 0.0f, 0.0f);
 			var desc = RenderPassDesc();
 			desc.ColorAttachments.Add(color);
-			if (target.DepthStencilView != null)
+			if (target.DepthStencilView.IsValid)
 			{
 				var depthStencil = DepthStencilAttachment();
 				depthStencil.View = target.DepthStencilView;
@@ -883,9 +883,9 @@ class VGRenderer
 	/// The view is not owned: the caller must unregister before destroying it.
 	/// Re registering an existing key rebinds it, tearing the bind groups down to be
 	/// rebuilt lazily.
-	public void RegisterExternalTexture(ImageData key, ITextureView view)
+	public void RegisterExternalTexture(ImageData key, TextureViewHandle view)
 	{
-		if ((key == null) || (view == null) || (mDevice == null))
+		if ((key == null) || (!view.IsValid) || (mDevice == null))
 			return;
 
 		for (let cached in mTextureCache)
@@ -905,7 +905,7 @@ class VGRenderer
 
 			cached.View = view;
 			cached.External = true;
-			cached.GpuTexture = null;
+			cached.GpuTexture = .Invalid;
 			// An explicit re-register REFRESHES the identity, which is how a caller says
 			// the key now means something new.
 			cached.SourceId = key.InstanceId;
@@ -1077,7 +1077,7 @@ class VGRenderer
 			return;
 
 		let cached = GetOrCreateCachedTexture(texture);
-		if ((cached == null) || (cached.View == null))
+		if ((cached == null) || (!cached.View.IsValid))
 			return;
 
 		let slot = (frameIndex * cSpreadCount) + (int)spread;
@@ -1140,17 +1140,17 @@ class VGRenderer
 		if (cached.External)
 			return;
 
-		if (cached.View != null)
+		if (cached.View.IsValid)
 		{
 			var view = cached.View;
 			mDevice.DestroyTextureView(ref view);
-			cached.View = null;
+			cached.View = .Invalid;
 		}
-		if (cached.GpuTexture != null)
+		if (cached.GpuTexture.IsValid)
 		{
 			var texture = cached.GpuTexture;
 			mDevice.DestroyTexture(ref texture);
-			cached.GpuTexture = null;
+			cached.GpuTexture = .Invalid;
 		}
 	}
 
@@ -1562,7 +1562,7 @@ class VGRenderer
 		return .Ok;
 	}
 
-	private ISampler SamplerForSpread(VGGradientSpread spread)
+	private SamplerHandle SamplerForSpread(VGGradientSpread spread)
 	{
 		switch (spread)
 		{
@@ -1666,12 +1666,12 @@ class VGRenderer
 		if (!(CreateGeometryBuffers(let vertexBuffer, let indexBuffer) case .Ok))
 			return;
 
-		if (mVertexBuffers[frameIndex] != null)
+		if (mVertexBuffers[frameIndex].IsValid)
 		{
 			var doomed = mVertexBuffers[frameIndex];
 			mDevice.DestroyBuffer(ref doomed);
 		}
-		if (mIndexBuffers[frameIndex] != null)
+		if (mIndexBuffers[frameIndex].IsValid)
 		{
 			var doomed = mIndexBuffers[frameIndex];
 			mDevice.DestroyBuffer(ref doomed);
@@ -1873,17 +1873,17 @@ class VGRenderer
 	{
 		if (target.BindGroup != null)
 			mDevice.DestroyBindGroup(ref target.BindGroup);
-		if (target.DepthStencilView != null)
+		if (target.DepthStencilView.IsValid)
 			mDevice.DestroyTextureView(ref target.DepthStencilView);
-		if (target.DepthStencil != null)
+		if (target.DepthStencil.IsValid)
 			mDevice.DestroyTexture(ref target.DepthStencil);
-		if (target.MsaaView != null)
+		if (target.MsaaView.IsValid)
 			mDevice.DestroyTextureView(ref target.MsaaView);
-		if (target.Msaa != null)
+		if (target.Msaa.IsValid)
 			mDevice.DestroyTexture(ref target.Msaa);
-		if (target.ColorView != null)
+		if (target.ColorView.IsValid)
 			mDevice.DestroyTextureView(ref target.ColorView);
-		if (target.Color != null)
+		if (target.Color.IsValid)
 			mDevice.DestroyTexture(ref target.Color);
 	}
 
@@ -1922,14 +1922,14 @@ class VGRenderer
 	private class LayerTarget
 	{
 		/// Single sampled, and what the composite samples.
-		public ITexture Color;
-		public ITextureView ColorView;
+		public TextureHandle Color;
+		public TextureViewHandle ColorView;
 		/// When the renderer draws multisampled, resolved into Color.
-		public ITexture Msaa;
-		public ITextureView MsaaView;
+		public TextureHandle Msaa;
+		public TextureViewHandle MsaaView;
 		/// When the renderer's pipelines carry one.
-		public ITexture DepthStencil;
-		public ITextureView DepthStencilView;
+		public TextureHandle DepthStencil;
+		public TextureViewHandle DepthStencilView;
 		public IBindGroup BindGroup;
 		public uint32 Width;
 		public uint32 Height;
@@ -2003,11 +2003,11 @@ class VGRenderer
 		if (mBindGroupLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mSamplerRepeat != null)
+		if (mSamplerRepeat.IsValid)
 			mDevice.DestroySampler(ref mSamplerRepeat);
-		if (mSamplerMirror != null)
+		if (mSamplerMirror.IsValid)
 			mDevice.DestroySampler(ref mSamplerMirror);
 
 		mInitialized = false;
@@ -2025,7 +2025,7 @@ class VGRenderer
 	{
 		for (int i = 0; i < buffers.Count; i++)
 		{
-			if (buffers[i] == null)
+			if (!buffers[i].IsValid)
 				continue;
 			var buffer = buffers[i];
 			mDevice.DestroyBuffer(ref buffer);

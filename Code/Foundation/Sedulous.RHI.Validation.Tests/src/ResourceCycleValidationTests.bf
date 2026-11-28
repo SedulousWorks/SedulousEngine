@@ -213,7 +213,7 @@ class ResourceCycleValidationTests
 		Test.Assert(fixture.Messages.HasWarning("WriteBuffer: data is empty"));
 
 		fixture.Messages.Clear();
-		batch.WriteTexture(null, payload, .(), .(4, 4));
+		batch.WriteTexture(.Invalid, payload, .(), .(4, 4));
 		Test.Assert(fixture.Messages.HasError("WriteTexture: dst is null"));
 
 		// A zero extent writes nothing, which is a size that was never filled in.

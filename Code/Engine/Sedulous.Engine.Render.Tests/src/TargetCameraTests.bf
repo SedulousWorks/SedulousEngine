@@ -37,7 +37,7 @@ class TargetCameraTests
 			let gpu = Device.CreateTexture(TextureDesc.RenderTarget(.RGBA8UnormSrgb, width, height)).Value;
 			let view = Device.CreateTextureView(gpu, .()).Value;
 			let texture = new Texture();
-			texture.Adopt(Device, gpu, view, null, width, height, .RGBA8UnormSrgb, false);
+			texture.Adopt(Device, gpu, view, .Invalid, width, height, .RGBA8UnormSrgb, false);
 			mTextures.Add(texture);
 			return texture;
 		}
@@ -48,7 +48,7 @@ class TargetCameraTests
 			let gpu = Device.CreateTexture(desc).Value;
 			let view = Device.CreateTextureView(gpu, .()).Value;
 			let texture = new Texture();
-			texture.Adopt(Device, gpu, view, null, desc.Width, desc.Height, desc.Format, false);
+			texture.Adopt(Device, gpu, view, .Invalid, desc.Width, desc.Height, desc.Format, false);
 			mTextures.Add(texture);
 			return texture;
 		}

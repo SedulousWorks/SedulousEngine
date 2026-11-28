@@ -33,13 +33,10 @@ class ParticleRenderer : Renderer
 	/// single place that has to grow when a mode is added.
 	private const int cBlendModeCount = 4;
 
-	/// Keyed by the view's address, but validated against its identity on every hit: a
-	/// destroyed view's address is handed straight back to the next allocation, and the cached
-	/// group would then be sampling a dead image.
+	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
 		public IBindGroup BindGroup;
-		public uint64 ViewId;
 	}
 
 	/// A scene depth group and the frame it was made on, so it outlives every frame that
@@ -67,19 +64,19 @@ class ParticleRenderer : Renderer
 	private IBindGroupLayout mDepthLayout = null;
 	private IPipelineLayout mPipelineLayout = null;
 	private IPipelineLayout mTrailPipelineLayout = null;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mTrailIndexBuffer = .Invalid;
 
 	/// The fallback: a soft radial dot, so an untextured particle reads as a glowing spark
 	/// rather than a hard square.
-	private ITexture mWhiteTexture = null;
-	private ITextureView mWhiteView = null;
+	private TextureHandle mWhiteTexture = .Invalid;
+	private TextureViewHandle mWhiteView = .Invalid;
 
 	private IBindGroup mViewBindGroup = null;
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
 
-	private Dictionary<int, TexBindGroup> mTexBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
 	private List<PendingBindGroup> mDepthPending = new .() ~ delete _;
 	private uint64 mFrameCounter = 0;
 
@@ -250,7 +247,7 @@ class ParticleRenderer : Renderer
 		// The scene depth the soft fade reads. The transparent pass hands over the opaque
 		// depth already in a readable state; with none, the fallback stands in so the set is
 		// still complete and the shader simply finds nothing to fade against.
-		let depthBindGroup = AcquireDepthBindGroup((context.SceneDepthView != null)
+		let depthBindGroup = AcquireDepthBindGroup((context.SceneDepthView.IsValid)
 			? context.SceneDepthView : mWhiteView);
 		if (depthBindGroup == null)
 			return;
@@ -369,7 +366,7 @@ class ParticleRenderer : Renderer
 			return;
 
 		let pso = EnsurePipeline(context.ColorFormat, head.Blend);
-		let texBindGroup = EnsureTextureBindGroup((head.Texture != null) ? head.Texture
+		let texBindGroup = EnsureTextureBindGroup((head.Texture.IsValid) ? head.Texture
 			: mWhiteView);
 		if ((pso == null) || (texBindGroup == null))
 			return;
@@ -408,7 +405,7 @@ class ParticleRenderer : Renderer
 		Internal.MemCpy(range.Ptr, batch.Vertices, (int)count * sizeof(TrailVertex));
 
 		let pso = EnsureTrailPipeline(context.ColorFormat, batch.Blend);
-		let texBindGroup = EnsureTextureBindGroup((batch.Texture != null) ? batch.Texture
+		let texBindGroup = EnsureTextureBindGroup((batch.Texture.IsValid) ? batch.Texture
 			: mWhiteView);
 		if ((pso == null) || (texBindGroup == null))
 			return;
@@ -455,9 +452,9 @@ class ParticleRenderer : Renderer
 
 	/// A FRESH group over the scene depth each resolve, tracked for deferred destruction so a
 	/// frame still in flight never references a freed set. One group a resolve is cheap.
-	private IBindGroup AcquireDepthBindGroup(ITextureView depth)
+	private IBindGroup AcquireDepthBindGroup(TextureViewHandle depth)
 	{
-		if (depth == null)
+		if (!depth.IsValid)
 			return null;
 
 		var entry = BindGroupEntry.TextureEntry(depth);
@@ -471,23 +468,13 @@ class ParticleRenderer : Renderer
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(ITextureView texture)
+	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(texture);
-		if (mTexBindGroups.TryGetValue(key, let found))
-		{
-			if (found.ViewId == texture.UniqueId)
-				return found.BindGroup;
-
-			// The address was reused: the cached group names a DESTROYED view, so rebuild.
-			var stale = found.BindGroup;
-			if (stale != null)
-				mDevice.DestroyBindGroup(ref stale);
-			mTexBindGroups.Remove(key);
-		}
+		if (mTexBindGroups.TryGetValue(texture, let found))
+			return found.BindGroup;
 
 		var entries = BindGroupEntry[2](BindGroupEntry.TextureEntry(texture),
 			BindGroupEntry.SamplerEntry(mSampler));
@@ -497,7 +484,7 @@ class ParticleRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return null;
 
-		mTexBindGroups[key] = .() { BindGroup = bindGroup, ViewId = texture.UniqueId };
+		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
 	}
 
@@ -781,11 +768,11 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyPipelineLayout(ref mTrailPipelineLayout);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mWhiteView != null)
+		if (mWhiteView.IsValid)
 			mDevice.DestroyTextureView(ref mWhiteView);
-		if (mWhiteTexture != null)
+		if (mWhiteTexture.IsValid)
 			mDevice.DestroyTexture(ref mWhiteTexture);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mDepthLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mDepthLayout);

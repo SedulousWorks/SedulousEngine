@@ -29,16 +29,20 @@ class RenderGraphResource
 
 	// ---- texture ----
 	public RGTextureDesc TextureDesc = .();
-	public ITexture Texture = null;
-	public ITextureView TextureView = null;
+	public TextureHandle Texture = .Invalid;
+	public TextureViewHandle TextureView = .Invalid;
 	/// The depth ONLY view of a combined depth stencil format, which is what a sampler binds:
 	/// a view spanning both aspects cannot be sampled.
-	public ITextureView DepthOnlyView = null;
+	public TextureViewHandle DepthOnlyView = .Invalid;
 	/// The identity of whatever physically backs this now. It changes when a transient is
 	/// allocated a DIFFERENT texture, on a resize say, so a consumer caching a bind group
 	/// over the view keys on this rather than on the view's address: a reused address would
 	/// otherwise alias a destroyed texture.
 	public uint64 TextureGeneration = 0;
+	/// The mip and layer counts of `Texture`, taken when it is set (TakeExtent): a texture is
+	/// named by handle, and the solver reads these where it has no device to ask.
+	public uint32 TextureMipCount = 1;
+	public uint32 TextureLayerCount = 1;
 
 	// ---- buffer ----
 	public RGBufferDesc BufferDesc = .();
@@ -88,7 +92,7 @@ class RenderGraphResource
 			return .Err;
 		}
 
-		ITextureView depthOnly = null;
+		TextureViewHandle depthOnly = .Invalid;
 		if (TextureFormats.IsDepthFormat(TextureDesc.Format)
 			&& TextureFormats.HasStencil(TextureDesc.Format))
 		{
@@ -110,7 +114,8 @@ class RenderGraphResource
 		Texture = texture;
 		TextureView = view;
 		DepthOnlyView = depthOnly;
-		LastKnownState = texture.InitialState;
+		TakeExtent(device);
+		LastKnownState = .Undefined;
 		return .Ok;
 	}
 
@@ -136,14 +141,22 @@ class RenderGraphResource
 		if (Lifetime != .Transient)
 			return;
 
-		if (DepthOnlyView != null)
+		if (DepthOnlyView.IsValid)
 			device.DestroyTextureView(ref DepthOnlyView);
-		if (TextureView != null)
+		if (TextureView.IsValid)
 			device.DestroyTextureView(ref TextureView);
-		if (Texture != null)
+		if (Texture.IsValid)
 			device.DestroyTexture(ref Texture);
 		if (Buffer.IsValid)
 			device.DestroyBuffer(ref Buffer);
+	}
+
+	/// Takes `Texture`'s mip and layer counts from `device` (1 each for a texture it does not know).
+	public void TakeExtent(IDevice device)
+	{
+		let desc = Texture.IsValid ? device.Describe(Texture) : null;
+		TextureMipCount = (desc != null) ? Math.Max(desc.MipLevelCount, 1) : 1;
+		TextureLayerCount = (desc != null) ? Math.Max(desc.ArrayLayerCount, 1) : 1;
 	}
 
 	/// What the ALLOCATED texture has, falling back to what was asked for: a subresource
@@ -152,8 +165,8 @@ class RenderGraphResource
 	{
 		get
 		{
-			if (Texture != null)
-				return Texture.Desc.MipLevelCount;
+			if (Texture.IsValid)
+				return TextureMipCount;
 			return (ResourceType == .Texture) ? TextureDesc.MipLevelCount : 1;
 		}
 	}
@@ -162,8 +175,8 @@ class RenderGraphResource
 	{
 		get
 		{
-			if (Texture != null)
-				return Texture.Desc.ArrayLayerCount;
+			if (Texture.IsValid)
+				return TextureLayerCount;
 			return (ResourceType == .Texture) ? TextureDesc.ArrayLayerCount : 1;
 		}
 	}

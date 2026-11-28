@@ -29,8 +29,8 @@ class MSAASample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
-	private ITexture mMultisampleTexture = null;
-	private ITextureView mMultisampleView = null;
+	private TextureHandle mMultisampleTexture = .Invalid;
+	private TextureViewHandle mMultisampleView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -45,9 +45,9 @@ class MSAASample : SampleApp
 	/// The multisampled colour target, which is what is actually rendered into.
 	private void RecreateMultisampleTarget(uint32 width, uint32 height)
 	{
-		if (mMultisampleView != null)
+		if (mMultisampleView.IsValid)
 			mDevice.DestroyTextureView(ref mMultisampleView);
-		if (mMultisampleTexture != null)
+		if (mMultisampleTexture.IsValid)
 			mDevice.DestroyTexture(ref mMultisampleTexture);
 
 		let textureDesc = TextureDesc.RenderTarget(mSwapChain.Format, width, height,
@@ -205,8 +205,8 @@ class MSAASample : SampleApp
 
 	protected override void OnShutdown()
 	{
-		if (mMultisampleView != null) mDevice.DestroyTextureView(ref mMultisampleView);
-		if (mMultisampleTexture != null) mDevice.DestroyTexture(ref mMultisampleTexture);
+		if (mMultisampleView.IsValid) mDevice.DestroyTextureView(ref mMultisampleView);
+		if (mMultisampleTexture.IsValid) mDevice.DestroyTexture(ref mMultisampleTexture);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);

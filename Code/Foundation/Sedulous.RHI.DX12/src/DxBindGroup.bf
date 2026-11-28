@@ -131,8 +131,8 @@ class DxSamplerTables
 /// ranges, rewritten in place, keeps its own.
 class DxBindGroup : IBindGroup
 {
-	/// The device's buffers, BORROWED: a handle is looked up as its descriptor is written.
-	public ResourceTable<BufferTag, DxBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as its descriptor is written.
+	public DxTables Tables;
 	private ID3D12Device* mDevice = null; // NOT owned
 	private DxBindGroupLayout mLayout = null; // NOT owned
 	private DxGpuDescriptorHeap mCpuSrvHeap = null; // none owned, all the device's
@@ -307,7 +307,7 @@ class DxBindGroup : IBindGroup
 			let e = d.Entries[entryIdx++];
 			if (!r.IsSampler || r.HasDynamicOffset)
 				continue;
-			let sampler = e.Sampler as DxSampler;
+			let sampler = DxTables.LookUp(Tables, e.Sampler);
 			if ((sampler == null) || (r.HeapOffset >= mCachedSamplerCount))
 				return false;
 			descs[(int)r.HeapOffset] = sampler.D3DDesc;
@@ -346,7 +346,7 @@ class DxBindGroup : IBindGroup
 			{
 				// Bound as a root descriptor, so what is recorded is the ADDRESS rather than
 				// a descriptor written into a table.
-				if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
+				if (let buf = DxTables.LookUp(Tables, e.Buffer))
 					mDynAddrs.Add(buf.GpuAddress + e.BufferOffset);
 				else
 					mDynAddrs.Add(0);
@@ -368,7 +368,7 @@ class DxBindGroup : IBindGroup
 		switch (r.Type)
 		{
 		case .UniformBuffer:
-			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
+			if (let buf = DxTables.LookUp(Tables, e.Buffer))
 			{
 				D3D12_CONSTANT_BUFFER_VIEW_DESC cbv = .();
 				cbv.BufferLocation = buf.GpuAddress + e.BufferOffset;
@@ -378,7 +378,7 @@ class DxBindGroup : IBindGroup
 			}
 
 		case .StorageBufferReadOnly:
-			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
+			if (let buf = DxTables.LookUp(Tables, e.Buffer))
 			{
 				let sz = (e.BufferSize > 0) ? e.BufferSize : buf.Desc.Size;
 
@@ -407,7 +407,7 @@ class DxBindGroup : IBindGroup
 			}
 
 		case .StorageBufferReadWrite:
-			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
+			if (let buf = DxTables.LookUp(Tables, e.Buffer))
 			{
 				let sz = (e.BufferSize > 0) ? e.BufferSize : buf.Desc.Size;
 
@@ -435,14 +435,14 @@ class DxBindGroup : IBindGroup
 		case .SampledTexture, .BindlessTextures:
 			// A view whose descriptor heap had no room has a zero handle: no copy source (copying from
 			// it is invalid and can remove the device), so the slot is left.
-			if ((let v = e.TextureView as DxTextureView) && (v.GetSrv().ptr != 0))
+			if ((let v = DxTables.LookUp(Tables, e.TextureView)) && (v.GetSrv().ptr != 0))
 			{
 				mDevice.CopyDescriptorsSimple(1, dest, v.GetSrv(),
 					.D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 			}
 
 		case .StorageTextureReadOnly, .StorageTextureReadWrite, .BindlessStorageTextures:
-			if ((let v = e.TextureView as DxTextureView) && (v.GetUav().ptr != 0))
+			if ((let v = DxTables.LookUp(Tables, e.TextureView)) && (v.GetUav().ptr != 0))
 			{
 				mDevice.CopyDescriptorsSimple(1, dest, v.GetUav(),
 					.D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -466,7 +466,7 @@ class DxBindGroup : IBindGroup
 
 	private void WriteSampler(BindGroupEntry e, DxBindingRangeInfo r, uint32 arrayIdx = 0)
 	{
-		let s = e.Sampler as DxSampler;
+		let s = DxTables.LookUp(Tables, e.Sampler);
 		if ((s == null) || mSharedSamplers)
 			return; // a shared table was written when it was made
 

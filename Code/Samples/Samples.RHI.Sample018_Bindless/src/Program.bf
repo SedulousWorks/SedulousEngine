@@ -20,9 +20,9 @@ class BindlessSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private ITexture[cTextureCount] mTextures = .(null, null, null, null);
-	private ITextureView[cTextureCount] mTextureViews = .(null, null, null, null);
-	private ISampler mSampler = null;
+	private TextureHandle[cTextureCount] mTextures = .(.Invalid, .Invalid, .Invalid, .Invalid);
+	private TextureViewHandle[cTextureCount] mTextureViews = .(.Invalid, .Invalid, .Invalid, .Invalid);
+	private SamplerHandle mSampler = .Invalid;
 	private IBindGroupLayout mBindlessLayout = null;
 	private IBindGroup mBindlessBindGroup = null;
 	private IBindGroupLayout mSamplerLayout = null;
@@ -340,11 +340,11 @@ class BindlessSample : SampleApp
 		if (mBindlessBindGroup != null) mDevice.DestroyBindGroup(ref mBindlessBindGroup);
 		if (mSamplerLayout != null) mDevice.DestroyBindGroupLayout(ref mSamplerLayout);
 		if (mBindlessLayout != null) mDevice.DestroyBindGroupLayout(ref mBindlessLayout);
-		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
+		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		for (uint32 i < cTextureCount)
 		{
-			if (mTextureViews[i] != null) mDevice.DestroyTextureView(ref mTextureViews[i]);
-			if (mTextures[i] != null) mDevice.DestroyTexture(ref mTextures[i]);
+			if (mTextureViews[i].IsValid) mDevice.DestroyTextureView(ref mTextureViews[i]);
+			if (mTextures[i].IsValid) mDevice.DestroyTexture(ref mTextures[i]);
 		}
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);

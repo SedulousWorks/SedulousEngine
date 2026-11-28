@@ -776,7 +776,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 	/// A system's texture: the cooked resource's own per system one, which follows a hot
 	/// reload, or the raw view code set on the component.
-	private static ITextureView SystemTextureView(ParticleEffectComponent* component,
+	private static TextureViewHandle SystemTextureView(ParticleEffectComponent* component,
 		int32 systemIndex)
 	{
 		if (let resource = component.EffectAsset.Get)

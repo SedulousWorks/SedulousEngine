@@ -11,14 +11,14 @@ class OffscreenTargets
 {
 	public const uint32 cSlots = 3;
 
-	private ITexture[cSlots] mTextures = .(null, null, null);
-	private ITextureView[cSlots] mViews = .(null, null, null);
+	private TextureHandle[cSlots] mTextures = .(.Invalid, .Invalid, .Invalid);
+	private TextureViewHandle[cSlots] mViews = .(.Invalid, .Invalid, .Invalid);
 	private ResourceState[cSlots] mStates = .(.Undefined, .Undefined, .Undefined);
 	private uint32[cSlots] mWidths = .(0, 0, 0);
 	private uint32[cSlots] mHeights = .(0, 0, 0);
 
-	public ITexture Texture(uint32 slot) => mTextures[slot];
-	public ITextureView View(uint32 slot) => mViews[slot];
+	public TextureHandle Texture(uint32 slot) => mTextures[slot];
+	public TextureViewHandle View(uint32 slot) => mViews[slot];
 	public ResourceState State(uint32 slot) => mStates[slot];
 	public void SetState(uint32 slot, ResourceState state) => mStates[slot] = state;
 
@@ -27,7 +27,7 @@ class OffscreenTargets
 	public bool Ensure(IDevice device, TextureFormat format, uint32 width, uint32 height,
 		uint32 slot)
 	{
-		if ((mTextures[slot] != null) && (mWidths[slot] == width) && (mHeights[slot] == height))
+		if ((mTextures[slot].IsValid) && (mWidths[slot] == width) && (mHeights[slot] == height))
 			return true;
 
 		device.WaitIdle();
@@ -70,9 +70,9 @@ class OffscreenTargets
 
 	private void DestroySlot(IDevice device, uint32 slot)
 	{
-		if (mViews[slot] != null)
+		if (mViews[slot].IsValid)
 			device.DestroyTextureView(ref mViews[slot]);
-		if (mTextures[slot] != null)
+		if (mTextures[slot].IsValid)
 			device.DestroyTexture(ref mTextures[slot]);
 		mWidths[slot] = 0;
 		mHeights[slot] = 0;

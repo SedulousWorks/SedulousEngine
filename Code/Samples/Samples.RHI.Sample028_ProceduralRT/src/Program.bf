@@ -29,8 +29,8 @@ class ProceduralRTSample : SampleApp
 	private IPipelineLayout mPipelineLayout = null;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
-	private ITexture mOutputTexture = null;
-	private ITextureView mOutputTextureView = null;
+	private TextureHandle mOutputTexture = .Invalid;
+	private TextureViewHandle mOutputTextureView = .Invalid;
 	private ResourceState mOutputTextureState = .Undefined;
 	private uint32 mShaderBindingTableStride = 0;
 	private ICommandPool mPool = null;
@@ -425,8 +425,8 @@ class ProceduralRTSample : SampleApp
 			mFence.Wait(mFenceValue);
 
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mOutputTextureView != null) mDevice.DestroyTextureView(ref mOutputTextureView);
-		if (mOutputTexture != null) mDevice.DestroyTexture(ref mOutputTexture);
+		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
+		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
 
 		if (CreateOutputTexture(width, height) case .Err)
 			return;
@@ -440,8 +440,8 @@ class ProceduralRTSample : SampleApp
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mOutputTextureView != null) mDevice.DestroyTextureView(ref mOutputTextureView);
-		if (mOutputTexture != null) mDevice.DestroyTexture(ref mOutputTexture);
+		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
+		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
 		if (mTopLevel != null) mDevice.DestroyAccelStruct(ref mTopLevel);
 		if (mBottomLevel != null) mDevice.DestroyAccelStruct(ref mBottomLevel);
 		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);

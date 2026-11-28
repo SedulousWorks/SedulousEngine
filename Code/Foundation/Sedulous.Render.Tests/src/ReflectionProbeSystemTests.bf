@@ -152,13 +152,13 @@ class ReflectionProbeSystemTests
 		retire.Initialize(fixture.Device, 2);
 		probes.SetRetireQueue(retire);
 		defer { retire.Flush(); probes.SetRetireQueue(null); }
-		Test.Assert(probes.PrefilterArrayView.Texture.Desc.Width == 128);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.PrefilterArrayView)).Width == 128);
 		probes.SetResolution(64);
 		probes.BeginFrame();
 		probes.Assign(sceneA, .(&listA[0], 1));
 		probes.Assign(sceneB, .(&listB[0], 2));
-		Test.Assert(probes.PrefilterArrayView.Texture.Desc.Width == 64);
-		Test.Assert(probes.CapturedSampleView.Texture.Desc.Width == 64);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.PrefilterArrayView)).Width == 64);
+		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.CapturedSampleView)).Width == 64);
 		Test.Assert(probes.Resolution == 64);
 		Test.Assert(retire.PendingCount == 4, "the two arrays and their two array views");
 		Test.Assert(probes.Captures.Length == 3);

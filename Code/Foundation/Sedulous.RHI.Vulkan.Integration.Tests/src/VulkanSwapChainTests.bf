@@ -121,12 +121,12 @@ class VulkanSwapChainTests
 		Test.Assert(swapChain.CurrentImageIndex < swapChain.BufferCount);
 
 		let texture = swapChain.CurrentTexture;
-		Test.Assert(texture != null, "the acquired image has a texture");
-		Test.Assert(texture.Desc.Width == swapChain.Width, "sized as the chain negotiated");
-		Test.Assert(texture.Desc.Height == swapChain.Height);
-		Test.Assert(texture.Desc.Format == swapChain.Format, "and in the negotiated format");
-		Test.Assert(texture.Desc.Usage.HasFlag(.RenderTarget), "usable as a render target");
-		Test.Assert(swapChain.CurrentTextureView != null, "and has a view");
+		Test.Assert(texture.IsValid, "the acquired image has a texture");
+		Test.Assert(sDevice.Describe(texture).Width == swapChain.Width, "sized as the chain negotiated");
+		Test.Assert(sDevice.Describe(texture).Height == swapChain.Height);
+		Test.Assert(sDevice.Describe(texture).Format == swapChain.Format, "and in the negotiated format");
+		Test.Assert(sDevice.Describe(texture).Usage.HasFlag(.RenderTarget), "usable as a render target");
+		Test.Assert(swapChain.CurrentTextureView.IsValid, "and has a view");
 
 		sDevice.DestroySwapChain(ref swapChain);
 	}
@@ -240,10 +240,10 @@ class VulkanSwapChainTests
 				break;
 			}
 			let alternate = swapChain.CurrentAlternateTextureView;
-			Test.Assert(alternate != null, "every back buffer has its twin view");
-			Test.Assert(alternate.Desc.Format == .BGRA8Unorm);
-			Test.Assert(alternate.Texture === swapChain.CurrentTexture, "a view of the acquired image");
-			Test.Assert(swapChain.CurrentTexture.Desc.AlternateViewFormat == .BGRA8Unorm);
+			Test.Assert(alternate.IsValid, "every back buffer has its twin view");
+			Test.Assert(sDevice.Describe(alternate).Format == .BGRA8Unorm);
+			Test.Assert(sDevice.TextureOf(alternate) == swapChain.CurrentTexture, "a view of the acquired image");
+			Test.Assert(sDevice.Describe(swapChain.CurrentTexture).AlternateViewFormat == .BGRA8Unorm);
 
 			Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
 			var colorAttachment = ColorAttachment();
@@ -398,7 +398,7 @@ class VulkanSwapChainTests
 		Test.Assert(swapChain.Width > 0 && swapChain.Height > 0, "the resized chain has a size");
 		Test.Assert(swapChain.BufferCount >= 2);
 		Test.Assert(swapChain.AcquireNextImage() case .Ok, "and is still usable");
-		Test.Assert(swapChain.CurrentTextureView != null);
+		Test.Assert(swapChain.CurrentTextureView.IsValid);
 
 		sDevice.DestroySwapChain(ref swapChain);
 	}

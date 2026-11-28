@@ -108,7 +108,7 @@ class EditorWindowCapture
 
 	/// From window `windowId`'s frame, after its UI has drawn: records the copy of its
 	/// backbuffer when a capture of it is armed.
-	public void Record(IDevice device, ICommandEncoder encoder, uint32 windowId, ITexture backbuffer,
+	public void Record(IDevice device, ICommandEncoder encoder, uint32 windowId, TextureHandle backbuffer,
 		TextureFormat format, uint32 width, uint32 height)
 	{
 		for (let slot in mRequested)

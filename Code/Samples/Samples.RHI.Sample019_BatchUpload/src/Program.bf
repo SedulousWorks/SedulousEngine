@@ -20,9 +20,9 @@ class BatchUploadSample : SampleApp
 	private IShaderModule mPixelShader = null;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
-	private ITexture mTexture = null;
-	private ITextureView mTextureView = null;
-	private ISampler mSampler = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mTextureView = .Invalid;
+	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mTransformBuffer = .Invalid;
 	private void* mTransformMapped = null;
 	private IBindGroupLayout mBindGroupLayout = null;
@@ -333,9 +333,9 @@ class BatchUploadSample : SampleApp
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mTransformBuffer.IsValid) mDevice.DestroyBuffer(ref mTransformBuffer);
-		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
-		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
-		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
+		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
+		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
+		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);

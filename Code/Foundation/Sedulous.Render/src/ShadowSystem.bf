@@ -49,17 +49,17 @@ class ShadowSystem
 	/// Bumped whenever an atlas is (re)made: its static layer starts empty.
 	private uint64 mAtlasGeneration = 0;
 
-	private ITexture[cMaxFramesInFlight] mTextures = .();
-	private ITextureView[cMaxFramesInFlight] mAttachViews = .();
-	private ITextureView[cMaxFramesInFlight] mSampleViews = .();
+	private TextureHandle[cMaxFramesInFlight] mTextures = .();
+	private TextureViewHandle[cMaxFramesInFlight] mAttachViews = .();
+	private TextureViewHandle[cMaxFramesInFlight] mSampleViews = .();
 	private ResourceState[cMaxFramesInFlight] mStates = .();
 	private uint32[cMaxFramesInFlight] mLayerCounts = .();
 	/// The cascade resolution each slot was made at.
 	private uint32[cMaxFramesInFlight] mSlotResolutions = .();
 
-	private ITexture[cMaxFramesInFlight] mAtlasTextures = .();
-	private ITextureView[cMaxFramesInFlight] mAtlasAttachViews = .();
-	private ITextureView[cMaxFramesInFlight] mAtlasSampleViews = .();
+	private TextureHandle[cMaxFramesInFlight] mAtlasTextures = .();
+	private TextureViewHandle[cMaxFramesInFlight] mAtlasAttachViews = .();
+	private TextureViewHandle[cMaxFramesInFlight] mAtlasSampleViews = .();
 	private ResourceState[cMaxFramesInFlight] mAtlasStates = .();
 	/// The tile size each slot's atlas was made at.
 	private uint32[cMaxFramesInFlight] mAtlasSlotTiles = .();
@@ -164,25 +164,25 @@ class ShadowSystem
 
 	/// Makes sure this frame's cascade array has layers for every view, and answers the view
 	/// the forward pass samples. Null when it could not be made.
-	public ITextureView PrepareFrame(uint32 frameIndex, uint32 viewCount)
+	public TextureViewHandle PrepareFrame(uint32 frameIndex, uint32 viewCount)
 	{
 		let slot = (int)(frameIndex % mFramesInFlight);
 		let layers = Max(viewCount, (uint32)1) * cCascadeCount;
 
 		if (!EnsureTexture(slot, layers))
-			return null;
+			return .Invalid;
 
 		return mSampleViews[slot];
 	}
 
-	public ITextureView SampleView(uint32 frameIndex) => mSampleViews[(int)(frameIndex % mFramesInFlight)];
+	public TextureViewHandle SampleView(uint32 frameIndex) => mSampleViews[(int)(frameIndex % mFramesInFlight)];
 
 	/// Imports this frame's cascade array into the graph: the depth pass writes it, and it
 	/// then barriers to a readable state for the forward sample.
 	public RGHandle ImportTarget(RenderGraph graph, uint32 frameIndex)
 	{
 		let slot = (int)(frameIndex % mFramesInFlight);
-		if (mTextures[slot] == null)
+		if (!mTextures[slot].IsValid)
 			return .Invalid;
 
 		let handle = graph.ImportTarget("shadow.cascades", mTextures[slot], mAttachViews[slot],
@@ -193,11 +193,11 @@ class ShadowSystem
 
 	/// Makes sure this frame's local atlas exists at the current tile size: built once per slot,
 	/// and again only when the tile size changes.
-	public ITextureView PrepareAtlas(uint32 frameIndex)
+	public TextureViewHandle PrepareAtlas(uint32 frameIndex)
 	{
 		let slot = (int)(frameIndex % mFramesInFlight);
 		if (!EnsureAtlas(slot))
-			return null;
+			return .Invalid;
 
 		return mAtlasSampleViews[slot];
 	}
@@ -205,7 +205,7 @@ class ShadowSystem
 	public RGHandle ImportAtlas(RenderGraph graph, uint32 frameIndex)
 	{
 		let slot = (int)(frameIndex % mFramesInFlight);
-		if (mAtlasTextures[slot] == null)
+		if (!mAtlasTextures[slot].IsValid)
 			return .Invalid;
 
 		let handle = graph.ImportTarget("shadow.atlas", mAtlasTextures[slot],
@@ -221,7 +221,7 @@ class ShadowSystem
 	/// the graph at pass time.
 	private bool EnsureTexture(int slot, uint32 layerCount)
 	{
-		if ((mTextures[slot] != null) && (mLayerCounts[slot] >= layerCount) && (mSlotResolutions[slot] == mResolution))
+		if ((mTextures[slot].IsValid) && (mLayerCounts[slot] >= layerCount) && (mSlotResolutions[slot] == mResolution))
 			return true;
 
 		RetireTexture(ref mTextures[slot], ref mAttachViews[slot], ref mSampleViews[slot]);
@@ -277,7 +277,7 @@ class ShadowSystem
 
 	private bool EnsureAtlas(int slot)
 	{
-		if ((mAtlasTextures[slot] != null) && (mAtlasSlotTiles[slot] == mAtlasTile))
+		if ((mAtlasTextures[slot].IsValid) && (mAtlasSlotTiles[slot] == mAtlasTile))
 			return true;
 
 		RetireTexture(ref mAtlasTextures[slot], ref mAtlasAttachViews[slot], ref mAtlasSampleViews[slot]);
@@ -333,10 +333,10 @@ class ShadowSystem
 
 	/// A frame in flight may still be sampling what is being replaced, so it is retired where
 	/// a queue is wired and the device drained where one is not.
-	private void RetireTexture(ref ITexture texture, ref ITextureView attachView,
-		ref ITextureView sampleView)
+	private void RetireTexture(ref TextureHandle texture, ref TextureViewHandle attachView,
+		ref TextureViewHandle sampleView)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return;
 
 		if (mRetire != null)
@@ -353,9 +353,9 @@ class ShadowSystem
 			mDevice.DestroyTexture(ref texture);
 		}
 
-		texture = null;
-		attachView = null;
-		sampleView = null;
+		texture = .Invalid;
+		attachView = .Invalid;
+		sampleView = .Invalid;
 	}
 
 	private void Shutdown()
@@ -370,18 +370,18 @@ class ShadowSystem
 
 		for (int slot < cMaxFramesInFlight)
 		{
-			if (mSampleViews[slot] != null)
+			if (mSampleViews[slot].IsValid)
 				mDevice.DestroyTextureView(ref mSampleViews[slot]);
-			if (mAttachViews[slot] != null)
+			if (mAttachViews[slot].IsValid)
 				mDevice.DestroyTextureView(ref mAttachViews[slot]);
-			if (mTextures[slot] != null)
+			if (mTextures[slot].IsValid)
 				mDevice.DestroyTexture(ref mTextures[slot]);
 
-			if (mAtlasSampleViews[slot] != null)
+			if (mAtlasSampleViews[slot].IsValid)
 				mDevice.DestroyTextureView(ref mAtlasSampleViews[slot]);
-			if (mAtlasAttachViews[slot] != null)
+			if (mAtlasAttachViews[slot].IsValid)
 				mDevice.DestroyTextureView(ref mAtlasAttachViews[slot]);
-			if (mAtlasTextures[slot] != null)
+			if (mAtlasTextures[slot].IsValid)
 				mDevice.DestroyTexture(ref mAtlasTextures[slot]);
 		}
 	}

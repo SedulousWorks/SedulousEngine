@@ -91,7 +91,7 @@ class RGGraphTests
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
 
-		let handle = graph.ImportTarget("Backbuffer", null, null, ResourceState.Present);
+		let handle = graph.ImportTarget("Backbuffer", .Invalid, .Invalid, ResourceState.Present);
 		Test.Assert(handle.IsValid);
 
 		let resource = graph.Resources[(int)handle.Index];
@@ -107,10 +107,10 @@ class RGGraphTests
 		let graph = scope RenderGraph(null);
 		graph.BeginFrame(0);
 
-		let handle = graph.ImportTarget("Imported", null, null);
+		let handle = graph.ImportTarget("Imported", .Invalid, .Invalid);
 		Test.Assert(graph.Resources[(int)handle.Index].LastKnownState == .Undefined);
 
-		let stated = graph.ImportTarget("Stated", null, null, null, ResourceState.ShaderRead);
+		let stated = graph.ImportTarget("Stated", .Invalid, .Invalid, null, ResourceState.ShaderRead);
 		Test.Assert(graph.Resources[(int)stated.Index].LastKnownState == .ShaderRead);
 	}
 
@@ -123,7 +123,7 @@ class RGGraphTests
 		graph.BeginFrame(0);
 
 		graph.CreateTransient("Transient", .(TextureFormat.RGBA8Unorm));
-		graph.RegisterPersistent("History", null, null);
+		graph.RegisterPersistent("History", .Invalid, .Invalid);
 		Test.Assert(graph.ResourceCount == 2);
 
 		graph.Reset();
@@ -146,7 +146,7 @@ class RGGraphTests
 
 		// The slot was reused, and the graph answers about the resource that is there now.
 		Test.Assert(graph.GetResource("First") == RGHandle.Invalid);
-		Test.Assert(graph.GetTexture(stale) == null);
+		Test.Assert(!graph.GetTexture(stale).IsValid);
 	}
 
 	[Test]

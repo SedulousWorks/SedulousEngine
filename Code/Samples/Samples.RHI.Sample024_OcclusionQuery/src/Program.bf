@@ -48,8 +48,8 @@ class OcclusionQuerySample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
-	private ITexture mDepthTexture = null;
-	private ITextureView mDepthView = null;
+	private TextureHandle mDepthTexture = .Invalid;
+	private TextureViewHandle mDepthView = .Invalid;
 	private IQuerySet mOcclusionQueries = null;
 	private BufferHandle mQueryResults = .Invalid;
 	private ICommandPool mPool = null;
@@ -77,9 +77,9 @@ class OcclusionQuerySample : SampleApp
 
 	private void RecreateDepth(uint32 width, uint32 height)
 	{
-		if (mDepthView != null)
+		if (mDepthView.IsValid)
 			mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null)
+		if (mDepthTexture.IsValid)
 			mDevice.DestroyTexture(ref mDepthTexture);
 
 		let textureDesc = TextureDesc.DepthBuffer(.Depth24PlusStencil8, width, height, 1,
@@ -318,8 +318,8 @@ class OcclusionQuerySample : SampleApp
 		if (mOcclusionQueries != null) mDevice.DestroyQuerySet(ref mOcclusionQueries);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mDepthView != null) mDevice.DestroyTextureView(ref mDepthView);
-		if (mDepthTexture != null) mDevice.DestroyTexture(ref mDepthTexture);
+		if (mDepthView.IsValid) mDevice.DestroyTextureView(ref mDepthView);
+		if (mDepthTexture.IsValid) mDevice.DestroyTexture(ref mDepthTexture);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);

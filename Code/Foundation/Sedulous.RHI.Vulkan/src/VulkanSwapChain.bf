@@ -33,6 +33,13 @@ class VulkanSwapChain : ISwapChain
 	private List<VulkanTextureView> mViews = new List<VulkanTextureView>() ~ delete _;
 	/// The views in mAlternate, when it is honoured.
 	private List<VulkanTextureView> mAlternateViews = new List<VulkanTextureView>() ~ delete _;
+	/// The images' handles: they sit in the device's tables while the chain holds them, taken back
+	/// out (not retired) as it lets them go, since they are the chain's own.
+	private List<TextureHandle> mTextureHandles = new .() ~ delete _;
+	private List<TextureViewHandle> mViewHandles = new .() ~ delete _;
+	private List<TextureViewHandle> mAlternateViewHandles = new .() ~ delete _;
+	/// The device's tables, BORROWED; set before Initialize.
+	public VulkanTables Tables;
 	/// VK_KHR_swapchain_mutable_format is enabled on the device.
 	private bool mMutableFormat = false;
 	private TextureFormat mRequestedAlternate = .Undefined;
@@ -85,36 +92,36 @@ class VulkanSwapChain : ISwapChain
 		return Create(desc.Width, desc.Height, desc.Format, desc.BufferCount, .Null);
 	}
 
-	public ITexture CurrentTexture
+	public TextureHandle CurrentTexture
 	{
 		get
 		{
-			if (mCurrentImageIndex >= (uint32)mTextures.Count)
-				return null;
-			return mTextures[(int)mCurrentImageIndex];
+			if (mCurrentImageIndex >= (uint32)mTextureHandles.Count)
+				return .Invalid;
+			return mTextureHandles[(int)mCurrentImageIndex];
 		}
 	}
 
-	public ITextureView CurrentTextureView
+	public TextureViewHandle CurrentTextureView
 	{
 		get
 		{
-			if (mCurrentImageIndex >= (uint32)mViews.Count)
-				return null;
-			return mViews[(int)mCurrentImageIndex];
+			if (mCurrentImageIndex >= (uint32)mViewHandles.Count)
+				return .Invalid;
+			return mViewHandles[(int)mCurrentImageIndex];
 		}
 	}
 
 	public TextureFormat AlternateViewFormat => mAlternate;
 	public ContentRotation PreRotation => mRotation;
 
-	public ITextureView CurrentAlternateTextureView
+	public TextureViewHandle CurrentAlternateTextureView
 	{
 		get
 		{
-			if (mCurrentImageIndex >= (uint32)mAlternateViews.Count)
-				return null;
-			return mAlternateViews[(int)mCurrentImageIndex];
+			if (mCurrentImageIndex >= (uint32)mAlternateViewHandles.Count)
+				return .Invalid;
+			return mAlternateViewHandles[(int)mCurrentImageIndex];
 		}
 	}
 
@@ -617,6 +624,8 @@ class VulkanSwapChain : ISwapChain
 			let texture = new VulkanTexture();
 			texture.InitializeFromExisting(images[(int)i], textureDesc);
 			mTextures.Add(texture);
+			let textureHandle = Tables.Textures.Add(texture);
+			mTextureHandles.Add(textureHandle);
 
 			var viewDesc = TextureViewDesc();
 			viewDesc.Format = textureFormat;
@@ -625,24 +634,26 @@ class VulkanSwapChain : ISwapChain
 			viewDesc.ArrayLayerCount = 1;
 
 			let view = new VulkanTextureView();
-			if (view.Initialize(mDevice, texture, viewDesc) case .Err)
+			if (view.Initialize(mDevice, texture, textureHandle, viewDesc) case .Err)
 			{
 				delete view;
 				return .Err;
 			}
 			mViews.Add(view);
+			mViewHandles.Add(Tables.Views.Add(view));
 
 			if (mAlternate != .Undefined)
 			{
 				var alternateDesc = viewDesc;
 				alternateDesc.Format = mAlternate;
 				let alternate = new VulkanTextureView();
-				if (alternate.Initialize(mDevice, texture, alternateDesc) case .Err)
+				if (alternate.Initialize(mDevice, texture, textureHandle, alternateDesc) case .Err)
 				{
 					delete alternate;
 					return .Err;
 				}
 				mAlternateViews.Add(alternate);
+				mAlternateViewHandles.Add(Tables.Views.Add(alternate));
 			}
 		}
 		return .Ok;
@@ -682,6 +693,19 @@ class VulkanSwapChain : ISwapChain
 
 	private void CleanupImages()
 	{
+		// Out of the device's tables first: the handles go stale, the objects are freed here.
+		if (Tables != null)
+		{
+			for (int i < mViewHandles.Count)
+				Tables.Views.Remove(ref mViewHandles[i]);
+			for (int i < mAlternateViewHandles.Count)
+				Tables.Views.Remove(ref mAlternateViewHandles[i]);
+			for (int i < mTextureHandles.Count)
+				Tables.Textures.Remove(ref mTextureHandles[i]);
+		}
+		mViewHandles.Clear();
+		mAlternateViewHandles.Clear();
+		mTextureHandles.Clear();
 		for (let view in mViews)
 		{
 			view.Cleanup(mDevice);

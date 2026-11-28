@@ -23,7 +23,7 @@ class WebGpuBundleReadOnlyTests
 		var depthDesc = TextureDesc.DepthBuffer(.Depth32Float, 4, 4);
 		depthDesc.Usage = .DepthStencil | .Sampled; // a read-only depth pass needs Sampled
 		var depthTexture = device.CreateTexture(depthDesc).GetValueOrDefault();
-		Test.Assert(depthTexture != null);
+		Test.Assert(depthTexture.IsValid);
 		var depthViewDesc = TextureViewDesc();
 		depthViewDesc.Format = .Depth32Float;
 		var depthView = device.CreateTextureView(depthTexture, depthViewDesc).GetValueOrDefault();

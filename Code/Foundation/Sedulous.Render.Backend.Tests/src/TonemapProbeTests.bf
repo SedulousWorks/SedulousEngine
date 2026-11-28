@@ -18,10 +18,10 @@ class TonemapProbeTests
 	private const uint32 cSize = 4;
 
 	private static bool MakeTarget(IDevice device, TextureFormat format, uint32 size, TextureUsage usage,
-		out ITexture texture, out ITextureView view)
+		out TextureHandle texture, out TextureViewHandle view)
 	{
-		texture = null;
-		view = null;
+		texture = .Invalid;
+		view = .Invalid;
 		var textureDesc = TextureDesc();
 		textureDesc.Format = format;
 		textureDesc.Width = size;
@@ -79,7 +79,7 @@ class TonemapProbeTests
 		// Every frame uses the same frame slot, the same transients and the same exposure
 		// generation.
 		uint64 submitted = 0;
-		uint32 Frame(ITexture exposureTexture, ITextureView exposureView, float level, Float4 fade = .(0, 0, 0, 0))
+		uint32 Frame(TextureHandle exposureTexture, TextureViewHandle exposureView, float level, Float4 fade = .(0, 0, 0, 0))
 		{
 			if (!(pool.CreateEncoder() case .Ok(var encoder)))
 			{

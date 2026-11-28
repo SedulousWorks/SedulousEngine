@@ -1,6 +1,8 @@
 namespace Sedulous.RHI;
 
-/// Filtering, addressing and comparison state, bound separately from the texture it reads.
+/// A backend's texture sampler (filtering, addressing, comparison).
+///
+/// It lives in its device's table: everything outside the backend names it by SamplerHandle.
 interface ISampler
 {
 	SamplerDesc Desc { get; }

@@ -44,14 +44,14 @@ class WebGpuCubeTests
 		cubeDesc.ArrayLayerCount = 6;
 		cubeDesc.Usage = .RenderTarget | .Sampled;
 		var cube = device.CreateTexture(cubeDesc).GetValueOrDefault();
-		Test.Assert(cube != null);
+		Test.Assert(cube.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var encoder = pool.CreateEncoder().GetValueOrDefault();
 
 		// Each face is cleared to its OWN red level through its own 2D layer view, so a
 		// view that ignored baseArrayLayer would leave five faces at whatever face 0 got.
-		ITextureView[6] faceViews = .();
+		TextureViewHandle[6] faceViews = .();
 		for (uint32 face = 0; face < 6; face++)
 		{
 			var faceDesc = TextureViewDesc();
@@ -60,7 +60,7 @@ class WebGpuCubeTests
 			faceDesc.BaseArrayLayer = face;
 			faceDesc.ArrayLayerCount = 1;
 			faceViews[face] = device.CreateTextureView(cube, faceDesc).GetValueOrDefault();
-			Test.Assert(faceViews[face] != null);
+			Test.Assert(faceViews[face].IsValid);
 
 			RenderPassDesc pass = .();
 			ColorAttachment color = .();
@@ -75,7 +75,7 @@ class WebGpuCubeTests
 		cubeViewDesc.Dimension = .TextureCube;
 		cubeViewDesc.ArrayLayerCount = 6;
 		var cubeView = device.CreateTextureView(cube, cubeViewDesc).GetValueOrDefault();
-		Test.Assert(cubeView != null);
+		Test.Assert(cubeView.IsValid);
 
 		var sampler = device.CreateSampler(.()).GetValueOrDefault();
 

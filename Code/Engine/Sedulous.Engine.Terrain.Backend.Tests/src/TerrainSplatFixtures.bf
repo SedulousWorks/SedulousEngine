@@ -106,7 +106,7 @@ static class TerrainSplatFixtures
 	}
 
 	/// A solid one by one RGBA texture, for a base map a case wants a known colour from.
-	public static ITextureView MakeSolid(ProbeTextures owner, IDevice device, uint8 r, uint8 g,
+	public static TextureViewHandle MakeSolid(ProbeTextures owner, IDevice device, uint8 r, uint8 g,
 		uint8 b)
 	{
 		let pixel = scope uint8[](r, g, b, 255);
@@ -120,8 +120,8 @@ static class TerrainSplatFixtures
 /// itself, and nothing else would free them.
 class ProbeTextures
 {
-	private List<ITexture> mTextures = new .() ~ delete _;
-	private List<ITextureView> mViews = new .() ~ delete _;
+	private List<TextureHandle> mTextures = new .() ~ delete _;
+	private List<TextureViewHandle> mViews = new .() ~ delete _;
 	private IDevice mDevice = null;
 
 	public ~this()
@@ -138,7 +138,7 @@ class ProbeTextures
 
 	/// An RGBA8 texture uploaded from `pixels`, which must be width times height times four
 	/// bytes. Null when the device refuses any part of it.
-	public ITextureView MakeRGBA(IDevice device, uint32 width, uint32 height, Span<uint8> pixels)
+	public TextureViewHandle MakeRGBA(IDevice device, uint32 width, uint32 height, Span<uint8> pixels)
 	{
 		mDevice = device;
 
@@ -149,14 +149,14 @@ class ProbeTextures
 		textureDesc.Usage = .Sampled | .CopyDst;
 		textureDesc.Label = "terrain.probe.map";
 		if (!(device.CreateTexture(textureDesc) case .Ok(let texture)))
-			return null;
+			return .Invalid;
 		mTextures.Add(texture);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		viewDesc.Dimension = .Texture2D;
 		if (!(device.CreateTextureView(texture, viewDesc) case .Ok(let view)))
-			return null;
+			return .Invalid;
 		mViews.Add(view);
 
 		if (let queue = device.GetQueue(.Graphics))

@@ -203,14 +203,12 @@ class DeviceValidationTests
 		fixture.Device.DestroyTexture(ref texture);
 		fixture.Messages.Clear();
 
-		// Through the stale handle, it is caught.
-		// The layer reports and still forwards, so a view really is created: own it.
-		if (fixture.Device.CreateTextureView(stale, .() { Label = "DeviceValidationTests.ViewingADestroyedTextureIsReported" }) case .Ok(let staleView))
-			fixture.Own(staleView);
+		// Through the stale handle, it is caught and refused, named by the texture's label.
+		Test.Assert(fixture.Device.CreateTextureView(stale, .() { Label = "DeviceValidationTests.ViewingADestroyedTextureIsReported" }) case .Err);
 		Test.Assert(fixture.Messages.HasError("was destroyed, or was not created by this device"));
 
 		fixture.Messages.Clear();
-		Test.Assert(fixture.Device.CreateTextureView(null, .() { Label = "DeviceValidationTests.ViewingADestroyedTextureIsReported" }) case .Err);
+		Test.Assert(fixture.Device.CreateTextureView(.Invalid, .() { Label = "DeviceValidationTests.ViewingADestroyedTextureIsReported" }) case .Err);
 		Test.Assert(fixture.Messages.HasError("texture is null"));
 	}
 
@@ -233,6 +231,42 @@ class DeviceValidationTests
 
 	/// A destroyed buffer's handle used again is reported, each time, by the label the buffer
 	/// was created with.
+	/// A destroyed texture's, view's or sampler's handle used again is reported by the label it was
+	/// created with.
+	[Test]
+	public static void DestroyedTexturesViewsAndSamplersHandlesUsedAgainAreReportedWithTheirLabels()
+	{
+		let fixture = scope ValidationFixture();
+		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 16, 16);
+		textureDesc.Label = "stale.probe.texture";
+		Test.Assert(fixture.Device.CreateTexture(textureDesc) case .Ok(var texture));
+		Test.Assert(fixture.Device.CreateTextureView(texture, .() { Label = "stale.probe.view" }) case .Ok(var view));
+		Test.Assert(fixture.Device.CreateSampler(.() { Label = "stale.probe.sampler" }) case .Ok(var sampler));
+		let keptTexture = texture;
+		let keptView = view;
+		let keptSampler = sampler;
+		fixture.Device.DestroySampler(ref sampler);
+		fixture.Device.DestroyTextureView(ref view);
+		fixture.Device.DestroyTexture(ref texture);
+		Test.Assert(!texture.IsValid && !view.IsValid && !sampler.IsValid);
+
+		fixture.Messages.Clear();
+		Test.Assert(fixture.Device.Describe(keptTexture) == null);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.texture'"));
+		Test.Assert(fixture.Device.Describe(keptView) == null);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.texture/view'"));
+		Test.Assert(!fixture.Device.TextureOf(keptView).IsValid);
+		Test.Assert(fixture.Device.Describe(keptSampler) == null);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.sampler'"));
+		Test.Assert(fixture.Messages.CountOf(.Error) == 4); // each call, named
+
+		// Destroying one again is a stale or foreign handle.
+		fixture.Messages.Clear();
+		var again = keptTexture;
+		fixture.Device.DestroyTexture(ref again);
+		Test.Assert(fixture.Messages.HasError("stale or foreign texture handle"));
+	}
+
 	[Test]
 	public static void ADestroyedBuffersHandleUsedAgainIsReportedWithItsCreationLabel()
 	{

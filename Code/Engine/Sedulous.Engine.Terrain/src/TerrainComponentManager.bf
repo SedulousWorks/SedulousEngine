@@ -203,7 +203,7 @@ class TerrainComponentManager : ResourceBindingComponentManager<TerrainComponent
 			return;
 
 		let heightView = mHeightTextures.GetOrCreate(mDevice, heightfield, heightfield.Version);
-		if (heightView == null)
+		if (!heightView.IsValid)
 			return;
 
 		// COPY the grid and the tree into the frame's arena. The snapshot is read at record

@@ -70,9 +70,9 @@ struct GuiCanvasComponent : ISerializable, IComponentResources
 	public SceneRoot RenderRoot = null;
 	/// Render texture mode: the subsystem's, and null until first drawn.
 	[Hidden]
-	public ITexture RenderTexture = null;
+	public TextureHandle RenderTexture = .Invalid;
 	[Hidden]
-	public ITextureView RenderTextureView = null;
+	public TextureViewHandle RenderTextureView = .Invalid;
 
 	public this() {}
 

@@ -18,8 +18,8 @@ struct DxComputePassContext
 	public ID3D12CommandSignature* DispatchSig = null;
 	/// The device's counts (IDevice.Counters), BORROWED; null counts nothing.
 	public DeviceCounterBlock Counters = null;
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, DxBuffer> Buffers = null;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public DxTables Tables = null;
 
 	public this() {}
 }

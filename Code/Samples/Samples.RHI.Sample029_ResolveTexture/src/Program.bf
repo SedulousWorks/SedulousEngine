@@ -41,8 +41,8 @@ class ResolveTextureSample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
-	private ITexture mMultisampleTexture = null;
-	private ITextureView mMultisampleView = null;
+	private TextureHandle mMultisampleTexture = .Invalid;
+	private TextureViewHandle mMultisampleView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -56,9 +56,9 @@ class ResolveTextureSample : SampleApp
 
 	private void RecreateMultisampleTarget(uint32 width, uint32 height)
 	{
-		if (mMultisampleView != null)
+		if (mMultisampleView.IsValid)
 			mDevice.DestroyTextureView(ref mMultisampleView);
-		if (mMultisampleTexture != null)
+		if (mMultisampleTexture.IsValid)
 			mDevice.DestroyTexture(ref mMultisampleTexture);
 
 		// RenderTarget to draw into and CopySrc because the RESOLVE reads it, which an
@@ -193,7 +193,7 @@ class ResolveTextureSample : SampleApp
 		var colorAttachment = ColorAttachment();
 		colorAttachment.View = mMultisampleView;
 		// NO resolve target: that is the whole difference from the automatic path.
-		colorAttachment.ResolveTarget = null;
+		colorAttachment.ResolveTarget = .Invalid;
 		colorAttachment.LoadOp = .Clear;
 		colorAttachment.StoreOp = .Store;
 		colorAttachment.ClearValue = .(0.08f, 0.08f, 0.12f, 1.0f);
@@ -227,8 +227,8 @@ class ResolveTextureSample : SampleApp
 
 	protected override void OnShutdown()
 	{
-		if (mMultisampleView != null) mDevice.DestroyTextureView(ref mMultisampleView);
-		if (mMultisampleTexture != null) mDevice.DestroyTexture(ref mMultisampleTexture);
+		if (mMultisampleView.IsValid) mDevice.DestroyTextureView(ref mMultisampleView);
+		if (mMultisampleTexture.IsValid) mDevice.DestroyTexture(ref mMultisampleTexture);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);

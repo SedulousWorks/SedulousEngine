@@ -52,12 +52,12 @@ class WebGpuRoundTripTests
 		var targetDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 4, 4);
 		targetDesc.Usage = .RenderTarget | .CopySrc;
 		var target = device.CreateTexture(targetDesc).GetValueOrDefault();
-		Test.Assert(target != null);
+		Test.Assert(target.IsValid);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		var view = device.CreateTextureView(target, viewDesc).GetValueOrDefault();
-		Test.Assert(view != null);
+		Test.Assert(view.IsValid);
 
 		// Four rows of 256 bytes: WebGPU aligns a texture to buffer copy's bytesPerRow to
 		// 256, so the rows are PADDED and the readback is not 4x4x4 bytes packed.

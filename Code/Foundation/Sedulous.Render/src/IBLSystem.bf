@@ -57,10 +57,10 @@ class IBLSystem
 	private uint64 mSourceStamp = 1;
 
 	// The shared PROGRAMMATIC image source, uploaded once and sampled by the source pass.
-	private ITexture mEquirectTexture = null;
-	private ITextureView mEquirectView = null;
+	private TextureHandle mEquirectTexture = .Invalid;
+	private TextureViewHandle mEquirectView = .Invalid;
 	private BufferHandle mEquirectStaging = .Invalid;
-	private ISampler mEquirectSampler = null;
+	private SamplerHandle mEquirectSampler = .Invalid;
 	private IBindGroupLayout mEquirectLayout = null;
 	private IPipelineLayout mEquirectPipelineLayout = null;
 	private IRenderPipeline mEquirectPipeline = null;
@@ -70,8 +70,8 @@ class IBLSystem
 	private bool mEquirectPending = false;
 
 	// The shared PROGRAMMATIC cubemap source.
-	private ITexture mSourceCube = null;
-	private ITextureView mSourceCubeView = null;
+	private TextureHandle mSourceCube = .Invalid;
+	private TextureViewHandle mSourceCubeView = .Invalid;
 	private BufferHandle mCubemapStaging = .Invalid;
 	private IRenderPipeline mCubemapPipeline = null;
 	private IBindGroup mCubemapBindGroup = null;
@@ -79,15 +79,15 @@ class IBLSystem
 	private bool mCubemapPending = false;
 
 	// The shared products and machinery.
-	private ITexture mBrdfLut = null;
-	private ITextureView mBrdfView = null;
-	private ISampler mSampler = null;
+	private TextureHandle mBrdfLut = .Invalid;
+	private TextureViewHandle mBrdfView = .Invalid;
+	private SamplerHandle mSampler = .Invalid;
 
 	private IBindGroupLayout mEnvLayout = null;
 	/// A single pixel cube bound where a pipeline's layout declares the environment group but
 	/// the mode has no environment source. Every declared group must be bound.
-	private ITexture mDummyEnvCube = null;
-	private ITextureView mDummyEnvView = null;
+	private TextureHandle mDummyEnvCube = .Invalid;
+	private TextureViewHandle mDummyEnvView = .Invalid;
 	private IBindGroup mDummyEnvBindGroup = null;
 
 	private IBindGroupLayout mShLayout = null;
@@ -132,7 +132,7 @@ class IBLSystem
 	}
 
 	/// The integration lookup table, which the sky does not enter into and every scene shares.
-	public ITextureView BrdfView => mBrdfView;
+	public TextureViewHandle BrdfView => mBrdfView;
 	public RGHandle BrdfHandle => mBrdfHandle;
 	public uint64 ShBytes => sizeof(float) * 4 * cShCoeffCount;
 	public float MaxLod => (float)(cPrefilterMips - 1);
@@ -284,7 +284,7 @@ class IBLSystem
 			DestroyExternalBindGroups(context);
 			context.ExternalUid = sky.TextureUid;
 
-			if (sky.Texture != null)
+			if (sky.Texture.IsValid)
 			{
 				if (sky.TextureIsCube)
 				{
@@ -455,7 +455,7 @@ class IBLSystem
 	/// environment build samples an uploaded and readable source.
 	public void Upload(ICommandEncoder encoder)
 	{
-		if (mEquirectPending && (mEquirectTexture != null) && (mEquirectStaging.IsValid))
+		if (mEquirectPending && (mEquirectTexture.IsValid) && (mEquirectStaging.IsValid))
 		{
 			encoder.TransitionTexture(mEquirectTexture, .Undefined, .CopyDst);
 
@@ -469,7 +469,7 @@ class IBLSystem
 			mEquirectPending = false;
 		}
 
-		if (mCubemapPending && (mSourceCube != null) && (mCubemapStaging.IsValid))
+		if (mCubemapPending && (mSourceCube.IsValid) && (mCubemapStaging.IsValid))
 		{
 			encoder.TransitionTexture(mSourceCube, .Undefined, .CopyDst);
 
@@ -721,8 +721,8 @@ class IBLSystem
 			});
 	}
 
-	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, ITextureView view,
-		ISampler sampler)
+	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, TextureViewHandle view,
+		SamplerHandle sampler)
 	{
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(view),
@@ -893,13 +893,13 @@ class IBLSystem
 		else
 		{
 			mDevice.WaitIdle();
-			if (context.PrefilterView != null)
+			if (context.PrefilterView.IsValid)
 				mDevice.DestroyTextureView(ref context.PrefilterView);
-			if (context.PrefilterCube != null)
+			if (context.PrefilterCube.IsValid)
 				mDevice.DestroyTexture(ref context.PrefilterCube);
 		}
-		context.PrefilterView = null;
-		context.PrefilterCube = null;
+		context.PrefilterView = .Invalid;
+		context.PrefilterCube = .Invalid;
 	}
 
 	private void DestroyExternalBindGroups(IblContext context)
@@ -927,20 +927,20 @@ class IBLSystem
 
 		if (context.ShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref context.ShBuffer);
-		if (context.PrefilterView != null)
+		if (context.PrefilterView.IsValid)
 			mDevice.DestroyTextureView(ref context.PrefilterView);
-		if (context.PrefilterCube != null)
+		if (context.PrefilterCube.IsValid)
 			mDevice.DestroyTexture(ref context.PrefilterCube);
 
 		for (int mip < cEnvMips)
 		{
-			if (context.EnvMipViews[mip] != null)
+			if (context.EnvMipViews[mip].IsValid)
 				mDevice.DestroyTextureView(ref context.EnvMipViews[mip]);
 		}
 
-		if (context.EnvView != null)
+		if (context.EnvView.IsValid)
 			mDevice.DestroyTextureView(ref context.EnvView);
-		if (context.EnvCube != null)
+		if (context.EnvCube.IsValid)
 			mDevice.DestroyTexture(ref context.EnvCube);
 	}
 
@@ -1176,7 +1176,7 @@ class IBLSystem
 		if (mEquirectPipeline == null)
 			return false;
 
-		if (mEquirectSampler == null)
+		if (!mEquirectSampler.IsValid)
 		{
 			var samplerDesc = SamplerDesc();
 			samplerDesc.MinFilter = .Linear;
@@ -1218,9 +1218,9 @@ class IBLSystem
 			mDevice.DestroyBindGroup(ref mCubemapBindGroup);
 		if (mCubemapStaging.IsValid)
 			mDevice.DestroyBuffer(ref mCubemapStaging);
-		if (mSourceCubeView != null)
+		if (mSourceCubeView.IsValid)
 			mDevice.DestroyTextureView(ref mSourceCubeView);
-		if (mSourceCube != null)
+		if (mSourceCube.IsValid)
 			mDevice.DestroyTexture(ref mSourceCube);
 		mCubemapPending = false;
 	}
@@ -1233,9 +1233,9 @@ class IBLSystem
 			mDevice.DestroyBindGroup(ref mEquirectBindGroup);
 		if (mEquirectStaging.IsValid)
 			mDevice.DestroyBuffer(ref mEquirectStaging);
-		if (mEquirectView != null)
+		if (mEquirectView.IsValid)
 			mDevice.DestroyTextureView(ref mEquirectView);
-		if (mEquirectTexture != null)
+		if (mEquirectTexture.IsValid)
 			mDevice.DestroyTexture(ref mEquirectTexture);
 		mEquirectPending = false;
 	}
@@ -1259,16 +1259,16 @@ class IBLSystem
 			mDevice.DestroyPipelineLayout(ref mEquirectPipelineLayout);
 		if (mEquirectLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mEquirectLayout);
-		if (mEquirectSampler != null)
+		if (mEquirectSampler.IsValid)
 			mDevice.DestroySampler(ref mEquirectSampler);
 
 		if (mShPipeline != null)
 			mDevice.DestroyComputePipeline(ref mShPipeline);
 		if (mDummyEnvBindGroup != null)
 			mDevice.DestroyBindGroup(ref mDummyEnvBindGroup);
-		if (mDummyEnvView != null)
+		if (mDummyEnvView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyEnvView);
-		if (mDummyEnvCube != null)
+		if (mDummyEnvCube.IsValid)
 			mDevice.DestroyTexture(ref mDummyEnvCube);
 
 		if (mEnvPipeline != null)
@@ -1295,11 +1295,11 @@ class IBLSystem
 			mDevice.DestroyBindGroupLayout(ref mShLayout);
 		if (mEnvLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mEnvLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mBrdfView != null)
+		if (mBrdfView.IsValid)
 			mDevice.DestroyTextureView(ref mBrdfView);
-		if (mBrdfLut != null)
+		if (mBrdfLut.IsValid)
 			mDevice.DestroyTexture(ref mBrdfLut);
 	}
 }

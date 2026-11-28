@@ -216,7 +216,7 @@ class SpinningCube
 	}
 
 	/// Records the cube into the targets the viewport already transitioned for us.
-	public void Render(ICommandEncoder encoder, ITextureView colorView, ITextureView depthView,
+	public void Render(ICommandEncoder encoder, TextureViewHandle colorView, TextureViewHandle depthView,
 		uint32 width, uint32 height, ClearColor clear, Float4x4 mvp, int32 frameIndex)
 	{
 		if ((mPipeline == null) || (frameIndex < 0) || (frameIndex >= mUniforms.Count))

@@ -99,7 +99,7 @@ class ModelFactory : IResourceFactory
 			let albedo = manager.Bind<Texture>(source.MaterialAlbedo[i]);
 			// Still decoding, or failed: the slot stays unbound and the recorded edge brings
 			// this material back once the texture settles.
-			if ((albedo.Get == null) || (albedo.Get.View == null))
+			if ((albedo.Get == null) || (!albedo.Get.View.IsValid))
 				continue;
 
 			// The material holds the texture whose view it draws with: the model's build bound it, so

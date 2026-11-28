@@ -43,7 +43,8 @@ class VulkanTexture : ITexture
 
 	public TextureDesc Desc => mDesc;
 	public uint64 AllocationSize => mAllocationSize;
-	public ResourceState InitialState { get; set; } = .Undefined;
+	/// The device's Describe answers this.
+	public TextureDesc* DescPtr => &mDesc;
 	public VkImage Handle => mImage;
 
 	public Result<void> Initialize(VkDevice device, VulkanAdapter adapter, TextureDesc desc)

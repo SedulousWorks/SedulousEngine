@@ -22,17 +22,17 @@ class TerrainPaletteTextureCache
 		public uint64 Generation = 0;
 
 		/// The albedo, which is the only array always present.
-		public ITexture ArrayTexture = null;
-		public ITextureView ArrayView = null;
+		public TextureHandle ArrayTexture = .Invalid;
+		public TextureViewHandle ArrayView = .Invalid;
 
-		public ITexture NormalTexture = null;
-		public ITextureView NormalArrayView = null;
-		public ITexture OrmTexture = null;
-		public ITextureView OrmArrayView = null;
-		public ITexture HeightTexture = null;
-		public ITextureView HeightArrayView = null;
-		public ITexture MaskTexture = null;
-		public ITextureView MaskArrayView = null;
+		public TextureHandle NormalTexture = .Invalid;
+		public TextureViewHandle NormalArrayView = .Invalid;
+		public TextureHandle OrmTexture = .Invalid;
+		public TextureViewHandle OrmArrayView = .Invalid;
+		public TextureHandle HeightTexture = .Invalid;
+		public TextureViewHandle HeightArrayView = .Invalid;
+		public TextureHandle MaskTexture = .Invalid;
+		public TextureViewHandle MaskArrayView = .Invalid;
 
 		public BufferHandle TileScaleBuffer = .Invalid;
 	}
@@ -61,7 +61,7 @@ class TerrainPaletteTextureCache
 			if (entry.Key != data.Uid)
 				continue;
 
-			if ((entry.ScaleHash == scaleHash) && (entry.ArrayView != null))
+			if ((entry.ScaleHash == scaleHash) && (entry.ArrayView.IsValid))
 				return MakeGpu(entry);
 
 			RetireOrDestroy(device, entry);
@@ -131,10 +131,10 @@ class TerrainPaletteTextureCache
 	/// One array texture, uploaded slice by slice and mip by mip.
 	private static bool BuildArray(IDevice device, TextureFormat format, Span<uint8> texels,
 		uint32 sliceSize, uint32 mipCount, uint32 sliceCount, StringView label,
-		out ITexture outTexture, out ITextureView outView)
+		out TextureHandle outTexture, out TextureViewHandle outView)
 	{
-		outTexture = null;
-		outView = null;
+		outTexture = .Invalid;
+		outView = .Invalid;
 
 		var textureDesc = TextureDesc();
 		textureDesc.Format = format;
@@ -157,7 +157,7 @@ class TerrainPaletteTextureCache
 		{
 			var owned = texture;
 			device.DestroyTexture(ref owned);
-			outTexture = null;
+			outTexture = .Invalid;
 			return false;
 		}
 		outView = view;
@@ -298,40 +298,40 @@ class TerrainPaletteTextureCache
 		mRetire.Retire(entry.MaskTexture);
 		mRetire.Retire(entry.TileScaleBuffer);
 
-		entry.ArrayView = null;
-		entry.ArrayTexture = null;
-		entry.NormalArrayView = null;
-		entry.NormalTexture = null;
-		entry.OrmArrayView = null;
-		entry.OrmTexture = null;
-		entry.HeightArrayView = null;
-		entry.HeightTexture = null;
-		entry.MaskArrayView = null;
-		entry.MaskTexture = null;
+		entry.ArrayView = .Invalid;
+		entry.ArrayTexture = .Invalid;
+		entry.NormalArrayView = .Invalid;
+		entry.NormalTexture = .Invalid;
+		entry.OrmArrayView = .Invalid;
+		entry.OrmTexture = .Invalid;
+		entry.HeightArrayView = .Invalid;
+		entry.HeightTexture = .Invalid;
+		entry.MaskArrayView = .Invalid;
+		entry.MaskTexture = .Invalid;
 		entry.TileScaleBuffer = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)
 	{
-		if (entry.ArrayView != null)
+		if (entry.ArrayView.IsValid)
 			device.DestroyTextureView(ref entry.ArrayView);
-		if (entry.ArrayTexture != null)
+		if (entry.ArrayTexture.IsValid)
 			device.DestroyTexture(ref entry.ArrayTexture);
-		if (entry.NormalArrayView != null)
+		if (entry.NormalArrayView.IsValid)
 			device.DestroyTextureView(ref entry.NormalArrayView);
-		if (entry.NormalTexture != null)
+		if (entry.NormalTexture.IsValid)
 			device.DestroyTexture(ref entry.NormalTexture);
-		if (entry.OrmArrayView != null)
+		if (entry.OrmArrayView.IsValid)
 			device.DestroyTextureView(ref entry.OrmArrayView);
-		if (entry.OrmTexture != null)
+		if (entry.OrmTexture.IsValid)
 			device.DestroyTexture(ref entry.OrmTexture);
-		if (entry.HeightArrayView != null)
+		if (entry.HeightArrayView.IsValid)
 			device.DestroyTextureView(ref entry.HeightArrayView);
-		if (entry.HeightTexture != null)
+		if (entry.HeightTexture.IsValid)
 			device.DestroyTexture(ref entry.HeightTexture);
-		if (entry.MaskArrayView != null)
+		if (entry.MaskArrayView.IsValid)
 			device.DestroyTextureView(ref entry.MaskArrayView);
-		if (entry.MaskTexture != null)
+		if (entry.MaskTexture.IsValid)
 			device.DestroyTexture(ref entry.MaskTexture);
 		if (entry.TileScaleBuffer.IsValid)
 			device.DestroyBuffer(ref entry.TileScaleBuffer);

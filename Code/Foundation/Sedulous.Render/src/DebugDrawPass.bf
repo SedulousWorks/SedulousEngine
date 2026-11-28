@@ -30,10 +30,10 @@ class DebugDrawPass
 	private IPipelineLayout mGridLayout = null;
 	private IPipelineLayout mScreenLayout = null;
 	private IBindGroupLayout mScreenBindGroupLayout = null;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
-	private ITexture mFontTexture = null;
-	private ITextureView mFontView = null;
+	private TextureHandle mFontTexture = .Invalid;
+	private TextureViewHandle mFontView = .Invalid;
 	private IBindGroup mFontBindGroup = null;
 
 	private DebugGeomPipelines[cMaxGeomFormats] mGeomPipelines = .();
@@ -772,11 +772,11 @@ class DebugDrawPass
 			mDevice.DestroyRenderPipeline(ref mScreenPipeline);
 		if (mFontBindGroup != null)
 			mDevice.DestroyBindGroup(ref mFontBindGroup);
-		if (mFontView != null)
+		if (mFontView.IsValid)
 			mDevice.DestroyTextureView(ref mFontView);
-		if (mFontTexture != null)
+		if (mFontTexture.IsValid)
 			mDevice.DestroyTexture(ref mFontTexture);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mGeomLayout != null)
 			mDevice.DestroyPipelineLayout(ref mGeomLayout);

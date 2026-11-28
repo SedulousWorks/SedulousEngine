@@ -42,7 +42,7 @@ class TerrainRendererTests
 
 	/// Fills one whole terrain item, which is what the manager's extract does.
 	private static void FillTerrainRenderData(TerrainRenderData data, Heightfield grid,
-		Span<TerrainChunk> chunks, TerrainQuadtree tree, ITextureView heightView,
+		Span<TerrainChunk> chunks, TerrainQuadtree tree, TextureViewHandle heightView,
 		uint16 rendererId)
 	{
 		data.Category = RenderCategories.Opaque;
@@ -93,7 +93,7 @@ class TerrainRendererTests
 
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 
 		let scene = scope ExtractedScene();
 		let data = scene.Add<TerrainRenderData>();
@@ -146,7 +146,7 @@ class TerrainRendererTests
 		tree.Build(chunks, TerrainChunks.ChunksPerSide(grid.Size));
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 
 		let terrains = (uint32)60;
 		let scene = scope ExtractedScene();
@@ -207,7 +207,7 @@ class TerrainRendererTests
 
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 
 		let scene = scope ExtractedScene();
 		let data = scene.Add<TerrainRenderData>();
@@ -252,7 +252,7 @@ class TerrainRendererTests
 
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 
 		let data = scope TerrainRenderData();
 		FillTerrainRenderData(data, grid, chunks, tree, heightView, renderer.RendererId);
@@ -335,7 +335,7 @@ class TerrainRendererTests
 
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 
 		let data = scope TerrainRenderData();
 		FillTerrainRenderData(data, grid, chunks, tree, heightView, renderer.RendererId);
@@ -395,7 +395,7 @@ class TerrainRendererTests
 		tree.Build(chunks, TerrainChunks.ChunksPerSide(grid.Size));
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(fixture.Device, grid, 1);
-		Test.Assert(heightView != null);
+		Test.Assert(heightView.IsValid);
 		let scene = scope ExtractedScene();
 		let data = scene.Add<TerrainRenderData>();
 		FillTerrainRenderData(data, grid, chunks, tree, heightView, renderer.RendererId);

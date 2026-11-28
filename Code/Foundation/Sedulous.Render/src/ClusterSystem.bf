@@ -374,7 +374,7 @@ class ClusterSystem
 			mDevice.DestroyBindGroup(ref slot.BindGroup);
 
 		let paramsBuffer = mParamsRing.Buffer;
-		if ((paramsBuffer == null) || (lights == null) || (!offsets.IsValid) || (!indices.IsValid))
+		if ((!paramsBuffer.IsValid) || (!lights.IsValid) || (!offsets.IsValid) || (!indices.IsValid))
 			return false;
 
 		var entries = BindGroupEntry[4](

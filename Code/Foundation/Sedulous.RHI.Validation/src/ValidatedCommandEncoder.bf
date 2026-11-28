@@ -42,7 +42,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		var attachments = desc.ColorAttachments;
 		for (int i < attachments.Count)
 		{
-			if (attachments[i].View == null)
+			if (!attachments[i].View.IsValid)
 			{
 				ValidationLog.Error(scope $"CommandEncoder.BeginRenderPass: colour attachment {i} view is null");
 				return null;
@@ -115,7 +115,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyBufferToBuffer(src, srcOffset, dst, dstOffset, size);
 	}
 
-	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region)
 	{
 		if (NotRecording("CopyBufferToTexture"))
 			return;
@@ -124,7 +124,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ValidationLog.Error("CommandEncoder.CopyBufferToTexture: src is null");
 			return;
 		}
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyBufferToTexture: dst is null");
 			return;
@@ -132,11 +132,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyBufferToTexture(src, dst, region);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		if (NotRecording("CopyTextureToBuffer"))
 			return;
-		if (src == null)
+		if (!src.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyTextureToBuffer: src is null");
 			return;
@@ -149,16 +149,16 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyTextureToBuffer(src, dst, region);
 	}
 
-	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region)
+	public void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region)
 	{
 		if (NotRecording("CopyTextureToTexture"))
 			return;
-		if (src == null)
+		if (!src.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyTextureToTexture: src is null");
 			return;
 		}
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyTextureToTexture: dst is null");
 			return;
@@ -166,11 +166,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyTextureToTexture(src, dst, region);
 	}
 
-	public void Blit(ITexture src, ITexture dst)
+	public void Blit(TextureHandle src, TextureHandle dst)
 	{
 		if (NotRecording("Blit"))
 			return;
-		if ((src == null) || (dst == null))
+		if ((!src.IsValid) || (!dst.IsValid))
 		{
 			ValidationLog.Error("CommandEncoder.Blit: src or dst is null");
 			return;
@@ -178,11 +178,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.Blit(src, dst);
 	}
 
-	public void GenerateMipmaps(ITexture texture)
+	public void GenerateMipmaps(TextureHandle texture)
 	{
 		if (NotRecording("GenerateMipmaps"))
 			return;
-		if (texture == null)
+		if (!texture.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.GenerateMipmaps: texture is null");
 			return;
@@ -190,11 +190,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.GenerateMipmaps(texture);
 	}
 
-	public void ResolveTexture(ITexture src, ITexture dst)
+	public void ResolveTexture(TextureHandle src, TextureHandle dst)
 	{
 		if (NotRecording("ResolveTexture"))
 			return;
-		if ((src == null) || (dst == null))
+		if ((!src.IsValid) || (!dst.IsValid))
 		{
 			ValidationLog.Error("CommandEncoder.ResolveTexture: src or dst is null");
 			return;

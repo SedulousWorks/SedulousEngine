@@ -689,7 +689,7 @@ class VulkanCommandTests
 		textureDesc.ArrayLayerCount = 2;
 		textureDesc.Usage = .Sampled | .CopyDst;
 		Test.Assert(sDevice.CreateTexture(textureDesc) case .Ok(var texture));
-		let vulkanTexture = texture as VulkanTexture;
+		let vulkanTexture = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, texture);
 		Test.Assert(vulkanTexture.GetSubresourceLayout(0, 0) == .VK_IMAGE_LAYOUT_UNDEFINED);
 
 		let queue = sDevice.GetQueue(.Graphics);
@@ -760,7 +760,7 @@ class VulkanCommandTests
 		Test.Assert(batch.Submit() case .Ok);
 		queue.DestroyTransferBatch(ref batch);
 
-		let vulkanTexture = texture as VulkanTexture;
+		let vulkanTexture = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, texture);
 		Test.Assert(vulkanTexture != null);
 		Test.Assert(vulkanTexture.GetSubresourceLayout(0, 0)
 			== .VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,

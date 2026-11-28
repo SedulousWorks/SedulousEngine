@@ -15,8 +15,8 @@ namespace Sedulous.RHI.WebGPU;
 /// cannot drift: whatever the layout declared is what gets filled.
 sealed class WebGpuBindGroup : IBindGroup
 {
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public WebGpuTables Tables;
 	private WGPUBindGroup mHandle;
 	/// BORROWED, and outlives this by the RHI's ownership rules.
 	private WebGpuBindGroupLayout mLayout;
@@ -53,7 +53,7 @@ sealed class WebGpuBindGroup : IBindGroup
 			WGPUBindGroupEntry wgpu = .();
 			wgpu.binding = WebGpuConversions.ShiftedBinding(layoutEntry.Type, layoutEntry.Binding);
 
-			if (let buffer = WebGpuBuffers.LookUp(Buffers, entry.Buffer))
+			if (let buffer = WebGpuTables.LookUp(Tables, entry.Buffer))
 			{
 				wgpu.buffer = buffer.Handle;
 				wgpu.offset = entry.BufferOffset;
@@ -61,11 +61,11 @@ sealed class WebGpuBindGroup : IBindGroup
 				// whole-size sentinel rather than as zero.
 				wgpu.size = (entry.BufferSize != 0) ? entry.BufferSize : WGPU_WHOLE_SIZE;
 			}
-			else if (let view = entry.TextureView as WebGpuTextureView)
+			else if (let view = WebGpuTables.LookUp(Tables, entry.TextureView))
 			{
 				wgpu.textureView = view.Handle;
 			}
-			else if (let sampler = entry.Sampler as WebGpuSampler)
+			else if (let sampler = WebGpuTables.LookUp(Tables, entry.Sampler))
 			{
 				wgpu.sampler = sampler.Handle;
 			}

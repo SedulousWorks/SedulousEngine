@@ -6,13 +6,13 @@ namespace Sedulous.Engine.Terrain;
 struct SplatTextureViews
 {
 	/// The per texel blend weights.
-	public ITextureView WeightView = null;
+	public TextureViewHandle WeightView = .Invalid;
 	/// The per texel layer indices, read as data rather than filtered.
-	public ITextureView IndexView = null;
+	public TextureViewHandle IndexView = .Invalid;
 
 	public this() {}
 
-	public this(ITextureView weightView, ITextureView indexView)
+	public this(TextureViewHandle weightView, TextureViewHandle indexView)
 	{
 		WeightView = weightView;
 		IndexView = indexView;

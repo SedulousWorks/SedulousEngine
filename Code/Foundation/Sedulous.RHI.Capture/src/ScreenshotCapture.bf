@@ -89,7 +89,7 @@ class ScreenshotCapture
 	/// blurred it into something that looked like a font problem). `preRotation` is how the
 	/// backbuffer's content is turned from the window's picture (a pre-rotated swap chain's): the
 	/// PNG is turned back, the window as it shows.
-	public bool Record(IDevice device, ICommandEncoder encoder, ITexture backbuffer,
+	public bool Record(IDevice device, ICommandEncoder encoder, TextureHandle backbuffer,
 		TextureFormat format, uint32 width, uint32 height, ResourceState state = .RenderTarget,
 		uint32 originX = 0, uint32 originY = 0, ContentRotation preRotation = .None)
 	{
@@ -97,7 +97,7 @@ class ScreenshotCapture
 			return false;
 		mArmed = false;
 
-		if ((backbuffer == null) || (width == 0) || (height == 0))
+		if ((!backbuffer.IsValid) || (width == 0) || (height == 0))
 		{
 			GlobalLog(.Error, "Screenshot: no backbuffer to capture");
 			return false;

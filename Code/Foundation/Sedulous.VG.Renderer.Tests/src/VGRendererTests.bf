@@ -547,7 +547,7 @@ class VGRendererTests
 		defer fixture.Device.DestroyCommandPool(ref encoderPool);
 		var encoder = encoderPool.CreateEncoder().Value;
 		defer encoderPool.DestroyEncoder(ref encoder);
-		let pass = targets.BeginPass(encoder, null, ClearColor.Black, "test pass");
+		let pass = targets.BeginPass(encoder, .Invalid, ClearColor.Black, "test pass");
 		Test.Assert(pass.ColorAttachments.Count == 1);
 		Test.Assert(pass.ColorAttachments[0].LoadOp == .Clear);
 		Test.Assert(pass.ColorAttachments[0].StoreOp == .DontCare);

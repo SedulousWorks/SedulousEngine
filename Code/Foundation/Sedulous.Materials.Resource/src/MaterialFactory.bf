@@ -152,7 +152,7 @@ class MaterialFactory : IResourceFactory
 				continue;
 			}
 
-			if (texture.Get.View == null)
+			if (!texture.Get.View.IsValid)
 			{
 				GlobalLog(.Warning, "Materials: material '{}' slot '{}' has no GPU view.",
 					source.Name, slot);

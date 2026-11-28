@@ -53,7 +53,7 @@ static class TerrainProbeRenderer
 
 		let heightCache = scope TerrainHeightTextureCache();
 		let heightView = heightCache.GetOrCreate(device, terrain, 1);
-		if (heightView == null)
+		if (!heightView.IsValid)
 			return probe;
 
 		// The cache owns the height texture, so it must let go before the device does.
@@ -68,7 +68,7 @@ static class TerrainProbeRenderer
 		let holeCache = scope TerrainHoleTextureCache();
 		let holeView = (config.HoleMask && terrain.HasHoles)
 			? holeCache.GetOrCreate(device, terrain, 1)
-			: null;
+			: TextureViewHandle.Invalid;
 		defer holeCache.Clear(device);
 
 		let scene = scope ExtractedScene();

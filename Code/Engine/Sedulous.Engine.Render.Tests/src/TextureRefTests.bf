@@ -60,7 +60,7 @@ class TextureRefTests
 		Test.Assert(Near(sprite.Size.X, 2.0f));
 		Test.Assert(sprite.Additive);
 		// The raw view override is runtime only.
-		Test.Assert(sprite.Texture == null);
+		Test.Assert(!sprite.Texture.IsValid);
 
 		DecalComponent* decal = null;
 		loaded.GetSystem<DecalComponentManager>().ForEach(scope [&] (component, entity) =>

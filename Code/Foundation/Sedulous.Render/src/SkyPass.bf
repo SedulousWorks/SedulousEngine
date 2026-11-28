@@ -22,7 +22,7 @@ class SkyPass
 	{
 		public BufferHandle Ubo;
 		public IBindGroup BindGroup;
-		public ITextureView Env;
+		public TextureViewHandle Env;
 		public uint64 EnvUid;
 	}
 
@@ -51,7 +51,7 @@ class SkyPass
 	private List<RetiredPipeline> mRetiredPipelines = new .() ~ delete _;
 	private uint32 mLastRetireFrame = 0xFFFFFFFF;
 
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 	/// Per (view, frame in flight), however many views a frame has: the main views and the probe
 	/// capture faces beside them.
 	private ViewSlots<Slot> mSlots = new .() ~ delete _;
@@ -107,7 +107,7 @@ class SkyPass
 	/// Declares the sky: load the colour, test against the depth without writing it, and draw
 	/// the fullscreen triangle.
 	public void DeclareSky(RenderGraph graph, RGHandle color, RGHandle velocity, RGHandle depth,
-		RGHandle env, ITextureView envView, TextureFormat colorFormat, TextureFormat depthFormat,
+		RGHandle env, TextureViewHandle envView, TextureFormat colorFormat, TextureFormat depthFormat,
 		Float4x4 invViewProj, Float4x4 prevViewProj, Float2 jitter, Float2 prevJitter,
 		Float3 cameraPos, float backgroundIntensity, Float3 sunDir, float sunSize,
 		Float3 sunColor, float sunIntensity, int32 viewportX, int32 viewportY,
@@ -117,7 +117,7 @@ class SkyPass
 		DrainRetiredPipelines(frameIndex);
 
 		let pipeline = EnsurePipeline(colorFormat, depthFormat, samples);
-		if ((pipeline == null) || (envView == null))
+		if ((pipeline == null) || (!envView.IsValid))
 			return;
 
 
@@ -244,7 +244,7 @@ class SkyPass
 
 	/// The environment's identity is the view AND the context's own id: the id catches an
 	/// address that came back around after a context was evicted.
-	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, ITextureView envView, uint64 envUid,
+	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle envView, uint64 envUid,
 		SkyUniform uniform)
 	{
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
@@ -320,7 +320,7 @@ class SkyPass
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

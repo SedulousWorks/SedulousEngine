@@ -29,21 +29,21 @@ class MaterialSystem : IMaterialInstanceSink
 
 	private IDevice mDevice;
 	private IQueue mQueue;
-	private ISampler mDefaultSampler;
+	private SamplerHandle mDefaultSampler;
 
-	private ITexture mWhiteTexture;
-	private ITextureView mWhiteView;
-	private ITexture mNormalTexture;
-	private ITextureView mNormalView;
-	private ITexture mBlackTexture;
-	private ITextureView mBlackView;
+	private TextureHandle mWhiteTexture;
+	private TextureViewHandle mWhiteView;
+	private TextureHandle mNormalTexture;
+	private TextureViewHandle mNormalView;
+	private TextureHandle mBlackTexture;
+	private TextureViewHandle mBlackView;
 	/// An unbound TextureCube slot's: its layout entry wants a cube view, and the 2D white texture
 	/// there made a bind group no backend accepts.
-	private ITexture mWhiteCubeTexture;
-	private ITextureView mWhiteCubeView;
+	private TextureHandle mWhiteCubeTexture;
+	private TextureViewHandle mWhiteCubeView;
 
 	private Dictionary<uint64, IBindGroupLayout> mLayoutCache = new .() ~ delete _;
-	private Dictionary<uint64, ISampler> mSamplerCache = new .() ~ delete _;
+	private Dictionary<uint64, SamplerHandle> mSamplerCache = new .() ~ delete _;
 	private Dictionary<MaterialInstance, BufferHandle> mUniformBuffers = new .() ~ delete _;
 	/// Each instance's effect group buffers, by group index (null for a group without uniforms).
 	private Dictionary<MaterialInstance, List<BufferHandle>> mEffectBuffers = new .() ~ DeleteDictionaryAndValues!(_);
@@ -70,15 +70,15 @@ class MaterialSystem : IMaterialInstanceSink
 	}
 
 	public IDevice Device => mDevice;
-	public ISampler DefaultSampler => mDefaultSampler;
+	public SamplerHandle DefaultSampler => mDefaultSampler;
 	/// White, because albedo, metallic-roughness and occlusion all MULTIPLY: white is the
 	/// identity for an unbound slot.
-	public ITextureView WhiteTexture => mWhiteView;
+	public TextureViewHandle WhiteTexture => mWhiteView;
 	/// Flat normal: (0.5, 0.5, 1) decodes to the geometric normal.
-	public ITextureView NormalTexture => mNormalView;
+	public TextureViewHandle NormalTexture => mNormalView;
 	/// Black: no unbound slot binds it (an emissive map's neutral is white); a stand in for a
 	/// texture that should read nought.
-	public ITextureView BlackTexture => mBlackView;
+	public TextureViewHandle BlackTexture => mBlackView;
 
 	/// Brings the instance's uniform buffer up to date and hands it back, or null when the
 	/// material declares no uniforms.
@@ -263,7 +263,7 @@ class MaterialSystem : IMaterialInstanceSink
 		{
 			for (var effectBuffer in pair.value)
 			{
-				if (effectBuffer != null)
+				if (effectBuffer.IsValid)
 					mDevice.DestroyBuffer(ref effectBuffer);
 			}
 			delete pair.value;
@@ -281,7 +281,7 @@ class MaterialSystem : IMaterialInstanceSink
 		{
 			for (let effectBuffer in pair.value)
 			{
-				if (effectBuffer != null)
+				if (effectBuffer.IsValid)
 					outBuffers.Add(effectBuffer);
 			}
 			delete pair.value;
@@ -315,7 +315,7 @@ class MaterialSystem : IMaterialInstanceSink
 
 	/// A sampler cache keyed on the combination, so a thousand materials wanting repeat
 	/// and linear share one sampler.
-	public ISampler GetOrCreateSampler(AddressMode addressU, AddressMode addressV,
+	public SamplerHandle GetOrCreateSampler(AddressMode addressU, AddressMode addressV,
 		FilterMode minFilter = .Linear, FilterMode magFilter = .Linear,
 		MipmapFilterMode mipmapFilter = .Linear)
 	{
@@ -370,10 +370,10 @@ class MaterialSystem : IMaterialInstanceSink
 	}
 
 	/// A 1x1 texture of one colour; `cube` makes it six layers seen as a cube.
-	private bool CreateTexture1x1(Color32 color, out ITexture outTexture, out ITextureView outView, bool cube = false)
+	private bool CreateTexture1x1(Color32 color, out TextureHandle outTexture, out TextureViewHandle outView, bool cube = false)
 	{
-		outTexture = null;
-		outView = null;
+		outTexture = .Invalid;
+		outView = .Invalid;
 		let layers = cube ? (uint32)6 : 1;
 
 		var desc = TextureDesc();
@@ -443,7 +443,7 @@ class MaterialSystem : IMaterialInstanceSink
 			let group = material.GetEffectGroup(g);
 			if (group.UniformSize == 0)
 				continue;
-			if (buffers[g] == null)
+			if (!buffers[g].IsValid)
 			{
 				var desc = BufferDesc();
 				desc.Size = group.UniformSize; // a whole row already (Material.SetEffectGroup)
@@ -533,7 +533,7 @@ class MaterialSystem : IMaterialInstanceSink
 				let group = material.GetEffectGroup(g);
 				if (group.UniformSize == 0)
 					continue;
-				if ((buffers == null) || (g >= buffers.Count) || (buffers[g] == null))
+				if ((buffers == null) || (g >= buffers.Count) || (!buffers[g].IsValid))
 					return false; // never written: the layout's entry would go unfilled
 				entries.Add(BindGroupEntry.BufferEntry(buffers[g], 0, group.UniformSize));
 			}
@@ -546,19 +546,19 @@ class MaterialSystem : IMaterialInstanceSink
 			if (property.IsTexture)
 			{
 				var view = instance.GetTexture(index);
-				if (view == null)
+				if (!view.IsValid)
 					view = (property.Type == .TextureCube) ? mWhiteCubeView : NeutralTextureFor(property.Name);
-				if (view != null)
+				if (view.IsValid)
 					entries.Add(BindGroupEntry.TextureEntry(view));
 			}
 			else if (property.IsSampler)
 			{
 				var sampler = instance.GetSampler(index);
-				if (sampler == null)
+				if (!sampler.IsValid)
 					sampler = GetOrCreateSampler(material.SamplerU, material.SamplerV);
-				if (sampler == null)
+				if (!sampler.IsValid)
 					sampler = mDefaultSampler;
-				if (sampler != null)
+				if (sampler.IsValid)
 					entries.Add(BindGroupEntry.SamplerEntry(sampler));
 			}
 		}
@@ -594,7 +594,7 @@ class MaterialSystem : IMaterialInstanceSink
 	///
 	/// Matched on a substring that skips the first letter, so "NormalMap" and "normalMap"
 	/// both hit without a case fold.
-	private ITextureView NeutralTextureFor(StringView name)
+	private TextureViewHandle NeutralTextureFor(StringView name)
 	{
 		if (name.Contains("ormal"))
 			return mNormalView;
@@ -645,7 +645,7 @@ class MaterialSystem : IMaterialInstanceSink
 		{
 			for (var effectBuffer in entry.value)
 			{
-				if (effectBuffer != null)
+				if (effectBuffer.IsValid)
 					mDevice.DestroyBuffer(ref effectBuffer);
 			}
 			delete entry.value;
@@ -670,15 +670,15 @@ class MaterialSystem : IMaterialInstanceSink
 
 		// Views before their textures: a view refers to one, and a validating backend
 		// objects to outliving it.
-		if (mWhiteView != null) mDevice.DestroyTextureView(ref mWhiteView);
-		if (mNormalView != null) mDevice.DestroyTextureView(ref mNormalView);
-		if (mBlackView != null) mDevice.DestroyTextureView(ref mBlackView);
-		if (mWhiteCubeView != null) mDevice.DestroyTextureView(ref mWhiteCubeView);
-		if (mWhiteTexture != null) mDevice.DestroyTexture(ref mWhiteTexture);
-		if (mNormalTexture != null) mDevice.DestroyTexture(ref mNormalTexture);
-		if (mBlackTexture != null) mDevice.DestroyTexture(ref mBlackTexture);
-		if (mWhiteCubeTexture != null) mDevice.DestroyTexture(ref mWhiteCubeTexture);
-		if (mDefaultSampler != null) mDevice.DestroySampler(ref mDefaultSampler);
+		if (mWhiteView.IsValid) mDevice.DestroyTextureView(ref mWhiteView);
+		if (mNormalView.IsValid) mDevice.DestroyTextureView(ref mNormalView);
+		if (mBlackView.IsValid) mDevice.DestroyTextureView(ref mBlackView);
+		if (mWhiteCubeView.IsValid) mDevice.DestroyTextureView(ref mWhiteCubeView);
+		if (mWhiteTexture.IsValid) mDevice.DestroyTexture(ref mWhiteTexture);
+		if (mNormalTexture.IsValid) mDevice.DestroyTexture(ref mNormalTexture);
+		if (mBlackTexture.IsValid) mDevice.DestroyTexture(ref mBlackTexture);
+		if (mWhiteCubeTexture.IsValid) mDevice.DestroyTexture(ref mWhiteCubeTexture);
+		if (mDefaultSampler.IsValid) mDevice.DestroySampler(ref mDefaultSampler);
 
 		mDevice = null;
 	}

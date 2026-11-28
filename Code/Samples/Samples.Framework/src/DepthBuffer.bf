@@ -9,8 +9,8 @@ namespace Samples.Framework;
 /// interesting: without this each would repeat the same create, destroy and resize dance.
 class DepthBuffer
 {
-	public ITexture Texture = null;
-	public ITextureView View = null;
+	public TextureHandle Texture = .Invalid;
+	public TextureViewHandle View = .Invalid;
 	public TextureFormat Format = .Depth24PlusStencil8;
 
 	/// Destroys whatever was there and builds a new one at this size.
@@ -47,9 +47,9 @@ class DepthBuffer
 
 	public void Destroy(IDevice device)
 	{
-		if (View != null)
+		if (View.IsValid)
 			device.DestroyTextureView(ref View);
-		if (Texture != null)
+		if (Texture.IsValid)
 			device.DestroyTexture(ref Texture);
 	}
 }

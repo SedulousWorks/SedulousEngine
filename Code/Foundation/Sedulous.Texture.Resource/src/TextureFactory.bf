@@ -154,7 +154,7 @@ class TextureFactory : IResourceFactory
 
 		// A sampler is not worth failing the whole texture over: a bound texture with no
 		// sampler is diagnosable, a missing texture is not.
-		ISampler sampler = null;
+		SamplerHandle sampler = .Invalid;
 		if (mDevice.CreateSampler(TextureSamplers.Describe(record)) case .Ok(let created))
 			sampler = created;
 
@@ -211,7 +211,7 @@ class TextureFactory : IResourceFactory
 		samplerDesc.AddressU = .ClampToEdge;
 		samplerDesc.AddressV = .ClampToEdge;
 		samplerDesc.AddressW = .ClampToEdge;
-		ISampler sampler = null;
+		SamplerHandle sampler = .Invalid;
 		if (mDevice.CreateSampler(samplerDesc) case .Ok(let created))
 			sampler = created;
 
@@ -220,7 +220,7 @@ class TextureFactory : IResourceFactory
 		return product;
 	}
 
-	private void Upload(ITexture texture, TextureResource record, List<uint8> pixels)
+	private void Upload(TextureHandle texture, TextureResource record, List<uint8> pixels)
 	{
 		if (pixels.IsEmpty)
 			return;

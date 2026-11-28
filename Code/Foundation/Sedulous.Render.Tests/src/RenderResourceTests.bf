@@ -42,29 +42,29 @@ class RenderResourceTests
 
 		// The sizes before the levels: 1024 cascades, a 2048 atlas of 512 tiles.
 		let cascades = shadows.PrepareFrame(0, 1);
-		Test.Assert(cascades != null);
-		Test.Assert(cascades.Texture.Desc.Width == 1024);
+		Test.Assert(cascades.IsValid);
+		Test.Assert(harness.Device.Describe(harness.Device.TextureOf(cascades)).Width == 1024);
 		let atlas = shadows.PrepareAtlas(0);
-		Test.Assert(atlas != null);
-		Test.Assert(atlas.Texture.Desc.Width == 2048);
+		Test.Assert(atlas.IsValid);
+		Test.Assert(harness.Device.Describe(harness.Device.TextureOf(atlas)).Width == 2048);
 		Test.Assert(shadows.AtlasTileCapacity == 16);
 		let atlasGeneration = shadows.AtlasGeneration;
 		Test.Assert(queue.PendingCount == 0);
 
 		// The same sizes again: nothing is remade.
-		Test.Assert(shadows.PrepareFrame(0, 1) === cascades);
-		Test.Assert(shadows.PrepareAtlas(0) === atlas);
+		Test.Assert(shadows.PrepareFrame(0, 1) == cascades);
+		Test.Assert(shadows.PrepareAtlas(0) == atlas);
 
 		// Low: 512 cascades, a 1024 atlas of 256 tiles, still 16 of them.
 		shadows.SetResolutions(512, 256);
 		Test.Assert(shadows.Resolution == 512);
 		Test.Assert(shadows.AtlasResolution == 1024);
 		let smaller = shadows.PrepareFrame(0, 1);
-		Test.Assert(smaller != null);
-		Test.Assert(smaller.Texture.Desc.Width == 512);
+		Test.Assert(smaller.IsValid);
+		Test.Assert(harness.Device.Describe(harness.Device.TextureOf(smaller)).Width == 512);
 		let smallerAtlas = shadows.PrepareAtlas(0);
-		Test.Assert(smallerAtlas != null);
-		Test.Assert(smallerAtlas.Texture.Desc.Width == 1024);
+		Test.Assert(smallerAtlas.IsValid);
+		Test.Assert(harness.Device.Describe(harness.Device.TextureOf(smallerAtlas)).Width == 1024);
 		Test.Assert(shadows.AtlasTileCapacity == 16);
 		Test.Assert(shadows.AtlasGeneration != atlasGeneration, "the cached static tiles redraw");
 		Test.Assert(queue.PendingCount == 6, "each old texture and its two views, retired");
@@ -72,8 +72,8 @@ class RenderResourceTests
 		// Only the cascades change: the atlas, at the same tile, stays.
 		let kept = shadows.AtlasGeneration;
 		shadows.SetResolutions(768, 256);
-		Test.Assert(shadows.PrepareFrame(0, 1).Texture.Desc.Width == 768);
-		Test.Assert(shadows.PrepareAtlas(0) === smallerAtlas);
+		Test.Assert(harness.Device.Describe(harness.Device.TextureOf(shadows.PrepareFrame(0, 1))).Width == 768);
+		Test.Assert(shadows.PrepareAtlas(0) == smallerAtlas);
 		Test.Assert(shadows.AtlasGeneration == kept);
 	}
 
@@ -136,8 +136,8 @@ class RenderResourceTests
 		queue.Initialize(null, 2);
 
 		queue.Retire(BufferHandle.Invalid);
-		queue.Retire((ITexture)null);
-		queue.Retire((ITextureView)null);
+		queue.Retire(TextureHandle.Invalid);
+		queue.Retire(TextureViewHandle.Invalid);
 		queue.Retire((IBindGroup)null);
 		Test.Assert(queue.PendingCount == 0);
 	}

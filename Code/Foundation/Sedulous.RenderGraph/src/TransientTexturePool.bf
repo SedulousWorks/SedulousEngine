@@ -36,7 +36,7 @@ class TransientTexturePool
 	/// The GENERATION comes back with it, which is the physical texture's identity: a
 	/// consumer caching anything over the view keys on that rather than on the view's
 	/// address, since a freed address comes back attached to something else.
-	public bool TryAcquire(TextureDesc desc, out ITexture outTexture, out ITextureView outView,
+	public bool TryAcquire(TextureDesc desc, out TextureHandle outTexture, out TextureViewHandle outView,
 		out uint64 outGeneration)
 	{
 		for (int i < mPool.Count)
@@ -51,13 +51,13 @@ class TransientTexturePool
 			return true;
 		}
 
-		outTexture = null;
-		outView = null;
+		outTexture = .Invalid;
+		outView = .Invalid;
 		outGeneration = 0;
 		return false;
 	}
 
-	public void ReturnToPool(TextureDesc desc, ITexture texture, ITextureView view, uint64 generation)
+	public void ReturnToPool(TextureDesc desc, TextureHandle texture, TextureViewHandle view, uint64 generation)
 	{
 		mPool.Add(.(desc, texture, view, generation));
 	}
@@ -90,9 +90,9 @@ class TransientTexturePool
 	{
 		var view = entry.View;
 		var texture = entry.Texture;
-		if (view != null)
+		if (view.IsValid)
 			mDevice.DestroyTextureView(ref view);
-		if (texture != null)
+		if (texture.IsValid)
 			mDevice.DestroyTexture(ref texture);
 	}
 

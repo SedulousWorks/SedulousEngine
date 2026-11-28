@@ -111,7 +111,7 @@ class ImguiSubsystem : Subsystem, IScreenOverlay
 		mWidth = frame.Width;
 		mHeight = frame.Height;
 
-		if ((frame.Encoder == null) || (frame.BackbufferView == null) || (frame.Window == null))
+		if ((frame.Encoder == null) || (!frame.BackbufferView.IsValid) || (frame.Window == null))
 			return;
 
 		mRenderer.Render(frame.Encoder, frame.BackbufferView, frame.Window.Swap.Format,

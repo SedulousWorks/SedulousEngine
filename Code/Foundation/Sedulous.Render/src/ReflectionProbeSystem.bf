@@ -71,7 +71,7 @@ class ReflectionProbeSystem
 	private IBindGroupLayout mBlitLayout = null;
 	private IPipelineLayout mBlitPipelineLayout = null;
 	private IRenderPipeline mBlitPipeline = null;
-	private ITextureView[cMaxProbes * 6] mCapturedFaceViews;
+	private TextureViewHandle[cMaxProbes * 6] mCapturedFaceViews;
 	private IBindGroup[cMaxProbes * 6] mBlitFaceBindGroups;
 
 	// The roughness convolution, from the corrected first level into the rest.
@@ -79,21 +79,21 @@ class ReflectionProbeSystem
 	private IPipelineLayout mPrefilterPipelineLayout = null;
 	private IRenderPipeline mPrefilterPipeline = null;
 	private uint64 mPipelineShaderVersion = 0;
-	private ITextureView[cMaxProbes] mPrefilterSourceViews;
+	private TextureViewHandle[cMaxProbes] mPrefilterSourceViews;
 	private IBindGroup[cMaxProbes] mPrefilterSourceBindGroups;
 
-	private ITexture mCapturedCube = null;
-	private ITextureView mCapturedArrayView = null;
+	private TextureHandle mCapturedCube = .Invalid;
+	private TextureViewHandle mCapturedArrayView = .Invalid;
 	/// Persists ACROSS frames, since the resource is imported rather than transient.
 	private ResourceState mCapturedState = .Undefined;
 	private bool mLayoutsInitialised = false;
 
-	private ITexture mPrefilterCube = null;
-	private ITextureView mPrefilterArrayView = null;
+	private TextureHandle mPrefilterCube = .Invalid;
+	private TextureViewHandle mPrefilterArrayView = .Invalid;
 	private ResourceState mPrefilterState = .Undefined;
 
 	private BufferHandle mProbeBuffer = .Invalid;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
 	private List<ProbeCaptureTask> mCaptures = new .() ~ delete _;
 	private List<SceneRange> mSceneRanges = new .() ~ delete _;
@@ -144,7 +144,7 @@ class ReflectionProbeSystem
 		// Another resolution (a quality level's environment tier): the arrays are remade at it,
 		// and every probe is captured again, once (an uncaptured slot is dirty at its next
 		// Assign).
-		if ((mCapturedCube != null) && (mArraysResolution != mResolution))
+		if ((mCapturedCube.IsValid) && (mArraysResolution != mResolution))
 		{
 			let previous = mArraysResolution;
 			ReleaseArrays();
@@ -415,10 +415,10 @@ class ReflectionProbeSystem
 
 	/// The captured array as a sample view, which the forward binds directly for its sharp
 	/// first level. The same view the import uses, so there is one allocation of it.
-	public ITextureView CapturedSampleView => mCapturedArrayView;
-	public ITextureView PrefilterArrayView => mPrefilterArrayView;
+	public TextureViewHandle CapturedSampleView => mCapturedArrayView;
+	public TextureViewHandle PrefilterArrayView => mPrefilterArrayView;
 	public BufferHandle ProbeBuffer => mProbeBuffer;
-	public ISampler Sampler => mSampler;
+	public SamplerHandle Sampler => mSampler;
 
 	private uint64 ShaderVersion()
 	{
@@ -605,26 +605,26 @@ class ReflectionProbeSystem
 		group = null;
 	}
 
-	private void DropView(ref ITextureView view)
+	private void DropView(ref TextureViewHandle view)
 	{
-		if (view == null)
+		if (!view.IsValid)
 			return;
 		if (mRetire != null)
 			mRetire.Retire(view);
 		else
 			mDevice.DestroyTextureView(ref view);
-		view = null;
+		view = .Invalid;
 	}
 
-	private void DropTexture(ref ITexture texture)
+	private void DropTexture(ref TextureHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return;
 		if (mRetire != null)
 			mRetire.Retire(texture);
 		else
 			mDevice.DestroyTexture(ref texture);
-		texture = null;
+		texture = .Invalid;
 	}
 
 	private bool CreateBlitPipeline()
@@ -747,7 +747,7 @@ class ReflectionProbeSystem
 		return mPrefilterSourceBindGroups[slot];
 	}
 
-	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, ITextureView view)
+	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, TextureViewHandle view)
 	{
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(view),
@@ -794,7 +794,7 @@ class ReflectionProbeSystem
 		{
 			if (mBlitFaceBindGroups[i] != null)
 				mDevice.DestroyBindGroup(ref mBlitFaceBindGroups[i]);
-			if (mCapturedFaceViews[i] != null)
+			if (mCapturedFaceViews[i].IsValid)
 				mDevice.DestroyTextureView(ref mCapturedFaceViews[i]);
 		}
 
@@ -802,7 +802,7 @@ class ReflectionProbeSystem
 		{
 			if (mPrefilterSourceBindGroups[i] != null)
 				mDevice.DestroyBindGroup(ref mPrefilterSourceBindGroups[i]);
-			if (mPrefilterSourceViews[i] != null)
+			if (mPrefilterSourceViews[i].IsValid)
 				mDevice.DestroyTextureView(ref mPrefilterSourceViews[i]);
 		}
 
@@ -820,17 +820,17 @@ class ReflectionProbeSystem
 		if (mBlitLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mBlitLayout);
 
-		if (mPrefilterArrayView != null)
+		if (mPrefilterArrayView.IsValid)
 			mDevice.DestroyTextureView(ref mPrefilterArrayView);
-		if (mPrefilterCube != null)
+		if (mPrefilterCube.IsValid)
 			mDevice.DestroyTexture(ref mPrefilterCube);
-		if (mCapturedArrayView != null)
+		if (mCapturedArrayView.IsValid)
 			mDevice.DestroyTextureView(ref mCapturedArrayView);
-		if (mCapturedCube != null)
+		if (mCapturedCube.IsValid)
 			mDevice.DestroyTexture(ref mCapturedCube);
 		if (mProbeBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mProbeBuffer);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 	}
 }

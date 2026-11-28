@@ -47,7 +47,7 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		// OWNED by the provider from here; told at once of every key a texture backs now.
 		mResources.SetTextureSink(new (key, view) =>
 			{
-				if (view != null)
+				if (view.IsValid)
 					renderer.RegisterTexture(key, view);
 				else
 					renderer.UnregisterTexture(key);
@@ -213,10 +213,10 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 
 	/// `root` laid out at `width` x `height` and drawn into `target` (in RenderTarget state, and
 	/// left so) in a pass of its own on `encoder`, over what is there.
-	public void RenderPreview(SceneRoot root, ICommandEncoder encoder, ITextureView target, TextureFormat format,
+	public void RenderPreview(SceneRoot root, ICommandEncoder encoder, TextureViewHandle target, TextureFormat format,
 		uint32 width, uint32 height, uint32 frameIndex)
 	{
-		if (!IsRenderReady || (root == null) || (target == null) || (width == 0) || (height == 0))
+		if (!IsRenderReady || (root == null) || (!target.IsValid) || (width == 0) || (height == 0))
 			return;
 		let renderer = mRenderState.Renderer;
 		renderer.RecordBakes(encoder, frameIndex); // before the pass samples them, once a frame

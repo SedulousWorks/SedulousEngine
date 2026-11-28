@@ -914,7 +914,7 @@ class DefaultApplication : IApplication, ISceneObserver
 	/// fit follows the window as it resizes and turns. All of it is in the `window`'s space; a
 	/// frame drawn pre-rotated (`preRotation`) takes it turned onto the backbuffer, `width` x
 	/// `height`.
-	private void RenderInstanceScene(RenderSubsystem render, Scene scene, ITextureView target,
+	private void RenderInstanceScene(RenderSubsystem render, Scene scene, TextureViewHandle target,
 		uint32 width, uint32 height, TextureFormat colorFormat, Rectangle safe, Float2 window, ContentRotation preRotation)
 	{
 		let turn = ContentFit.TurnFor(mOrientation, safe.Width, safe.Height);
@@ -948,7 +948,7 @@ class DefaultApplication : IApplication, ISceneObserver
 		let scenes = host.Subsystems.GetSubsystem<SceneSubsystem>();
 
 		if ((render == null) || !render.IsReady || (scenes == null) || (frame.Encoder == null)
-			|| (frame.BackbufferView == null) || (frame.Window == null))
+			|| (!frame.BackbufferView.IsValid) || (frame.Window == null))
 		{
 			// No renderer, so present something rather than nothing.
 			frame.Clear(0.08f, 0.09f, 0.12f, 1.0f);

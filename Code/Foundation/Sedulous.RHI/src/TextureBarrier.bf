@@ -3,7 +3,7 @@ namespace Sedulous.RHI;
 /// A transition of part of a texture between two uses.
 struct TextureBarrier
 {
-	public ITexture Texture = null;
+	public TextureHandle Texture = .Invalid;
 	public ResourceState OldState = .Undefined;
 	public ResourceState NewState = .Undefined;
 	public uint32 BaseMipLevel = 0;

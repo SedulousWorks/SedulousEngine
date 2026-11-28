@@ -152,7 +152,7 @@ class ForwardPass
 					{
 						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex, colorFormat,
 							drawViewProj, prevViewProj, jitter, prevJitter, .Opaque, cluster,
-							shadow, ibl, bundles, null, probeValid, probeBase, probeCount);
+							shadow, ibl, bundles, .Invalid, probeValid, probeBase, probeCount);
 					});
 			});
 	}
@@ -240,7 +240,7 @@ class ForwardPass
 					{
 						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex, colorFormat,
 							drawViewProj, prevViewProj, .(0, 0), .(0, 0), .PostTonemap, .(), .(),
-							.(), bundles, null, false, 0, 0);
+							.(), bundles, .Invalid, false, 0, 0);
 					});
 			});
 	}
@@ -250,7 +250,7 @@ class ForwardPass
 		ICommandEncoder encoder, uint32 frameIndex, uint32 viewIndex, TextureFormat colorFormat,
 		Float4x4 drawViewProj, Float4x4 prevViewProj, Float2 jitter, Float2 prevJitter,
 		PassAffinity passAffinity, ClusterBinding cluster, ShadowBinding shadow, IblBinding ibl,
-		List<IRenderBundle> outBundles, ITextureView sceneDepthView, bool probesEnabled,
+		List<IRenderBundle> outBundles, TextureViewHandle sceneDepthView, bool probesEnabled,
 		uint32 probeBase, uint32 probeCount)
 	{
 		var context = RenderRecordContext.ForCamera(view, mTimeSeconds, mPrevTimeSeconds);

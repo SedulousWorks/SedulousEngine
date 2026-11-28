@@ -32,18 +32,18 @@ class TerrainProbeConfig
 
 	// ---- the top layer splat material; all absent means the height lit fallback ----
 
-	public ITextureView WeightView = null;
-	public ITextureView IndexView = null;
-	public ITextureView BaseAlbedoView = null;
-	public ITextureView BaseNormalView = null;
-	public ITextureView BaseOrmView = null;
+	public TextureViewHandle WeightView = .Invalid;
+	public TextureViewHandle IndexView = .Invalid;
+	public TextureViewHandle BaseAlbedoView = .Invalid;
+	public TextureViewHandle BaseNormalView = .Invalid;
+	public TextureViewHandle BaseOrmView = .Invalid;
 	public float BaseTileScale = 1.0f;
 
-	public ITextureView PaletteArrayView = null;
-	public ITextureView NormalArrayView = null;
-	public ITextureView OrmArrayView = null;
-	public ITextureView HeightArrayView = null;
-	public ITextureView MaskArrayView = null;
+	public TextureViewHandle PaletteArrayView = .Invalid;
+	public TextureViewHandle NormalArrayView = .Invalid;
+	public TextureViewHandle OrmArrayView = .Invalid;
+	public TextureViewHandle HeightArrayView = .Invalid;
+	public TextureViewHandle MaskArrayView = .Invalid;
 	/// Only sent when a height map is actually bound.
 	public float HeightBlendContrast = 0.25f;
 

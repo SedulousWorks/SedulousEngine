@@ -32,9 +32,9 @@ class BorderSamplerSample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mUniformBuffer = .Invalid;
 	private void* mUniformMapped = null;
-	private ITexture mTexture = null;
-	private ITextureView mTextureView = null;
-	private ISampler[3] mSamplers = .(null, null, null);
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mTextureView = .Invalid;
+	private SamplerHandle[3] mSamplers = .(.Invalid, .Invalid, .Invalid);
 	private IBindGroup[3] mTextureBindGroups = .(null, null, null);
 	private IBindGroupLayout mTextureLayout = null;
 	private IBindGroupLayout mUniformLayout = null;
@@ -341,12 +341,12 @@ class BorderSamplerSample : SampleApp
 		for (int i < 3)
 		{
 			if (mTextureBindGroups[i] != null) mDevice.DestroyBindGroup(ref mTextureBindGroups[i]);
-			if (mSamplers[i] != null) mDevice.DestroySampler(ref mSamplers[i]);
+			if (mSamplers[i].IsValid) mDevice.DestroySampler(ref mSamplers[i]);
 		}
 		if (mUniformLayout != null) mDevice.DestroyBindGroupLayout(ref mUniformLayout);
 		if (mTextureLayout != null) mDevice.DestroyBindGroupLayout(ref mTextureLayout);
-		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
-		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
+		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
+		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);

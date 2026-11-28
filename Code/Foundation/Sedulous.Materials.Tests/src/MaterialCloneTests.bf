@@ -10,14 +10,9 @@ namespace Sedulous.Materials.Tests;
 /// variant without touching the shared material; a change to the copy leaves the original.
 class MaterialCloneTests
 {
-	/// A view stand-in, never bound.
-	private class StubView : ITextureView
-	{
-		public uint64 Id = TextureViewIds.Next();
-		public TextureViewDesc Desc => .();
-		public ITexture Texture => null;
-		public uint64 UniqueId => Id;
-	}
+	/// A view stand-in, never bound: a distinct handle each time, as a device's are.
+	private static uint32 sNextStub = 0;
+	private static TextureViewHandle StubView() => .(sNextStub++, (1 << 24) | 1);
 
 	[Test]
 	public static void ACopyHasItsOwnUidAndEverythingElseTheSameChangingItLeavesTheOriginal()
@@ -32,7 +27,7 @@ class MaterialCloneTests
 			..Texture("normalMap")
 			.Build();
 		defer delete material;
-		let albedo = scope StubView();
+		let albedo = StubView();
 		material.SetDefaultTexture("albedoMap", albedo);
 		material.SamplerU = .ClampToEdge;
 
@@ -54,9 +49,9 @@ class MaterialCloneTests
 		Test.Assert(copy.GetDefaultTexture(albedoIndex) === albedo);
 
 		// The copy drawn without its texture: the original keeps it.
-		copy.SetDefaultTexture("albedoMap", null);
+		copy.SetDefaultTexture("albedoMap", .Invalid);
 		copy.SetDefaultFloat("roughness", 0.9f);
-		Test.Assert(copy.GetDefaultTexture(albedoIndex) == null);
+		Test.Assert(!copy.GetDefaultTexture(albedoIndex).IsValid);
 		Test.Assert(material.GetDefaultTexture(material.GetPropertyIndex("albedoMap")) === albedo);
 		Test.Assert(material.FindProperty("roughness", let roughness));
 		Test.Assert(*(float*)(material.DefaultUniformData.Ptr + roughness.Offset) == 0.5f);

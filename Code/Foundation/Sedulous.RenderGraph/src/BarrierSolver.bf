@@ -18,10 +18,9 @@ class BarrierSolver
 	private const uint32 cAllRemaining = 0xFFFFFFFF;
 
 	private Dictionary<int32, ResourceState> mResourceStates = new .() ~ delete _;
-	/// Keyed by the texture's ADDRESS: Beef wants a hashable key and an interface is not one,
-	/// and identity is exactly what this needs anyway. Nothing outlives the frame's Reset, so
-	/// there is no reuse of a freed address to confuse it.
-	private Dictionary<int, SubresourceStateTracker> mTextureStates = new .() ~ delete _;
+	/// Keyed by the texture's handle: identity is exactly what this needs, and a handle never
+	/// names another texture.
+	private Dictionary<TextureHandle, SubresourceStateTracker> mTextureStates = new .() ~ delete _;
 	private List<TextureBarrier> mTextureBarriers = new .() ~ delete _;
 	private List<BufferBarrier> mBufferBarriers = new .() ~ delete _;
 
@@ -51,7 +50,7 @@ class BarrierSolver
 			if ((resource.Lifetime == .Persistent) && (resource.PersistentData != null))
 			{
 				initialState = resource.PersistentData.FirstFrame
-					? ((resource.Texture != null) ? resource.Texture.InitialState : .Undefined)
+					? .Undefined
 					: resource.PersistentData.LastKnownState;
 			}
 			else if (resource.Lifetime == .Imported)
@@ -61,10 +60,10 @@ class BarrierSolver
 
 			mResourceStates[i] = initialState;
 
-			if ((resource.ResourceType != .Texture) || (resource.Texture == null))
+			if ((resource.ResourceType != .Texture) || (!resource.Texture.IsValid))
 				continue;
 
-			if (mTextureStates.TryGetValue(KeyOf(resource.Texture), let existing))
+			if (mTextureStates.TryGetValue(resource.Texture, let existing))
 			{
 				// The SAME GPU texture through another handle, so the two unify rather than
 				// tracking it twice and disagreeing.
@@ -77,8 +76,7 @@ class BarrierSolver
 				continue;
 			}
 
-			let tracker = new SubresourceStateTracker(resource.Texture.Desc.MipLevelCount,
-				resource.Texture.Desc.ArrayLayerCount, initialState);
+			let tracker = new SubresourceStateTracker(resource.TotalMipLevels, resource.TotalArrayLayers, initialState);
 
 			// A persistent resource that ended the last frame with its subresources
 			// disagreeing resumes exactly that, rather than being flattened to one state it
@@ -88,7 +86,7 @@ class BarrierSolver
 				&& !resource.PersistentData.SubresourceStates.IsEmpty)
 				tracker.InitFromStates(resource.PersistentData.SubresourceStates, initialState);
 
-			mTextureStates[KeyOf(resource.Texture)] = tracker;
+			mTextureStates[resource.Texture] = tracker;
 		}
 	}
 
@@ -117,9 +115,9 @@ class BarrierSolver
 			// between the two uses of it, not between two states.
 			let isReadWrite = access.IsRead && access.IsWrite;
 
-			if ((resource.ResourceType == .Texture) && (resource.Texture != null))
+			if ((resource.ResourceType == .Texture) && (resource.Texture.IsValid))
 			{
-				if (!mTextureStates.TryGetValue(KeyOf(resource.Texture), let tracker))
+				if (!mTextureStates.TryGetValue(resource.Texture, let tracker))
 					continue;
 
 				EmitTextureBarriers(tracker, resource.Texture, access.Subresource, requiredState,
@@ -170,10 +168,10 @@ class BarrierSolver
 			let resource = resources[index];
 			if ((resource == null) || !resource.ReadableAfterWrite)
 				continue;
-			if ((resource.ResourceType != .Texture) || (resource.Texture == null))
+			if ((resource.ResourceType != .Texture) || (!resource.Texture.IsValid))
 				continue;
 
-			if (!mTextureStates.TryGetValue(KeyOf(resource.Texture), let tracker))
+			if (!mTextureStates.TryGetValue(resource.Texture, let tracker))
 				continue;
 
 			EmitTextureBarriers(tracker, resource.Texture, access.Subresource, .ShaderRead, false);
@@ -211,9 +209,9 @@ class BarrierSolver
 
 	private void QueueFinalTransition(int32 index, RenderGraphResource resource)
 	{
-		if ((resource == null) || (resource.FinalState == null) || (resource.Texture == null))
+		if ((resource == null) || (resource.FinalState == null) || (!resource.Texture.IsValid))
 			return;
-		if (!mTextureStates.TryGetValue(KeyOf(resource.Texture), let tracker))
+		if (!mTextureStates.TryGetValue(resource.Texture, let tracker))
 			return;
 		let finalState = resource.FinalState.Value;
 		EmitTextureBarriers(tracker, resource.Texture, .All, finalState, false);
@@ -231,9 +229,9 @@ class BarrierSolver
 			if (resource == null)
 				continue;
 
-			if ((resource.ResourceType == .Texture) && (resource.Texture != null))
+			if ((resource.ResourceType == .Texture) && (resource.Texture.IsValid))
 			{
-				if (!mTextureStates.TryGetValue(KeyOf(resource.Texture), let tracker))
+				if (!mTextureStates.TryGetValue(resource.Texture, let tracker))
 					continue;
 
 				if (tracker.IsUniform)
@@ -277,23 +275,23 @@ class BarrierSolver
 		return .Undefined;
 	}
 
-	public ResourceState GetTextureState(ITexture texture)
+	public ResourceState GetTextureState(TextureHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return .Undefined;
 
-		if (mTextureStates.TryGetValue(KeyOf(texture), let tracker))
+		if (mTextureStates.TryGetValue(texture, let tracker))
 			return tracker.IsUniform ? tracker.UniformState : tracker.GetState(0, 0);
 		return .Undefined;
 	}
 
 	/// The tracker itself, for a caller that needs the whole subresource picture. BORROWED.
-	public SubresourceStateTracker GetTextureTracker(ITexture texture)
+	public SubresourceStateTracker GetTextureTracker(TextureHandle texture)
 	{
-		if (texture == null)
+		if (!texture.IsValid)
 			return null;
 
-		if (mTextureStates.TryGetValue(KeyOf(texture), let tracker))
+		if (mTextureStates.TryGetValue(texture, let tracker))
 			return tracker;
 		return null;
 	}
@@ -301,7 +299,7 @@ class BarrierSolver
 	/// One barrier for the whole range while the tracker is uniform, and one per subresource
 	/// once it is not: a uniform texture is the common case, and splitting it would emit
 	/// dozens of identical barriers for a mip chain nothing has touched separately.
-	private void EmitTextureBarriers(SubresourceStateTracker tracker, ITexture texture,
+	private void EmitTextureBarriers(SubresourceStateTracker tracker, TextureHandle texture,
 		RGSubresourceRange subresource, ResourceState requiredState, bool accessIsReadWrite)
 	{
 		let totalMips = tracker.MipCount;
@@ -374,7 +372,6 @@ class BarrierSolver
 		encoder.Barrier(group);
 	}
 
-	private static int KeyOf(ITexture texture) => (int)(void*)Internal.UnsafeCastToPtr(texture);
 
 	private void ClearTrackers()
 	{

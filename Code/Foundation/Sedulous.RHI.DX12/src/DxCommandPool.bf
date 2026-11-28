@@ -75,7 +75,7 @@ class DxCommandPool : ICommandPool
 		rpeCtx.DrawIndexedSig = mDevice.DrawIndexedSignature;
 		rpeCtx.DispatchMeshSig = mDevice.DispatchMeshSignature;
 		rpeCtx.Counters = mDevice.CounterBlock;
-		rpeCtx.Buffers = mDevice.Buffers;
+		rpeCtx.Tables = mDevice.Tables;
 
 		DxComputePassContext cpeCtx = .();
 		cpeCtx.CmdList = cmdList;
@@ -84,7 +84,7 @@ class DxCommandPool : ICommandPool
 		cpeCtx.GpuSamplerHeap = mDevice.GpuSamplerHeap;
 		cpeCtx.DispatchSig = mDevice.DispatchSignature;
 		cpeCtx.Counters = mDevice.CounterBlock;
-		cpeCtx.Buffers = mDevice.Buffers;
+		cpeCtx.Tables = mDevice.Tables;
 
 		let enc = new DxCommandEncoder(mDevice, cmdList, this, rpeCtx, cpeCtx);
 		enc.Recording = BeginRecording();
@@ -129,7 +129,7 @@ class DxCommandPool : ICommandPool
 		ctx.DrawSig = mDevice.DrawSignature;
 		ctx.DrawIndexedSig = mDevice.DrawIndexedSignature;
 		ctx.DispatchMeshSig = mDevice.DispatchMeshSignature;
-		ctx.Buffers = mDevice.Buffers;
+		ctx.Tables = mDevice.Tables;
 
 		if (mBundleRecording == 0)
 			mBundleRecording = BeginRecording();

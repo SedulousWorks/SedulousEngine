@@ -57,15 +57,15 @@ class WebGpuPipelineTests
 		var texDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 4, 4);
 		texDesc.Usage = .Sampled | .CopyDst;
 		var texture = device.CreateTexture(texDesc).GetValueOrDefault();
-		Test.Assert(texture != null);
+		Test.Assert(texture.IsValid);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		var view = device.CreateTextureView(texture, viewDesc).GetValueOrDefault();
-		Test.Assert(view != null);
+		Test.Assert(view.IsValid);
 
 		var sampler = device.CreateSampler(.()).GetValueOrDefault();
-		Test.Assert(sampler != null);
+		Test.Assert(sampler.IsValid);
 
 		BindGroupEntry[3] groupEntries = .(
 			BindGroupEntry.BufferEntry(ubo, 0, 16),

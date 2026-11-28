@@ -103,7 +103,7 @@ class DxTransferBatch : ITransferBatch
 	public DeviceCounterBlock Counters;
 	/// The device's buffers (its writes look their destinations up as they record), and its
 	/// queue's timeline, which its submissions signal like the queue's own. BORROWED.
-	public ResourceTable<BufferTag, DxBuffer> Buffers;
+	public DxTables Tables;
 	public DxQueueTimeline Timeline;
 	/// Open from its first recorded write to its submit (or Reset, or its end): the writes name
 	/// their destinations as they are recorded.
@@ -111,7 +111,7 @@ class DxTransferBatch : ITransferBatch
 
 	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
-		let dxDst = DxBuffers.LookUp(Buffers, dst);
+		let dxDst = DxTables.LookUp(Tables, dst);
 		if ((dxDst == null) || (data.Length == 0))
 			return;
 		Counters?.Transfer((uint64)data.Length);
@@ -131,10 +131,10 @@ class DxTransferBatch : ITransferBatch
 		mCmdList.CopyBufferRegion(dxDst.Handle, dstOffset, staging, 0, stagingSize);
 	}
 
-	public void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
+	public void WriteTexture(TextureHandle dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel = 0, uint32 arrayLayer = 0)
 	{
-		let dxTex = dst as DxTexture;
+		let dxTex = DxTables.LookUp(Tables, dst);
 		if ((dxTex == null) || (data.Length == 0))
 			return;
 		Counters?.Transfer((uint64)data.Length);

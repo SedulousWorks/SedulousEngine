@@ -21,8 +21,8 @@ class SsrPass
 
 	private struct ViewHistory
 	{
-		public ITexture[2] Textures;
-		public ITextureView[2] Views;
+		public TextureHandle[2] Textures;
+		public TextureViewHandle[2] Views;
 		public ResourceState[2] States;
 		public uint32 Width;
 		public uint32 Height;
@@ -33,9 +33,9 @@ class SsrPass
 	private struct Entry
 	{
 		public IBindGroup BindGroup;
-		public ITextureView Depth;
-		public ITextureView Normal;
-		public ITextureView Material;
+		public TextureViewHandle Depth;
+		public TextureViewHandle Normal;
+		public TextureViewHandle Material;
 		public uint64 Generation;
 	}
 
@@ -58,8 +58,8 @@ class SsrPass
 	private uint64 mPipelineShaderVersion = 0;
 
 	/// Point, for the depth and the reconstruction; linear, for the glossy colour gather.
-	private ISampler mSampler = null;
-	private ISampler mLinearSampler = null;
+	private SamplerHandle mSampler = .Invalid;
+	private SamplerHandle mLinearSampler = .Invalid;
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewHistory> mViews = new .() ~ delete _;
@@ -403,7 +403,7 @@ class SsrPass
 
 	private bool EnsureHistory(ref ViewHistory history, uint32 width, uint32 height)
 	{
-		if ((history.Textures[0] != null) && (history.Width == width) && (history.Height == height))
+		if ((history.Textures[0].IsValid) && (history.Width == width) && (history.Height == height))
 			return true;
 
 		DestroyHistory(ref history);
@@ -448,9 +448,9 @@ class SsrPass
 	{
 		for (int i < 2)
 		{
-			if (history.Views[i] != null)
+			if (history.Views[i].IsValid)
 				mDevice.DestroyTextureView(ref history.Views[i]);
-			if (history.Textures[i] != null)
+			if (history.Textures[i].IsValid)
 				mDevice.DestroyTexture(ref history.Textures[i]);
 		}
 
@@ -491,10 +491,10 @@ class SsrPass
 		}
 	}
 
-	private IBindGroup EnsureBindGroup(ITextureView scene, ITextureView depth, ITextureView normal,
-		ITextureView material, uint64 generation)
+	private IBindGroup EnsureBindGroup(TextureViewHandle scene, TextureViewHandle depth, TextureViewHandle normal,
+		TextureViewHandle material, uint64 generation)
 	{
-		if ((scene == null) || (depth == null) || (normal == null) || (material == null))
+		if ((!scene.IsValid) || (!depth.IsValid) || (!normal.IsValid) || (!material.IsValid))
 			return null;
 
 		let key = (int)(void*)Internal.UnsafeCastToPtr(scene);
@@ -532,9 +532,9 @@ class SsrPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureResolveBindGroup(ITextureView historyPrevious, BindGroupInputs<3> inputs)
+	private IBindGroup EnsureResolveBindGroup(TextureViewHandle historyPrevious, BindGroupInputs<3> inputs)
 	{
-		if ((historyPrevious == null) || !inputs.Complete)
+		if ((!historyPrevious.IsValid) || !inputs.Complete)
 			return null;
 
 		if (let cached = mResolveBindGroups.Find(historyPrevious, inputs, var stale))
@@ -595,9 +595,9 @@ class SsrPass
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mResolvePipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mResolvePipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLinearSampler != null)
+		if (mLinearSampler.IsValid)
 			mDevice.DestroySampler(ref mLinearSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

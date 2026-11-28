@@ -31,8 +31,8 @@ class ReadbackSample : SampleApp
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mOffscreenPipeline = null;
 	private IRenderPipeline mSwapChainPipeline = null;
-	private ITexture mOffscreenTexture = null;
-	private ITextureView mOffscreenView = null;
+	private TextureHandle mOffscreenTexture = .Invalid;
+	private TextureViewHandle mOffscreenView = .Invalid;
 	private BufferHandle mReadbackBuffer = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
@@ -294,8 +294,8 @@ class ReadbackSample : SampleApp
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mReadbackBuffer.IsValid) mDevice.DestroyBuffer(ref mReadbackBuffer);
-		if (mOffscreenView != null) mDevice.DestroyTextureView(ref mOffscreenView);
-		if (mOffscreenTexture != null) mDevice.DestroyTexture(ref mOffscreenTexture);
+		if (mOffscreenView.IsValid) mDevice.DestroyTextureView(ref mOffscreenView);
+		if (mOffscreenTexture.IsValid) mDevice.DestroyTexture(ref mOffscreenTexture);
 		if (mSwapChainPipeline != null) mDevice.DestroyRenderPipeline(ref mSwapChainPipeline);
 		if (mOffscreenPipeline != null) mDevice.DestroyRenderPipeline(ref mOffscreenPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);

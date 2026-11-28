@@ -27,11 +27,11 @@ class Material
 	/// In the order the shader's effects were adopted.
 	private List<MaterialEffectGroup> mEffectGroups = new .() ~ DeleteContainerAndItems!(_);
 
-	private Dictionary<int, ITextureView> mDefaultTextures = new .() ~ delete _;
+	private Dictionary<int, TextureViewHandle> mDefaultTextures = new .() ~ delete _;
 	/// What keeps each default texture's owner loaded (SetDefaultTexture's `owner`), a reference
 	/// of ours each.
 	private Dictionary<int, SharedObject> mDefaultTextureOwners = new .() ~ { for (let owner in _.Values) owner.Release(); delete _; };
-	private Dictionary<int, ISampler> mDefaultSamplers = new .() ~ delete _;
+	private Dictionary<int, SamplerHandle> mDefaultSamplers = new .() ~ delete _;
 
 	/// Unique per OBJECT.
 	///
@@ -143,7 +143,7 @@ class Material
 	/// texture resource): `owner`, when given, keeps that loaded while this material draws with
 	/// it, a reference of this material's own taken, and let go when the property is set again or
 	/// the material goes. Without one, the caller keeps the view alive.
-	public void SetDefaultTexture(StringView name, ITextureView texture, SharedObject owner = null)
+	public void SetDefaultTexture(StringView name, TextureViewHandle texture, SharedObject owner = null)
 	{
 		let index = GetPropertyIndex(name);
 		if ((index < 0) || !mProperties[index].IsTexture)
@@ -157,25 +157,25 @@ class Material
 			mDefaultTextureOwners[index] = owner;
 	}
 
-	public void SetDefaultSampler(StringView name, ISampler sampler)
+	public void SetDefaultSampler(StringView name, SamplerHandle sampler)
 	{
 		let index = GetPropertyIndex(name);
 		if ((index >= 0) && mProperties[index].IsSampler)
 			mDefaultSamplers[index] = sampler;
 	}
 
-	public ITextureView GetDefaultTexture(int propertyIndex)
+	public TextureViewHandle GetDefaultTexture(int propertyIndex)
 	{
 		if (mDefaultTextures.TryGetValue(propertyIndex, let texture))
 			return texture;
-		return null;
+		return .Invalid;
 	}
 
-	public ISampler GetDefaultSampler(int propertyIndex)
+	public SamplerHandle GetDefaultSampler(int propertyIndex)
 	{
 		if (mDefaultSamplers.TryGetValue(propertyIndex, let sampler))
 			return sampler;
-		return null;
+		return .Invalid;
 	}
 
 	/// Overlays a raw blob of authored defaults, which is how the resource factory restores

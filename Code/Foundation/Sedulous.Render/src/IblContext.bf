@@ -24,15 +24,15 @@ class IblContext
 
 	/// The source radiance, whose first level is written from the scene's sky and whose
 	/// remaining levels are box downsampled for the prefilter to sample.
-	public ITexture EnvCube = null;
-	public ITextureView EnvView = null;
+	public TextureHandle EnvCube = .Invalid;
+	public TextureViewHandle EnvView = .Invalid;
 	/// One single level view of each environment level, bound as the source when writing the
 	/// next: the read then covers only that level, never the one being written.
-	public ITextureView[IBLSystem.cEnvMips] EnvMipViews;
+	public TextureViewHandle[IBLSystem.cEnvMips] EnvMipViews;
 
 	/// The prefiltered specular, one level per roughness.
-	public ITexture PrefilterCube = null;
-	public ITextureView PrefilterView = null;
+	public TextureHandle PrefilterCube = .Invalid;
+	public TextureViewHandle PrefilterView = .Invalid;
 	/// The size the prefiltered cube was made at.
 	public uint32 PrefilterResolution = 0;
 	/// The nine spherical harmonic coefficients of the diffuse irradiance.

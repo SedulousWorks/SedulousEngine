@@ -239,5 +239,17 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 		return true;
 	}
 
+	/// Takes an object the table does not own back out of it at once, without retiring it (a
+	/// swap chain's own textures, which go with the swap chain): the handle is stale, and the
+	/// object is the caller's again. Null for a handle that is not live.
+	public TImpl Remove(ref Handle<TTag> handle)
+	{
+		TImpl held = null;
+		using (mLock.Enter())
+			mPool.Free(handle, out held);
+		handle = .Invalid;
+		return held;
+	}
+
 	public uint32 Count => mPool.Count;
 }

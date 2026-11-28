@@ -12,7 +12,7 @@ struct TonemapAutoExposure
 	public bool Enabled = false;
 	/// Declared as a read, which orders this after the measure pass.
 	public RGHandle Handle = .Invalid;
-	public ITextureView View = null;
+	public TextureViewHandle View = .Invalid;
 	public uint64 Generation = 0;
 
 	/// The middle grey the image is exposed toward.

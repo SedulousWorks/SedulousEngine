@@ -157,7 +157,7 @@ abstract class SampleApp
 
 	/// Records the armed screenshot's copy of `backbuffer` (the swap chain's current image, in
 	/// RenderTarget) into `encoder`, leaving it as it found it.
-	protected void CaptureBackbuffer(ICommandEncoder encoder, ITexture backbuffer)
+	protected void CaptureBackbuffer(ICommandEncoder encoder, TextureHandle backbuffer)
 	{
 		mRenderedFrames++;
 		// The --screenshot run: from the due frame, one file a frame until --screenshot-count

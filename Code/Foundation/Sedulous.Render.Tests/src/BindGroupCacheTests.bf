@@ -12,13 +12,9 @@ namespace Sedulous.Render.Tests;
 /// frame's edges flickered. These replay that sequence on stand-ins; no device.
 class BindGroupCacheTests
 {
-	private class StubView : ITextureView
-	{
-		public uint64 Id = TextureViewIds.Next();
-		public TextureViewDesc Desc => .();
-		public ITexture Texture => null;
-		public uint64 UniqueId => Id;
-	}
+	/// A view stand-in, never bound: a distinct handle each time, as a device's are.
+	private static uint32 sNextStub = 0;
+	private static TextureViewHandle StubView() => .(sNextStub++, (1 << 24) | 1);
 
 	private class StubGroup : IBindGroup
 	{
@@ -28,8 +24,8 @@ class BindGroupCacheTests
 
 
 	/// TAA's inputs: jittered colour, motion, depth.
-	private static BindGroupInputs<3> Inputs(ITextureView colour, uint64 colourGeneration,
-		ITextureView motion, uint64 motionGeneration, ITextureView depth, uint64 depthGeneration)
+	private static BindGroupInputs<3> Inputs(TextureViewHandle colour, uint64 colourGeneration,
+		TextureViewHandle motion, uint64 motionGeneration, TextureViewHandle depth, uint64 depthGeneration)
 	{
 		var inputs = BindGroupInputs<3>();
 		inputs.Set(0, colour, colourGeneration);
@@ -41,12 +37,12 @@ class BindGroupCacheTests
 	[Test]
 	public static void AGroupIsRebuiltWhenAnyInputChangedNotOnlyTheFirst()
 	{
-		let colour = scope StubView();
-		let motionFirst = scope StubView();
-		let motion = scope StubView();
-		let depth = scope StubView();
-		let historyA = scope StubView();
-		let historyB = scope StubView();
+		let colour = StubView();
+		let motionFirst = StubView();
+		let motion = StubView();
+		let depth = StubView();
+		let historyA = StubView();
+		let historyB = StubView();
 		let group0 = scope StubGroup();
 		let group1 = scope StubGroup();
 		let group2 = scope StubGroup();
@@ -82,7 +78,7 @@ class BindGroupCacheTests
 
 		// An input missing: no group can be built.
 		var missing = steady;
-		missing.Set(1, null, 0);
+		missing.Set(1, .Invalid, 0);
 		Test.Assert(!missing.Complete);
 		Test.Assert(steady.Complete);
 
@@ -93,29 +89,26 @@ class BindGroupCacheTests
 		Test.Assert(cache.Count == 0);
 	}
 
-	/// A view's address can be handed to the next view after it is destroyed; the unique id is
-	/// what tells them apart. A key or an input with a new id is a miss, though its address is
-	/// the same.
+	/// A view made in a destroyed one's slot is another handle (its count moved on): a key or an
+	/// input that is such a view is a miss, though its slot is the same.
 	[Test]
-	public static void AViewWithANewIdIsANewViewThoughItsAddressIsTheSame()
+	public static void AViewInADestroyedOnesSlotIsANewView()
 	{
-		let colour = scope StubView();
-		let history = scope StubView();
+		let colour = StubView();
+		let history = StubView();
 		let group = scope StubGroup();
 		let cache = scope BindGroupCache<3>();
 		let inputs = Inputs(colour, 1, colour, 1, colour, 1);
 		cache.Store(history, inputs, group);
 		Test.Assert(cache.Find(history, inputs, var stale) == group);
 
-		// The history key reborn at the same address.
-		history.Id = TextureViewIds.Next();
-		Test.Assert(cache.Find(history, inputs, out stale) == null);
-		Test.Assert(stale == group);
+		// The history key reborn in the same slot.
+		let rebornHistory = TextureViewHandle(history.Index, history.Generation + 1);
+		Test.Assert(cache.Find(rebornHistory, inputs, out stale) == null);
 
-		// An input reborn at the same address.
-		cache.Store(history, inputs, group);
-		colour.Id = TextureViewIds.Next();
-		Test.Assert(cache.Find(history, Inputs(colour, 1, colour, 1, colour, 1), out stale) == null);
+		// An input reborn in the same slot.
+		let rebornColour = TextureViewHandle(colour.Index, colour.Generation + 1);
+		Test.Assert(cache.Find(history, Inputs(rebornColour, 1, rebornColour, 1, rebornColour, 1), out stale) == null);
 		Test.Assert(stale == group);
 	}
 
@@ -126,8 +119,8 @@ class BindGroupCacheTests
 	[Test]
 	public static void TheBoundBufferAndItsGenerationAreInputsToo()
 	{
-		let colour = scope StubView();
-		let history = scope StubView();
+		let colour = StubView();
+		let history = StubView();
 		// Two buffers' handles: plain values, no device needed.
 		let skyA = BufferHandle(0, (1 << 24) | 1);
 		let skyB = BufferHandle(1, (1 << 24) | 1);

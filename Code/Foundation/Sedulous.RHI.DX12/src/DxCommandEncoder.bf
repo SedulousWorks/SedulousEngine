@@ -91,7 +91,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			if (rtvCount >= 8)
 				break;
 
-			let dxView = att.View as DxTextureView;
+			let dxView = DxTables.LookUp(mDevice.Tables, att.View);
 			if (dxView == null)
 				continue;
 
@@ -113,7 +113,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		D3D12_CPU_DESCRIPTOR_HANDLE* dsvPtr = null;
 		if (desc.DepthStencilAttachment.HasValue)
 		{
-			if (let dxView = desc.DepthStencilAttachment.Value.View as DxTextureView)
+			if (let dxView = DxTables.LookUp(mDevice.Tables, desc.DepthStencilAttachment.Value.View))
 			{
 				dsvStorage = dxView.GetDsv();
 				dsvPtr = (dsvStorage.ptr != 0) ? &dsvStorage : null; // no room: no depth
@@ -193,7 +193,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint64 dstOffset)
 	{
 		let qs = querySet as DxQuerySet;
-		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((qs == null) || (dxDst == null))
 			return;
 
@@ -243,7 +243,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let bb in group.BufferBarriers)
 		{
-			let dxBuf = DxBuffers.LookUp(mDevice.Buffers, bb.Buffer);
+			let dxBuf = DxTables.LookUp(mDevice.Tables, bb.Buffer);
 			if (dxBuf == null)
 				continue;
 
@@ -277,7 +277,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let tb in group.TextureBarriers)
 		{
-			let dxTex = tb.Texture as DxTexture;
+			let dxTex = DxTables.LookUp(mDevice.Tables, tb.Texture);
 			if (dxTex == null)
 				continue;
 
@@ -461,18 +461,18 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let dxSrc = DxBuffers.LookUp(mDevice.Buffers, src);
-		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
+		let dxSrc = DxTables.LookUp(mDevice.Tables, src);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxSrc == null) || (dxDst == null))
 			return;
 
 		mCmdList.CopyBufferRegion(dxDst.Handle, dstOffset, dxSrc.Handle, srcOffset, size);
 	}
 
-	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region)
 	{
-		let dxSrc = DxBuffers.LookUp(mDevice.Buffers, src);
-		let dxTex = dst as DxTexture;
+		let dxSrc = DxTables.LookUp(mDevice.Tables, src);
+		let dxTex = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxSrc == null) || (dxTex == null))
 			return;
 
@@ -500,10 +500,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			region.TextureOrigin.Z, &srcLoc, null);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
-		let dxTex = src as DxTexture;
-		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
+		let dxTex = DxTables.LookUp(mDevice.Tables, src);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxTex == null) || (dxDst == null))
 			return;
 
@@ -537,10 +537,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mCmdList.CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, &srcBox);
 	}
 
-	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region)
+	public void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region)
 	{
-		let dxSrc = src as DxTexture;
-		let dxDst = dst as DxTexture;
+		let dxSrc = DxTables.LookUp(mDevice.Tables, src);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxSrc == null) || (dxDst == null))
 			return;
 
@@ -646,10 +646,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mDevice.RtvHeap.Free(rtvHandle);
 	}
 
-	public void Blit(ITexture src, ITexture dst)
+	public void Blit(TextureHandle src, TextureHandle dst)
 	{
-		let dxSrc = src as DxTexture;
-		let dxDst = dst as DxTexture;
+		let dxSrc = DxTables.LookUp(mDevice.Tables, src);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxSrc == null) || (dxDst == null))
 			return;
 
@@ -691,9 +691,9 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	///
 	/// This walks LAYER ZERO only, because the blit addresses a single mip, so an array or
 	/// cube texture still gets only its first slice's chain built.
-	public void GenerateMipmaps(ITexture texture)
+	public void GenerateMipmaps(TextureHandle texture)
 	{
-		let dxTex = texture as DxTexture;
+		let dxTex = DxTables.LookUp(mDevice.Tables, texture);
 		if (dxTex == null)
 			return;
 
@@ -739,10 +739,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		// stale.
 		DxTexture.TransitionWhole(mCmdList, dxTex, .D3D12_RESOURCE_STATE_COMMON);
 	}
-	public void ResolveTexture(ITexture src, ITexture dst)
+	public void ResolveTexture(TextureHandle src, TextureHandle dst)
 	{
-		let dxSrc = src as DxTexture;
-		let dxDst = dst as DxTexture;
+		let dxSrc = DxTables.LookUp(mDevice.Tables, src);
+		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((dxSrc == null) || (dxDst == null))
 			return;
 
@@ -777,7 +777,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
 		let dxAs = dst as DxAccelStruct;
-		let dxScratch = DxBuffers.LookUp(mDevice.Buffers, scratchBuffer);
+		let dxScratch = DxTables.LookUp(mDevice.Tables, scratchBuffer);
 		if ((dxAs == null) || (dxScratch == null))
 			return;
 
@@ -799,7 +799,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			geomDescs[idx].Type = .D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
 			geomDescs[idx].Flags = ToGeometryFlags(t.Flags);
 
-			if (let vb = DxBuffers.LookUp(mDevice.Buffers, t.VertexBuffer))
+			if (let vb = DxTables.LookUp(mDevice.Tables, t.VertexBuffer))
 			{
 				geomDescs[idx].Triangles.VertexBuffer.StartAddress = vb.GpuAddress + t.VertexOffset;
 				geomDescs[idx].Triangles.VertexBuffer.StrideInBytes = t.VertexStride;
@@ -810,7 +810,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 			if (t.IndexBuffer != null)
 			{
-				if (let ib = DxBuffers.LookUp(mDevice.Buffers, t.IndexBuffer))
+				if (let ib = DxTables.LookUp(mDevice.Tables, t.IndexBuffer))
 				{
 					geomDescs[idx].Triangles.IndexBuffer = ib.GpuAddress + t.IndexOffset;
 					geomDescs[idx].Triangles.IndexCount = t.IndexCount;
@@ -827,7 +827,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 			if (t.TransformBuffer != null)
 			{
-				if (let tb = DxBuffers.LookUp(mDevice.Buffers, t.TransformBuffer))
+				if (let tb = DxTables.LookUp(mDevice.Tables, t.TransformBuffer))
 					geomDescs[idx].Triangles.Transform3x4 = tb.GpuAddress + t.TransformOffset;
 			}
 
@@ -840,7 +840,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			geomDescs[idx].Type = .D3D12_RAYTRACING_GEOMETRY_TYPE_PROCEDURAL_PRIMITIVE_AABBS;
 			geomDescs[idx].Flags = ToGeometryFlags(a.Flags);
 
-			if (let ab = DxBuffers.LookUp(mDevice.Buffers, a.AabbBuffer))
+			if (let ab = DxTables.LookUp(mDevice.Tables, a.AabbBuffer))
 			{
 				geomDescs[idx].AABBs.AABBs.StartAddress = ab.GpuAddress + a.Offset;
 				geomDescs[idx].AABBs.AABBs.StrideInBytes = a.Stride;
@@ -867,8 +867,8 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset, uint32 instanceCount)
 	{
 		let dxAs = dst as DxAccelStruct;
-		let dxScratch = DxBuffers.LookUp(mDevice.Buffers, scratchBuffer);
-		let dxInstances = DxBuffers.LookUp(mDevice.Buffers, instanceBuffer);
+		let dxScratch = DxTables.LookUp(mDevice.Tables, scratchBuffer);
+		let dxInstances = DxTables.LookUp(mDevice.Tables, instanceBuffer);
 		if ((dxAs == null) || (dxScratch == null) || (dxInstances == null))
 			return;
 
@@ -1009,7 +1009,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		D3D12_DISPATCH_RAYS_DESC dispatchDesc = .();
 
 		// The raygen record is a SINGLE record, so it carries a size and no stride.
-		if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, raygenSBT))
+		if (let dxBuf = DxTables.LookUp(mDevice.Tables, raygenSBT))
 		{
 			dispatchDesc.RayGenerationShaderRecord.StartAddress = dxBuf.GpuAddress + raygenOffset;
 			dispatchDesc.RayGenerationShaderRecord.SizeInBytes = raygenStride;
@@ -1017,7 +1017,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		if (missSBT.IsValid)
 		{
-			if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, missSBT))
+			if (let dxBuf = DxTables.LookUp(mDevice.Tables, missSBT))
 			{
 				dispatchDesc.MissShaderTable.StartAddress = dxBuf.GpuAddress + missOffset;
 				dispatchDesc.MissShaderTable.StrideInBytes = missStride;
@@ -1027,7 +1027,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		if (hitSBT.IsValid)
 		{
-			if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, hitSBT))
+			if (let dxBuf = DxTables.LookUp(mDevice.Tables, hitSBT))
 			{
 				dispatchDesc.HitGroupTable.StartAddress = dxBuf.GpuAddress + hitOffset;
 				dispatchDesc.HitGroupTable.StrideInBytes = hitStride;

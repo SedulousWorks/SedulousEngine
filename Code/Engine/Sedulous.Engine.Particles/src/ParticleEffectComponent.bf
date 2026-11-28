@@ -36,7 +36,7 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 	public ParticleEffectInstance Instance = null;
 
 	/// The billboard atlas, BORROWED. Null draws the renderer's soft dot.
-	public ITextureView Texture = null;
+	public TextureViewHandle Texture = .Invalid;
 
 	/// A mesh mode system draws this per particle through the instanced mesh path. The
 	/// COMPONENT's mesh wins over the effect's, which is what makes it a per placement

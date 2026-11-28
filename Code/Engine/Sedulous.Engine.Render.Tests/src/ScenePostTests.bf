@@ -109,7 +109,7 @@ class ScenePostTests
 		// Off by default, and no grading: a default block stays what it was.
 		let defaults = ScenePost.Resolve(PostProcessSettings());
 		Test.Assert(!defaults.AutoExposure);
-		Test.Assert(defaults.GradingLut == null);
+		Test.Assert(!defaults.GradingLut.IsValid);
 		Test.Assert(Near(defaults.GradingLutSize, 0.0f));
 
 		var settings = PostProcessSettings();
@@ -136,7 +136,7 @@ class ScenePostTests
 		settings.GradingIntensity = 0.5f;
 
 		let config = ScenePost.Resolve(settings);
-		Test.Assert(config.GradingLut == null);
+		Test.Assert(!config.GradingLut.IsValid);
 		Test.Assert(Near(config.GradingLutSize, 0.0f));
 	}
 

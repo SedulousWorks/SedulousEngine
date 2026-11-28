@@ -12,8 +12,8 @@ namespace Sedulous.RHI.Vulkan;
 /// device's, because it is filled and submitted on its own schedule.
 class VulkanTransferBatch : ITransferBatch
 {
-	/// The device's buffers, BORROWED: a handle is looked up as its copy is recorded.
-	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as its copy is recorded.
+	public VulkanTables Tables;
 	/// Its queue's timeline, BORROWED, which its submissions signal like the queue's own.
 	public VulkanQueueTimeline Timeline;
 	/// A pending buffer write, recorded when the batch is submitted rather than when it is
@@ -29,7 +29,10 @@ class VulkanTransferBatch : ITransferBatch
 
 	private struct TextureCopy
 	{
-		public VulkanTexture Dst;
+		/// Looked up again as the copy is recorded: a texture destroyed since is skipped.
+		public TextureHandle Dst;
+		/// Its format, read when it was staged.
+		public TextureFormat Format;
 		public uint64 StagingOffset;
 		public uint32 MipLevel;
 		public uint32 ArrayLayer;
@@ -80,7 +83,7 @@ class VulkanTransferBatch : ITransferBatch
 
 	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
-		let buffer = VulkanBuffers.LookUp(Buffers, dst);
+		let buffer = VulkanTables.LookUp(Tables, dst);
 		if (buffer == null || data.IsEmpty)
 			return;
 		Counters?.Transfer((uint64)data.Length);
@@ -101,10 +104,10 @@ class VulkanTransferBatch : ITransferBatch
 		mStagingOffset = Align(mStagingOffset + (uint64)data.Length);
 	}
 
-	public void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
+	public void WriteTexture(TextureHandle dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel = 0, uint32 arrayLayer = 0)
 	{
-		let texture = dst as VulkanTexture;
+		let texture = VulkanTables.LookUp(Tables, dst);
 		if (texture == null || data.IsEmpty)
 			return;
 		Counters?.Transfer((uint64)data.Length);
@@ -117,7 +120,8 @@ class VulkanTransferBatch : ITransferBatch
 		Internal.MemCpy((uint8*)mStagingMapped + mStagingOffset, data.Ptr, data.Length);
 		mTextureCopies.Add(.()
 			{
-				Dst = texture,
+				Dst = dst,
+				Format = texture.Desc.Format,
 				StagingOffset = mStagingOffset,
 				MipLevel = mipLevel,
 				ArrayLayer = arrayLayer,
@@ -372,7 +376,7 @@ class VulkanTransferBatch : ITransferBatch
 
 		for (let copy in mBufferCopies)
 		{
-			let destination = VulkanBuffers.LookUp(Buffers, copy.Dst);
+			let destination = VulkanTables.LookUp(Tables, copy.Dst);
 			if (destination == null)
 				continue; // destroyed since it was staged
 			VkBufferCopy region = .();
@@ -398,7 +402,9 @@ class VulkanTransferBatch : ITransferBatch
 
 	private void RecordTextureCopy(VkCommandBuffer commandBuffer, TextureCopy copy)
 	{
-		let texture = copy.Dst;
+		let texture = VulkanTables.LookUp(Tables, copy.Dst);
+		if (texture == null)
+			return; // destroyed since it was staged
 		let aspect = VulkanConversions.GetAspectMask(texture.Desc.Format);
 
 		VkImageSubresourceRange range = .();
@@ -431,7 +437,7 @@ class VulkanTransferBatch : ITransferBatch
 		region.bufferOffset = copy.StagingOffset + copy.Layout.Offset;
 		// In TEXELS, not bytes, and zero means tightly packed to the copy extent.
 		region.bufferRowLength = RowLengthInTexels(copy);
-		region.bufferImageHeight = HasTexelStride(copy.Dst.Desc.Format)
+		region.bufferImageHeight = HasTexelStride(copy.Format)
 			? copy.Layout.RowsPerImage
 			: 0;
 		region.imageSubresource.aspectMask = aspect;
@@ -469,9 +475,9 @@ class VulkanTransferBatch : ITransferBatch
 	{
 		if (copy.Layout.BytesPerRow == 0)
 			return 0;
-		if (!HasTexelStride(copy.Dst.Desc.Format))
+		if (!HasTexelStride(copy.Format))
 			return 0;
-		return copy.Layout.BytesPerRow / TextureFormats.BytesPerPixel(copy.Dst.Desc.Format);
+		return copy.Layout.BytesPerRow / TextureFormats.BytesPerPixel(copy.Format);
 	}
 
 	/// Whether a stride in this format can be expressed in texels at all.

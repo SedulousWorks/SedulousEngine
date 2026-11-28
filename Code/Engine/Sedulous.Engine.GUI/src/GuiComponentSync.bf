@@ -160,8 +160,8 @@ extension GuiSubsystem
 					else
 					{
 						Hold(ref c.RenderRoot, null);
-						c.RenderTexture = null;
-						c.RenderTextureView = null;
+						c.RenderTexture = .Invalid;
+						c.RenderTextureView = .Invalid;
 						if (c.Host == null)
 						{
 							// The component's reference, the root's, and the tier's list's.
@@ -266,8 +266,8 @@ extension GuiSubsystem
 				Hold(ref c.RenderRoot, (c.Root != null) ? TextureRootFor(tier.Scene, entity, c.Root) : null);
 				if (c.Root == null)
 				{
-					c.RenderTexture = null;
-					c.RenderTextureView = null;
+					c.RenderTexture = .Invalid;
+					c.RenderTextureView = .Invalid;
 					return;
 				}
 				ApplySheet(c.Sheet.Get, c.Root, ref c.SheetFrom, "panel");

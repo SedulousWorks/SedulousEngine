@@ -22,9 +22,12 @@ class ValidatedDevice : IDevice
 	private List<ValidatedSwapChain> mSwapChains = new .() ~ DeleteContainerAndItems!(_);
 
 	private List<TrackedResources> mTracked = new .() ~ DeleteContainerAndItems!(_);
-	/// Buffers by handle: a destroyed one's label is kept a while, so a stale use names it.
-	private TrackedBuffers mBuffers = new .() ~ delete _;
-	private TrackedResources mTextures, mTextureViews, mSamplers, mShaderModules;
+	/// Resources by handle: a destroyed one's label is kept a while, so a stale use names it.
+	private TrackedHandles<BufferTag> mBuffers = new .("Buffer") ~ delete _;
+	private TrackedHandles<TextureTag> mTextures = new .("Texture") ~ delete _;
+	private TrackedHandles<TextureViewTag> mTextureViews = new .("TextureView") ~ delete _;
+	private TrackedHandles<SamplerTag> mSamplers = new .("Sampler") ~ delete _;
+	private TrackedResources mShaderModules;
 	private TrackedResources mBindGroupLayouts, mBindGroups, mPipelineLayouts, mPipelineCaches;
 	private TrackedResources mRenderPipelines, mComputePipelines, mQuerySets;
 	private TrackedResources mMeshPipelines, mAccelStructs, mRayTracingPipelines;
@@ -34,9 +37,6 @@ class ValidatedDevice : IDevice
 	{
 		mInner = inner;
 
-		mTextures = Track("Texture");
-		mTextureViews = Track("TextureView");
-		mSamplers = Track("Sampler");
 		mShaderModules = Track("ShaderModule");
 		mBindGroupLayouts = Track("BindGroupLayout");
 		mBindGroups = Track("BindGroup");
@@ -165,8 +165,7 @@ class ValidatedDevice : IDevice
 	/// A stale handle, named by the label its buffer was created with.
 	private void ReportStale(StringView method, BufferHandle buffer)
 	{
-		let label = mBuffers.LabelOf(buffer, .. scope .());
-		ValidationLog.Error(scope $"Device.{method}: stale buffer handle (slot {buffer.Index}, count {buffer.Count}), last created as '{label}'");
+		ReportStale(method, "buffer", mBuffers, buffer);
 	}
 
 	/// Whether `buffer` names a live buffer; reported when it does not.
@@ -185,7 +184,7 @@ class ValidatedDevice : IDevice
 		return true;
 	}
 
-	public Result<ITexture> CreateTexture(TextureDesc desc)
+	public Result<TextureHandle> CreateTexture(TextureDesc desc)
 	{
 		if (Destroyed("CreateTexture"))
 			return .Err;
@@ -201,27 +200,35 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.CreateTexture: AlternateViewFormat must be the format's sRGB or UNORM twin");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateTexture(desc), mTextures, desc.Label);
+		let created = mInner.CreateTexture(desc);
+		if (created case .Ok(let texture))
+			mTextures.Add(texture, desc.Label);
+		return created;
 	}
 
-	/// The use after destroy check: a texture the device does not know about was either
-	/// already destroyed or came from somewhere else, and viewing it reads freed memory.
-	public Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc)
+	/// The use after destroy check: a texture the device does not know about was either already
+	/// destroyed or came from somewhere else. A swap chain's images are not tracked here, so the
+	/// inner device decides for them.
+	public Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc)
 	{
 		if (Destroyed("CreateTextureView"))
 			return .Err;
-		if (texture == null)
+		if (!texture.IsValid)
 		{
 			ValidationLog.Error("Device.CreateTextureView: texture is null");
 			return .Err;
 		}
-		if (!mTextures.Contains(texture))
-			ValidationLog.Error("Device.CreateTextureView: the texture was destroyed, or was not created by this device");
-		// A view in the texture's sRGB or UNORM twin needs the texture to have declared it. Only
-		// a live texture is asked: a destroyed one's description is freed memory.
-		else if (desc.Format != .Undefined)
+		let ownDesc = mInner.Describe(texture);
+		if (ownDesc == null)
 		{
-			let own = texture.Desc;
+			let label = mTextures.LabelOf(texture, .. scope .());
+			ValidationLog.Error(scope $"Device.CreateTextureView: the texture was destroyed, or was not created by this device (last created as '{label}')");
+			return .Err;
+		}
+		// A view in the texture's sRGB or UNORM twin needs the texture to have declared it.
+		if (desc.Format != .Undefined)
+		{
+			let own = *ownDesc;
 			if ((desc.Format != own.Format) && (desc.Format == TextureFormats.SrgbTwin(own.Format))
 				&& (own.AlternateViewFormat != desc.Format))
 			{
@@ -231,17 +238,64 @@ class ValidatedDevice : IDevice
 		}
 		// A view is named after its texture, so a leaked view says whose it is.
 		let owner = scope String();
-		if (!mTextures.TryGetLabel(texture, owner))
+		if (mTextures.Contains(texture))
+			mTextures.LabelOf(texture, owner);
+		else
 			owner.Set(TrackedResources.cUnlabelled);
-		return TrackCreated(mInner.CreateTextureView(texture, desc), mTextureViews,
-			scope $"{owner}/view");
+		let created = mInner.CreateTextureView(texture, desc);
+		if (created case .Ok(let view))
+			mTextureViews.Add(view, scope $"{owner}/view");
+		return created;
 	}
 
-	public Result<ISampler> CreateSampler(SamplerDesc desc)
+	public Result<SamplerHandle> CreateSampler(SamplerDesc desc)
 	{
 		if (Destroyed("CreateSampler"))
 			return .Err;
-		return TrackCreated(mInner.CreateSampler(desc), mSamplers);
+		let created = mInner.CreateSampler(desc);
+		if (created case .Ok(let sampler))
+			mSamplers.Add(sampler, desc.Label);
+		return created;
+	}
+
+	// ---- textures, views and samplers ----
+
+	public TextureDesc* Describe(TextureHandle texture)
+	{
+		let desc = mInner.Describe(texture);
+		if ((desc == null) && texture.IsValid)
+			ReportStale("Describe", "texture", mTextures, texture);
+		return desc;
+	}
+
+	public TextureViewDesc* Describe(TextureViewHandle view)
+	{
+		let desc = mInner.Describe(view);
+		if ((desc == null) && view.IsValid)
+			ReportStale("Describe", "texture view", mTextureViews, view);
+		return desc;
+	}
+
+	public TextureHandle TextureOf(TextureViewHandle view)
+	{
+		if (view.IsValid && (mInner.Describe(view) == null))
+			ReportStale("TextureOf", "texture view", mTextureViews, view);
+		return mInner.TextureOf(view);
+	}
+
+	public SamplerDesc* Describe(SamplerHandle sampler)
+	{
+		let desc = mInner.Describe(sampler);
+		if ((desc == null) && sampler.IsValid)
+			ReportStale("Describe", "sampler", mSamplers, sampler);
+		return desc;
+	}
+
+	/// A stale handle of any kind, named by the label its resource was created with.
+	private void ReportStale<TTag>(StringView method, StringView kind, TrackedHandles<TTag> tracked, Handle<TTag> handle)
+	{
+		let label = tracked.LabelOf(handle, .. scope .());
+		ValidationLog.Error(scope $"Device.{method}: stale {kind} handle (slot {handle.Index}, count {handle.Count}), last created as '{label}'");
 	}
 
 	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
@@ -303,10 +357,10 @@ class ValidatedDevice : IDevice
 				if (!entry.Buffer.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup: entry [{entryIndex}] expects a buffer but it is null");
 			case .SampledTexture, .StorageTextureReadOnly, .StorageTextureReadWrite:
-				if (entry.TextureView == null)
+				if (!entry.TextureView.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup('{desc.Label}'): entry [{entryIndex}] expects a texture view but it is null");
 			case .Sampler, .ComparisonSampler:
-				if (entry.Sampler == null)
+				if (!entry.Sampler.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup: entry [{entryIndex}] expects a sampler but it is null");
 			case .AccelerationStructure:
 				if (entry.AccelStruct == null)
@@ -453,23 +507,32 @@ class ValidatedDevice : IDevice
 		mInner.DestroyBuffer(ref x);
 		x = .Invalid;
 	}
-	public void DestroyTexture(ref ITexture x)
+	public void DestroyTexture(ref TextureHandle x)
 	{
-		if (Untrack(mTextures, x, "DestroyTexture"))
-			mInner.DestroyTexture(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mTextures.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyTexture: stale or foreign texture handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyTexture(ref x);
+		x = .Invalid;
 	}
-	public void DestroyTextureView(ref ITextureView x)
+	public void DestroyTextureView(ref TextureViewHandle x)
 	{
-		if (Untrack(mTextureViews, x, "DestroyTextureView"))
-			mInner.DestroyTextureView(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mTextureViews.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyTextureView: stale or foreign texture view handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyTextureView(ref x);
+		x = .Invalid;
 	}
-	public void DestroySampler(ref ISampler x)
+	public void DestroySampler(ref SamplerHandle x)
 	{
-		if (Untrack(mSamplers, x, "DestroySampler"))
-			mInner.DestroySampler(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mSamplers.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroySampler: stale or foreign sampler handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroySampler(ref x);
+		x = .Invalid;
 	}
 	public void DestroyShaderModule(ref IShaderModule x)
 	{
@@ -638,11 +701,13 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.Destroy: already destroyed");
 			return;
 		}
-		if (mBuffers.Count > 0)
+		for (let handles in ITrackedHandles[4](mBuffers, mTextures, mTextureViews, mSamplers))
 		{
-			ValidationLog.Warn(scope $"Device destroyed with {mBuffers.Count} live Buffer(s)");
-			for (int i < mBuffers.Count)
-				ValidationLog.Warn(scope $"  live Buffer: {mBuffers.LabelAt(i)}");
+			if (handles.Count == 0)
+				continue;
+			ValidationLog.Warn(scope $"Device destroyed with {handles.Count} live {handles.Name}(s)");
+			for (int i < handles.Count)
+				ValidationLog.Warn(scope $"  live {handles.Name}: {handles.LabelAt(i)}");
 		}
 		for (let tracker in mTracked)
 		{
@@ -659,8 +724,11 @@ class ValidatedDevice : IDevice
 
 	public int LiveCount(StringView kind)
 	{
-		if (kind == "Buffer")
-			return mBuffers.Count;
+		for (let handles in ITrackedHandles[4](mBuffers, mTextures, mTextureViews, mSamplers))
+		{
+			if (handles.Name == kind)
+				return handles.Count;
+		}
 		for (let tracker in mTracked)
 		{
 			if (tracker.Name == kind)

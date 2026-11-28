@@ -36,8 +36,8 @@ class SsgiPass
 
 	private struct ViewHistory
 	{
-		public ITexture[2] Textures;
-		public ITextureView[2] Views;
+		public TextureHandle[2] Textures;
+		public TextureViewHandle[2] Views;
 		public ResourceState[2] States;
 		public uint32 Width;
 		public uint32 Height;
@@ -48,8 +48,8 @@ class SsgiPass
 	private struct Entry
 	{
 		public IBindGroup BindGroup;
-		public ITextureView Depth;
-		public ITextureView Normal;
+		public TextureViewHandle Depth;
+		public TextureViewHandle Normal;
 		public uint64 Generation;
 	}
 
@@ -62,7 +62,7 @@ class SsgiPass
 	private struct BlurEntry
 	{
 		public IBindGroup BindGroup;
-		public ITextureView Depth;
+		public TextureViewHandle Depth;
 		public uint64 Generation;
 	}
 
@@ -93,14 +93,14 @@ class SsgiPass
 	private uint64 mPipelineShaderVersion = 0;
 
 	/// Point, for the depth and the reconstruction; linear, for the radiance gather.
-	private ISampler mSampler = null;
-	private ISampler mLinearSampler = null;
+	private SamplerHandle mSampler = .Invalid;
+	private SamplerHandle mLinearSampler = .Invalid;
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewHistory> mViews = new .() ~ delete _;
 	private Dictionary<int, Entry> mBindGroups = new .() ~ delete _;
-	private Dictionary<int, DownEntry> mDownBindGroups = new .() ~ delete _;
-	private Dictionary<int, BlurEntry> mBlurBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, DownEntry> mDownBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, BlurEntry> mBlurBindGroups = new .() ~ delete _;
 	/// The resolve's groups, one per history view being read, rebuilt when ANY of its inputs
 	/// (the filtered bounce, velocity, HDR, albedo, normal, and the SH sky with its context's
 	/// generation) is a different one.
@@ -694,7 +694,7 @@ class SsgiPass
 
 	private bool EnsureHistory(ref ViewHistory history, uint32 width, uint32 height)
 	{
-		if ((history.Textures[0] != null) && (history.Width == width) && (history.Height == height))
+		if ((history.Textures[0].IsValid) && (history.Width == width) && (history.Height == height))
 			return true;
 
 		DestroyHistory(ref history);
@@ -739,9 +739,9 @@ class SsgiPass
 	{
 		for (int i < 2)
 		{
-			if (history.Views[i] != null)
+			if (history.Views[i].IsValid)
 				mDevice.DestroyTextureView(ref history.Views[i]);
-			if (history.Textures[i] != null)
+			if (history.Textures[i].IsValid)
 				mDevice.DestroyTexture(ref history.Textures[i]);
 		}
 
@@ -781,12 +781,12 @@ class SsgiPass
 		}
 	}
 
-	private IBindGroup EnsureDownBindGroup(ITextureView hdr, uint64 generation)
+	private IBindGroup EnsureDownBindGroup(TextureViewHandle hdr, uint64 generation)
 	{
-		if (hdr == null)
+		if (!hdr.IsValid)
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(hdr);
+		let key = hdr;
 		if (mDownBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.BindGroup != null))
@@ -812,10 +812,10 @@ class SsgiPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureBindGroup(ITextureView scene, ITextureView depth, ITextureView normal,
+	private IBindGroup EnsureBindGroup(TextureViewHandle scene, TextureViewHandle depth, TextureViewHandle normal,
 		uint64 generation)
 	{
-		if ((scene == null) || (depth == null) || (normal == null))
+		if ((!scene.IsValid) || (!depth.IsValid) || (!normal.IsValid))
 			return null;
 
 		let key = (int)(void*)Internal.UnsafeCastToPtr(scene);
@@ -851,13 +851,13 @@ class SsgiPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureBlurBindGroup(ITextureView bounce, ITextureView depth,
+	private IBindGroup EnsureBlurBindGroup(TextureViewHandle bounce, TextureViewHandle depth,
 		uint64 generation)
 	{
-		if ((bounce == null) || (depth == null))
+		if ((!bounce.IsValid) || (!depth.IsValid))
 			return null;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(bounce);
+		let key = bounce;
 		if (mBlurBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Depth == depth)
@@ -888,10 +888,10 @@ class SsgiPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureResolveBindGroup(BindGroupCache<5> cache, ITextureView historyPrevious,
+	private IBindGroup EnsureResolveBindGroup(BindGroupCache<5> cache, TextureViewHandle historyPrevious,
 		BindGroupInputs<5> inputs)
 	{
-		if ((historyPrevious == null) || !inputs.Complete)
+		if ((!historyPrevious.IsValid) || !inputs.Complete)
 			return null;
 
 		if (let cached = cache.Find(historyPrevious, inputs, var stale))
@@ -982,9 +982,9 @@ class SsgiPass
 			mDevice.DestroyPipelineLayout(ref mBlurPipelineLayout);
 		if (mResolvePipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mResolvePipelineLayout);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLinearSampler != null)
+		if (mLinearSampler.IsValid)
 			mDevice.DestroySampler(ref mLinearSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

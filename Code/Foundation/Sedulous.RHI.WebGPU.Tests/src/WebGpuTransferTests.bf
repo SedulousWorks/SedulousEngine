@@ -43,7 +43,7 @@ class WebGpuTransferTests
 		texDesc.Height = 4;
 		texDesc.Usage = .CopyDst | .CopySrc;
 		var texture = device.CreateTexture(texDesc).GetValueOrDefault();
-		Test.Assert(texture != null);
+		Test.Assert(texture.IsValid);
 
 		uint8[4 * 4 * 4] texels = .();
 		for (int i = 0; i < texels.Count; i++)
@@ -193,7 +193,7 @@ class WebGpuTransferTests
 		desc.MipLevelCount = 5; // 16, 8, 4, 2, 1
 		desc.Usage = .CopyDst | .Sampled;
 		var texture = device.CreateTexture(desc).GetValueOrDefault();
-		Test.Assert(texture != null);
+		Test.Assert(texture.IsValid);
 
 		// Each level as the texture resource lays it out: texel extent, block row pitch and
 		// count.
@@ -247,7 +247,7 @@ class WebGpuTransferTests
 		desc.MipLevelCount = 5; // 18x10, 9x5, 4x2, 2x1, 1x1
 		desc.Usage = .CopyDst | .Sampled;
 		var texture = device.CreateTexture(desc).GetValueOrDefault();
-		Test.Assert(texture != null);
+		Test.Assert(texture.IsValid);
 
 		uint8[20 * 12] blocks = .();
 		for (int i < blocks.Count)

@@ -43,11 +43,11 @@ abstract class Renderer
 	/// This frame's directional shadow map, with the generation the shadow system bumps when
 	/// it recreates the texture, so a bind group cache invalidates rather than holding a view
 	/// whose address came back around.
-	public virtual void SetShadowMap(ITextureView shadowMap, uint64 generation) {}
+	public virtual void SetShadowMap(TextureViewHandle shadowMap, uint64 generation) {}
 
 	/// This frame's local light atlas, under the same contract. The pass count is how many
 	/// atlas passes will re-emit this renderer's casters, so it can size its rings for them.
-	public virtual void SetShadowAtlas(ITextureView atlas, uint64 generation, uint32 passCount) {}
+	public virtual void SetShadowAtlas(TextureViewHandle atlas, uint64 generation, uint32 passCount) {}
 
 	/// How many probe capture faces will re-emit this renderer's draws, each being a forward
 	/// pass of its own.
@@ -78,7 +78,7 @@ abstract class Renderer
 	public virtual void SetSceneLights(uint32 lights) {}
 
 	/// This frame's probes: the prefiltered cube array, the metadata, and how many are active.
-	public virtual void SetProbes(ITextureView cubeArray, BufferHandle probeBuffer, uint32 count) {}
+	public virtual void SetProbes(TextureViewHandle cubeArray, BufferHandle probeBuffer, uint32 count) {}
 
 	/// This frame's local shadow entries, for a renderer that binds them.
 	public virtual void UploadLocalShadows(Span<GpuLocalShadow> shadows, uint32 frameIndex) {}

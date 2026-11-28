@@ -9,17 +9,18 @@ namespace Sedulous.RHI.Vulkan;
 class VulkanTextureView : ITextureView
 {
 	private TextureViewDesc mDesc;
-	private ITexture mTexture;
+	/// By handle: a view outlives its texture's destroy without pointing at freed memory.
+	private TextureHandle mTexture;
 	private VkImageView mImageView;
-	private readonly uint64 mUniqueId = TextureViewIds.Next();
 
 	private uint32 mWidth;
 	private uint32 mHeight;
 	private TextureFormat mFormat;
 
 	public TextureViewDesc Desc => mDesc;
-	public ITexture Texture => mTexture;
-	public uint64 UniqueId => mUniqueId;
+	/// The device's Describe answers this.
+	public TextureViewDesc* DescPtr => &mDesc;
+	public TextureHandle Texture => mTexture;
 	public VkImageView Handle => mImageView;
 
 	/// The view's BASE MIP extent, which is not the texture's own size.
@@ -27,10 +28,12 @@ class VulkanTextureView : ITextureView
 	public uint32 Height => mHeight;
 	public TextureFormat Format => mFormat;
 
-	public Result<void> Initialize(VkDevice device, VulkanTexture texture, TextureViewDesc desc)
+	/// `texture` is the object `handle` names, read here for the image and its size; only the
+	/// handle is kept.
+	public Result<void> Initialize(VkDevice device, VulkanTexture texture, TextureHandle handle, TextureViewDesc desc)
 	{
 		mDesc = desc;
-		mTexture = texture;
+		mTexture = handle;
 
 		// The extent of the mip this view STARTS at, halved per level, not the texture's
 		// mip zero size. A render pass takes its render area from these, so a stale mip

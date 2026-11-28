@@ -21,8 +21,8 @@ class BlitSample : SampleApp
 	private BufferHandle mVertexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
-	private ITexture mOffscreenTexture = null;
-	private ITextureView mOffscreenView = null;
+	private TextureHandle mOffscreenTexture = .Invalid;
+	private TextureViewHandle mOffscreenView = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -212,8 +212,8 @@ class BlitSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mOffscreenView != null) mDevice.DestroyTextureView(ref mOffscreenView);
-		if (mOffscreenTexture != null) mDevice.DestroyTexture(ref mOffscreenTexture);
+		if (mOffscreenView.IsValid) mDevice.DestroyTextureView(ref mOffscreenView);
+		if (mOffscreenTexture.IsValid) mDevice.DestroyTexture(ref mOffscreenTexture);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);

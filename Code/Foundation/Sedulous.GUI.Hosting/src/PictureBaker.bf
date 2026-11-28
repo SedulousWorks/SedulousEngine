@@ -71,16 +71,16 @@ class GpuPictureBaker : IPictureBaker
 		public uint32 Height = 0;
 		public uint64 LastAsked = 0;
 		public ImageDataRef Key = null ~ delete _; // what the GUI's renderer knows the texture by
-		public ITexture Texture = null;
-		public ITextureView View = null; // set once drawn
+		public TextureHandle Texture = .Invalid;
+		public TextureViewHandle View = .Invalid; // set once drawn
 	}
 
 	private class AtlasPage
 	{
 		public ShelfPacker Packer = new .(cAtlasPageSize, cAtlasPageSize) ~ delete _;
 		public ImageDataRef Key = new .(cAtlasPageSize, cAtlasPageSize) ~ delete _; // what the GUI's renderer knows the page by
-		public ITexture Texture = null;
-		public ITextureView View = null;
+		public TextureHandle Texture = .Invalid;
+		public TextureViewHandle View = .Invalid;
 		public bool Clear = true; // drawn into next with the page cleared first (new, or packed anew)
 	}
 
@@ -171,12 +171,12 @@ class GpuPictureBaker : IPictureBaker
 		mTargets.Add(target);
 		for (let entry in mEntries)
 		{
-			if (entry.View != null)
+			if (entry.View.IsValid)
 				target.RegisterExternalTexture(entry.Key, entry.View);
 		}
 		for (let page in mPages)
 		{
-			if (page.View != null)
+			if (page.View.IsValid)
 				target.RegisterExternalTexture(page.Key, page.View);
 		}
 	}
@@ -190,12 +190,12 @@ class GpuPictureBaker : IPictureBaker
 				continue;
 			for (let entry in mEntries)
 			{
-				if (entry.View != null)
+				if (entry.View.IsValid)
 					target.UnregisterExternalTexture(entry.Key);
 			}
 			for (let page in mPages)
 			{
-				if (page.View != null)
+				if (page.View.IsValid)
 					target.UnregisterExternalTexture(page.Key);
 			}
 			mTargets.RemoveAt(i);
@@ -210,7 +210,7 @@ class GpuPictureBaker : IPictureBaker
 			if ((entry.Document == document) && (entry.Width == width) && (entry.Height == height))
 			{
 				entry.LastAsked = mFrame;
-				return (entry.View != null) ? entry.Key : null;
+				return (entry.View.IsValid) ? entry.Key : null;
 			}
 		}
 		let entry = new Entry();
@@ -286,7 +286,7 @@ class GpuPictureBaker : IPictureBaker
 		bool baked = false;
 		for (let entry in mEntries)
 		{
-			if ((entry.View != null) || !mRenderer.IsInitialized)
+			if ((entry.View.IsValid) || !mRenderer.IsInitialized)
 				continue;
 			Begin(frameIndex, ref begun);
 			baked = Bake(encoder, frameIndex, entry) || baked;
@@ -375,7 +375,7 @@ class GpuPictureBaker : IPictureBaker
 	private bool BakePage(ICommandEncoder encoder, int32 frameIndex, int index)
 	{
 		let page = mPages[index];
-		let fresh = page.Texture == null;
+		let fresh = !page.Texture.IsValid;
 		if (fresh)
 		{
 			var desc = TextureDesc();
@@ -388,9 +388,9 @@ class GpuPictureBaker : IPictureBaker
 			desc.Label = "picture atlas";
 			if (mDevice.CreateTexture(desc) case .Ok(let texture))
 				page.Texture = texture;
-			if ((page.Texture != null) && (mDevice.CreateTextureView(page.Texture, .()) case .Ok(let view)))
+			if ((page.Texture.IsValid) && (mDevice.CreateTextureView(page.Texture, .()) case .Ok(let view)))
 				page.View = view;
-			if (page.View == null)
+			if (!page.View.IsValid)
 			{
 				Release(page);
 				return false;
@@ -442,17 +442,17 @@ class GpuPictureBaker : IPictureBaker
 
 	private void Release(AtlasPage page)
 	{
-		if (page.View != null)
+		if (page.View.IsValid)
 		{
 			for (let target in mTargets)
 				target.UnregisterExternalTexture(page.Key);
 			mDevice.DestroyTextureView(ref page.View);
-			page.View = null;
+			page.View = .Invalid;
 		}
-		if (page.Texture != null)
+		if (page.Texture.IsValid)
 		{
 			mDevice.DestroyTexture(ref page.Texture);
-			page.Texture = null;
+			page.Texture = .Invalid;
 		}
 	}
 
@@ -468,9 +468,9 @@ class GpuPictureBaker : IPictureBaker
 		desc.Label = "picture bake";
 		if (mDevice.CreateTexture(desc) case .Ok(let texture))
 			entry.Texture = texture;
-		if ((entry.Texture != null) && (mDevice.CreateTextureView(entry.Texture, .()) case .Ok(let view)))
+		if ((entry.Texture.IsValid) && (mDevice.CreateTextureView(entry.Texture, .()) case .Ok(let view)))
 			entry.View = view;
-		if (entry.View == null)
+		if (!entry.View.IsValid)
 		{
 			Release(entry);
 			return false;
@@ -501,17 +501,17 @@ class GpuPictureBaker : IPictureBaker
 
 	private void Release(Entry entry)
 	{
-		if (entry.View != null)
+		if (entry.View.IsValid)
 		{
 			for (let target in mTargets)
 				target.UnregisterExternalTexture(entry.Key);
 			mDevice.DestroyTextureView(ref entry.View);
-			entry.View = null;
+			entry.View = .Invalid;
 		}
-		if (entry.Texture != null)
+		if (entry.Texture.IsValid)
 		{
 			mDevice.DestroyTexture(ref entry.Texture);
-			entry.Texture = null;
+			entry.Texture = .Invalid;
 		}
 	}
 }

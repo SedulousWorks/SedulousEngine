@@ -334,7 +334,7 @@ class GuiComponentSyncTests
 		engine.Gui.RenderTextures(encoder, 0);
 		Test.Assert(engine.Gui.TextureCount == 1);
 		let c = canvases.Get(screen);
-		Test.Assert(c.RenderTextureView != null);
+		Test.Assert(c.RenderTextureView.IsValid);
 		Test.Assert(sprites.Get(screen).Texture === c.RenderTextureView);
 		Test.Assert(Near(c.RenderRoot.ViewportSize.X, 128.0f));
 		let passes = device.Counters().RenderPasses;
@@ -348,7 +348,7 @@ class GuiComponentSyncTests
 		Test.Assert(root.FindElement("monitor") != null);
 		engine.Gui.RenderTextures(encoder, 1);
 		Test.Assert(engine.Gui.TextureCount == 0);
-		Test.Assert(sprites.Get(screen).Texture == null);
+		Test.Assert(!sprites.Get(screen).Texture.IsValid);
 
 		// Into a texture again, then despawned: the texture goes.
 		canvases.Get(screen).RenderMode = .RenderTexture;
@@ -400,7 +400,7 @@ class GuiComponentSyncTests
 		let c = panels.Get(kiosk);
 		let sprite = sprites.Get(kiosk);
 		Test.Assert(sprite != null, "added for it");
-		Test.Assert(c.RenderTextureView != null);
+		Test.Assert(c.RenderTextureView.IsValid);
 		Test.Assert(sprite.Texture === c.RenderTextureView);
 		Test.Assert(sprite.Orientation == .EntityOriented);
 		Test.Assert(sprite.PostTonemap);

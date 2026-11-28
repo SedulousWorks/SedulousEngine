@@ -40,6 +40,7 @@ struct Handle<TTag> : IHashable, IEquatable<Handle<TTag>>
 	public uint32 Count => Generation & HandlePoolIds.cCountMask;
 
 	public bool Equals(Self other) => (Index == other.Index) && (Generation == other.Generation);
+	[Commutable]
 	public static bool operator ==(Self a, Self b) => a.Equals(b);
 	public int GetHashCode() => (int)(((uint64)Generation << 32) | Index);
 }

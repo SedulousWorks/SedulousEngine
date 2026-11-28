@@ -11,8 +11,8 @@ namespace Sedulous.RHI.WebGPU;
 /// A render pass.
 sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 {
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public WebGpuTables Tables;
 	/// How many bundles go per execute call. Batched rather than one at a time, and
 	/// flushed when full, so a long list costs a bounded number of calls.
 	private const int cBundleBatch = 16;
@@ -79,7 +79,7 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset = 0)
 	{
-		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
+		let wgpuBuffer = WebGpuTables.LookUp(Tables, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -89,7 +89,7 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset = 0)
 	{
-		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
+		let wgpuBuffer = WebGpuTables.LookUp(Tables, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -161,7 +161,7 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
-		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
+		let wgpuBuffer = WebGpuTables.LookUp(Tables, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -177,7 +177,7 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
-		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
+		let wgpuBuffer = WebGpuTables.LookUp(Tables, buffer);
 		if (wgpuBuffer == null)
 			return;
 

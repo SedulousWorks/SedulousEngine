@@ -9,12 +9,12 @@ namespace Sedulous.Engine.Terrain;
 struct PaletteGpu
 {
 	/// The ALBEDO array, one slice per palette layer.
-	public ITextureView ArrayView = null;
-	public ITextureView NormalArrayView = null;
-	public ITextureView OrmArrayView = null;
-	public ITextureView HeightArrayView = null;
+	public TextureViewHandle ArrayView = .Invalid;
+	public TextureViewHandle NormalArrayView = .Invalid;
+	public TextureViewHandle OrmArrayView = .Invalid;
+	public TextureViewHandle HeightArrayView = .Invalid;
 	/// A coverage mask. Null means every layer is opaque.
-	public ITextureView MaskArrayView = null;
+	public TextureViewHandle MaskArrayView = .Invalid;
 
 	/// One tile scale per palette layer. The BASE tile rides the view's own constants, so
 	/// editing it never rebuilds this buffer.

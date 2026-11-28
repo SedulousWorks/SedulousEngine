@@ -172,7 +172,7 @@ class SandboxApp : DefaultApplication
 		let render = host.Subsystems.GetSubsystem<RenderSubsystem>();
 		let graphics = host.Graphics;
 		if ((mScene == null) || (render == null) || !render.IsReady || (graphics == null)
-			|| (graphics.Raw == null) || (frame.Encoder == null) || (frame.Backbuffer == null)
+			|| (graphics.Raw == null) || (frame.Encoder == null) || (!frame.Backbuffer.IsValid)
 			|| (frame.Window == null))
 		{
 			return;
@@ -429,7 +429,7 @@ class SandboxApp : DefaultApplication
 			return;
 
 		mCutout = new CutoutTexture(device);
-		if (mCutout.View == null)
+		if (!mCutout.View.IsValid)
 			return;
 
 		let material = Track(MaterialPresets.CreatePbr("lit", .(0.95f, 0.8f, 0.3f, 1.0f), 0.0f,
@@ -817,7 +817,7 @@ class SandboxApp : DefaultApplication
 	/// modes are comparable by flying round them.
 	private void SpawnSpriteDemo()
 	{
-		if ((mLogo == null) || (mLogo.View == null))
+		if ((mLogo == null) || (!mLogo.View.IsValid))
 			return;
 
 		let sprites = mScene.GetSystem<SpriteComponentManager>();
@@ -856,7 +856,7 @@ class SandboxApp : DefaultApplication
 	/// points straight down, which is the direction a decal sprays along.
 	private void SpawnDecalDemo()
 	{
-		if ((mLogo == null) || (mLogo.View == null))
+		if ((mLogo == null) || (!mLogo.View.IsValid))
 			return;
 
 		let decals = mScene.GetSystem<DecalComponentManager>();

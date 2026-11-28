@@ -55,9 +55,9 @@ struct GuiWorldPanelComponent : ISerializable, IComponentResources
 	public GuiStyleSheet SheetFrom = null;
 	/// The subsystem's, and null until first drawn.
 	[Hidden]
-	public ITexture RenderTexture = null;
+	public TextureHandle RenderTexture = .Invalid;
 	[Hidden]
-	public ITextureView RenderTextureView = null;
+	public TextureViewHandle RenderTextureView = .Invalid;
 
 	public this() {}
 

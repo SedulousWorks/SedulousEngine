@@ -19,10 +19,10 @@ class VGPassTargets
 
 	/// BORROWED.
 	private IDevice mDevice = null;
-	private ITexture mColor = null;
-	private ITextureView mColorView = null;
-	private ITexture mStencil = null;
-	private ITextureView mStencilView = null;
+	private TextureHandle mColor = .Invalid;
+	private TextureViewHandle mColorView = .Invalid;
+	private TextureHandle mStencil = .Invalid;
+	private TextureViewHandle mStencilView = .Invalid;
 	private TextureFormat mColorFormat = .Undefined;
 	private TextureFormat mStencilFormat = .Undefined;
 	private uint32 mSamples = DefaultSamples;
@@ -91,14 +91,14 @@ class VGPassTargets
 
 		if (mDevice.CreateTexture(colorDesc) case .Ok(let color))
 			mColor = color;
-		if ((mColor != null) && (mDevice.CreateTexture(stencilDesc) case .Ok(let stencil)))
+		if ((mColor.IsValid) && (mDevice.CreateTexture(stencilDesc) case .Ok(let stencil)))
 			mStencil = stencil;
-		if ((mStencil != null) && (mDevice.CreateTextureView(mColor, .()) case .Ok(let colorView)))
+		if ((mStencil.IsValid) && (mDevice.CreateTextureView(mColor, .()) case .Ok(let colorView)))
 			mColorView = colorView;
-		if ((mColorView != null) && (mDevice.CreateTextureView(mStencil, .()) case .Ok(let stencilView)))
+		if ((mColorView.IsValid) && (mDevice.CreateTextureView(mStencil, .()) case .Ok(let stencilView)))
 			mStencilView = stencilView;
 
-		if (mStencilView == null)
+		if (!mStencilView.IsValid)
 		{
 			ReleaseTargets();
 			return false;
@@ -113,14 +113,14 @@ class VGPassTargets
 	/// Whether the targets exist at another size (a resize is due; the host waits for the GPU
 	/// to finish with them first). A zero size, a minimised window, keeps them.
 	public bool NeedsResize(uint32 width, uint32 height) =>
-		(mColorView != null) && (width != 0) && (height != 0) && ((width != mWidth) || (height != mHeight));
+		(mColorView.IsValid) && (width != 0) && (height != 0) && ((width != mWidth) || (height != mHeight));
 
 	/// Recreates the targets when the size changed. Call outside an open frame, after the GPU
 	/// is done with the old ones. False when the targets are off: a window whose first
 	/// creation failed has a renderer configured for the plain pass, and stays on it.
 	public bool Resize(uint32 width, uint32 height)
 	{
-		if (mColorView == null)
+		if (!mColorView.IsValid)
 			return false;
 		if ((width == mWidth) && (height == mHeight))
 			return true;
@@ -137,20 +137,20 @@ class VGPassTargets
 	/// for a host whose frames in flight may still draw into them (it destroys them once those
 	/// frames are done). Each texture goes before its view. Afterwards the targets are as after
 	/// Destroy.
-	public void Retire(delegate void(ITexture texture) retireTexture, delegate void(ITextureView view) retireView)
+	public void Retire(delegate void(TextureHandle texture) retireTexture, delegate void(TextureViewHandle view) retireView)
 	{
-		if (mColor != null)
+		if (mColor.IsValid)
 			retireTexture(mColor);
-		if (mColorView != null)
+		if (mColorView.IsValid)
 			retireView(mColorView);
-		if (mStencil != null)
+		if (mStencil.IsValid)
 			retireTexture(mStencil);
-		if (mStencilView != null)
+		if (mStencilView.IsValid)
 			retireView(mStencilView);
-		mColor = null;
-		mColorView = null;
-		mStencil = null;
-		mStencilView = null;
+		mColor = .Invalid;
+		mColorView = .Invalid;
+		mStencil = .Invalid;
+		mStencilView = .Invalid;
 		Destroy();
 	}
 
@@ -158,7 +158,7 @@ class VGPassTargets
 	/// resize recreates them outside any open frame, so a frame arriving mid-resize falls back
 	/// rather than drawing into a stale target.
 	public bool Matches(uint32 width, uint32 height) =>
-		(mColorView != null) && (mWidth == width) && (mHeight == height);
+		(mColorView.IsValid) && (mWidth == width) && (mHeight == height);
 
 	/// Transitions both targets for a fresh pass and describes it: the multisampled colour
 	/// cleared and resolved into the resolve target, the stencil cleared to nought as
@@ -166,7 +166,7 @@ class VGPassTargets
 	///
 	/// From Undefined every frame: both are fully cleared, so their old contents are
 	/// discardable.
-	public RenderPassDesc BeginPass(ICommandEncoder encoder, ITextureView resolveTarget, ClearColor clear,
+	public RenderPassDesc BeginPass(ICommandEncoder encoder, TextureViewHandle resolveTarget, ClearColor clear,
 		StringView label = "VG (msaa+stencil)")
 	{
 		encoder.TransitionTexture(mColor, .Undefined, .RenderTarget);
@@ -199,19 +199,19 @@ class VGPassTargets
 	{
 		if (mDevice != null)
 		{
-			if (mColorView != null)
+			if (mColorView.IsValid)
 				mDevice.DestroyTextureView(ref mColorView);
-			if (mColor != null)
+			if (mColor.IsValid)
 				mDevice.DestroyTexture(ref mColor);
-			if (mStencilView != null)
+			if (mStencilView.IsValid)
 				mDevice.DestroyTextureView(ref mStencilView);
-			if (mStencil != null)
+			if (mStencil.IsValid)
 				mDevice.DestroyTexture(ref mStencil);
 		}
-		mColorView = null;
-		mColor = null;
-		mStencilView = null;
-		mStencil = null;
+		mColorView = .Invalid;
+		mColor = .Invalid;
+		mStencilView = .Invalid;
+		mStencil = .Invalid;
 		mWidth = 0;
 		mHeight = 0;
 	}

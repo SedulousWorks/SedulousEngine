@@ -141,7 +141,7 @@ class TerrainHoledMeshCache
 		{
 			for (uint32 lod = 0; lod <= TerrainMesh.MaxChunkLod; lod++)
 			{
-				if (mesh.IndexBuffers[lod] == null)
+				if (!mesh.IndexBuffers[lod].IsValid)
 					continue;
 
 				if (mRetire != null)

@@ -19,8 +19,8 @@ class TaaPass
 	/// One view's pair, and which of them is next to be written.
 	private struct ViewHistory
 	{
-		public ITexture[2] Textures;
-		public ITextureView[2] Views;
+		public TextureHandle[2] Textures;
+		public TextureViewHandle[2] Views;
 		public ResourceState[2] States;
 		public uint32 Width;
 		public uint32 Height;
@@ -39,8 +39,8 @@ class TaaPass
 	private IRenderPipeline mPipeline = null;
 	private uint64 mPipelineShaderVersion = 0;
 
-	private ISampler mPointSampler = null;
-	private ISampler mLinearSampler = null;
+	private SamplerHandle mPointSampler = .Invalid;
+	private SamplerHandle mLinearSampler = .Invalid;
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewHistory> mViews = new .() ~ delete _;
@@ -218,7 +218,7 @@ class TaaPass
 		return resolved;
 	}
 
-	private Result<ISampler> MakeSampler(FilterMode filter)
+	private Result<SamplerHandle> MakeSampler(FilterMode filter)
 	{
 		var desc = SamplerDesc();
 		desc.MinFilter = filter;
@@ -236,7 +236,7 @@ class TaaPass
 	/// A view's pair of history targets, recreated when the size changes.
 	private bool EnsureHistory(ref ViewHistory history, uint32 width, uint32 height)
 	{
-		if ((history.Textures[0] != null) && (history.Width == width) && (history.Height == height))
+		if ((history.Textures[0].IsValid) && (history.Width == width) && (history.Height == height))
 			return true;
 
 		DestroyHistory(ref history);
@@ -285,9 +285,9 @@ class TaaPass
 	{
 		for (int i < 2)
 		{
-			if (history.Views[i] != null)
+			if (history.Views[i].IsValid)
 				mDevice.DestroyTextureView(ref history.Views[i]);
-			if (history.Textures[i] != null)
+			if (history.Textures[i].IsValid)
 				mDevice.DestroyTexture(ref history.Textures[i]);
 		}
 
@@ -326,9 +326,9 @@ class TaaPass
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(ITextureView historyPrevious, BindGroupInputs<3> inputs)
+	private IBindGroup EnsureBindGroup(TextureViewHandle historyPrevious, BindGroupInputs<3> inputs)
 	{
-		if ((historyPrevious == null) || !inputs.Complete)
+		if ((!historyPrevious.IsValid) || !inputs.Complete)
 			return null;
 
 		if (let cached = mBindGroups.Find(historyPrevious, inputs, var stale))
@@ -369,9 +369,9 @@ class TaaPass
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mPointSampler != null)
+		if (mPointSampler.IsValid)
 			mDevice.DestroySampler(ref mPointSampler);
-		if (mLinearSampler != null)
+		if (mLinearSampler.IsValid)
 			mDevice.DestroySampler(ref mLinearSampler);
 		if (mLayout != null)
 			mDevice.DestroyBindGroupLayout(ref mLayout);

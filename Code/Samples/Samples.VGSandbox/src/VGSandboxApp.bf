@@ -31,10 +31,10 @@ class VGSandboxApp : SampleApp
 	private IShaderModule mConicGradientFragmentShader;
 	private IShaderModule mBoxShadowFragmentShader;
 
-	private ITexture mMultisampleColor = null;
-	private ITextureView mMultisampleColorView = null;
-	private ITexture mDepthStencil = null;
-	private ITextureView mDepthStencilView = null;
+	private TextureHandle mMultisampleColor = .Invalid;
+	private TextureViewHandle mMultisampleColorView = .Invalid;
+	private TextureHandle mDepthStencil = .Invalid;
+	private TextureViewHandle mDepthStencilView = .Invalid;
 	/// Whether the renderer was brought up with multisampling and a stencil.
 	private bool mQuality = false;
 
@@ -124,7 +124,7 @@ class VGSandboxApp : SampleApp
 			mFence.Wait(mFenceValue);
 		// A failed recreate leaves no four sample target, and the pipelines cannot draw a
 		// single sampled pass.
-		if (mQuality && (mMultisampleColorView == null))
+		if (mQuality && (!mMultisampleColorView.IsValid))
 			return;
 		if (mSwapChain.AcquireNextImage() case .Err)
 			return;
@@ -143,7 +143,7 @@ class VGSandboxApp : SampleApp
 		// The offscreen attachments need the same explicit transitions the swap chain gets:
 		// the backend does not transition a pass's attachments on its own. From Undefined
 		// every frame, because both are fully cleared and the old contents are discardable.
-		if (mMultisampleColor != null)
+		if (mMultisampleColor.IsValid)
 		{
 			encoder.TransitionTexture(mMultisampleColor, .Undefined, .RenderTarget);
 			encoder.TransitionTexture(mDepthStencil, .Undefined, .DepthStencilWrite);
@@ -155,7 +155,7 @@ class VGSandboxApp : SampleApp
 		colorAttachment.ClearValue = .(0.19f, 0.19f, 0.21f, 1.0f);
 
 		var passDesc = RenderPassDesc();
-		if (mMultisampleColorView != null)
+		if (mMultisampleColorView.IsValid)
 		{
 			colorAttachment.View = mMultisampleColorView;
 			colorAttachment.ResolveTarget = mSwapChain.CurrentTextureView;
@@ -231,15 +231,15 @@ class VGSandboxApp : SampleApp
 
 	private void DestroyQualityTargets()
 	{
-		if (mMultisampleColorView != null) mDevice.DestroyTextureView(ref mMultisampleColorView);
-		if (mMultisampleColor != null) mDevice.DestroyTexture(ref mMultisampleColor);
-		if (mDepthStencilView != null) mDevice.DestroyTextureView(ref mDepthStencilView);
-		if (mDepthStencil != null) mDevice.DestroyTexture(ref mDepthStencil);
+		if (mMultisampleColorView.IsValid) mDevice.DestroyTextureView(ref mMultisampleColorView);
+		if (mMultisampleColor.IsValid) mDevice.DestroyTexture(ref mMultisampleColor);
+		if (mDepthStencilView.IsValid) mDevice.DestroyTextureView(ref mDepthStencilView);
+		if (mDepthStencil.IsValid) mDevice.DestroyTexture(ref mDepthStencil);
 
-		mMultisampleColorView = null;
-		mMultisampleColor = null;
-		mDepthStencilView = null;
-		mDepthStencil = null;
+		mMultisampleColorView = .Invalid;
+		mMultisampleColor = .Invalid;
+		mDepthStencilView = .Invalid;
+		mDepthStencil = .Invalid;
 	}
 
 	protected override void OnResize(uint32 width, uint32 height)

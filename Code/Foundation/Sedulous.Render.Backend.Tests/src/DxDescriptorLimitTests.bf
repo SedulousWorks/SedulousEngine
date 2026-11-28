@@ -50,7 +50,7 @@ class DxDescriptorLimitTests
 		Test.Assert(device.CreateBindGroupLayout(layoutDesc) case .Ok(var layout));
 
 		const int cGroups = 4097;
-		let views = scope List<ITextureView>();
+		let views = scope List<TextureViewHandle>();
 		let groups = scope List<IBindGroup>();
 		bool allMade = true;
 		for (int i < cGroups)

@@ -15,8 +15,8 @@ class CachedTexture
 	/// image and a new one at the same address are the same reference and different ids.
 	public uint64 SourceId = 0;
 
-	public ITexture GpuTexture;
-	public ITextureView View;
+	public TextureHandle GpuTexture;
+	public TextureViewHandle View;
 
 	/// Per frame and per spread, indexed as frame times the spread count plus the spread.
 	/// The spread picks the sampler, and the sampler lives in the bind group.

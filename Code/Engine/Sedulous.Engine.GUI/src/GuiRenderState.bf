@@ -63,24 +63,24 @@ class GuiRenderState
 		}
 		let queue = RetireQueue;
 		target.Pass.Retire(scope (texture) => queue.Retire(texture), scope (view) => queue.Retire(view));
-		if (target.Texture != null)
+		if (target.Texture.IsValid)
 			queue.Retire(target.Texture);
-		if (target.View != null)
+		if (target.View.IsValid)
 			queue.Retire(target.View);
-		target.Texture = null;
-		target.View = null;
+		target.Texture = .Invalid;
+		target.View = .Invalid;
 	}
 
 	/// `target`'s GPU objects let go; it stays, to be made again or deleted.
 	public void Release(GuiTextureTarget target)
 	{
 		target.Pass.Destroy();
-		if (target.View != null)
+		if (target.View.IsValid)
 			Device.DestroyTextureView(ref target.View);
-		if (target.Texture != null)
+		if (target.Texture.IsValid)
 			Device.DestroyTexture(ref target.Texture);
-		target.View = null;
-		target.Texture = null;
+		target.View = .Invalid;
+		target.Texture = .Invalid;
 	}
 
 	/// `root`'s texture at `width` x `height`, made or made again at that size (the old one
@@ -102,9 +102,9 @@ class GuiRenderState
 			Targets.Add(found);
 		}
 		found.Seen = true;
-		if ((found.Texture != null) && (found.Width == width) && (found.Height == height))
+		if ((found.Texture.IsValid) && (found.Width == width) && (found.Height == height))
 			return found;
-		if (found.Texture != null)
+		if (found.Texture.IsValid)
 		{
 			if (RetireQueue == null)
 				Device.WaitIdle();
@@ -112,7 +112,7 @@ class GuiRenderState
 		}
 		if (!(Device.CreateTexture(TextureDesc.RenderTarget(cTextureFormat, width, height, 1, "GUI texture")) case .Ok(let texture)))
 		{
-			found.Texture = null;
+			found.Texture = .Invalid;
 			return null;
 		}
 		found.Texture = texture;
@@ -121,8 +121,8 @@ class GuiRenderState
 		if (!(Device.CreateTextureView(found.Texture, viewDesc) case .Ok(let view)))
 		{
 			Device.DestroyTexture(ref found.Texture);
-			found.Texture = null;
-			found.View = null;
+			found.Texture = .Invalid;
+			found.View = .Invalid;
 			return null;
 		}
 		found.View = view;

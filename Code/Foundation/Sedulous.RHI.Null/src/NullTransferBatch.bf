@@ -16,7 +16,7 @@ class NullTransferBatch : ITransferBatch
 		Counters?.Transfer((uint64)data.Length);
 	}
 
-	public void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
+	public void WriteTexture(TextureHandle dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel, uint32 arrayLayer)
 	{
 		Counters?.Transfer((uint64)data.Length);

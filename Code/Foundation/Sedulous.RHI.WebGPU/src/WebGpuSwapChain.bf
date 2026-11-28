@@ -38,6 +38,13 @@ sealed class WebGpuSwapChain : ISwapChain
 	/// In AlternateViewFormat, when it is honoured.
 	private WebGpuTextureView mCurrentAlternateView;
 	private WGPUTexture mOwnedHandle = null;
+	/// The current image's handles: in the device's tables while the chain holds it, taken back
+	/// out (not retired) as it lets it go, since it is the chain's own.
+	private TextureHandle mCurrentTextureHandle;
+	private TextureViewHandle mCurrentViewHandle;
+	private TextureViewHandle mCurrentAlternateViewHandle;
+	/// The device's tables, BORROWED; set before Initialize.
+	public WebGpuTables Tables;
 
 	public TextureFormat Format => mFormat;
 	public uint32 Width => mWidth;
@@ -45,8 +52,8 @@ sealed class WebGpuSwapChain : ISwapChain
 	public uint32 BufferCount => mBufferCount;
 	public uint32 CurrentImageIndex => mFrameIndex % mBufferCount;
 
-	public ITexture CurrentTexture => mHaveImage ? mCurrentTexture : null;
-	public ITextureView CurrentTextureView => mHaveImage ? mCurrentView : null;
+	public TextureHandle CurrentTexture => mHaveImage ? mCurrentTextureHandle : .Invalid;
+	public TextureViewHandle CurrentTextureView => mHaveImage ? mCurrentViewHandle : .Invalid;
 
 	/// A canvas is presented as it stands; the browser turns the page, not its pixels.
 	public ContentRotation PreRotation => .None;
@@ -69,7 +76,7 @@ sealed class WebGpuSwapChain : ISwapChain
 		}
 	}
 
-	public ITextureView CurrentAlternateTextureView => mHaveImage ? mCurrentAlternateView : null;
+	public TextureViewHandle CurrentAlternateTextureView => mHaveImage ? mCurrentAlternateViewHandle : .Invalid;
 
 	public ~this()
 	{
@@ -134,6 +141,7 @@ sealed class WebGpuSwapChain : ISwapChain
 
 		mCurrentTexture = new WebGpuTexture();
 		mCurrentTexture.WrapExternal(surfaceTexture.texture, textureDesc);
+		mCurrentTextureHandle = Tables.Textures.Add(mCurrentTexture);
 		// Released at the next AcquireNextImage, or at Cleanup.
 		mOwnedHandle = surfaceTexture.texture;
 
@@ -141,10 +149,11 @@ sealed class WebGpuSwapChain : ISwapChain
 		viewDesc.Format = mFormat;
 
 		mCurrentView = new WebGpuTextureView();
-		if (mCurrentView.Initialize(surfaceTexture.texture, mCurrentTexture, viewDesc) case .Err)
+		if (mCurrentView.Initialize(surfaceTexture.texture, mCurrentTextureHandle, textureDesc, viewDesc) case .Err)
 		{
 			// DropCurrent releases whatever exists, so the borrow goes back even though the
 			// image never became current.
+			ForgetHandles();
 			DeleteAndNullify!(mCurrentView);
 			DeleteAndNullify!(mCurrentTexture);
 			DropCurrent();
@@ -155,8 +164,9 @@ sealed class WebGpuSwapChain : ISwapChain
 			TextureViewDesc alternateDesc = .();
 			alternateDesc.Format = AlternateViewFormat;
 			mCurrentAlternateView = new WebGpuTextureView();
-			if (mCurrentAlternateView.Initialize(surfaceTexture.texture, mCurrentTexture, alternateDesc) case .Err)
+			if (mCurrentAlternateView.Initialize(surfaceTexture.texture, mCurrentTextureHandle, textureDesc, alternateDesc) case .Err)
 			{
+				ForgetHandles();
 				DeleteAndNullify!(mCurrentAlternateView);
 				DeleteAndNullify!(mCurrentView);
 				DeleteAndNullify!(mCurrentTexture);
@@ -165,6 +175,9 @@ sealed class WebGpuSwapChain : ISwapChain
 			}
 		}
 
+		mCurrentViewHandle = Tables.Views.Add(mCurrentView);
+		if (mCurrentAlternateView != null)
+			mCurrentAlternateViewHandle = Tables.Views.Add(mCurrentAlternateView);
 		mHaveImage = true;
 		// From here until Present the canvas texture is LIVE, and a yield to the browser would
 		// expire it under the frame. See WebGpuApi.YieldToEventLoop.
@@ -510,8 +523,20 @@ sealed class WebGpuSwapChain : ISwapChain
 	///
 	/// The flag is only set once the per frame view has built, so an early exit keyed on it
 	/// strands the borrowed surface texture down any path that fails before then.
+	/// Takes the current image's handles back out of the device's tables: stale at once, the
+	/// objects the chain's to free.
+	private void ForgetHandles()
+	{
+		if (Tables == null)
+			return;
+		Tables.Views.Remove(ref mCurrentAlternateViewHandle);
+		Tables.Views.Remove(ref mCurrentViewHandle);
+		Tables.Textures.Remove(ref mCurrentTextureHandle);
+	}
+
 	private void DropCurrent()
 	{
+		ForgetHandles();
 		if (mHaveImage)
 		{
 			DeleteAndNullify!(mCurrentView);

@@ -36,12 +36,12 @@ class ValidatedTransferBatch : ITransferBatch
 		mInner.WriteBuffer(dst, dstOffset, data);
 	}
 
-	public void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
+	public void WriteTexture(TextureHandle dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel = 0, uint32 arrayLayer = 0)
 	{
 		if (Destroyed("WriteTexture"))
 			return;
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("TransferBatch.WriteTexture: dst is null");
 			return;

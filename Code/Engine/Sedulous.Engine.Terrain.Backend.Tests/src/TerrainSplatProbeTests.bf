@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.RHI;
 using Sedulous.Engine.Terrain;
 using Sedulous.Terrain.Resource;
 
@@ -76,8 +77,8 @@ class TerrainSplatProbeTests
 
 		let views = splatCache.GetOrCreate(fixture.Device, weights, weights.Version);
 		let gpu = paletteCache.GetOrCreate(fixture.Device, palette, scales);
-		Test.Assert(views.WeightView != null, scope $"{fixture.Kind}: the splat pair resolved");
-		Test.Assert(gpu.ArrayView != null, scope $"{fixture.Kind}: and the palette array");
+		Test.Assert(views.WeightView.IsValid, scope $"{fixture.Kind}: the splat pair resolved");
+		Test.Assert(gpu.ArrayView.IsValid, scope $"{fixture.Kind}: and the palette array");
 
 		let config = scope TerrainProbeConfig();
 		config.Terrain = grid;
@@ -160,7 +161,7 @@ class TerrainSplatProbeTests
 
 		let scales = scope float[](1000.0f);
 		let gpu = paletteCache.GetOrCreate(fixture.Device, palette, scales);
-		Test.Assert(gpu.ArrayView != null);
+		Test.Assert(gpu.ArrayView.IsValid);
 
 		let config = scope TerrainProbeConfig();
 		config.Terrain = grid;
@@ -417,7 +418,7 @@ class TerrainSplatProbeTests
 		let views = splatCache.GetOrCreate(fixture.Device, weights, weights.Version);
 		let gpu = paletteCache.GetOrCreate(fixture.Device, palette, scales);
 		if (pattern != .Off)
-			Test.Assert(gpu.MaskArrayView != null, "a masked palette builds the mask array");
+			Test.Assert(gpu.MaskArrayView.IsValid, "a masked palette builds the mask array");
 
 		let config = scope TerrainProbeConfig();
 		config.Terrain = grid;
@@ -428,7 +429,7 @@ class TerrainSplatProbeTests
 		config.TileScaleBuffer = gpu.TileScaleBuffer;
 		config.TileScaleGeneration = gpu.Generation;
 		config.PaletteCount = 1;
-		config.MaskArrayView = (pattern != .Off) ? gpu.MaskArrayView : null;
+		config.MaskArrayView = (pattern != .Off) ? gpu.MaskArrayView : TextureViewHandle.Invalid;
 
 		return TerrainProbeRenderer.Render(fixture, config);
 	}
@@ -515,7 +516,7 @@ class TerrainSplatProbeTests
 		let views = splatCache.GetOrCreate(fixture.Device, weights, weights.Version);
 		let gpu = paletteCache.GetOrCreate(fixture.Device, palette, scales);
 		if (bindHeight)
-			Test.Assert(gpu.HeightArrayView != null, "a palette with heights builds the array");
+			Test.Assert(gpu.HeightArrayView.IsValid, "a palette with heights builds the array");
 
 		let config = scope TerrainProbeConfig();
 		config.Terrain = grid;
@@ -525,7 +526,7 @@ class TerrainSplatProbeTests
 		config.TileScaleBuffer = gpu.TileScaleBuffer;
 		config.TileScaleGeneration = gpu.Generation;
 		config.PaletteCount = 2;
-		config.HeightArrayView = bindHeight ? gpu.HeightArrayView : null;
+		config.HeightArrayView = bindHeight ? gpu.HeightArrayView : TextureViewHandle.Invalid;
 		config.HeightBlendContrast = contrast;
 
 		return TerrainProbeRenderer.Render(fixture, config);
@@ -622,7 +623,7 @@ class TerrainSplatProbeTests
 		config.TileScaleBuffer = gpu.TileScaleBuffer;
 		config.TileScaleGeneration = gpu.Generation;
 		config.PaletteCount = 2;
-		config.MaskArrayView = maskUpper ? gpu.MaskArrayView : null;
+		config.MaskArrayView = maskUpper ? gpu.MaskArrayView : TextureViewHandle.Invalid;
 
 		return TerrainProbeRenderer.Render(fixture, config);
 	}
@@ -698,8 +699,8 @@ class TerrainSplatProbeTests
 		let scales = scope float[](1000.0f);
 		let views = splatCache.GetOrCreate(fixture.Device, weights, weights.Version);
 		let gpu = paletteCache.GetOrCreate(fixture.Device, palette, scales);
-		Test.Assert(gpu.NormalArrayView != null, "the normal array was built");
-		Test.Assert(gpu.OrmArrayView != null, "and the ORM array");
+		Test.Assert(gpu.NormalArrayView.IsValid, "the normal array was built");
+		Test.Assert(gpu.OrmArrayView.IsValid, "and the ORM array");
 
 		let config = scope TerrainProbeConfig();
 		config.Terrain = grid;

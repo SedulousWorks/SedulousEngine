@@ -195,7 +195,7 @@ class EncoderValidationTests
 
 		// As is recording after it.
 		fixture.Messages.Clear();
-		encoder.GenerateMipmaps(null);
+		encoder.GenerateMipmaps(.Invalid);
 		Test.Assert(fixture.Messages.HasError("already finished"));
 	}
 
@@ -264,15 +264,15 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasWarning("size is zero"));
 
 		fixture.Messages.Clear();
-		encoder.Blit(null, null);
+		encoder.Blit(.Invalid, .Invalid);
 		Test.Assert(fixture.Messages.HasError("Blit: src or dst is null"));
 
 		fixture.Messages.Clear();
-		encoder.GenerateMipmaps(null);
+		encoder.GenerateMipmaps(.Invalid);
 		Test.Assert(fixture.Messages.HasError("GenerateMipmaps: texture is null"));
 
 		fixture.Messages.Clear();
-		encoder.ResolveTexture(null, null);
+		encoder.ResolveTexture(.Invalid, .Invalid);
 		Test.Assert(fixture.Messages.HasError("ResolveTexture: src or dst is null"));
 
 		fixture.Messages.Clear();

@@ -43,11 +43,11 @@ struct FrameContext
 	/// This frame's pool, for a consumer that wants a second encoder.
 	public ICommandPool Pool = null;
 
-	public ITexture Backbuffer = null;
-	public ITextureView BackbufferView = null;
+	public TextureHandle Backbuffer = .Invalid;
+	public TextureViewHandle BackbufferView = .Invalid;
 	/// The backbuffer viewed in its sRGB or UNORM twin (the window's swap chain asks for it);
 	/// null where the device or surface could not. VG's Encoded blend space draws through it.
-	public ITextureView BackbufferAlternateView = null;
+	public TextureViewHandle BackbufferAlternateView = .Invalid;
 
 	private IRenderPassEncoder mPass = null;
 
@@ -64,7 +64,7 @@ struct FrameContext
 	}
 
 	/// The same through a chosen view of the backbuffer (BackbufferAlternateView).
-	public IRenderPassEncoder BeginBackbufferPass(ClearColor clear, ITextureView view) mut
+	public IRenderPassEncoder BeginBackbufferPass(ClearColor clear, TextureViewHandle view) mut
 	{
 		if (Encoder == null)
 		{

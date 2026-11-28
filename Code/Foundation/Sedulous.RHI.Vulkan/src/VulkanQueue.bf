@@ -232,7 +232,7 @@ class VulkanQueue : IQueue
 		let batch = new VulkanTransferBatch(mDevice.Handle, mDevice.Adapter.PhysicalDevice,
 			mQueue, mFamilyIndex);
 		batch.Counters = mDevice.CounterBlock;
-		batch.Buffers = mDevice.Buffers;
+		batch.Tables = mDevice.Tables;
 		batch.Timeline = mTimeline;
 		return .Ok(batch);
 	}

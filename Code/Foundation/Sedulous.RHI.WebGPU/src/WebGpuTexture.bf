@@ -11,18 +11,14 @@ sealed class WebGpuTexture : ITexture
 {
 	private WGPUTexture mHandle;
 	private TextureDesc mDesc;
-	private ResourceState mInitialState = .Undefined;
 	/// False for a wrapped swapchain image, which the surface frees.
 	private bool mOwnsHandle = true;
 
 	public TextureDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public TextureDesc* DescPtr => &mDesc;
 	public WGPUTexture Handle => mHandle;
 
-	public ResourceState InitialState
-	{
-		get => mInitialState;
-		set => mInitialState = value;
-	}
 
 	public ~this()
 	{

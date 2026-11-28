@@ -32,9 +32,9 @@ class MipmapSample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mUniformBuffer = .Invalid;
 	private void* mUniformMapped = null;
-	private ITexture mTexture = null;
-	private ITextureView mTextureView = null;
-	private ISampler mSampler = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mTextureView = .Invalid;
+	private SamplerHandle mSampler = .Invalid;
 	private IBindGroupLayout mTextureLayout = null;
 	private IBindGroupLayout mUniformLayout = null;
 	private IBindGroup mTextureBindGroup = null;
@@ -368,9 +368,9 @@ class MipmapSample : SampleApp
 		if (mTextureBindGroup != null) mDevice.DestroyBindGroup(ref mTextureBindGroup);
 		if (mUniformLayout != null) mDevice.DestroyBindGroupLayout(ref mUniformLayout);
 		if (mTextureLayout != null) mDevice.DestroyBindGroupLayout(ref mTextureLayout);
-		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
-		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
-		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
+		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
+		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
+		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);

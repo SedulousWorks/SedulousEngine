@@ -135,12 +135,12 @@ class WebGpuDeviceTests
 
 		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64);
 		var texture = device.CreateTexture(textureDesc).GetValueOrDefault();
-		Test.Assert(texture != null, "a render target");
+		Test.Assert(texture.IsValid, "a render target");
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		var view = device.CreateTextureView(texture, viewDesc).GetValueOrDefault();
-		Test.Assert(view != null, "and a view onto it");
+		Test.Assert(view.IsValid, "and a view onto it");
 
 		// No cache object exists in WebGPU, so creation SUCCEEDS with an empty stand in
 		// rather than failing: the RHI treats caches as best effort.

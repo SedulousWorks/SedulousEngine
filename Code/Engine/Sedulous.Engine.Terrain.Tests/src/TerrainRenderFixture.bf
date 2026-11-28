@@ -28,8 +28,8 @@ class TerrainRenderFixture
 	public FileShaderSourceProvider Provider ~ delete _;
 	public ShaderSystem Shaders ~ delete _;
 
-	public ITexture Color;
-	public ITextureView ColorView;
+	public TextureHandle Color;
+	public TextureViewHandle ColorView;
 	public ICommandPool Pool;
 	public ICommandEncoder Encoder;
 
@@ -88,9 +88,9 @@ class TerrainRenderFixture
 			Pool.DestroyEncoder(ref Encoder);
 		if (Pool != null)
 			Device.DestroyCommandPool(ref Pool);
-		if (ColorView != null)
+		if (ColorView.IsValid)
 			Device.DestroyTextureView(ref ColorView);
-		if (Color != null)
+		if (Color.IsValid)
 			Device.DestroyTexture(ref Color);
 
 		if (Device != null)

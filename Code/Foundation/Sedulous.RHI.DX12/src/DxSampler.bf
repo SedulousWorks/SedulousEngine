@@ -21,6 +21,8 @@ class DxSampler : ISampler
 	private DxDescriptorHeapAllocator mSamplerHeap = null; // NOT owned, the device's
 
 	public SamplerDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public SamplerDesc* DescPtr => &mDesc;
 	public D3D12_CPU_DESCRIPTOR_HANDLE Handle => mHandle;
 	public D3D12_SAMPLER_DESC D3DDesc => mD3DDesc;
 

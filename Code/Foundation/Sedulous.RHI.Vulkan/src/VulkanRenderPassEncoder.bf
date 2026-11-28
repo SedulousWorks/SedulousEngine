@@ -8,8 +8,8 @@ namespace Sedulous.RHI.Vulkan;
 /// Records draws inside a render pass, and the mesh shader stage where the device has it.
 class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 {
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	public VulkanTables Tables;
 	private VkCommandBuffer mCommandBuffer;
 	private VkDevice mDevice;
 	private VulkanRenderPipeline mPipeline;
@@ -78,7 +78,7 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		var handle = vulkanBuffer.Handle;
@@ -88,7 +88,7 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset)
 	{
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdBindIndexBuffer(mCommandBuffer, vulkanBuffer.Handle, offset,
@@ -152,7 +152,7 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		Counters?.Draws(drawCount);
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndirect(mCommandBuffer, vulkanBuffer.Handle, offset, drawCount,
@@ -162,7 +162,7 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		Counters?.Draws(drawCount);
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndexedIndirect(mCommandBuffer, vulkanBuffer.Handle, offset,
@@ -252,7 +252,7 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint32 stride)
 	{
 		Counters?.Draws(drawCount);
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawMeshTasksIndirectEXT(mCommandBuffer, vulkanBuffer.Handle, offset,
@@ -265,8 +265,8 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		uint64 countOffset, uint32 maxDrawCount, uint32 stride)
 	{
 		Counters?.Draws(maxDrawCount); // the count is on the GPU: at most this many
-		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
-		let vulkanCount = VulkanBuffers.LookUp(Buffers, countBuffer);
+		let vulkanBuffer = VulkanTables.LookUp(Tables, buffer);
+		let vulkanCount = VulkanTables.LookUp(Tables, countBuffer);
 		if ((vulkanBuffer == null) || (vulkanCount == null))
 			return;
 		VulkanNative.vkCmdDrawMeshTasksIndirectCountEXT(mCommandBuffer, vulkanBuffer.Handle,

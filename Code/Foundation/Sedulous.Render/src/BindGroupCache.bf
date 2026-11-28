@@ -5,19 +5,18 @@ using Sedulous.RHI;
 namespace Sedulous.Render;
 
 /// What a bind group was built from: each view it binds that can change between frames, with
-/// the view's unique id and its texture's generation, and the one buffer it binds that can (a
-/// scene's sky lighting, with its context's generation; none by default).
+/// its texture's generation, and the one buffer it binds that can (a scene's sky lighting, with
+/// its context's generation; none by default).
 ///
 /// A group is only still right while EVERY view it binds is the same view of the same texture:
-/// the render graph's pool hands transients out per frame, a pooled view can come back over
-/// another texture (its generation tells), and a destroyed view's address can be handed to the
-/// next one (its unique id tells). A cache that checked only some of its inputs kept another
+/// the render graph's pool hands transients out per frame, and a pooled view can come back over
+/// another texture (its generation tells). A destroyed view's handle never names another, so the
+/// handle alone tells a new view from an old one. A cache that checked only some of its inputs kept another
 /// frame's bound: TAA kept frame 0's motion vectors behind one of its two history textures,
 /// and the player's edges flickered every other frame.
 struct BindGroupInputs<TCount> where TCount : const int
 {
-	public ITextureView[TCount] Views = default;
-	public uint64[TCount] Ids = default;
+	public TextureViewHandle[TCount] Views = default;
 	public uint64[TCount] Generations = default;
 	public BufferHandle Buffer = .Invalid;
 	public uint64 BufferGeneration = 0;
@@ -26,10 +25,9 @@ struct BindGroupInputs<TCount> where TCount : const int
 	{
 	}
 
-	public void Set(int slot, ITextureView view, uint64 generation) mut
+	public void Set(int slot, TextureViewHandle view, uint64 generation) mut
 	{
 		Views[slot] = view;
-		Ids[slot] = (view != null) ? view.UniqueId : 0;
 		Generations[slot] = generation;
 	}
 
@@ -48,7 +46,7 @@ struct BindGroupInputs<TCount> where TCount : const int
 		{
 			for (int i < TCount)
 			{
-				if (Views[i] == null)
+				if (!Views[i].IsValid)
 					return false;
 			}
 			return true;
@@ -61,8 +59,7 @@ struct BindGroupInputs<TCount> where TCount : const int
 			return false;
 		for (int i < TCount)
 		{
-			if ((Views[i] != other.Views[i]) || (Ids[i] != other.Ids[i])
-				|| (Generations[i] != other.Generations[i]))
+			if ((Views[i] != other.Views[i]) || (Generations[i] != other.Generations[i]))
 				return false;
 		}
 		return true;
@@ -93,45 +90,40 @@ static class BindGroups
 
 /// Bind groups keyed by the view that selects one (a history texture, an input stable per
 /// size), each remembering the inputs it was built from. A hit needs the key to be the same
-/// view (its unique id) and every input to match.
+/// view (a handle never repeats) and every input to match.
 class BindGroupCache<TCount> where TCount : const int
 {
 	private struct Entry
 	{
 		public IBindGroup BindGroup;
-		public uint64 KeyId;
 		public BindGroupInputs<TCount> Inputs;
 	}
 
-	private Dictionary<int, Entry> mEntries = new .() ~ delete _;
-
-	private static int KeyOf(ITextureView key) => (int)(void*)Internal.UnsafeCastToPtr(key);
+	private Dictionary<TextureViewHandle, Entry> mEntries = new .() ~ delete _;
 
 	/// The group built for `key` from exactly `inputs`, or null. A group built for `key` from
 	/// anything else is forgotten and handed back in `stale` for the caller to retire
 	/// (BindGroups.Retire: a frame in flight may still use it).
-	public IBindGroup Find(ITextureView key, BindGroupInputs<TCount> inputs, out IBindGroup stale)
+	public IBindGroup Find(TextureViewHandle key, BindGroupInputs<TCount> inputs, out IBindGroup stale)
 	{
 		stale = null;
-		if (key == null)
+		if (!key.IsValid)
 			return null;
-		let slot = KeyOf(key);
-		if (!mEntries.TryGetValue(slot, let entry))
+		if (!mEntries.TryGetValue(key, let entry))
 			return null;
-		if ((entry.BindGroup != null) && (entry.KeyId == key.UniqueId) && entry.Inputs.Matches(inputs))
+		if ((entry.BindGroup != null) && entry.Inputs.Matches(inputs))
 			return entry.BindGroup;
 		stale = entry.BindGroup;
-		mEntries.Remove(slot);
+		mEntries.Remove(key);
 		return null;
 	}
 
-	public void Store(ITextureView key, BindGroupInputs<TCount> inputs, IBindGroup bindGroup)
+	public void Store(TextureViewHandle key, BindGroupInputs<TCount> inputs, IBindGroup bindGroup)
 	{
 		var entry = Entry();
 		entry.BindGroup = bindGroup;
-		entry.KeyId = key.UniqueId;
 		entry.Inputs = inputs;
-		mEntries[KeyOf(key)] = entry;
+		mEntries[key] = entry;
 	}
 
 	/// Every group still held, handed to `destroy`, and the cache emptied.

@@ -130,54 +130,19 @@ class NullBackendTests
 		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 320, 240);
 		textureDesc.Label = "NullBackendTests.TexturesAndViewsCarryTheirDescriptors";
 		Test.Assert(device.CreateTexture(textureDesc) case .Ok(var texture));
-		Test.Assert(texture.Desc.Width == 320);
-		Test.Assert(texture.Desc.Format == .RGBA8Unorm);
-		Test.Assert(texture.InitialState == .Undefined);
-
-		texture.InitialState = .RenderTarget;
-		Test.Assert(texture.InitialState == .RenderTarget, "the state is settable");
+		Test.Assert(device.Describe(texture).Width == 320);
+		Test.Assert(device.Describe(texture).Format == .RGBA8Unorm);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Label = "NullBackendTests.TexturesAndViewsCarryTheirDescriptors";
 		viewDesc.Format = .RGBA8Unorm;
 		Test.Assert(device.CreateTextureView(texture, viewDesc) case .Ok(var view));
-		Test.Assert(view.Texture === texture, "the view remembers what it views");
-		Test.Assert(view.Desc.Format == .RGBA8Unorm);
+		Test.Assert(device.TextureOf(view) == texture, "the view remembers what it views");
+		Test.Assert(device.Describe(view).Format == .RGBA8Unorm);
 
 		device.DestroyTextureView(ref view);
 		device.DestroyTexture(ref texture);
-		Test.Assert((view == null) && (texture == null));
-	}
-
-	/// Texture view ids are UNIQUE AND MONOTONIC.
-	///
-	/// The guard this exists for: a destroyed view's address can be handed straight to the
-	/// next allocation, so a cache keyed on the object alone can hand out descriptors of a
-	/// dead view. The id is what makes such a hit checkable.
-	[Test]
-	public static void TextureViewIdsAreUniqueAndMonotonic()
-	{
-		let backend = NullRhi.CreateBackend();
-		defer delete backend;
-		Test.Assert(backend.EnumerateAdapters()[0].CreateDevice(.()) case .Ok(let device));
-		Test.Assert(device.CreateTexture(.() { Label = "NullBackendTests.TextureViewIdsAreUniqueAndMonotonic" }) case .Ok(var texture));
-
-		Test.Assert(device.CreateTextureView(texture, .() { Label = "NullBackendTests.TextureViewIdsAreUniqueAndMonotonic" }) case .Ok(var first));
-		let firstId = first.UniqueId;
-
-		Test.Assert(device.CreateTextureView(texture, .() { Label = "NullBackendTests.TextureViewIdsAreUniqueAndMonotonic" }) case .Ok(var second));
-		Test.Assert(second.UniqueId > firstId, "ids only go up");
-
-		// Free the first and make another. Even if the allocator reuses the address, the id
-		// must not repeat.
-		device.DestroyTextureView(ref first);
-		Test.Assert(device.CreateTextureView(texture, .() { Label = "NullBackendTests.TextureViewIdsAreUniqueAndMonotonic" }) case .Ok(var third));
-		Test.Assert(third.UniqueId != firstId, "an id is never reused");
-		Test.Assert(third.UniqueId > second.UniqueId);
-
-		device.DestroyTextureView(ref second);
-		device.DestroyTextureView(ref third);
-		device.DestroyTexture(ref texture);
+		Test.Assert(!view.IsValid && !texture.IsValid);
 	}
 
 	[Test]
@@ -188,7 +153,7 @@ class NullBackendTests
 		Test.Assert(backend.EnumerateAdapters()[0].CreateDevice(.()) case .Ok(let device));
 
 		Test.Assert(device.CreateSampler(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var sampler));
-		Test.Assert(sampler.Desc.MinFilter == .Linear);
+		Test.Assert(device.Describe(sampler).MinFilter == .Linear);
 		device.DestroySampler(ref sampler);
 
 		Test.Assert(device.CreateShaderModule(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var module));

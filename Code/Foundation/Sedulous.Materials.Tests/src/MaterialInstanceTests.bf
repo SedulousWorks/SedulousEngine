@@ -112,9 +112,9 @@ class MaterialInstanceTests
 		let instance = scope MaterialInstance(material);
 
 		instance.SetFloat("missing", 1.0f);
-		instance.SetTexture("missing", null);
-		instance.SetTexture("roughness", null);
-		instance.SetSampler("albedoMap", null);
+		instance.SetTexture("missing", .Invalid);
+		instance.SetTexture("roughness", .Invalid);
+		instance.SetSampler("albedoMap", .Invalid);
 		instance.ResetProperty("missing");
 
 		Test.Assert(FirstFloat(instance.UniformData) == 0.5f, "nothing was touched");

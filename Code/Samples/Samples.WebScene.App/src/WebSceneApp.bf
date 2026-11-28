@@ -68,8 +68,8 @@ class WebSceneApp : DefaultApplication
 
 	/// The shared procedural texture behind the decal and the sprites. Freed in OnShutdown,
 	/// which is what keeps the validation layer quiet at teardown.
-	private ITexture mTexture = null;
-	private ITextureView mTextureView = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mTextureView = .Invalid;
 
 	private List<NavAgent> mNavAgents = new .() ~ delete _;
 	private NavigationZoneResource mNavZone = null ~ delete _;
@@ -191,9 +191,9 @@ class WebSceneApp : DefaultApplication
 		if (device != null)
 		{
 			device.WaitIdle(); // the GPU has to finish before the shared texture goes
-			if (mTextureView != null)
+			if (mTextureView.IsValid)
 				device.DestroyTextureView(ref mTextureView);
-			if (mTexture != null)
+			if (mTexture.IsValid)
 				device.DestroyTexture(ref mTexture);
 		}
 
@@ -483,7 +483,7 @@ class WebSceneApp : DefaultApplication
 
 	private void BuildDecalAndSprites()
 	{
-		if (mTextureView == null)
+		if (!mTextureView.IsValid)
 			return; // the texture failed, so these stay absent rather than bind nothing
 
 		if (let decals = mScene.GetSystem<DecalComponentManager>())

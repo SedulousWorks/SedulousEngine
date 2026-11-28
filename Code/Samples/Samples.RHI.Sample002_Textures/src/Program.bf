@@ -26,9 +26,9 @@ class TextureSample : SampleApp
 	private BufferHandle mIndexBuffer = .Invalid;
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private ITexture mTexture = null;
-	private ITextureView mTextureView = null;
-	private ISampler mSampler = null;
+	private TextureHandle mTexture = .Invalid;
+	private TextureViewHandle mTextureView = .Invalid;
+	private SamplerHandle mSampler = .Invalid;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
 	private IPipelineLayout mPipelineLayout = null;
@@ -260,9 +260,9 @@ class TextureSample : SampleApp
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
-		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
-		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
+		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
+		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
+		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);

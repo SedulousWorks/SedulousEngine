@@ -14,6 +14,12 @@ class NullSwapChain : ISwapChain
 	private NullTexture mTexture = new .() ~ delete _;
 	private NullTextureView mView = new .() ~ delete _;
 	private NullTextureView mAlternateView = new .() ~ delete _;
+	/// Its images in its device's tables while it holds them, taken back out as it goes: they are
+	/// its own, not the tables'.
+	private NullDevice mDevice;
+	private TextureHandle mTextureHandle;
+	private TextureViewHandle mViewHandle;
+	private TextureViewHandle mAlternateViewHandle;
 
 	private TextureFormat mFormat = .BGRA8UnormSrgb;
 	private TextureFormat mAlternate = .Undefined;
@@ -26,8 +32,19 @@ class NullSwapChain : ISwapChain
 
 	/// `rotation`, the turn its images are drawn with: the device's display turn when the
 	/// descriptor asked to pre-rotate, else none.
-	public void Initialize(SwapChainDesc desc, ContentRotation rotation = .None)
+	public ~this()
 	{
+		if (mDevice != null)
+		{
+			mDevice.Textures.Remove(ref mTextureHandle);
+			mDevice.Views.Remove(ref mViewHandle);
+			mDevice.Views.Remove(ref mAlternateViewHandle);
+		}
+	}
+
+	public void Initialize(NullDevice device, SwapChainDesc desc, ContentRotation rotation = .None)
+	{
+		mDevice = device;
 		mRotation = rotation;
 		mFormat = desc.Format;
 		// Nothing to refuse: a twin request is honoured, as a capable device would.
@@ -47,13 +64,16 @@ class NullSwapChain : ISwapChain
 		textureDesc.Usage = .RenderTarget;
 		textureDesc.AlternateViewFormat = mAlternate;
 		mTexture.Initialize(textureDesc);
+		mTextureHandle = device.Textures.Add(mTexture);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = mFormat;
-		mView.Initialize(mTexture, viewDesc);
+		mView.Initialize(mTextureHandle, viewDesc);
+		mViewHandle = device.Views.Add(mView);
 		var alternateDesc = viewDesc;
 		alternateDesc.Format = mAlternate;
-		mAlternateView.Initialize(mTexture, alternateDesc);
+		mAlternateView.Initialize(mTextureHandle, alternateDesc);
+		mAlternateViewHandle = device.Views.Add(mAlternateView);
 	}
 
 	public TextureFormat Format => mFormat;
@@ -79,11 +99,11 @@ class NullSwapChain : ISwapChain
 		return .Ok;
 	}
 
-	public ITexture CurrentTexture => mTexture;
-	public ITextureView CurrentTextureView => mView;
+	public TextureHandle CurrentTexture => mTextureHandle;
+	public TextureViewHandle CurrentTextureView => mViewHandle;
 	public TextureFormat AlternateViewFormat => mAlternate;
 	public ContentRotation PreRotation => mRotation;
-	public ITextureView CurrentAlternateTextureView => (mAlternate != .Undefined) ? mAlternateView : null;
+	public TextureViewHandle CurrentAlternateTextureView => (mAlternate != .Undefined) ? mAlternateViewHandle : .Invalid;
 
 	/// The queue the last Present was given.
 	///

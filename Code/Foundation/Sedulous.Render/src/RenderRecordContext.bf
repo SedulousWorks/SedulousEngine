@@ -60,7 +60,7 @@ struct RenderRecordContext
 	/// The opaque scene depth as something SAMPLEABLE, on the transparent pass only. Already
 	/// in the read layout from the read only depth attachment, so a renderer can sample it:
 	/// what soft particles fade against.
-	public ITextureView SceneDepthView = null;
+	public TextureViewHandle SceneDepthView = .Invalid;
 
 	/// The camera's depth only prepass, which applies NO depth bias so it matches the forward
 	/// pass exactly.

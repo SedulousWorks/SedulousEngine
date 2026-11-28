@@ -13,7 +13,7 @@ struct ReferencesAttribute : Attribute
 {
 	public Type Target;
 	/// The target's full name, for a library that cannot see the type it points at (a particle
-	/// system's texture names "Sedulous.Texture.Texture"); empty when Target says it.
+	/// system's texture names "mDevice.TextureOf(Sedulous.Texture)"); empty when Target says it.
 	public String TargetName;
 
 	public this(Type target)

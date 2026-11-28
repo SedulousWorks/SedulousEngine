@@ -53,12 +53,12 @@ class NullFrameTests
 
 		// The back buffer and its view exist and agree with the chain, so a pass can be
 		// built against them headlessly.
-		Test.Assert(swapChain.CurrentTexture != null);
-		Test.Assert(swapChain.CurrentTextureView != null);
-		Test.Assert(swapChain.CurrentTextureView.Texture === swapChain.CurrentTexture,
+		Test.Assert(swapChain.CurrentTexture.IsValid);
+		Test.Assert(swapChain.CurrentTextureView.IsValid);
+		Test.Assert(device.TextureOf(swapChain.CurrentTextureView) == swapChain.CurrentTexture,
 			"the view views the chain's own texture");
-		Test.Assert(swapChain.CurrentTexture.Desc.Format == .RGBA8Unorm);
-		Test.Assert(swapChain.CurrentTexture.Desc.Width == 800);
+		Test.Assert(device.Describe(swapChain.CurrentTexture).Format == .RGBA8Unorm);
+		Test.Assert(device.Describe(swapChain.CurrentTexture).Width == 800);
 
 		device.DestroySwapChain(ref swapChain);
 		Test.Assert(swapChain == null);
@@ -80,24 +80,24 @@ class NullFrameTests
 		desc.Format = .BGRA8UnormSrgb;
 		Test.Assert(device.CreateSwapChain(surface, desc) case .Ok(var plain));
 		Test.Assert(plain.AlternateViewFormat == .Undefined, "not asked for");
-		Test.Assert(plain.CurrentAlternateTextureView == null);
+		Test.Assert(!plain.CurrentAlternateTextureView.IsValid);
 		device.DestroySwapChain(ref plain);
 
 		desc.AlternateViewFormat = .BGRA8Unorm;
 		Test.Assert(device.CreateSwapChain(surface, desc) case .Ok(var twin));
 		Test.Assert(twin.AcquireNextImage() case .Ok);
 		Test.Assert(twin.AlternateViewFormat == .BGRA8Unorm);
-		Test.Assert(twin.CurrentAlternateTextureView != null);
-		Test.Assert(twin.CurrentAlternateTextureView.Desc.Format == .BGRA8Unorm);
-		Test.Assert(twin.CurrentAlternateTextureView.Texture === twin.CurrentTexture, "a view of the same back buffer");
-		Test.Assert(twin.CurrentTextureView.Desc.Format == .BGRA8UnormSrgb);
-		Test.Assert(twin.CurrentTexture.Desc.AlternateViewFormat == .BGRA8Unorm);
+		Test.Assert(twin.CurrentAlternateTextureView.IsValid);
+		Test.Assert(device.Describe(twin.CurrentAlternateTextureView).Format == .BGRA8Unorm);
+		Test.Assert(device.TextureOf(twin.CurrentAlternateTextureView) == twin.CurrentTexture, "a view of the same back buffer");
+		Test.Assert(device.Describe(twin.CurrentTextureView).Format == .BGRA8UnormSrgb);
+		Test.Assert(device.Describe(twin.CurrentTexture).AlternateViewFormat == .BGRA8Unorm);
 		device.DestroySwapChain(ref twin);
 
 		desc.AlternateViewFormat = .RGBA16Float; // not the twin: refused quietly
 		Test.Assert(device.CreateSwapChain(surface, desc) case .Ok(var wrong));
 		Test.Assert(wrong.AlternateViewFormat == .Undefined);
-		Test.Assert(wrong.CurrentAlternateTextureView == null);
+		Test.Assert(!wrong.CurrentAlternateTextureView.IsValid);
 		device.DestroySwapChain(ref wrong);
 	}
 

@@ -39,8 +39,8 @@ class MaterialInstance
 	private IMaterialInstanceSink mSink;
 
 	private List<uint8> mUniformData = new .() ~ delete _;
-	private Dictionary<int, ITextureView> mTextures = new .() ~ delete _;
-	private Dictionary<int, ISampler> mSamplers = new .() ~ delete _;
+	private Dictionary<int, TextureViewHandle> mTextures = new .() ~ delete _;
+	private Dictionary<int, SamplerHandle> mSamplers = new .() ~ delete _;
 	private PropertyOverrideMask mOverrides = .();
 	/// The values per effect group this instance draws with (its overrides over the material's).
 	private List<List<uint8>> mEffectData = new .() ~ DeleteContainerAndItems!(_);
@@ -88,7 +88,7 @@ class MaterialInstance
 	public void SetFloat4(StringView name, Float4 value) => WriteUniform(name, value);
 	public void SetColor(StringView name, Float4 color) => SetFloat4(name, color);
 
-	public void SetTexture(StringView name, ITextureView texture)
+	public void SetTexture(StringView name, TextureViewHandle texture)
 	{
 		let index = mMaterial.GetPropertyIndex(name);
 		if ((index < 0) || !mMaterial.GetProperty(index).IsTexture)
@@ -99,7 +99,7 @@ class MaterialInstance
 		SetBindGroupDirty();
 	}
 
-	public void SetSampler(StringView name, ISampler sampler)
+	public void SetSampler(StringView name, SamplerHandle sampler)
 	{
 		let index = mMaterial.GetPropertyIndex(name);
 		if ((index < 0) || !mMaterial.GetProperty(index).IsSampler)
@@ -112,14 +112,14 @@ class MaterialInstance
 
 	// ---- effective values: the override, else the material's default ----
 
-	public ITextureView GetTexture(int propertyIndex)
+	public TextureViewHandle GetTexture(int propertyIndex)
 	{
 		if (mOverrides.IsSet(propertyIndex) && mTextures.TryGetValue(propertyIndex, let texture))
 			return texture;
 		return mMaterial.GetDefaultTexture(propertyIndex);
 	}
 
-	public ISampler GetSampler(int propertyIndex)
+	public SamplerHandle GetSampler(int propertyIndex)
 	{
 		if (mOverrides.IsSet(propertyIndex) && mSamplers.TryGetValue(propertyIndex, let sampler))
 			return sampler;

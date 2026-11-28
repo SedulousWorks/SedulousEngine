@@ -1,12 +1,10 @@
 namespace Sedulous.RHI;
 
-/// A GPU texture, with its mip levels and array layers.
+/// A backend's GPU texture (1D, 2D or 3D, with mip levels and array layers).
+///
+/// It lives in its device's table: everything outside the backend names it by TextureHandle and
+/// asks the device what it was created with (Describe).
 interface ITexture
 {
 	TextureDesc Desc { get; }
-
-	/// The state the texture is in before the first barrier touches it, so a backend knows
-	/// what it is transitioning FROM. Settable because ownership of a texture's state moves
-	/// as it is handed between systems.
-	ResourceState InitialState { get; set; }
 }

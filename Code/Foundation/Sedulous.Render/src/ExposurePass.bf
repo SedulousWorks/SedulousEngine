@@ -20,8 +20,8 @@ class ExposurePass
 
 	private struct ViewState
 	{
-		public ITexture[2] Textures;
-		public ITextureView[2] Views;
+		public TextureHandle[2] Textures;
+		public TextureViewHandle[2] Views;
 		public ResourceState[2] States;
 		public uint32 Current;
 		public bool Valid;
@@ -35,8 +35,8 @@ class ExposurePass
 	private struct Entry
 	{
 		public IBindGroup BindGroup;
-		public ITextureView Hdr;
-		public ITextureView Previous;
+		public TextureViewHandle Hdr;
+		public TextureViewHandle Previous;
 		public uint64 Generation;
 	}
 
@@ -48,7 +48,7 @@ class ExposurePass
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
 	private uint64 mPipelineShaderVersion = 0;
-	private ISampler mSampler = null;
+	private SamplerHandle mSampler = .Invalid;
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewState> mViews = new .() ~ delete _;
@@ -212,7 +212,7 @@ class ExposurePass
 
 	private bool EnsureState(ref ViewState state)
 	{
-		if (state.Textures[0] != null)
+		if (state.Textures[0].IsValid)
 			return true;
 
 		for (int i < 2)
@@ -254,9 +254,9 @@ class ExposurePass
 	{
 		for (int i < 2)
 		{
-			if (state.Views[i] != null)
+			if (state.Views[i].IsValid)
 				mDevice.DestroyTextureView(ref state.Views[i]);
-			if (state.Textures[i] != null)
+			if (state.Textures[i].IsValid)
 				mDevice.DestroyTexture(ref state.Textures[i]);
 		}
 
@@ -300,10 +300,10 @@ class ExposurePass
 		return mPipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(uint32 view, uint32 frameIndex, ITextureView hdr, ITextureView previous,
+	private IBindGroup EnsureBindGroup(uint32 view, uint32 frameIndex, TextureViewHandle hdr, TextureViewHandle previous,
 		uint64 generation)
 	{
-		if ((hdr == null) || (previous == null))
+		if ((!hdr.IsValid) || (!previous.IsValid))
 			return null;
 		ref Entry slot = ref mBindGroups.At(view, frameIndex);
 
@@ -351,7 +351,7 @@ class ExposurePass
 
 		if (mPipeline != null)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mSampler != null)
+		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);

@@ -59,7 +59,7 @@ class GraphicsHostTests
 		Test.Assert(frame0.FrameIndex == 0);
 		Test.Assert(frame0.Window === window);
 		Test.Assert(frame0.Encoder != null);
-		Test.Assert(frame0.BackbufferView != null);
+		Test.Assert(frame0.BackbufferView.IsValid);
 		window.EndFrame(ref frame0);
 		device.AdvanceFrame();
 		Test.Assert(device.CurrentFrame == 1);
@@ -95,9 +95,9 @@ class GraphicsHostTests
 
 		var frame = window.BeginFrame();
 		Test.Assert(frame.Valid);
-		Test.Assert(frame.BackbufferAlternateView != null);
-		Test.Assert(frame.BackbufferAlternateView.Desc.Format == TextureFormats.SrgbTwin(window.Swap.Format));
-		Test.Assert(frame.BackbufferAlternateView.Texture === frame.Backbuffer, "a view of the same backbuffer");
+		Test.Assert(frame.BackbufferAlternateView.IsValid);
+		Test.Assert(device.Raw.Describe(frame.BackbufferAlternateView).Format == TextureFormats.SrgbTwin(window.Swap.Format));
+		Test.Assert(device.Raw.TextureOf(frame.BackbufferAlternateView) == frame.Backbuffer, "a view of the same backbuffer");
 		window.EndFrame(ref frame);
 	}
 

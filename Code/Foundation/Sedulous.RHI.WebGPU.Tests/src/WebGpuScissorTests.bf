@@ -26,11 +26,11 @@ class WebGpuScissorTests
 		let queue = device.GetQueue(.Graphics, 0);
 
 		var target = device.CreateTexture(TextureDesc.RenderTarget(.RGBA8Unorm, 64, 48)).GetValueOrDefault();
-		Test.Assert(target != null);
+		Test.Assert(target.IsValid);
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		var view = device.CreateTextureView(target, viewDesc).GetValueOrDefault();
-		Test.Assert(view != null);
+		Test.Assert(view.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var encoder = pool.CreateEncoder().GetValueOrDefault();

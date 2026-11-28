@@ -25,10 +25,10 @@ static class BcTextureProbe
 
 	/// A solid colour encoded to `format` and uploaded through the runtime's block aware
 	/// layout. Null when the encode or the upload failed. The caller owns both handles.
-	public static ITextureView MakeSolidBcTexture(IDevice device, TextureFormat format, uint8 r,
-		uint8 g, uint8 b, out ITexture outTexture)
+	public static TextureViewHandle MakeSolidBcTexture(IDevice device, TextureFormat format, uint8 r,
+		uint8 g, uint8 b, out TextureHandle outTexture)
 	{
-		outTexture = null;
+		outTexture = .Invalid;
 
 		let texels = (int)cTexSize * (int)cTexSize;
 		let src = scope List<uint8>();
@@ -65,7 +65,7 @@ static class BcTextureProbe
 		// The encoder and the RHI have to agree on the size, or the upload below would be
 		// reading past the blocks or leaving some behind.
 		if ((uint64)blocks.Count != TextureFormats.CompressedLevelBytes(format, cTexSize, cTexSize))
-			return null;
+			return .Invalid;
 
 		var td = TextureDesc();
 		td.Format = format;
@@ -76,7 +76,7 @@ static class BcTextureProbe
 		td.Label = "bc.probe.source";
 
 		if (!(device.CreateTexture(td) case .Ok(var texture)))
-			return null;
+			return .Invalid;
 
 		// Uploaded exactly as the texture resource factory does: a BLOCK row pitch, and rows
 		// counted in blocks rather than in texels.
@@ -84,13 +84,13 @@ static class BcTextureProbe
 		if (queue == null)
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		if (!(queue.CreateTransferBatch() case .Ok(var batch)))
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		var layout = TextureDataLayout();
@@ -109,7 +109,7 @@ static class BcTextureProbe
 		if (!(device.CreateTextureView(texture, vd) case .Ok(let view)))
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		outTexture = texture;
@@ -119,9 +119,9 @@ static class BcTextureProbe
 	/// An 8x8 RGBA8 texture uploaded with a PADDED row pitch: red texels then blue padding on
 	/// every row. A backend that ignores the layout's row pitch reads the padding as the next
 	/// row's texels and the cube comes out half blue.
-	public static ITextureView MakePaddedRgba8Texture(IDevice device, out ITexture outTexture)
+	public static TextureViewHandle MakePaddedRgba8Texture(IDevice device, out TextureHandle outTexture)
 	{
-		outTexture = null;
+		outTexture = .Invalid;
 
 		const uint32 cEdge = 8;
 		const uint32 cBytesPerRow = cEdge * 4 + 32; // thirty two bytes of padding per row
@@ -150,19 +150,19 @@ static class BcTextureProbe
 		td.Label = "padded.probe.source";
 
 		if (!(device.CreateTexture(td) case .Ok(var texture)))
-			return null;
+			return .Invalid;
 
 		let queue = device.GetQueue(.Graphics, 0);
 		if (queue == null)
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		if (!(queue.CreateTransferBatch() case .Ok(var batch)))
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		var layout = TextureDataLayout();
@@ -176,7 +176,7 @@ static class BcTextureProbe
 		if (submitted case .Err)
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		var vd = TextureViewDesc();
@@ -185,7 +185,7 @@ static class BcTextureProbe
 		if (!(device.CreateTextureView(texture, vd) case .Ok(let view)))
 		{
 			device.DestroyTexture(ref texture);
-			return null;
+			return .Invalid;
 		}
 
 		outTexture = texture;
@@ -196,7 +196,7 @@ static class BcTextureProbe
 	///
 	/// UNLIT with a white base colour, so the sampled texel passes straight through and what
 	/// comes back is the decoded block rather than the decoded block times some lighting.
-	public static CapturedImage RenderTexturedCube(BcProbeFixture fixture, ITextureView albedo)
+	public static CapturedImage RenderTexturedCube(BcProbeFixture fixture, TextureViewHandle albedo)
 	{
 		let device = fixture.Device;
 		let shaders = fixture.Shaders;

@@ -23,7 +23,7 @@ class RGPersistentResourceTests
 		let texture = device.CreateTexture(textureDesc).Value;
 		defer { var doomed = texture; device.DestroyTexture(ref doomed); }
 
-		let resource = scope PersistentResource(texture, null);
+		let resource = scope PersistentResource(texture, .Invalid);
 		Test.Assert(!resource.IsPingPong);
 		Test.Assert(resource.CurrentTexture == texture);
 		Test.Assert(resource.PreviousTexture == texture);
@@ -52,7 +52,7 @@ class RGPersistentResourceTests
 			device.DestroyTexture(ref b);
 		}
 
-		let resource = scope PersistentResource(first, second, null, null);
+		let resource = scope PersistentResource(first, second, .Invalid, .Invalid);
 		Test.Assert(resource.IsPingPong);
 		Test.Assert(resource.CurrentTexture == first);
 		Test.Assert(resource.PreviousTexture == second, "the other slot is the history");
@@ -84,8 +84,8 @@ class RGPersistentResourceTests
 			device.DestroyTexture(ref b);
 		}
 
-		let resource = scope PersistentResource(original, null);
-		resource.UpdateTexture(resized, null);
+		let resource = scope PersistentResource(original, .Invalid);
+		resource.UpdateTexture(resized, .Invalid);
 		Test.Assert(resource.CurrentTexture == resized);
 	}
 
@@ -94,7 +94,7 @@ class RGPersistentResourceTests
 	[Test]
 	public static void TheTrackingStartsAtTheFirstFrame()
 	{
-		let resource = scope PersistentResource(null, null);
+		let resource = scope PersistentResource(.Invalid, .Invalid);
 		Test.Assert(resource.FirstFrame);
 		Test.Assert(resource.LastKnownState == .Undefined);
 		Test.Assert(resource.SubresourceStates.IsEmpty);

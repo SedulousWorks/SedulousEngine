@@ -150,14 +150,14 @@ class VulkanResourceTests
 		desc.Label = "VulkanResourceTests.TexturesAndViewsAreCreatedOnTheDevice";
 		desc.MipLevelCount = 4;
 		Test.Assert(sDevice.CreateTexture(desc) case .Ok(var texture));
-		Test.Assert(texture.Desc.Width == 256);
+		Test.Assert(sDevice.Describe(texture).Width == 256);
 		Test.Assert(VulkanTexture.LiveAllocations == before + 1,
 			"one allocation per texture, and it is counted");
 
 		// A view of mip zero sees the whole texture.
 		Test.Assert(sDevice.CreateTextureView(texture, .() { Label = "VulkanResourceTests.TexturesAndViewsAreCreatedOnTheDevice" }) case .Ok(var full));
-		Test.Assert(full.Texture === texture);
-		let asVulkan = full as VulkanTextureView;
+		Test.Assert(sDevice.TextureOf(full) === texture);
+		let asVulkan = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, full);
 		Test.Assert(asVulkan.Width == 256);
 		Test.Assert(asVulkan.Height == 128);
 
@@ -168,12 +168,12 @@ class VulkanResourceTests
 		mipDesc.BaseMipLevel = 2;
 		mipDesc.MipLevelCount = 1;
 		Test.Assert(sDevice.CreateTextureView(texture, mipDesc) case .Ok(var mip));
-		let mipView = mip as VulkanTextureView;
+		let mipView = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, mip);
 		Test.Assert(mipView.Width == 64, scope $"mip 2 of 256 is 64, got {mipView.Width}");
 		Test.Assert(mipView.Height == 32);
 
-		// Ids never repeat, even across views of the same texture.
-		Test.Assert(full.UniqueId != mip.UniqueId);
+		// Handles never repeat, even across views of the same texture.
+		Test.Assert(full != mip);
 
 		sDevice.DestroyTextureView(ref mip);
 		sDevice.DestroyTextureView(ref full);
@@ -236,7 +236,7 @@ class VulkanResourceTests
 		if (!Ready()) { Console.WriteLine("SKIP: no Vulkan"); return; }
 
 		Test.Assert(sDevice.CreateSampler(.() { Label = "VulkanResourceTests.SamplersCoverTheOrdinaryAndComparisonCases" }) case .Ok(var trilinear));
-		Test.Assert(trilinear.Desc.MinFilter == .Linear);
+		Test.Assert(sDevice.Describe(trilinear).MinFilter == .Linear);
 		sDevice.DestroySampler(ref trilinear);
 
 		// A comparison sampler, which is what shadow filtering binds.
@@ -246,7 +246,7 @@ class VulkanResourceTests
 		shadow.AddressU = .ClampToEdge;
 		shadow.AddressV = .ClampToEdge;
 		Test.Assert(sDevice.CreateSampler(shadow) case .Ok(var comparison));
-		Test.Assert(comparison.Desc.Compare.HasValue);
+		Test.Assert(sDevice.Describe(comparison).Compare.HasValue);
 		sDevice.DestroySampler(ref comparison);
 
 		// And an anisotropic one, which the device must report support for.

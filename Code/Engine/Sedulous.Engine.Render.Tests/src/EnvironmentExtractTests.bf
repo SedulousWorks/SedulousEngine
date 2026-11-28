@@ -23,7 +23,7 @@ class EnvironmentExtractTests
 		// A cube shaped product. No GPU objects are needed: the identity and the shape are
 		// what extraction reads.
 		let sky = scope Texture();
-		sky.Adopt(null, null, null, null, 64, 64, .RGBA8Unorm, true);
+		sky.Adopt(null, .Invalid, .Invalid, .Invalid, 64, 64, .RGBA8Unorm, true);
 		// A direct override; the picker and the serialized path bind by id instead.
 		system.Environment.SkyTexture.SetDirect(sky);
 

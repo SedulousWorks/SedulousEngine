@@ -32,7 +32,7 @@ class DebugBlitPass
 	private struct Slot
 	{
 		public IBindGroup Group;
-		public ITextureView View;
+		public TextureViewHandle View;
 		public uint64 Generation;
 	}
 	/// Per (view, frame in flight), however many views a frame has.
@@ -120,7 +120,7 @@ class DebugBlitPass
 						var view = sourceIsDepth
 							? graph.GetDepthOnlyTextureView(source)
 							: graph.GetTextureView(source);
-						if (view == null)
+						if (!view.IsValid)
 							view = graph.GetTextureView(source);
 
 						let bindGroup = EnsureBindGroup(viewIndex, frameIndex, view,
@@ -203,9 +203,9 @@ class DebugBlitPass
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, ITextureView source, uint64 generation)
+	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle source, uint64 generation)
 	{
-		if (source == null)
+		if (!source.IsValid)
 			return null;
 
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);

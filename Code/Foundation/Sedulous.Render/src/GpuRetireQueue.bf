@@ -18,8 +18,8 @@ class GpuRetireQueue
 {
 	private struct Entry
 	{
-		public ITexture Texture;
-		public ITextureView View;
+		public TextureHandle Texture;
+		public TextureViewHandle View;
 		public IBindGroup BindGroup;
 		public BufferHandle Buffer;
 		public int32 FramesLeft;
@@ -43,15 +43,15 @@ class GpuRetireQueue
 			mEntries.Add(.() { Buffer = buffer, FramesLeft = mAge });
 	}
 
-	public void Retire(ITexture texture)
+	public void Retire(TextureHandle texture)
 	{
-		if (texture != null)
+		if (texture.IsValid)
 			mEntries.Add(.() { Texture = texture, FramesLeft = mAge });
 	}
 
-	public void Retire(ITextureView view)
+	public void Retire(TextureViewHandle view)
 	{
-		if (view != null)
+		if (view.IsValid)
 			mEntries.Add(.() { View = view, FramesLeft = mAge });
 	}
 
@@ -104,9 +104,9 @@ class GpuRetireQueue
 	/// backend that validates rejects the other order.
 	private void Free(ref Entry entry)
 	{
-		if (entry.View != null)
+		if (entry.View.IsValid)
 			mDevice.DestroyTextureView(ref entry.View);
-		if (entry.Texture != null)
+		if (entry.Texture.IsValid)
 			mDevice.DestroyTexture(ref entry.Texture);
 		if (entry.BindGroup != null)
 			mDevice.DestroyBindGroup(ref entry.BindGroup);

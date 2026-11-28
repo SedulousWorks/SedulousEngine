@@ -59,13 +59,13 @@ class WebGpuResourceTests
 
 		var texture = device
 			.CreateTexture(TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64)).GetValueOrDefault();
-		Test.Assert(texture != null);
+		Test.Assert(texture.IsValid);
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = .RGBA8Unorm;
 		var view = device.CreateTextureView(texture, viewDesc).GetValueOrDefault();
-		Test.Assert(view != null);
-		Test.Assert(view.Texture == texture, "a view names the texture it came from");
+		Test.Assert(view.IsValid);
+		Test.Assert(device.TextureOf(view) == texture, "a view names the texture it came from");
 
 		// 16 bit norms have no core WebGPU equivalent, so creation FAILS rather than
 		// quietly substituting a format that would render wrong.
@@ -92,7 +92,7 @@ class WebGpuResourceTests
 		desc.MinFilter = .Nearest;
 		desc.MaxAnisotropy = 8;
 		var sampler = device.CreateSampler(desc).GetValueOrDefault();
-		Test.Assert(sampler != null, "the backend clamps rather than failing validation");
+		Test.Assert(sampler.IsValid, "the backend clamps rather than failing validation");
 
 		device.WaitIdle();
 		Test.Assert(!device.IsLost(), "and the device survived it");

@@ -16,9 +16,9 @@ struct IblBinding
 	/// The spherical harmonic diffuse irradiance.
 	public BufferHandle ShBuffer = .Invalid;
 	/// The prefiltered specular cube, whose mip level stands for roughness.
-	public ITextureView PrefilterView = null;
+	public TextureViewHandle PrefilterView = .Invalid;
 	/// The split sum approximation's lookup table.
-	public ITextureView BrdfView = null;
+	public TextureViewHandle BrdfView = .Invalid;
 	public float MaxLod = 0.0f;
 	public uint64 Generation = 0;
 

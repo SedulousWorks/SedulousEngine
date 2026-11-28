@@ -43,7 +43,7 @@ interface ISceneRenderer
 	/// finished image (its shown part, for a crop) into the viewport, clearing the target
 	/// around it black: a game with a fixed render resolution fitted into a window of another
 	/// shape. The projection takes that size's aspect. Unset draws at the viewport's size.
-	void RenderScene(Scene scene, ITextureView target, TextureFormat targetFormat, uint32 width,
+	void RenderScene(Scene scene, TextureViewHandle target, TextureFormat targetFormat, uint32 width,
 		uint32 height, ViewportRect viewport = .(), CameraOverride* cameraOverride = null,
 		TargetState targetState = .(), ViewPostOverride* postOverride = null,
 		void* viewportKey = null, ViewDebugView debugView = null, SceneSize sceneSize = .());

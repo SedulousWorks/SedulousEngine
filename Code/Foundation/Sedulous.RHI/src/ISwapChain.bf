@@ -18,17 +18,17 @@ interface ISwapChain
 	/// the caller makes it again with Resize before the next acquire.
 	Result<void, ErrorCode> AcquireNextImage();
 
-	ITexture CurrentTexture { get; }
-	ITextureView CurrentTextureView { get; }
+	TextureHandle CurrentTexture { get; }
+	TextureViewHandle CurrentTextureView { get; }
 
 	/// The alternate view format the back buffers were made viewable in
 	/// (SwapChainDesc.AlternateViewFormat, the format's sRGB or UNORM twin), or Undefined when
 	/// none was asked for or this device and surface cannot (Vulkan without
 	/// VK_KHR_swapchain_mutable_format): a host then draws through CurrentTextureView alone.
 	TextureFormat AlternateViewFormat { get; }
-	/// A view of the currently acquired back buffer in AlternateViewFormat; null when that is
+	/// A view of the currently acquired back buffer in AlternateViewFormat; invalid when that is
 	/// Undefined.
-	ITextureView CurrentAlternateTextureView { get; }
+	TextureViewHandle CurrentAlternateTextureView { get; }
 
 	/// How the back buffers' content is turned from the window's picture, clockwise: None unless
 	/// SwapChainDesc.PreRotate was asked and the surface presents turned. On a quarter turn the back

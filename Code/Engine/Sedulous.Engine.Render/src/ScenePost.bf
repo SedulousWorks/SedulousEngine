@@ -56,7 +56,7 @@ static class ScenePost
 			// A strip's height is the lookup size, so a 256 by 16 strip holds sixteen slices.
 			// A texture no wider than it is tall is NOT a strip: ignore it rather than garble
 			// the grade.
-			if ((lut.View != null) && (lut.Height >= 2) && (lut.Width == lut.Height * lut.Height))
+			if ((lut.View.IsValid) && (lut.Height >= 2) && (lut.Width == lut.Height * lut.Height))
 			{
 				config.GradingLut = lut.View;
 				config.GradingLutUid = lut.Uid;

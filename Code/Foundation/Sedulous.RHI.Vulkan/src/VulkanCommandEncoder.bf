@@ -18,8 +18,8 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	private VulkanRayTracingPipeline mRayTracingPipeline;
 	/// The device's counts, BORROWED; null counts nothing.
 	private DeviceCounterBlock mCounters;
-	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
-	private ResourceTable<BufferTag, VulkanBuffer> mBuffers;
+	/// The device's tables, BORROWED: a handle is looked up as it is recorded.
+	private VulkanTables mTables;
 	/// Begun by the pool at CreateEncoder; handed to the command buffer at Finish.
 	public SubmissionTracker.Recording Recording;
 
@@ -31,11 +31,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mRenderPass = new VulkanRenderPassEncoder(commandBuffer, device);
 		mComputePass = new VulkanComputePassEncoder(commandBuffer);
 		mCounters = (pool?.Owner != null) ? pool.Owner.CounterBlock : null;
-		mBuffers = pool?.Owner?.Buffers;
+		mTables = pool?.Owner?.Tables;
 		mRenderPass.Counters = mCounters;
 		mComputePass.Counters = mCounters;
-		mRenderPass.Buffers = mBuffers;
-		mComputePass.Buffers = mBuffers;
+		mRenderPass.Tables = mTables;
+		mComputePass.Tables = mTables;
 	}
 
 	public VkCommandBuffer Handle => mCommandBuffer;
@@ -52,7 +52,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		for (int i < colorCount)
 		{
 			let attachment = attachments[i];
-			let view = attachment.View as VulkanTextureView;
+			let view = VulkanTables.LookUp(mTables, attachment.View);
 
 			colorInfos[i] = .();
 			colorInfos[i].imageView = (view != null) ? view.Handle : .Null;
@@ -62,7 +62,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			// updated to match or the next barrier would name the wrong old layout.
 			if (view != null)
 			{
-				if (let texture = view.Texture as VulkanTexture)
+				if (let texture = VulkanTables.LookUp(mTables, view.Texture))
 				{
 					texture.SetSubresourceLayout(view.Desc.BaseMipLevel, 1,
 						view.Desc.BaseArrayLayer, 1, .VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -76,7 +76,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			colorInfos[i].clearValue.color.float32[2] = attachment.ClearValue.B;
 			colorInfos[i].clearValue.color.float32[3] = attachment.ClearValue.A;
 
-			if (let resolve = attachment.ResolveTarget as VulkanTextureView)
+			if (let resolve = VulkanTables.LookUp(mTables, attachment.ResolveTarget))
 			{
 				colorInfos[i].resolveMode = .VK_RESOLVE_MODE_AVERAGE_BIT;
 				colorInfos[i].resolveImageView = resolve.Handle;
@@ -89,7 +89,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint32 areaWidth = 0, areaHeight = 0;
 		if (colorCount > 0)
 		{
-			if (let view = attachments[0].View as VulkanTextureView)
+			if (let view = VulkanTables.LookUp(mTables, attachments[0].View))
 			{
 				areaWidth = view.Width;
 				areaHeight = view.Height;
@@ -97,7 +97,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		}
 		else if (desc.DepthStencilAttachment.HasValue)
 		{
-			if (let view = desc.DepthStencilAttachment.Value.View as VulkanTextureView)
+			if (let view = VulkanTables.LookUp(mTables, desc.DepthStencilAttachment.Value.View))
 			{
 				areaWidth = view.Width;
 				areaHeight = view.Height;
@@ -126,7 +126,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		if (desc.DepthStencilAttachment.HasValue)
 		{
 			let depth = desc.DepthStencilAttachment.Value;
-			if (let view = depth.View as VulkanTextureView)
+			if (let view = VulkanTables.LookUp(mTables, depth.View))
 			{
 				depthInfo.imageView = view.Handle;
 				// A read only attachment takes the read only layout, which is what lets the
@@ -135,7 +135,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 					? .VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
 					: .VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-				if (let texture = view.Texture as VulkanTexture)
+				if (let texture = VulkanTables.LookUp(mTables, view.Texture))
 				{
 					texture.SetSubresourceLayout(view.Desc.BaseMipLevel, 1,
 						view.Desc.BaseArrayLayer, 1, depthInfo.imageLayout);
@@ -227,7 +227,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			// Not a queue transfer, which is a separate concern the RHI does not express.
 			bufferBarriers[i].srcQueueFamilyIndex = VulkanNative.VK_QUEUE_FAMILY_IGNORED;
 			bufferBarriers[i].dstQueueFamilyIndex = VulkanNative.VK_QUEUE_FAMILY_IGNORED;
-			if (let buffer = VulkanBuffers.LookUp(mBuffers, barrier.Buffer))
+			if (let buffer = VulkanTables.LookUp(mTables, barrier.Buffer))
 				bufferBarriers[i].buffer = buffer.Handle;
 			bufferBarriers[i].offset = barrier.Offset;
 			bufferBarriers[i].size = (barrier.Size == uint64.MaxValue)
@@ -239,7 +239,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			let barrier = group.TextureBarriers[i];
 			let src = ForQueue(VulkanBarrierHelper.GetStageAccess(barrier.OldState));
 			let dst = ForQueue(VulkanBarrierHelper.GetStageAccess(barrier.NewState));
-			let texture = barrier.Texture as VulkanTexture;
+			let texture = VulkanTables.LookUp(mTables, barrier.Texture);
 			let format = (texture != null) ? texture.Desc.Format : TextureFormat.Undefined;
 			let newLayout = VulkanBarrierHelper.GetImageLayout(barrier.NewState, format);
 
@@ -314,8 +314,8 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let source = VulkanBuffers.LookUp(mBuffers, src);
-		let destination = VulkanBuffers.LookUp(mBuffers, dst);
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -323,10 +323,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		VulkanNative.vkCmdCopyBuffer(mCommandBuffer, source.Handle, destination.Handle, 1, &region);
 	}
 
-	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, TextureHandle dst, BufferTextureCopyRegion region)
 	{
-		let source = VulkanBuffers.LookUp(mBuffers, src);
-		let destination = dst as VulkanTexture;
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -335,10 +335,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(TextureHandle src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
-		let source = src as VulkanTexture;
-		let destination = VulkanBuffers.LookUp(mBuffers, dst);
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -383,10 +383,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return copy;
 	}
 
-	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region)
+	public void CopyTextureToTexture(TextureHandle src, TextureHandle dst, TextureCopyRegion region)
 	{
-		let source = src as VulkanTexture;
-		let destination = dst as VulkanTexture;
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -418,10 +418,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	}
 
 	/// A SCALED copy, so source and destination need not match in size.
-	public void Blit(ITexture src, ITexture dst)
+	public void Blit(TextureHandle src, TextureHandle dst)
 	{
-		let source = src as VulkanTexture;
-		let destination = dst as VulkanTexture;
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -459,9 +459,9 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	/// Each level is transitioned to a transfer SOURCE once it has been written, so the
 	/// next blit can read it. That is why this walks the chain rather than issuing one
 	/// barrier for the whole texture.
-	public void GenerateMipmaps(ITexture texture)
+	public void GenerateMipmaps(TextureHandle texture)
 	{
-		let target = texture as VulkanTexture;
+		let target = VulkanTables.LookUp(mTables, texture);
 		if (target == null)
 			return;
 
@@ -578,10 +578,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	}
 
-	public void ResolveTexture(ITexture src, ITexture dst)
+	public void ResolveTexture(TextureHandle src, TextureHandle dst)
 	{
-		let source = src as VulkanTexture;
-		let destination = dst as VulkanTexture;
+		let source = VulkanTables.LookUp(mTables, src);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -645,7 +645,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint64 dstOffset)
 	{
 		let query = querySet as VulkanQuerySet;
-		let destination = VulkanBuffers.LookUp(mBuffers, dst);
+		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((query == null) || (destination == null))
 			return;
 
@@ -739,7 +739,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
 		let accelStruct = dst as VulkanAccelStruct;
-		let scratch = VulkanBuffers.LookUp(mBuffers, scratchBuffer);
+		let scratch = VulkanTables.LookUp(mTables, scratchBuffer);
 		if ((accelStruct == null) || (scratch == null))
 			return;
 
@@ -753,7 +753,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let triangle in triangles)
 		{
-			let vertexBuffer = VulkanBuffers.LookUp(mBuffers, triangle.VertexBuffer);
+			let vertexBuffer = VulkanTables.LookUp(mTables, triangle.VertexBuffer);
 			// A geometry with no vertices is SKIPPED rather than built empty, which keeps
 			// the caller from having to filter its own list.
 			if (vertexBuffer == null)
@@ -767,7 +767,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			// The highest INDEX, not the count, which is what bounds the driver's reads.
 			data.maxVertex = triangle.VertexCount - 1;
 
-			if (let indexBuffer = VulkanBuffers.LookUp(mBuffers, triangle.IndexBuffer))
+			if (let indexBuffer = VulkanTables.LookUp(mTables, triangle.IndexBuffer))
 			{
 				data.indexType = VulkanConversions.ToVkIndexType(triangle.IndexFormat);
 				data.indexData.deviceAddress = GetBufferDeviceAddress(indexBuffer)
@@ -778,7 +778,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 				data.indexType = .VK_INDEX_TYPE_NONE_KHR;
 			}
 
-			if (let transformBuffer = VulkanBuffers.LookUp(mBuffers, triangle.TransformBuffer))
+			if (let transformBuffer = VulkanTables.LookUp(mTables, triangle.TransformBuffer))
 			{
 				data.transformData.deviceAddress = GetBufferDeviceAddress(transformBuffer)
 					+ triangle.TransformOffset;
@@ -800,7 +800,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let aabb in aabbs)
 		{
-			let aabbBuffer = VulkanBuffers.LookUp(mBuffers, aabb.AabbBuffer);
+			let aabbBuffer = VulkanTables.LookUp(mTables, aabb.AabbBuffer);
 			if (aabbBuffer == null)
 				continue;
 
@@ -841,8 +841,8 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint32 instanceCount)
 	{
 		let accelStruct = dst as VulkanAccelStruct;
-		let scratch = VulkanBuffers.LookUp(mBuffers, scratchBuffer);
-		let instances = VulkanBuffers.LookUp(mBuffers, instanceBuffer);
+		let scratch = VulkanTables.LookUp(mTables, scratchBuffer);
+		let instances = VulkanTables.LookUp(mTables, instanceBuffer);
 		if ((accelStruct == null) || (scratch == null) || (instances == null))
 			return;
 
@@ -915,7 +915,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		uint32 width, uint32 height, uint32 depth)
 	{
 		mCounters?.Dispatches(); // a trace counts as a dispatch
-		let raygen = VulkanBuffers.LookUp(mBuffers, raygenSBT);
+		let raygen = VulkanTables.LookUp(mTables, raygenSBT);
 		// The raygen table is the only one a trace cannot do without.
 		if (raygen == null)
 			return;
@@ -928,7 +928,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		raygenRegion.size = raygenStride;
 
 		VkStridedDeviceAddressRegionKHR missRegion = .();
-		if (let miss = VulkanBuffers.LookUp(mBuffers, missSBT))
+		if (let miss = VulkanTables.LookUp(mTables, missSBT))
 		{
 			missRegion.deviceAddress = GetBufferDeviceAddress(miss) + missOffset;
 			missRegion.stride = missStride;
@@ -936,7 +936,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		}
 
 		VkStridedDeviceAddressRegionKHR hitRegion = .();
-		if (let hit = VulkanBuffers.LookUp(mBuffers, hitSBT))
+		if (let hit = VulkanTables.LookUp(mTables, hitSBT))
 		{
 			hitRegion.deviceAddress = GetBufferDeviceAddress(hit) + hitOffset;
 			hitRegion.stride = hitStride;

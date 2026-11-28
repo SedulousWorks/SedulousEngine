@@ -137,13 +137,13 @@ class MeshRenderer : Renderer
 		public uint32 LightGeneration;
 		public uint32 LocalGeneration;
 		public uint32 BoneGeneration;
-		public ITextureView Shadow;
+		public TextureViewHandle Shadow;
 		public uint64 ShadowGeneration;
-		public ITextureView Atlas;
+		public TextureViewHandle Atlas;
 		public uint64 AtlasGeneration;
 		public uint64 IblGeneration;
-		public ITextureView Prefilter;
-		public ITextureView ProbeCube;
+		public TextureViewHandle Prefilter;
+		public TextureViewHandle ProbeCube;
 		public BufferHandle ProbeBuffer;
 	}
 
@@ -298,10 +298,10 @@ class MeshRenderer : Renderer
 	private uint32 mObjectBindGroupGeneration = 0;
 	private uint32 mInstanceBindGroupGeneration = 0;
 
-	private ISampler mShadowSampler = null;
-	private ITexture mDummyShadowTexture = null;
-	private ITextureView mDummyShadowView = null;
-	private ITextureView mActiveShadowView = null;
+	private SamplerHandle mShadowSampler = .Invalid;
+	private TextureHandle mDummyShadowTexture = .Invalid;
+	private TextureViewHandle mDummyShadowView = .Invalid;
+	private TextureViewHandle mActiveShadowView = .Invalid;
 	private uint64 mActiveShadowGeneration = 0;
 
 	/// The dummy depth textures are bound, and statically sampled by the shader, on a frame
@@ -310,9 +310,9 @@ class MeshRenderer : Renderer
 	/// the encoder is held, so the layout always matches what the descriptor expects.
 	private bool mDummyDepthInit = false;
 
-	private ITexture mDummyAtlasTexture = null;
-	private ITextureView mDummyAtlasView = null;
-	private ITextureView mActiveAtlasView = null;
+	private TextureHandle mDummyAtlasTexture = .Invalid;
+	private TextureViewHandle mDummyAtlasView = .Invalid;
+	private TextureViewHandle mActiveAtlasView = .Invalid;
 	private uint64 mActiveAtlasGeneration = 0;
 
 	private uint32 mLocalShadowBase = 0;
@@ -326,17 +326,17 @@ class MeshRenderer : Renderer
 	private static uint32 sRingWarnings = 0;
 	private const uint32 cMaxRingWarnings = 8;
 
-	private ISampler mEnvSampler = null;
+	private SamplerHandle mEnvSampler = .Invalid;
 	private BufferHandle mDummyShBuffer = .Invalid;
-	private ITexture mDummyCube = null;
-	private ITextureView mDummyCubeView = null;
-	private ITexture mDummyBrdf = null;
-	private ITextureView mDummyBrdfView = null;
+	private TextureHandle mDummyCube = .Invalid;
+	private TextureViewHandle mDummyCubeView = .Invalid;
+	private TextureHandle mDummyBrdf = .Invalid;
+	private TextureViewHandle mDummyBrdfView = .Invalid;
 
-	private ITexture mDummyProbeCube = null;
-	private ITextureView mDummyProbeCubeView = null;
+	private TextureHandle mDummyProbeCube = .Invalid;
+	private TextureViewHandle mDummyProbeCubeView = .Invalid;
 	private BufferHandle mDummyProbeBuffer = .Invalid;
-	private ITextureView mActiveProbeCube = null;
+	private TextureViewHandle mActiveProbeCube = .Invalid;
 	private BufferHandle mActiveProbeBuffer = .Invalid;
 	private uint32 mActiveProbeCount = 0;
 
@@ -549,20 +549,20 @@ class MeshRenderer : Renderer
 	public override Span<uint16> SupportedCategories => .(&sCategories[0], 3);
 
 	/// This frame's directional shadow map, or null for the single pixel stand in.
-	public override void SetShadowMap(ITextureView view, uint64 generation)
+	public override void SetShadowMap(TextureViewHandle view, uint64 generation)
 	{
-		mActiveShadowView = (view != null) ? view : mDummyShadowView;
+		mActiveShadowView = (view.IsValid) ? view : mDummyShadowView;
 		// The stand in never changes.
-		mActiveShadowGeneration = (view != null) ? generation : 0;
+		mActiveShadowGeneration = (view.IsValid) ? generation : 0;
 	}
 
 	/// This frame's local light atlas, under the same contract. Each tile re-emits the casters,
 	/// so the pass count feeds the ring sizing.
-	public override void SetShadowAtlas(ITextureView view, uint64 generation, uint32 passCount)
+	public override void SetShadowAtlas(TextureViewHandle view, uint64 generation, uint32 passCount)
 	{
-		mActiveAtlasView = (view != null) ? view : mDummyAtlasView;
-		mActiveAtlasGeneration = (view != null) ? generation : 0;
-		mLocalShadowPassCount = (view != null) ? passCount : 0;
+		mActiveAtlasView = (view.IsValid) ? view : mDummyAtlasView;
+		mActiveAtlasGeneration = (view.IsValid) ? generation : 0;
+		mLocalShadowPassCount = (view.IsValid) ? passCount : 0;
 	}
 
 	/// Each probe capture face is a forward pass of its own, so they count into the rings.
@@ -615,9 +615,9 @@ class MeshRenderer : Renderer
 
 	/// This frame's probes. A null view falls back to the stand ins and a count of nought,
 	/// which keeps the shading on the global environment's reflection.
-	public override void SetProbes(ITextureView cubeArray, BufferHandle probeBuffer, uint32 count)
+	public override void SetProbes(TextureViewHandle cubeArray, BufferHandle probeBuffer, uint32 count)
 	{
-		let has = (cubeArray != null) && (probeBuffer.IsValid) && (count > 0);
+		let has = (cubeArray.IsValid) && (probeBuffer.IsValid) && (count > 0);
 		mActiveProbeCube = has ? cubeArray : mDummyProbeCubeView;
 		mActiveProbeBuffer = has ? probeBuffer : mDummyProbeBuffer;
 		mActiveProbeCount = has ? count : 0;
@@ -830,15 +830,15 @@ class MeshRenderer : Renderer
 		// they are never sampled while undefined on a frame with no caster.
 		if (!mDummyDepthInit)
 		{
-			if (mDummyShadowTexture != null)
+			if (mDummyShadowTexture.IsValid)
 				encoder.TransitionTexture(mDummyShadowTexture, .Undefined, .DepthStencilRead);
-			if (mDummyAtlasTexture != null)
+			if (mDummyAtlasTexture.IsValid)
 				encoder.TransitionTexture(mDummyAtlasTexture, .Undefined, .DepthStencilRead);
-			if (mDummyCube != null)
+			if (mDummyCube.IsValid)
 				encoder.TransitionTexture(mDummyCube, .Undefined, .ShaderRead);
-			if (mDummyBrdf != null)
+			if (mDummyBrdf.IsValid)
 				encoder.TransitionTexture(mDummyBrdf, .Undefined, .ShaderRead);
-			if (mDummyProbeCube != null)
+			if (mDummyProbeCube.IsValid)
 				encoder.TransitionTexture(mDummyProbeCube, .Undefined, .ShaderRead);
 			mDummyDepthInit = true;
 		}
@@ -1553,7 +1553,7 @@ class MeshRenderer : Renderer
 		viewData.Ambient = context.Ambient;
 
 		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer.IsValid)
-			&& (context.Ibl.PrefilterView != null) && (context.Ibl.BrdfView != null);
+			&& (context.Ibl.PrefilterView.IsValid) && (context.Ibl.BrdfView.IsValid);
 		// Below nought means the shading falls back to flat ambient.
 		viewData.IblMaxLod = iblActive ? context.Ibl.MaxLod : -1.0f;
 
@@ -2434,7 +2434,7 @@ class MeshRenderer : Renderer
 
 		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid)
 			&& (!pick || (set.PickOffsetsBuffer.IsValid));
-		if (!skinned && ((pick ? mPickRampBuffer : mRampBuffer) == null))
+		if (!skinned && !(pick ? mPickRampBuffer : mRampBuffer).IsValid)
 			return;
 
 		// The set's fade and its one pick id ride its InstanceSet (EnsureMultiMeshSet).
@@ -3003,17 +3003,17 @@ class MeshRenderer : Renderer
 	/// slot is keyed by every generation it was built against rather than by any address.
 	private bool EnsureViewBindGroup(RenderRecordContext context)
 	{
-		if (mActiveShadowView == null)
+		if (!mActiveShadowView.IsValid)
 			mActiveShadowView = mDummyShadowView;
-		if (mActiveAtlasView == null)
+		if (!mActiveAtlasView.IsValid)
 			mActiveAtlasView = mDummyAtlasView;
-		if (mActiveProbeCube == null)
+		if (!mActiveProbeCube.IsValid)
 			mActiveProbeCube = mDummyProbeCubeView;
 		if (!mActiveProbeBuffer.IsValid)
 			mActiveProbeBuffer = mDummyProbeBuffer;
 
 		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer.IsValid)
-			&& (context.Ibl.PrefilterView != null) && (context.Ibl.BrdfView != null);
+			&& (context.Ibl.PrefilterView.IsValid) && (context.Ibl.BrdfView.IsValid);
 		let sh = iblActive ? context.Ibl.ShBuffer : mDummyShBuffer;
 		let prefilter = iblActive ? context.Ibl.PrefilterView : mDummyCubeView;
 		let brdf = iblActive ? context.Ibl.BrdfView : mDummyBrdfView;
@@ -3051,10 +3051,10 @@ class MeshRenderer : Renderer
 		// The shading reads the DEVICE mirror, not the staging ring.
 		let boneBuffer = mBoneDevice;
 
-		if ((viewBuffer == null) || (lightBuffer == null) || (localBuffer == null)
-			|| (boneBuffer == null) || (mActiveShadowView == null) || (mActiveAtlasView == null)
-			|| (mShadowSampler == null) || (sh == null) || (prefilter == null) || (brdf == null)
-			|| (mEnvSampler == null))
+		if ((!viewBuffer.IsValid) || (!lightBuffer.IsValid) || (!localBuffer.IsValid)
+			|| (!boneBuffer.IsValid) || (!mActiveShadowView.IsValid) || (!mActiveAtlasView.IsValid)
+			|| (!mShadowSampler.IsValid) || (!sh.IsValid) || (!prefilter.IsValid) || (!brdf.IsValid)
+			|| (!mEnvSampler.IsValid))
 			return false;
 
 		// The ORDER must match the layout: the view block, the lights, the cascade map, the
@@ -3112,7 +3112,7 @@ class MeshRenderer : Renderer
 
 		let buffer = mShadowViewRing.Buffer;
 		let boneBuffer = mBoneDevice;
-		if ((!buffer.IsValid) || (boneBuffer == null))
+		if ((!buffer.IsValid) || (!boneBuffer.IsValid))
 			return false;
 
 		// The range is the larger of the two layouts that read this slot: the shadow view (80)
@@ -3523,34 +3523,34 @@ class MeshRenderer : Renderer
 			mBoneDeviceBytes = 0;
 		}
 
-		if (mDummyShadowView != null)
+		if (mDummyShadowView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyShadowView);
-		if (mDummyShadowTexture != null)
+		if (mDummyShadowTexture.IsValid)
 			mDevice.DestroyTexture(ref mDummyShadowTexture);
-		if (mDummyAtlasView != null)
+		if (mDummyAtlasView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyAtlasView);
-		if (mDummyAtlasTexture != null)
+		if (mDummyAtlasTexture.IsValid)
 			mDevice.DestroyTexture(ref mDummyAtlasTexture);
-		if (mShadowSampler != null)
+		if (mShadowSampler.IsValid)
 			mDevice.DestroySampler(ref mShadowSampler);
 
-		if (mDummyCubeView != null)
+		if (mDummyCubeView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyCubeView);
-		if (mDummyCube != null)
+		if (mDummyCube.IsValid)
 			mDevice.DestroyTexture(ref mDummyCube);
-		if (mDummyBrdfView != null)
+		if (mDummyBrdfView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyBrdfView);
-		if (mDummyBrdf != null)
+		if (mDummyBrdf.IsValid)
 			mDevice.DestroyTexture(ref mDummyBrdf);
-		if (mDummyProbeCubeView != null)
+		if (mDummyProbeCubeView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyProbeCubeView);
-		if (mDummyProbeCube != null)
+		if (mDummyProbeCube.IsValid)
 			mDevice.DestroyTexture(ref mDummyProbeCube);
 		if (mDummyProbeBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyProbeBuffer);
 		if (mDummyShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyShBuffer);
-		if (mEnvSampler != null)
+		if (mEnvSampler.IsValid)
 			mDevice.DestroySampler(ref mEnvSampler);
 
 		for (let pair in mMultiMeshSets)
