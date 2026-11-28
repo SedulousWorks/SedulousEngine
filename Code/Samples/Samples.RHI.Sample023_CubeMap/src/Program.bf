@@ -52,7 +52,7 @@ class CubeMapSample : SampleApp
 	private ITexture mDepthTexture = null;
 	private ITextureView mDepthView = null;
 	private ISampler mComparisonSampler = null;
-	private IBuffer mQuadVertexBuffer = null;
+	private BufferHandle mQuadVertexBuffer = .Invalid;
 	private IBindGroupLayout mShadowLayout = null;
 	private IBindGroup mShadowBindGroup = null;
 	private IPipelineLayout mShadowPipelineLayout = null;
@@ -455,7 +455,7 @@ class CubeMapSample : SampleApp
 		if (mShadowPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mShadowPipelineLayout);
 		if (mShadowBindGroup != null) mDevice.DestroyBindGroup(ref mShadowBindGroup);
 		if (mShadowLayout != null) mDevice.DestroyBindGroupLayout(ref mShadowLayout);
-		if (mQuadVertexBuffer != null) mDevice.DestroyBuffer(ref mQuadVertexBuffer);
+		if (mQuadVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mQuadVertexBuffer);
 		if (mComparisonSampler != null) mDevice.DestroySampler(ref mComparisonSampler);
 		if (mDepthView != null) mDevice.DestroyTextureView(ref mDepthView);
 		if (mDepthTexture != null) mDevice.DestroyTexture(ref mDepthTexture);

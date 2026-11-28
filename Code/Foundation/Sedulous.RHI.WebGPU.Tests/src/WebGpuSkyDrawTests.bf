@@ -163,10 +163,10 @@ class WebGpuSkyDrawTests
 		queue.Submit(.(&submitted[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		let pixel = (uint8*)readback.Map();
+		let pixel = (uint8*)device.Map(readback);
 		Test.Assert(pixel != null);
 		Test.Assert(pixel[2] == 255, "the sky blue fragment survived the far plane test");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 

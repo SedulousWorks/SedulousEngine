@@ -50,15 +50,15 @@ class SpinningCube
 	private IDevice mDevice = null;
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
 
 	/// ONE PER FRAME IN FLIGHT. Frame N plus one's write would otherwise clobber what frame N
 	/// is still reading on the GPU.
-	private List<IBuffer> mUniforms = new .() ~ delete _;
+	private List<BufferHandle> mUniforms = new .() ~ delete _;
 	private List<IBindGroup> mBindGroups = new .() ~ delete _;
 
 	public bool IsReady => mPipeline != null;
@@ -223,11 +223,11 @@ class SpinningCube
 			return;
 
 		var matrix = mvp;
-		let mapped = (uint8*)mUniforms[frameIndex].Map();
+		let mapped = (uint8*)mDevice.Map(mUniforms[frameIndex]);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, &matrix, cUniformSize);
-			mUniforms[frameIndex].Unmap();
+			mDevice.Unmap(mUniforms[frameIndex]);
 		}
 
 		var colorAttachment = ColorAttachment();
@@ -280,8 +280,8 @@ class SpinningCube
 
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 

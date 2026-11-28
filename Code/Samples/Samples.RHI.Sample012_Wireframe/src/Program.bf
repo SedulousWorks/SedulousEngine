@@ -17,9 +17,9 @@ class WireframeSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mUniformBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mUniformBuffer = .Invalid;
 	private void* mUniformMapped = null;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
@@ -156,7 +156,7 @@ class WireframeSample : SampleApp
 		if (!(mDevice.CreateBuffer(uniformDesc) case .Ok(let uniformBuffer)))
 			return .Err;
 		mUniformBuffer = uniformBuffer;
-		mUniformMapped = mUniformBuffer.Map();
+		mUniformMapped = mDevice.Map(mUniformBuffer);
 
 		var layoutEntries = BindGroupLayoutEntry[1](
 			BindGroupLayoutEntry.UniformBuffer(0, .Vertex));
@@ -307,9 +307,9 @@ class WireframeSample : SampleApp
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mUniformBuffer != null) mDevice.DestroyBuffer(ref mUniformBuffer);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

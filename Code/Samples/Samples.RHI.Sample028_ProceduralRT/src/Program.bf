@@ -22,10 +22,10 @@ class ProceduralRTSample : SampleApp
 	private IRayTracingPipeline mPipeline = null;
 	private IAccelStruct mBottomLevel = null;
 	private IAccelStruct mTopLevel = null;
-	private IBuffer mScratchBuffer = null;
-	private IBuffer mAabbBuffer = null;
-	private IBuffer mInstanceBuffer = null;
-	private IBuffer mShaderBindingTable = null;
+	private BufferHandle mScratchBuffer = .Invalid;
+	private BufferHandle mAabbBuffer = .Invalid;
+	private BufferHandle mInstanceBuffer = .Invalid;
+	private BufferHandle mShaderBindingTable = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
@@ -217,7 +217,7 @@ class ProceduralRTSample : SampleApp
 	/// Four instance records, one per sphere, each a translation of the same box.
 	private void WriteInstanceRecords()
 	{
-		let bytes = (uint8*)mInstanceBuffer.Map();
+		let bytes = (uint8*)mDevice.Map(mInstanceBuffer);
 		if (bytes == null)
 			return;
 
@@ -246,7 +246,7 @@ class ProceduralRTSample : SampleApp
 			instance[55] = 0x04;
 			*(uint64*)(instance + 56) = mBottomLevel.DeviceAddress;
 		}
-		mInstanceBuffer.Unmap();
+		mDevice.Unmap(mInstanceBuffer);
 	}
 
 	private Result<void> CreateBindings()
@@ -354,7 +354,7 @@ class ProceduralRTSample : SampleApp
 			return .Err;
 		mShaderBindingTable = table;
 
-		let mapped = (uint8*)mShaderBindingTable.Map();
+		let mapped = (uint8*)mDevice.Map(mShaderBindingTable);
 		if (mapped == null)
 			return .Err;
 		Internal.MemSet(mapped, 0, (int)tableSize);
@@ -363,7 +363,7 @@ class ProceduralRTSample : SampleApp
 			Internal.MemCpy(mapped + (i * mShaderBindingTableStride),
 				&handles[(int)i * (int)handleSize], (int)handleSize);
 		}
-		mShaderBindingTable.Unmap();
+		mDevice.Unmap(mShaderBindingTable);
 		return .Ok;
 	}
 
@@ -435,7 +435,7 @@ class ProceduralRTSample : SampleApp
 
 	protected override void OnShutdown()
 	{
-		if (mShaderBindingTable != null) mDevice.DestroyBuffer(ref mShaderBindingTable);
+		if (mShaderBindingTable.IsValid) mDevice.DestroyBuffer(ref mShaderBindingTable);
 		if (mPipeline != null) mDevice.DestroyRayTracingPipeline(ref mPipeline);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
@@ -444,9 +444,9 @@ class ProceduralRTSample : SampleApp
 		if (mOutputTexture != null) mDevice.DestroyTexture(ref mOutputTexture);
 		if (mTopLevel != null) mDevice.DestroyAccelStruct(ref mTopLevel);
 		if (mBottomLevel != null) mDevice.DestroyAccelStruct(ref mBottomLevel);
-		if (mInstanceBuffer != null) mDevice.DestroyBuffer(ref mInstanceBuffer);
-		if (mScratchBuffer != null) mDevice.DestroyBuffer(ref mScratchBuffer);
-		if (mAabbBuffer != null) mDevice.DestroyBuffer(ref mAabbBuffer);
+		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);
+		if (mScratchBuffer.IsValid) mDevice.DestroyBuffer(ref mScratchBuffer);
+		if (mAabbBuffer.IsValid) mDevice.DestroyBuffer(ref mAabbBuffer);
 		if (mShaderLibrary != null) mDevice.DestroyShaderModule(ref mShaderLibrary);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);

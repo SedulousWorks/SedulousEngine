@@ -18,7 +18,7 @@ class BlitSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
 	private ITexture mOffscreenTexture = null;
@@ -151,11 +151,11 @@ class BlitSample : SampleApp
 			vertices[i * 7 + 6] = colors[i * 4 + 3];
 		}
 
-		let mapped = mVertexBuffer.Map();
+		let mapped = mDevice.Map(mVertexBuffer);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, &vertices[0], (int)cVertexBufferSize);
-			mVertexBuffer.Unmap();
+			mDevice.Unmap(mVertexBuffer);
 		}
 	}
 
@@ -216,7 +216,7 @@ class BlitSample : SampleApp
 		if (mOffscreenTexture != null) mDevice.DestroyTexture(ref mOffscreenTexture);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

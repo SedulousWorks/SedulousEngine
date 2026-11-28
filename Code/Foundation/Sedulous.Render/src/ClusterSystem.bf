@@ -51,8 +51,8 @@ class ClusterSystem
 	/// one frame must not share buffers, or the second stomps what the first is still reading.
 	private struct Slot
 	{
-		public IBuffer Offsets;
-		public IBuffer Indices;
+		public BufferHandle Offsets;
+		public BufferHandle Indices;
 		/// The size of the slot's buffers (views can differ).
 		public uint64 OffsetsBytes;
 		public uint64 IndicesBytes;
@@ -64,8 +64,8 @@ class ClusterSystem
 		public IBindGroup BindGroup;
 		public uint32 BindGroupParamsGen;
 		public uint32 BindGroupLightGen;
-		public IBuffer BindGroupOffsets;
-		public IBuffer BindGroupIndices;
+		public BufferHandle BindGroupOffsets;
+		public BufferHandle BindGroupIndices;
 	}
 
 	/// Per (view, frame in flight), grown to the most views one frame draws.
@@ -319,11 +319,11 @@ class ClusterSystem
 		let offsetsBytes = (uint64)totalClusters * sizeof(uint32) * 2;
 		let indicesBytes = (uint64)indexCapacity * sizeof(uint32); // the shared list
 
-		if ((slot.Offsets != null) && (offsetsBytes <= slot.OffsetsBytes) && (indicesBytes <= slot.IndicesBytes))
+		if ((slot.Offsets.IsValid) && (offsetsBytes <= slot.OffsetsBytes) && (indicesBytes <= slot.IndicesBytes))
 			return true;
 
 		// A frame in flight may still be reading the OLD buffers, and the group over them.
-		let replacing = (slot.Offsets != null) || (slot.Indices != null);
+		let replacing = (slot.Offsets.IsValid) || (slot.Indices.IsValid);
 		if (replacing && (mRetire == null))
 			mDevice.WaitIdle();
 
@@ -354,13 +354,13 @@ class ClusterSystem
 
 		// The slot's group referred to the old buffers, so it goes with them.
 		ReleaseBindGroup(ref slot);
-		slot.BindGroupOffsets = null;
-		slot.BindGroupIndices = null;
+		slot.BindGroupOffsets = .Invalid;
+		slot.BindGroupIndices = .Invalid;
 		return true;
 	}
 
 	/// Rebuilds a slot's group when anything it was built over has moved.
-	private bool EnsureBindGroup(ref Slot slot, IBuffer offsets, IBuffer indices)
+	private bool EnsureBindGroup(ref Slot slot, BufferHandle offsets, BufferHandle indices)
 	{
 		let lights = mLightRing.Buffer;
 		let stable = (slot.BindGroup != null)
@@ -374,7 +374,7 @@ class ClusterSystem
 			mDevice.DestroyBindGroup(ref slot.BindGroup);
 
 		let paramsBuffer = mParamsRing.Buffer;
-		if ((paramsBuffer == null) || (lights == null) || (offsets == null) || (indices == null))
+		if ((paramsBuffer == null) || (lights == null) || (!offsets.IsValid) || (!indices.IsValid))
 			return false;
 
 		var entries = BindGroupEntry[4](
@@ -398,9 +398,9 @@ class ClusterSystem
 		return true;
 	}
 
-	private void ReleaseBuffer(ref IBuffer buffer)
+	private void ReleaseBuffer(ref BufferHandle buffer)
 	{
-		if (buffer == null)
+		if (!buffer.IsValid)
 			return;
 
 		if (mRetire != null)
@@ -408,7 +408,7 @@ class ClusterSystem
 		else
 			mDevice.DestroyBuffer(ref buffer);
 
-		buffer = null;
+		buffer = .Invalid;
 	}
 
 	private void ReleaseBindGroup(ref Slot slot)
@@ -433,9 +433,9 @@ class ClusterSystem
 		{
 			if (slot.BindGroup != null)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
-			if (slot.Offsets != null)
+			if (slot.Offsets.IsValid)
 				mDevice.DestroyBuffer(ref slot.Offsets);
-			if (slot.Indices != null)
+			if (slot.Indices.IsValid)
 				mDevice.DestroyBuffer(ref slot.Indices);
 		}
 

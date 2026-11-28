@@ -45,7 +45,7 @@ class SpriteRenderer : Renderer
 	private IBindGroupLayout mTexLayout = null;
 	private IPipelineLayout mPipelineLayout = null;
 	private ISampler mSampler = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mIndexBuffer = .Invalid;
 
 	private IBindGroup mViewBindGroup = null;
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
@@ -119,11 +119,11 @@ class SpriteRenderer : Renderer
 			return .Err;
 		mIndexBuffer = indexBuffer;
 
-		let mapped = mIndexBuffer.Map();
+		let mapped = mDevice.Map(mIndexBuffer);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, &indices[0], sizeof(uint16) * 6);
-			mIndexBuffer.Unmap();
+			mDevice.Unmap(mIndexBuffer);
 		}
 
 		return .Ok;
@@ -251,7 +251,7 @@ class SpriteRenderer : Renderer
 		if (mViewBindGroup != null)
 			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
 
-		if (mViewRing.Buffer == null)
+		if (!mViewRing.Buffer.IsValid)
 			return null;
 
 		var entry = BindGroupEntry.BufferEntry(mViewRing.Buffer, 0, cViewSlotSize);
@@ -413,7 +413,7 @@ class SpriteRenderer : Renderer
 		}
 		mPipelines.Clear();
 
-		if (mIndexBuffer != null)
+		if (mIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mSampler != null)
 			mDevice.DestroySampler(ref mSampler);

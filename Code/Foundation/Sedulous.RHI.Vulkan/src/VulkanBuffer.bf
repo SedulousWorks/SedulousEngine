@@ -20,6 +20,8 @@ class VulkanBuffer : IBuffer
 	private bool mNonCoherent;
 
 	public BufferDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public BufferDesc* DescPtr => &mDesc;
 	public uint64 AllocationSize => mAllocationSize;
 	public VkBuffer Handle => mBuffer;
 	public VkDeviceMemory Memory => mMemory;

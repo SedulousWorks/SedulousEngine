@@ -26,12 +26,6 @@ class BindGroupCacheTests
 		public void UpdateBindless(Span<BindlessUpdateEntry> entries) {}
 	}
 
-	private class StubBuffer : IBuffer
-	{
-		public BufferDesc Desc => .();
-		public void* Map() => null;
-		public void Unmap() {}
-	}
 
 	/// TAA's inputs: jittered colour, motion, depth.
 	private static BindGroupInputs<3> Inputs(ITextureView colour, uint64 colourGeneration,
@@ -134,8 +128,9 @@ class BindGroupCacheTests
 	{
 		let colour = scope StubView();
 		let history = scope StubView();
-		let skyA = scope StubBuffer();
-		let skyB = scope StubBuffer();
+		// Two buffers' handles: plain values, no device needed.
+		let skyA = BufferHandle(0, (1 << 24) | 1);
+		let skyB = BufferHandle(1, (1 << 24) | 1);
 		let group0 = scope StubGroup();
 		let group1 = scope StubGroup();
 		let cache = scope BindGroupCache<3>();

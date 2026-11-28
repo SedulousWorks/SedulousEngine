@@ -28,6 +28,11 @@ class DxQueue : IQueue
 	private QueueType mQueueType = .Graphics;
 	private DxDevice mDevice = null; // NOT owned, the device outlives its queues
 	private ID3D12Device* mD3dDevice = null; // NOT owned
+	/// Its own timeline, counted by the device's tracker: how the device knows when what a
+	/// submission used may be freed.
+	private DxQueueTimeline mTimeline = new .() ~ delete _;
+
+	public DxQueueTimeline Timeline => mTimeline;
 
 	public QueueType QueueType => mQueueType;
 	public ID3D12CommandQueue* Handle => mQueue;
@@ -49,6 +54,8 @@ class DxQueue : IQueue
 			return .Err;
 
 		mFenceEvent = CreateEventW(null, FALSE, FALSE, null);
+		if (mTimeline.Initialize(device, owner.Tracker) case .Err)
+			Console.Error.WriteLine("[RHI] a D3D12 queue's timeline could not be made: what it uses is freed only when the device goes");
 
 		// Timestamps come back in ticks, so the period is what turns them into nanoseconds.
 		uint64 freq = 0;
@@ -71,6 +78,21 @@ class DxQueue : IQueue
 		}
 
 		mQueue.ExecuteCommandLists((uint32)lists.Count, lists.Ptr);
+
+		// The queue's timeline after this work; its command buffers' recordings end there.
+		let submission = mTimeline.Signal(mQueue);
+		if (submission != 0)
+		{
+			for (let commandBuffer in commandBuffers)
+			{
+				if (let recorded = commandBuffer as DxCommandBuffer)
+				{
+					mTimeline.Tracker.End(recorded.Recording, mTimeline.Slot, submission);
+					recorded.Recording = 0;
+				}
+			}
+		}
+		mDevice.CollectRetired();
 	}
 
 	public void Submit(Span<ICommandBuffer> commandBuffers, IFence signalFence, uint64 signalValue)
@@ -126,6 +148,8 @@ class DxQueue : IQueue
 			return .Err;
 		}
 		batch.Counters = mDevice.CounterBlock;
+		batch.Buffers = mDevice.Buffers;
+		batch.Timeline = mTimeline;
 		return .Ok(batch);
 	}
 
@@ -163,6 +187,7 @@ class DxQueue : IQueue
 
 	public void Cleanup()
 	{
+		mTimeline.Cleanup();
 		if (mFenceEvent != default)
 		{
 			CloseHandle(mFenceEvent);

@@ -18,6 +18,9 @@ class VulkanQueue : IQueue
 	private VulkanDevice mDevice;
 	/// A submit that failed other than by device loss is logged once (ReportVkFailure).
 	private bool mSubmitFailureReported = false;
+	/// Its own timeline, counted by the device's tracker: how the device knows when what a
+	/// submission used may be freed.
+	private VulkanQueueTimeline mTimeline = new .() ~ delete _;
 
 	public this(VkQueue queue, QueueType type, uint32 familyIndex, float timestampPeriod,
 		VulkanDevice device)
@@ -27,7 +30,19 @@ class VulkanQueue : IQueue
 		mFamilyIndex = familyIndex;
 		mTimestampPeriod = timestampPeriod;
 		mDevice = device;
+		if (mTimeline.Initialize(device.Handle, device.Tracker) case .Err)
+			Console.Error.WriteLine("[RHI] a Vulkan queue's timeline could not be made: what it uses is freed only when the device goes");
 	}
+
+	public ~this()
+	{
+		mTimeline.Cleanup(mDevice.Handle);
+	}
+
+	public VulkanQueueTimeline Timeline => mTimeline;
+
+	/// How far its submissions have completed.
+	public uint64 Completed => mTimeline.Completed(mDevice.Handle);
 
 	public VkQueue Handle => mQueue;
 	public uint32 FamilyIndex => mFamilyIndex;
@@ -47,26 +62,11 @@ class VulkanQueue : IQueue
 			VulkanNative.vkQueueWaitIdle(mQueue);
 	}
 
-	/// Submits with no synchronisation.
+	/// Submits with no synchronisation of the caller's. One body for every submit, so each
+	/// signals the queue's timeline.
 	public void Submit(Span<ICommandBuffer> commandBuffers)
 	{
-		if (commandBuffers.IsEmpty)
-			return;
-
-		let handles = scope VkCommandBuffer[commandBuffers.Length];
-		let count = Unwrap(commandBuffers, handles);
-		if (count == 0)
-			return;
-
-		VkSubmitInfo submitInfo = .();
-		submitInfo.commandBufferCount = (uint32)count;
-		submitInfo.pCommandBuffers = &handles[0];
-
-		let submitted = VulkanNative.vkQueueSubmit(mQueue, 1, &submitInfo, .Null);
-		if (submitted == .VK_ERROR_DEVICE_LOST)
-			mDevice.MarkLost();
-		else if (submitted != .VK_SUCCESS)
-			VulkanConversions.ReportVkFailure(ref mSubmitFailureReported, "vkQueueSubmit", submitted); // out of memory: the work is lost
+		SubmitSignalled(commandBuffers, .(), .(), null, 0, .Null, .Null);
 	}
 
 	/// Submits and signals the fence's timeline when the work completes.
@@ -151,9 +151,16 @@ class VulkanQueue : IQueue
 			actualWaits++;
 		}
 
-		var signalSemaphores = VkSemaphore[2](.Null, .Null);
-		var signalValues = uint64[2](0, 0);
+		var signalSemaphores = VkSemaphore[3](.Null, .Null, .Null);
+		var signalValues = uint64[3](0, 0, 0);
 		int signalCount = 0;
+		// The queue's own timeline: how the device knows when this submission's resources may go.
+		let submission = mTimeline.Next();
+		if (submission != 0)
+		{
+			signalSemaphores[signalCount] = mTimeline.Semaphore;
+			signalValues[signalCount++] = submission;
+		}
 		if (fence != null)
 		{
 			signalSemaphores[signalCount] = fence.Handle;
@@ -187,6 +194,22 @@ class VulkanQueue : IQueue
 			mDevice.MarkLost();
 		else if (submitted != .VK_SUCCESS)
 			VulkanConversions.ReportVkFailure(ref mSubmitFailureReported, "vkQueueSubmit", submitted); // out of memory: the work is lost
+		if ((submitted != .VK_SUCCESS) && (submission != 0))
+			mTimeline.SignalFromHost(mDevice.Handle, submission); // the work is lost; nothing waits on it
+
+		// Its command buffers' recordings end at this submission.
+		if (submission != 0)
+		{
+			for (let commandBuffer in commandBuffers)
+			{
+				if (let recorded = commandBuffer as VulkanCommandBuffer)
+				{
+					mTimeline.Tracker.End(recorded.Recording, mTimeline.Slot, submission);
+					recorded.Recording = 0;
+				}
+			}
+		}
+		mDevice.CollectRetired();
 	}
 
 	/// Pulls the Vulkan handles out, skipping anything that is not ours.
@@ -209,6 +232,8 @@ class VulkanQueue : IQueue
 		let batch = new VulkanTransferBatch(mDevice.Handle, mDevice.Adapter.PhysicalDevice,
 			mQueue, mFamilyIndex);
 		batch.Counters = mDevice.CounterBlock;
+		batch.Buffers = mDevice.Buffers;
+		batch.Timeline = mTimeline;
 		return .Ok(batch);
 	}
 

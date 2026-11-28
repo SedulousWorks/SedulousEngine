@@ -78,7 +78,7 @@ abstract class Renderer
 	public virtual void SetSceneLights(uint32 lights) {}
 
 	/// This frame's probes: the prefiltered cube array, the metadata, and how many are active.
-	public virtual void SetProbes(ITextureView cubeArray, IBuffer probeBuffer, uint32 count) {}
+	public virtual void SetProbes(ITextureView cubeArray, BufferHandle probeBuffer, uint32 count) {}
 
 	/// This frame's local shadow entries, for a renderer that binds them.
 	public virtual void UploadLocalShadows(Span<GpuLocalShadow> shadows, uint32 frameIndex) {}

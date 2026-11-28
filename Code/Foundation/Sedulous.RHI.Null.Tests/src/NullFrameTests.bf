@@ -350,7 +350,7 @@ class NullFrameTests
 
 		let rayTracing = encoder as IRayTracingEncoderExt;
 		Test.Assert(rayTracing != null, "the null encoder offers ray tracing");
-		rayTracing.TraceRays(null, 0, 0, null, 0, 0, null, 0, 0, 8, 8);
+		rayTracing.TraceRays(.Invalid, 0, 0, .Invalid, 0, 0, .Invalid, 0, 0, 8, 8);
 
 		let renderPass = encoder.BeginRenderPass(.());
 		let meshShaders = renderPass as IMeshShaderPassExt;

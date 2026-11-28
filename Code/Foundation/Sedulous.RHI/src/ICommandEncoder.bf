@@ -33,7 +33,7 @@ interface ICommandEncoder
 		Barrier(group);
 	}
 
-	void TransitionBuffer(IBuffer buffer, ResourceState oldState, ResourceState newState)
+	void TransitionBuffer(BufferHandle buffer, ResourceState oldState, ResourceState newState)
 	{
 		BufferBarrier barrier = .();
 		barrier.Buffer = buffer;
@@ -45,10 +45,10 @@ interface ICommandEncoder
 		Barrier(group);
 	}
 
-	void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size);
-	void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region);
-	void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region);
+	void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region);
+	void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region);
 	void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region);
 
 	/// A SCALED copy, unlike CopyTextureToTexture, so source and destination need not match
@@ -71,7 +71,7 @@ interface ICommandEncoder
 
 	/// Copies query results into a buffer, which is how they are read back: `count` results
 	/// from `dstOffset`, each IDevice.QueryResultSize(type) bytes apart.
-	void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset);
 
 	void BeginDebugLabel(StringView label, float r = 0, float g = 0, float b = 0,

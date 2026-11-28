@@ -31,7 +31,7 @@ class ImguiRenderer
 
 	private ITexture mFontTexture = null;
 	private ITextureView mFontView = null;
-	private IBuffer mFontStaging = null;
+	private BufferHandle mFontStaging = .Invalid;
 	private ISampler mSampler = null;
 	private uint32 mFontWidth = 0;
 	private uint32 mFontHeight = 0;
@@ -184,12 +184,12 @@ class ImguiRenderer
 			return false;
 
 		let projection = Projection(target, windowToTarget);
-		let mappedProjection = slot.Projection.Map();
+		let mappedProjection = mDevice.Map(slot.Projection);
 		if (mappedProjection != null)
 		{
 			var copy = projection;
 			Internal.MemCpy(mappedProjection, &copy, sizeof(Float4x4));
-			slot.Projection.Unmap();
+			mDevice.Unmap(slot.Projection);
 		}
 		mPrepared = slot;
 		return true;
@@ -345,11 +345,11 @@ class ImguiRenderer
 			mFontDirty = true;
 		}
 
-		let mapped = mFontStaging.Map();
+		let mapped = mDevice.Map(mFontStaging);
 		if (mapped == null)
 			return;
 		Internal.MemCpy(mapped, texture.Pixels, (int)bytes);
-		mFontStaging.Unmap();
+		mDevice.Unmap(mFontStaging);
 
 		// UNDEFINED on the first upload and readable afterwards: re-declaring a live texture as
 		// undefined would let a driver discard what is already in it.
@@ -394,7 +394,7 @@ class ImguiRenderer
 		for (uint32 i < mFramesInFlight)
 		{
 			let slot = mFrames[i];
-			if (slot.Projection == null)
+			if (!slot.Projection.IsValid)
 				continue;
 			if (slot.Bindings != null)
 				Retire(ref slot.Bindings);
@@ -451,7 +451,7 @@ class ImguiRenderer
 
 	private void DestroyFont()
 	{
-		if (mFontStaging != null)
+		if (mFontStaging.IsValid)
 			mDevice.DestroyBuffer(ref mFontStaging);
 		if (mFontView != null)
 			mDevice.DestroyTextureView(ref mFontView);
@@ -474,14 +474,14 @@ class ImguiRenderer
 		if (EnsureBuffer(ref slot.Indices, ref slot.IndexCapacity, indexBytes, .Index) case .Err)
 			return .Err;
 
-		let vertexDestination = (uint8*)slot.Vertices.Map();
-		let indexDestination = (uint8*)slot.Indices.Map();
+		let vertexDestination = (uint8*)mDevice.Map(slot.Vertices);
+		let indexDestination = (uint8*)mDevice.Map(slot.Indices);
 		if ((vertexDestination == null) || (indexDestination == null))
 		{
 			if (vertexDestination != null)
-				slot.Vertices.Unmap();
+				mDevice.Unmap(slot.Vertices);
 			if (indexDestination != null)
-				slot.Indices.Unmap();
+				mDevice.Unmap(slot.Indices);
 			return .Err;
 		}
 
@@ -502,20 +502,20 @@ class ImguiRenderer
 			indexOffset += listIndexBytes;
 		}
 
-		slot.Vertices.Unmap();
-		slot.Indices.Unmap();
+		mDevice.Unmap(slot.Vertices);
+		mDevice.Unmap(slot.Indices);
 		return .Ok;
 	}
 
 	/// Grows a slot's buffer, with HEADROOM and rounded up, so a panel opening does not
 	/// reallocate every frame while it animates open.
-	private Result<void> EnsureBuffer(ref IBuffer buffer, ref uint64 capacity, uint64 bytes,
+	private Result<void> EnsureBuffer(ref BufferHandle buffer, ref uint64 capacity, uint64 bytes,
 		BufferUsage usage)
 	{
-		if ((buffer != null) && (capacity >= bytes))
+		if ((buffer.IsValid) && (capacity >= bytes))
 			return .Ok;
 
-		if (buffer != null)
+		if (buffer.IsValid)
 			mDevice.DestroyBuffer(ref buffer);
 
 		let want = (bytes + (bytes / 2) + 0xFFFF) & ~(uint64)0xFFFF;
@@ -526,7 +526,7 @@ class ImguiRenderer
 		desc.Label = "imgui.geom";
 		if (!(mDevice.CreateBuffer(desc) case .Ok(let created)))
 		{
-			buffer = null;
+			buffer = .Invalid;
 			capacity = 0;
 			return .Err;
 		}
@@ -612,11 +612,11 @@ class ImguiRenderer
 		{
 			if (slot.Bindings != null)
 				mDevice.DestroyBindGroup(ref slot.Bindings);
-			if (slot.Projection != null)
+			if (slot.Projection.IsValid)
 				mDevice.DestroyBuffer(ref slot.Projection);
-			if (slot.Vertices != null)
+			if (slot.Vertices.IsValid)
 				mDevice.DestroyBuffer(ref slot.Vertices);
-			if (slot.Indices != null)
+			if (slot.Indices.IsValid)
 				mDevice.DestroyBuffer(ref slot.Indices);
 		}
 

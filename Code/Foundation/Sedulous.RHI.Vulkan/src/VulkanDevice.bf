@@ -36,6 +36,51 @@ class VulkanDevice : IDevice
 	/// The counts its encoders, queues and resources bump.
 	public DeviceCounterBlock CounterBlock => mCounters;
 
+	/// When a destroyed resource may go: its queues report their submissions and their pools
+	/// their recordings.
+	private SubmissionTracker mTracker = new .() ~ delete _;
+	/// Its buffers by handle. Encoders, bind groups and transfer batches look a handle up here as
+	/// they record; a stale handle answers null.
+	private ResourceTable<BufferTag, VulkanBuffer> mBuffers ~ delete _;
+
+	public SubmissionTracker Tracker => mTracker;
+	public ResourceTable<BufferTag, VulkanBuffer> Buffers => mBuffers;
+
+	public this()
+	{
+		mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this));
+	}
+
+	private static void FreeBuffer(void* context, Object held)
+	{
+		let device = (VulkanDevice)Internal.UnsafeCastToObject(context);
+		let buffer = (VulkanBuffer)held;
+		device.mCounters.BufferFreed(buffer.AllocationSize);
+		buffer.Cleanup(device.mDevice);
+		delete buffer;
+	}
+
+	/// Frees the retired resources no recording and no queue can still use. After each submit,
+	/// each destroy and each idle.
+	public void CollectRetired()
+	{
+		uint64[SubmissionTracker.cMaxQueues] completed = .();
+		for (int queue < SubmissionTracker.cMaxQueues)
+			completed[queue] = uint64.MaxValue; // a slot no queue took holds nothing back
+		void Read(List<VulkanQueue> queues)
+		{
+			for (let queue in queues)
+			{
+				if (queue.Timeline.IsValid)
+					completed[queue.Timeline.Slot] = queue.Completed;
+			}
+		}
+		Read(mGraphicsQueues);
+		Read(mComputeQueues);
+		Read(mTransferQueues);
+		mTracker.Collect(completed);
+	}
+
 	private uint32 mShaderGroupHandleSize = 0;
 	private uint32 mShaderGroupHandleAlignment = 0;
 	private uint32 mShaderGroupBaseAlignment = 0;
@@ -468,6 +513,7 @@ class VulkanDevice : IDevice
 	{
 		if (mDevice != .Null)
 			VulkanNative.vkDeviceWaitIdle(mDevice);
+		CollectRetired();
 	}
 
 	public void Destroy()
@@ -478,6 +524,12 @@ class VulkanDevice : IDevice
 
 		if (mPoolManager != null)
 			mPoolManager.Destroy();
+
+		// Freed while the VkDevice still lives: the device is idle and going.
+		if (mDevice != .Null)
+			VulkanNative.vkDeviceWaitIdle(mDevice);
+		mBuffers.FreeAll();
+		mTracker.FreeAll();
 
 		ClearAndDeleteItems!(mGraphicsQueues);
 		ClearAndDeleteItems!(mComputeQueues);
@@ -532,7 +584,7 @@ class VulkanDevice : IDevice
 
 	// ---- IDevice: resource creation ----
 
-	public Result<IBuffer> CreateBuffer(BufferDesc desc)
+	public Result<BufferHandle> CreateBuffer(BufferDesc desc)
 	{
 		let buffer = new VulkanBuffer();
 		if (buffer.Initialize(mDevice, mAdapter, desc) case .Err)
@@ -540,9 +592,31 @@ class VulkanDevice : IDevice
 			delete buffer;
 			return .Err;
 		}
+		let handle = mBuffers.Add(buffer);
+		if (!handle.IsValid)
+		{
+			buffer.Cleanup(mDevice);
+			delete buffer;
+			return .Err;
+		}
 		mCounters.BufferMade(buffer.AllocationSize);
-		return .Ok(buffer);
+		return .Ok(handle);
 	}
+
+	// ---- IDevice: buffers ----
+
+	public BufferDesc* Describe(BufferHandle buffer)
+	{
+		let held = mBuffers.Get(buffer);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+
+	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+
+	/// Nothing more to do here: Unmap flushes the whole mapping where memory is not coherent.
+	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
 	public Result<ITexture> CreateTexture(TextureDesc desc)
 	{
@@ -606,6 +680,7 @@ class VulkanDevice : IDevice
 	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
 	{
 		let group = new VulkanBindGroup();
+		group.Buffers = mBuffers;
 		if (group.Initialize(mDevice, mPoolManager, desc, mBindingShifts) case .Err)
 		{
 			delete group;
@@ -703,15 +778,12 @@ class VulkanDevice : IDevice
 		return .Ok(swapChain);
 	}
 
-	public void DestroyBuffer(ref IBuffer x)
+	/// Stale at once; freed when no recording begun before it is open and the submissions that
+	/// could use it have completed.
+	public void DestroyBuffer(ref BufferHandle x)
 	{
-		if (let resource = x as VulkanBuffer)
-		{
-			mCounters.BufferFreed(resource.AllocationSize);
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mBuffers.Retire(ref x))
+			CollectRetired();
 	}
 	public void DestroyTexture(ref ITexture x)
 	{

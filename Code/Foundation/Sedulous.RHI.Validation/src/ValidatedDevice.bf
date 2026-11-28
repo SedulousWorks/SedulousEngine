@@ -22,7 +22,9 @@ class ValidatedDevice : IDevice
 	private List<ValidatedSwapChain> mSwapChains = new .() ~ DeleteContainerAndItems!(_);
 
 	private List<TrackedResources> mTracked = new .() ~ DeleteContainerAndItems!(_);
-	private TrackedResources mBuffers, mTextures, mTextureViews, mSamplers, mShaderModules;
+	/// Buffers by handle: a destroyed one's label is kept a while, so a stale use names it.
+	private TrackedBuffers mBuffers = new .() ~ delete _;
+	private TrackedResources mTextures, mTextureViews, mSamplers, mShaderModules;
 	private TrackedResources mBindGroupLayouts, mBindGroups, mPipelineLayouts, mPipelineCaches;
 	private TrackedResources mRenderPipelines, mComputePipelines, mQuerySets;
 	private TrackedResources mMeshPipelines, mAccelStructs, mRayTracingPipelines;
@@ -32,7 +34,6 @@ class ValidatedDevice : IDevice
 	{
 		mInner = inner;
 
-		mBuffers = Track("Buffer");
 		mTextures = Track("Texture");
 		mTextureViews = Track("TextureView");
 		mSamplers = Track("Sampler");
@@ -100,7 +101,7 @@ class ValidatedDevice : IDevice
 
 	// ---- creation ----
 
-	public Result<IBuffer> CreateBuffer(BufferDesc desc)
+	public Result<BufferHandle> CreateBuffer(BufferDesc desc)
 	{
 		if (Destroyed("CreateBuffer"))
 			return .Err;
@@ -122,7 +123,66 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.CreateBuffer: Storage usage is not compatible with GpuToCpu memory. A DX12 readback heap cannot allow unordered access.");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateBuffer(desc), mBuffers, desc.Label);
+		let created = mInner.CreateBuffer(desc);
+		if (created case .Ok(let buffer))
+			mBuffers.Add(buffer, desc.Label);
+		return created;
+	}
+
+	// ---- buffers ----
+
+	public BufferDesc* Describe(BufferHandle buffer)
+	{
+		let desc = mInner.Describe(buffer);
+		if ((desc == null) && buffer.IsValid)
+			ReportStale("Describe", buffer);
+		return desc;
+	}
+
+	public void* Map(BufferHandle buffer)
+	{
+		if (!Live(buffer, "Map"))
+			return null;
+		return mInner.Map(buffer);
+	}
+
+	public void Unmap(BufferHandle buffer)
+	{
+		if (Live(buffer, "Unmap"))
+			mInner.Unmap(buffer);
+	}
+
+	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size)
+	{
+		if (!Live(buffer, "FlushRange"))
+			return;
+		let bufferSize = mInner.Describe(buffer).Size;
+		if (offset + size > bufferSize)
+			ValidationLog.Error(scope $"Device.FlushRange: [{offset}, {offset + size}) is past the buffer's {bufferSize} bytes");
+		mInner.FlushRange(buffer, offset, size);
+	}
+
+	/// A stale handle, named by the label its buffer was created with.
+	private void ReportStale(StringView method, BufferHandle buffer)
+	{
+		let label = mBuffers.LabelOf(buffer, .. scope .());
+		ValidationLog.Error(scope $"Device.{method}: stale buffer handle (slot {buffer.Index}, count {buffer.Count}), last created as '{label}'");
+	}
+
+	/// Whether `buffer` names a live buffer; reported when it does not.
+	private bool Live(BufferHandle buffer, StringView method)
+	{
+		if (!buffer.IsValid)
+		{
+			ValidationLog.Error(scope $"Device.{method}: buffer handle is invalid");
+			return false;
+		}
+		if (mInner.Describe(buffer) == null)
+		{
+			ReportStale(method, buffer);
+			return false;
+		}
+		return true;
 	}
 
 	public Result<ITexture> CreateTexture(TextureDesc desc)
@@ -240,7 +300,7 @@ class ValidatedDevice : IDevice
 			switch (layoutEntry.Type)
 			{
 			case .UniformBuffer, .StorageBufferReadOnly, .StorageBufferReadWrite:
-				if (entry.Buffer == null)
+				if (!entry.Buffer.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup: entry [{entryIndex}] expects a buffer but it is null");
 			case .SampledTexture, .StorageTextureReadOnly, .StorageTextureReadWrite:
 				if (entry.TextureView == null)
@@ -384,11 +444,14 @@ class ValidatedDevice : IDevice
 
 	// ---- destruction ----
 
-	public void DestroyBuffer(ref IBuffer x)
+	public void DestroyBuffer(ref BufferHandle x)
 	{
-		if (Untrack(mBuffers, x, "DestroyBuffer"))
-			mInner.DestroyBuffer(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mBuffers.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyBuffer: stale or foreign buffer handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyBuffer(ref x);
+		x = .Invalid;
 	}
 	public void DestroyTexture(ref ITexture x)
 	{
@@ -575,6 +638,12 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.Destroy: already destroyed");
 			return;
 		}
+		if (mBuffers.Count > 0)
+		{
+			ValidationLog.Warn(scope $"Device destroyed with {mBuffers.Count} live Buffer(s)");
+			for (int i < mBuffers.Count)
+				ValidationLog.Warn(scope $"  live Buffer: {mBuffers.LabelAt(i)}");
+		}
 		for (let tracker in mTracked)
 		{
 			if (tracker.Count == 0)
@@ -590,6 +659,8 @@ class ValidatedDevice : IDevice
 
 	public int LiveCount(StringView kind)
 	{
+		if (kind == "Buffer")
+			return mBuffers.Count;
 		for (let tracker in mTracked)
 		{
 			if (tracker.Name == kind)

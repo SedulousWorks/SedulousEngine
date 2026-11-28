@@ -15,6 +15,8 @@ namespace Sedulous.RHI.WebGPU;
 /// cannot drift: whatever the layout declared is what gets filled.
 sealed class WebGpuBindGroup : IBindGroup
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 	private WGPUBindGroup mHandle;
 	/// BORROWED, and outlives this by the RHI's ownership rules.
 	private WebGpuBindGroupLayout mLayout;
@@ -51,7 +53,7 @@ sealed class WebGpuBindGroup : IBindGroup
 			WGPUBindGroupEntry wgpu = .();
 			wgpu.binding = WebGpuConversions.ShiftedBinding(layoutEntry.Type, layoutEntry.Binding);
 
-			if (let buffer = entry.Buffer as WebGpuBuffer)
+			if (let buffer = WebGpuBuffers.LookUp(Buffers, entry.Buffer))
 			{
 				wgpu.buffer = buffer.Handle;
 				wgpu.offset = entry.BufferOffset;

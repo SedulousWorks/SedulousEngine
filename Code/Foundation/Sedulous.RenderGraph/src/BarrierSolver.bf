@@ -127,7 +127,7 @@ class BarrierSolver
 				tracker.SetState(access.Subresource, requiredState);
 				mResourceStates[index] = requiredState;
 			}
-			else if ((resource.ResourceType == .Buffer) && (resource.Buffer != null))
+			else if ((resource.ResourceType == .Buffer) && (resource.Buffer.IsValid))
 			{
 				var currentState = ResourceState.Undefined;
 				if (mResourceStates.TryGetValue(index, let stored))

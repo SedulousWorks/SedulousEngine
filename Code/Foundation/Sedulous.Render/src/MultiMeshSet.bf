@@ -16,13 +16,13 @@ class MultiMeshSet
 	/// An upper bound on the frames in flight, for the per region arrays.
 	public const int cMaxFramesInFlight = 4;
 
-	public IBuffer InstanceBuffer = null;
+	public BufferHandle InstanceBuffer = .Invalid;
 	public IBindGroup[cMaxFramesInFlight] InstanceBindGroups;
 	/// This frame's region's group.
 	public IBindGroup ActiveInstanceBindGroup = null;
 	/// Its InstanceSet block (the fade window, the instance count, the pick id), one view
 	/// slot per region, rewritten each frame the set draws.
-	public IBuffer SetBuffer = null;
+	public BufferHandle SetBuffer = .Invalid;
 
 	/// Instances per region.
 	public uint32 Capacity = 0;
@@ -43,11 +43,11 @@ class MultiMeshSet
 
 	/// A skinned crowd needs a PER SET offsets buffer, refilled each frame with the per
 	/// instance bone bases; the shared ramp's are always nought. Only allocated when skinned.
-	public IBuffer OffsetsBuffer = null;
+	public BufferHandle OffsetsBuffer = .Invalid;
 	/// The same instances in the pick pass's layout ({i, bone base, nought, nought}: the ids
 	/// nought, so the set picks as its InstanceSet's entity), filled beside OffsetsBuffer with the
 	/// same regions.
-	public IBuffer PickOffsetsBuffer = null;
+	public BufferHandle PickOffsetsBuffer = .Invalid;
 	public uint32 OffsetsCapacity = 0;
 	/// This frame's region's byte offset, rewritten every frame.
 	public uint32 OffsetsByteOffset = 0;

@@ -13,22 +13,22 @@ namespace Sedulous.Render;
 /// vertex buffer, which the skinned pipeline binds beside the first.
 struct GpuMesh
 {
-	public IBuffer VertexBuffer = null;
+	public BufferHandle VertexBuffer = .Invalid;
 	public uint64 VertexOffset = 0;
 
-	public IBuffer IndexBuffer = null;
+	public BufferHandle IndexBuffer = .Invalid;
 	public uint64 IndexOffset = 0;
 	public uint32 IndexCount = 0;
 	public IndexFormat IndexFormat = .UInt32;
 
 	/// Null for a static mesh.
-	public IBuffer SkinBuffer = null;
+	public BufferHandle SkinBuffer = .Invalid;
 	public uint64 SkinOffset = 0;
 
 	/// The depth only stream of a static mesh (position + uv, DepthStreamStride bytes a vertex,
 	/// VertexLayoutType.DepthStream): what its shadow and depth prepass draws read, a fraction
 	/// of the full vertex. Null for a skinned mesh, whose depth draws take the full stream.
-	public IBuffer DepthBuffer = null;
+	public BufferHandle DepthBuffer = .Invalid;
 	public uint64 DepthOffset = 0;
 
 	/// Bytes a vertex takes in a mesh's depth stream: float3 position, float2 uv.

@@ -85,23 +85,23 @@ class VulkanResourceTests
 		desc.Memory = .CpuToGpu;
 
 		Test.Assert(sDevice.CreateBuffer(desc) case .Ok(var buffer));
-		Test.Assert(buffer.Size == 1024);
-		Test.Assert(buffer.Usage.HasFlag(.CopySrc));
+		Test.Assert(sDevice.Describe(buffer).Size == 1024);
+		Test.Assert(sDevice.Describe(buffer).Usage.HasFlag(.CopySrc));
 
-		let mapped = (uint8*)buffer.Map();
+		let mapped = (uint8*)sDevice.Map(buffer);
 		Test.Assert(mapped != null, "CpuToGpu memory is mappable");
 		for (int i < 1024)
 			mapped[i] = (uint8)(i & 0xFF);
-		buffer.Unmap();
+		sDevice.Unmap(buffer);
 
-		let again = (uint8*)buffer.Map();
+		let again = (uint8*)sDevice.Map(buffer);
 		Test.Assert(again == mapped, "the mapping is persistent, so it is the same pointer");
 		Test.Assert(again[0] == 0);
 		Test.Assert(again[255] == 255);
 		Test.Assert(again[1023] == (uint8)(1023 & 0xFF), "the writes reached the memory");
 
 		sDevice.DestroyBuffer(ref buffer);
-		Test.Assert(buffer == null);
+		Test.Assert(!buffer.IsValid);
 	}
 
 	/// Device local memory is not mappable, which is the whole reason the location exists.
@@ -117,7 +117,7 @@ class VulkanResourceTests
 		desc.Memory = .GpuOnly;
 
 		Test.Assert(sDevice.CreateBuffer(desc) case .Ok(var buffer));
-		Test.Assert(buffer.Map() == null, "GpuOnly memory is never mapped");
+		Test.Assert(sDevice.Map(buffer) == null, "GpuOnly memory is never mapped");
 		sDevice.DestroyBuffer(ref buffer);
 	}
 
@@ -135,7 +135,7 @@ class VulkanResourceTests
 		desc.Memory = .GpuToCpu;
 
 		Test.Assert(sDevice.CreateBuffer(desc) case .Ok(var buffer));
-		Test.Assert(buffer.Map() != null);
+		Test.Assert(sDevice.Map(buffer) != null);
 		sDevice.DestroyBuffer(ref buffer);
 	}
 

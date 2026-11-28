@@ -181,7 +181,7 @@ class DecalPass
 		int32 viewportX, int32 viewportY, uint32 viewportWidth, uint32 viewportHeight,
 		uint32 samples = 1)
 	{
-		if (decals.IsEmpty || (width == 0) || (height == 0) || (mDecalRing.Buffer == null))
+		if (decals.IsEmpty || (width == 0) || (height == 0) || (!mDecalRing.Buffer.IsValid))
 			return;
 
 		let sampleCount = (samples == 0) ? (uint32)1 : samples;
@@ -338,7 +338,7 @@ class DecalPass
 		if (mUboBindGroup != null)
 			mDevice.DestroyBindGroup(ref mUboBindGroup);
 
-		if (mDecalRing.Buffer == null)
+		if (!mDecalRing.Buffer.IsValid)
 			return null;
 
 		var entry = BindGroupEntry.BufferEntry(mDecalRing.Buffer, 0, mDecalRing.SlotSize);

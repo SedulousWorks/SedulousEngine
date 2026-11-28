@@ -19,7 +19,7 @@ class DynamicUniformRing
 	/// test use does.
 	private GpuRetireQueue mRetire = null;
 
-	private IBuffer mBuffer = null;
+	private BufferHandle mBuffer = .Invalid;
 	private uint8* mMapped = null;
 
 	private uint32 mFramesInFlight;
@@ -55,7 +55,7 @@ class DynamicUniformRing
 	/// and never shrinks.
 	public bool Reserve(uint32 slotsPerFrame)
 	{
-		if ((slotsPerFrame <= mSlotsPerFrame) && (mBuffer != null))
+		if ((slotsPerFrame <= mSlotsPerFrame) && (mBuffer.IsValid))
 			return true;
 
 		let wanted = Max(slotsPerFrame, (uint32)1);
@@ -65,7 +65,7 @@ class DynamicUniformRing
 		if (mRetire != null)
 		{
 			mRetire.Retire(mBuffer);
-			mBuffer = null;
+			mBuffer = .Invalid;
 			mMapped = null;
 		}
 		else
@@ -83,7 +83,7 @@ class DynamicUniformRing
 
 		if (!(mDevice.CreateBuffer(desc) case .Ok(let buffer)))
 		{
-			mBuffer = null;
+			mBuffer = .Invalid;
 			return false;
 		}
 
@@ -115,7 +115,7 @@ class DynamicUniformRing
 	/// would move the buffer out from under the draws already recorded against it.
 	public DynamicUniformRange AllocateRange(uint32 count)
 	{
-		if (!mInFrame || (mBuffer == null) || (count == 0))
+		if (!mInFrame || (!mBuffer.IsValid) || (count == 0))
 			return .();
 		if ((mCursor + count) > mSlotsPerFrame)
 		{
@@ -131,7 +131,7 @@ class DynamicUniformRing
 
 		if (mMapped == null)
 		{
-			mMapped = (uint8*)mBuffer.Map(); // the first write this frame
+			mMapped = (uint8*)mDevice.Map(mBuffer); // the first write this frame
 			if (mMapped == null)
 				return .();
 		}
@@ -151,7 +151,7 @@ class DynamicUniformRing
 	/// first needs more is drawn whole rather than dropped while the ring catches up.
 	public bool MakeRoom(uint32 count)
 	{
-		if ((mBuffer != null) && ((mCursor + count) <= mSlotsPerFrame))
+		if ((mBuffer.IsValid) && ((mCursor + count) <= mSlotsPerFrame))
 			return true;
 		if (!mInFrame || (mCursor != 0) || (mMapped != null) || !Reserve(count))
 			return false;
@@ -163,12 +163,12 @@ class DynamicUniformRing
 	/// upload on the emulated one, then unmaps.
 	public void EndFrame()
 	{
-		if ((mMapped != null) && (mBuffer != null))
+		if ((mMapped != null) && (mBuffer.IsValid))
 		{
 			if (mCursor > 0)
-				mBuffer.FlushRange((uint64)mFrameBase * mSlotSize, (uint64)mCursor * mSlotSize);
+				mDevice.FlushRange(mBuffer, (uint64)mFrameBase * mSlotSize, (uint64)mCursor * mSlotSize);
 
-			mBuffer.Unmap();
+			mDevice.Unmap(mBuffer);
 		}
 		mMapped = null;
 		mInFrame = false;
@@ -179,7 +179,7 @@ class DynamicUniformRing
 	/// Whether this frame's first allocation has mapped the buffer yet.
 	public bool IsMappedThisFrame => mMapped != null;
 
-	public IBuffer Buffer => mBuffer;
+	public BufferHandle Buffer => mBuffer;
 	public uint64 SlotSize => mSlotSize;
 	public uint64 ByteCapacity => (uint64)mFramesInFlight * (uint64)mSlotsPerFrame * mSlotSize;
 	/// Bumped on every reallocation, which is what a cache over this buffer keys on.
@@ -191,7 +191,7 @@ class DynamicUniformRing
 
 	private void Release()
 	{
-		if (mBuffer != null)
+		if (mBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mBuffer);
 		mMapped = null;
 	}

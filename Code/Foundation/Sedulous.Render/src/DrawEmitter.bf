@@ -14,7 +14,7 @@ static class DrawEmitter
 	/// path is indexed only.
 	public static void EmitDraw(IRenderCommandEncoder encoder, ResolvedDraw draw)
 	{
-		if ((draw.Pso == null) || (draw.IndexBuffer == null))
+		if ((draw.Pso == null) || (!draw.IndexBuffer.IsValid))
 			return;
 
 		encoder.SetPipeline(draw.Pso);
@@ -56,11 +56,11 @@ static class DrawEmitter
 			encoder.SetPushConstants(.Fragment, 0, sizeof(GpuCutoutPush), &push);
 		}
 
-		if (draw.VertexBuffer0 != null)
+		if (draw.VertexBuffer0.IsValid)
 			encoder.SetVertexBuffer(0, draw.VertexBuffer0, draw.VertexOffset0);
-		if (draw.VertexBuffer1 != null)
+		if (draw.VertexBuffer1.IsValid)
 			encoder.SetVertexBuffer(1, draw.VertexBuffer1, draw.VertexOffset1);
-		if (draw.VertexBuffer2 != null)
+		if (draw.VertexBuffer2.IsValid)
 			encoder.SetVertexBuffer(2, draw.VertexBuffer2, draw.VertexOffset2);
 
 		encoder.SetIndexBuffer(draw.IndexBuffer, draw.IndexFormat, draw.IndexOffset);

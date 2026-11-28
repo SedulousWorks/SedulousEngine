@@ -21,7 +21,7 @@ class ValidationFixture
 	// Everything handed out by the helpers below, plus whatever a test hands over with Own.
 	// The null backend does not track what it creates, so an undestroyed resource is a leak;
 	// the validation layer only REPORTS live ones, which is a diagnostic rather than a sweep.
-	private List<IBuffer> mBuffers = new .() ~ delete _;
+	private List<BufferHandle> mBuffers = new .() ~ delete _;
 	private List<ITexture> mTextures = new .() ~ delete _;
 	private List<ITextureView> mViews = new .() ~ delete _;
 	private List<ICommandPool> mPools = new .() ~ delete _;
@@ -105,7 +105,7 @@ class ValidationFixture
 
 	// ---- Handing a resource over, for what a test creates itself ----
 
-	public IBuffer Own(IBuffer x) { if (x != null) mBuffers.Add(x); return x; }
+	public BufferHandle Own(BufferHandle x) { if (x.IsValid) mBuffers.Add(x); return x; }
 	public ITexture Own(ITexture x) { if (x != null) mTextures.Add(x); return x; }
 	public ITextureView Own(ITextureView x) { if (x != null) mViews.Add(x); return x; }
 	public ICommandPool Own(ICommandPool x) { if (x != null) mPools.Add(x); return x; }
@@ -119,14 +119,14 @@ class ValidationFixture
 	public IBindGroupLayout Own(IBindGroupLayout x) { if (x != null) mBindGroupLayouts.Add(x); return x; }
 
 	/// A buffer that passes validation, for tests that need a valid argument.
-	public IBuffer MakeBuffer(uint64 size = 256)
+	public BufferHandle MakeBuffer(uint64 size = 256)
 	{
 		var desc = BufferDesc();
 		desc.Label = "ValidationFixture.MakeBuffer";
 		desc.Size = size;
 		if (Device.CreateBuffer(desc) case .Ok(let buffer))
 			return Own(buffer);
-		return null;
+		return .Invalid;
 	}
 
 	public ITexture MakeTexture()

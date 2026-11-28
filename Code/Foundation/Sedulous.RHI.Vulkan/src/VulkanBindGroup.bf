@@ -9,6 +9,8 @@ namespace Sedulous.RHI.Vulkan;
 /// A descriptor set filled from a bind group descriptor.
 class VulkanBindGroup : IBindGroup
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
 	private VkDevice mDevice;
 	private VulkanBindGroupLayout mLayout;
 	private VkDescriptorPool mPool;
@@ -101,7 +103,7 @@ class VulkanBindGroup : IBindGroup
 			switch (layoutEntry.Type)
 			{
 			case .UniformBuffer, .StorageBufferReadOnly, .StorageBufferReadWrite:
-				let buffer = entry.Buffer as VulkanBuffer;
+				let buffer = VulkanBuffers.LookUp(Buffers, entry.Buffer);
 				if (buffer == null)
 					continue;
 				bufferInfos[bufferCount] = .()
@@ -210,7 +212,7 @@ class VulkanBindGroup : IBindGroup
 			switch (layoutEntry.Type)
 			{
 			case .BindlessStorageBuffers:
-				let buffer = entry.Buffer as VulkanBuffer;
+				let buffer = VulkanBuffers.LookUp(Buffers, entry.Buffer);
 				if (buffer == null)
 					continue;
 				bufferInfos[bufferCount] = .()

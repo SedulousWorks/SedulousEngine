@@ -92,7 +92,7 @@ class ReflectionProbeSystem
 	private ITextureView mPrefilterArrayView = null;
 	private ResourceState mPrefilterState = .Undefined;
 
-	private IBuffer mProbeBuffer = null;
+	private BufferHandle mProbeBuffer = .Invalid;
 	private ISampler mSampler = null;
 
 	private List<ProbeCaptureTask> mCaptures = new .() ~ delete _;
@@ -277,14 +277,14 @@ class ReflectionProbeSystem
 	/// Copies this frame's records into the metadata buffer. Once per frame, after assigning.
 	public void Upload()
 	{
-		if ((mProbeBuffer == null) || (mActive == 0))
+		if ((!mProbeBuffer.IsValid) || (mActive == 0))
 			return;
 
-		let mapped = mProbeBuffer.Map();
+		let mapped = mDevice.Map(mProbeBuffer);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, &mCpuProbes[0], (int)mActive * sizeof(GpuProbe));
-			mProbeBuffer.Unmap();
+			mDevice.Unmap(mProbeBuffer);
 		}
 	}
 
@@ -417,7 +417,7 @@ class ReflectionProbeSystem
 	/// first level. The same view the import uses, so there is one allocation of it.
 	public ITextureView CapturedSampleView => mCapturedArrayView;
 	public ITextureView PrefilterArrayView => mPrefilterArrayView;
-	public IBuffer ProbeBuffer => mProbeBuffer;
+	public BufferHandle ProbeBuffer => mProbeBuffer;
 	public ISampler Sampler => mSampler;
 
 	private uint64 ShaderVersion()
@@ -828,7 +828,7 @@ class ReflectionProbeSystem
 			mDevice.DestroyTextureView(ref mCapturedArrayView);
 		if (mCapturedCube != null)
 			mDevice.DestroyTexture(ref mCapturedCube);
-		if (mProbeBuffer != null)
+		if (mProbeBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mProbeBuffer);
 		if (mSampler != null)
 			mDevice.DestroySampler(ref mSampler);

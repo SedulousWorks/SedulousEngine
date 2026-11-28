@@ -26,6 +26,13 @@ class DxCommandPool : ICommandPool
 	private List<DxRenderBundleEncoder> mTrackedBundleEncoders = new .() ~ delete _; // likewise
 	/// Encoders created whose Finish has not run. Reset cannot be safe while any is open.
 	private int32 mUnfinishedEncoders = 0;
+	/// The recordings this pool began (its encoders', its bundles'): each ends at its submit, or
+	/// at the pool's next Reset or its end if it is never submitted. Until then a buffer destroyed
+	/// after it began waits.
+	private List<SubmissionTracker.Recording> mRecordings = new .() ~ delete _;
+	/// The pool's bundles' one recording, open until Reset (any later command buffer may execute
+	/// a bundle).
+	private SubmissionTracker.Recording mBundleRecording = 0;
 
 	private DxDescriptorStaging mSrvStaging = new .() ~ delete _;
 
@@ -68,6 +75,7 @@ class DxCommandPool : ICommandPool
 		rpeCtx.DrawIndexedSig = mDevice.DrawIndexedSignature;
 		rpeCtx.DispatchMeshSig = mDevice.DispatchMeshSignature;
 		rpeCtx.Counters = mDevice.CounterBlock;
+		rpeCtx.Buffers = mDevice.Buffers;
 
 		DxComputePassContext cpeCtx = .();
 		cpeCtx.CmdList = cmdList;
@@ -76,8 +84,10 @@ class DxCommandPool : ICommandPool
 		cpeCtx.GpuSamplerHeap = mDevice.GpuSamplerHeap;
 		cpeCtx.DispatchSig = mDevice.DispatchSignature;
 		cpeCtx.Counters = mDevice.CounterBlock;
+		cpeCtx.Buffers = mDevice.Buffers;
 
 		let enc = new DxCommandEncoder(mDevice, cmdList, this, rpeCtx, cpeCtx);
+		enc.Recording = BeginRecording();
 		mUnfinishedEncoders++; // balanced by Finish closing the list
 		return .Ok(enc);
 	}
@@ -119,7 +129,10 @@ class DxCommandPool : ICommandPool
 		ctx.DrawSig = mDevice.DrawSignature;
 		ctx.DrawIndexedSig = mDevice.DrawIndexedSignature;
 		ctx.DispatchMeshSig = mDevice.DispatchMeshSignature;
+		ctx.Buffers = mDevice.Buffers;
 
+		if (mBundleRecording == 0)
+			mBundleRecording = BeginRecording();
 		let enc = new DxRenderBundleEncoder(ctx, list, alloc);
 		mTrackedBundleEncoders.Add(enc); // pool owned, freed on Reset behind the fence
 		return enc;
@@ -137,6 +150,7 @@ class DxCommandPool : ICommandPool
 				mUnfinishedEncoders);
 		}
 
+		DiscardRecordings();
 		ReleaseCommandBuffers();
 		// Bundles minted this cycle die at the frame boundary, which the fence guards.
 		ReleaseBundleEncoders();
@@ -147,6 +161,7 @@ class DxCommandPool : ICommandPool
 
 	public void Cleanup()
 	{
+		DiscardRecordings();
 		ReleaseCommandBuffers();
 		ReleaseBundleEncoders();
 		mSrvStaging.Destroy();
@@ -160,6 +175,24 @@ class DxCommandPool : ICommandPool
 
 	/// Called by an encoder's Finish, which hands its command buffer to the pool to own.
 	public void TrackCommandBuffer(DxCommandBuffer cb) => mTrackedBuffers.Add(cb);
+
+	/// A recording this pool began.
+	private SubmissionTracker.Recording BeginRecording()
+	{
+		let recording = mDevice.Tracker.Begin();
+		mRecordings.Add(recording);
+		return recording;
+	}
+
+	/// Ends every recording this pool began that nothing submitted (ending a submitted one again
+	/// does nothing).
+	private void DiscardRecordings()
+	{
+		for (let recording in mRecordings)
+			mDevice.Tracker.End(recording);
+		mRecordings.Clear();
+		mBundleRecording = 0;
+	}
 
 	/// Called by an encoder's Finish: its list is now closed.
 	public void MarkEncoderFinished()

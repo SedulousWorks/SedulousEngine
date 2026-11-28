@@ -326,7 +326,7 @@ class RenderGraph
 		return handle;
 	}
 
-	public RGHandle ImportBuffer(StringView name, IBuffer buffer)
+	public RGHandle ImportBuffer(StringView name, BufferHandle buffer)
 	{
 		let resource = new RenderGraphResource(name, .Buffer, .Imported);
 		resource.Buffer = buffer;
@@ -389,11 +389,11 @@ class RenderGraph
 		return null;
 	}
 
-	public IBuffer GetBuffer(RGHandle handle)
+	public BufferHandle GetBuffer(RGHandle handle)
 	{
 		if (ResolveChecked(handle) case .Ok(let resource))
 			return resource.Buffer;
-		return null;
+		return .Invalid;
 	}
 
 	/// Swaps a ping pong resource's slots, so what was written last frame is now the history.
@@ -1054,12 +1054,12 @@ class RenderGraph
 				resource.TextureView = null;
 				resource.DepthOnlyView = null;
 			}
-			else if ((resource.ResourceType == .Buffer) && (resource.Buffer != null))
+			else if ((resource.ResourceType == .Buffer) && (resource.Buffer.IsValid))
 			{
 				var deletion = DeferredDeletion();
 				deletion.Buffer = resource.Buffer;
 				deletions.Add(deletion);
-				resource.Buffer = null;
+				resource.Buffer = .Invalid;
 			}
 		}
 	}

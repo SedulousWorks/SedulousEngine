@@ -83,11 +83,11 @@ class VulkanCommandTests
 
 		CopyBack(queue, storage, readback, storageDesc.Size);
 
-		let mapped = (uint32*)readback.Map();
+		let mapped = (uint32*)sDevice.Map(readback);
 		Test.Assert(mapped != null, "a GpuToCpu buffer is mapped");
 		for (int i < cElementCount)
 			Test.Assert(mapped[i] == (uint32)(i + 1), "the staged value survived the round trip");
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		queue.DestroyTransferBatch(ref batch);
 		sDevice.DestroyBuffer(ref readback);
@@ -188,11 +188,11 @@ class VulkanCommandTests
 		Test.Assert(fence.Wait(1), "the timeline reached the submitted value");
 		Test.Assert(fence.CompletedValue() == 1, "and the fence reports it");
 
-		let mapped = (uint32*)readback.Map();
+		let mapped = (uint32*)sDevice.Map(readback);
 		Test.Assert(mapped != null);
 		for (int i < cElementCount)
 			Test.Assert(mapped[i] == (uint32)((i + 1) * 2), "the shader doubled every element");
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		sDevice.DestroyFence(ref fence);
 		pool.DestroyEncoder(ref encoder);
@@ -249,13 +249,13 @@ class VulkanCommandTests
 
 		CopyBack(queue, storage, readback, byteSize);
 
-		let mapped = (uint32*)readback.Map();
+		let mapped = (uint32*)sDevice.Map(readback);
 		Test.Assert(mapped != null);
 		// A batch that failed to reset would replay the first write after the second and
 		// leave 111 here.
 		Test.Assert(mapped[0] == 222, "the second write is what landed");
 		Test.Assert(mapped[cElementCount - 1] == 222);
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		queue.DestroyTransferBatch(ref batch);
 		sDevice.DestroyBuffer(ref readback);
@@ -308,16 +308,16 @@ class VulkanCommandTests
 		// The FIRST write is the one at risk: it was staged before the grow, so it only
 		// survives if the grow copied it across.
 		CopyBack(queue, firstBuffer, readback, cChunkBytes);
-		var mapped = (uint32*)readback.Map();
+		var mapped = (uint32*)sDevice.Map(readback);
 		Test.Assert(mapped != null);
 		Test.Assert(mapped[0] == 0xAAAAAAAA, "the pre-grow write survived the grow");
 		Test.Assert(mapped[cChunkElements - 1] == 0xAAAAAAAA);
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		CopyBack(queue, secondBuffer, readback, cChunkBytes);
-		mapped = (uint32*)readback.Map();
+		mapped = (uint32*)sDevice.Map(readback);
 		Test.Assert(mapped[0] == 0xBBBBBBBB, "and the write that caused it landed too");
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		queue.DestroyTransferBatch(ref batch);
 		sDevice.DestroyBuffer(ref readback);
@@ -492,7 +492,7 @@ class VulkanCommandTests
 		queue.Submit(buffers);
 		queue.WaitIdle();
 
-		let mapped = (uint8*)readback.Map();
+		let mapped = (uint8*)sDevice.Map(readback);
 		Test.Assert(mapped != null);
 		for (uint32 y < cHeight)
 			for (uint32 x < cWidth)
@@ -501,7 +501,7 @@ class VulkanCommandTests
 				Test.Assert(mapped[at + 0] == (uint8)(x + 1), "the column survived the stride");
 				Test.Assert(mapped[at + 1] == (uint8)(y + 1), "and so did the row");
 			}
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		pool.DestroyEncoder(ref encoder);
 		sDevice.DestroyCommandPool(ref pool);
@@ -581,7 +581,7 @@ class VulkanCommandTests
 		queue.Submit(buffers);
 		queue.WaitIdle();
 
-		let mapped = (uint8*)readback.Map();
+		let mapped = (uint8*)sDevice.Map(readback);
 		Test.Assert(mapped != null);
 		for (uint32 y < cHeight)
 		{
@@ -593,7 +593,7 @@ class VulkanCommandTests
 				Test.Assert(mapped[at + 1] == (uint8)(y + 1), "at the right row");
 			}
 		}
-		readback.Unmap();
+		sDevice.Unmap(readback);
 
 		pool.DestroyEncoder(ref encoder);
 		sDevice.DestroyCommandPool(ref pool);
@@ -644,15 +644,15 @@ class VulkanCommandTests
 		desc.Usage = .CopyDst;
 		desc.Label = "VulkanCommandTests.NoFence.dst";
 		Test.Assert(sDevice.CreateBuffer(desc) case .Ok(var destination));
-		let sourceBytes = (uint8*)source.Map();
+		let sourceBytes = (uint8*)sDevice.Map(source);
 		Test.Assert(sourceBytes != null);
 		for (int i < 16)
 			sourceBytes[i] = (uint8)(i + 1);
-		source.Unmap();
-		let cleared = (uint8*)destination.Map();
+		sDevice.Unmap(source);
+		let cleared = (uint8*)sDevice.Map(destination);
 		Test.Assert(cleared != null);
 		Internal.MemSet(cleared, 0, 16);
-		destination.Unmap();
+		sDevice.Unmap(destination);
 
 		Test.Assert(sDevice.CreateCommandPool(.Graphics) case .Ok(var pool));
 		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
@@ -661,11 +661,11 @@ class VulkanCommandTests
 		sDevice.GetQueue(.Graphics).Submit(buffers, null, 0);
 		sDevice.WaitIdle();
 
-		let bytes = (uint8*)destination.Map();
+		let bytes = (uint8*)sDevice.Map(destination);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 1, "the commands ran");
 		Test.Assert(bytes[15] == 16);
-		destination.Unmap();
+		sDevice.Unmap(destination);
 
 		pool.DestroyEncoder(ref encoder);
 		sDevice.DestroyCommandPool(ref pool);
@@ -793,7 +793,7 @@ class VulkanCommandTests
 
 	/// Copies a GPU buffer into a mappable one and waits, so a test can look at what the GPU
 	/// actually holds.
-	private static void CopyBack(IQueue queue, IBuffer source, IBuffer destination,
+	private static void CopyBack(IQueue queue, BufferHandle source, BufferHandle destination,
 		uint64 size)
 	{
 		if (!(sDevice.CreateCommandPool(queue.QueueType) case .Ok(var pool)))

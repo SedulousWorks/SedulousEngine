@@ -44,14 +44,14 @@ class OcclusionQuerySample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
 	private ITexture mDepthTexture = null;
 	private ITextureView mDepthView = null;
 	private IQuerySet mOcclusionQueries = null;
-	private IBuffer mQueryResults = null;
+	private BufferHandle mQueryResults = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -299,10 +299,10 @@ class OcclusionQuerySample : SampleApp
 
 	private void ReportOcclusion()
 	{
-		let mapped = (uint64*)mQueryResults.Map();
+		let mapped = (uint64*)mDevice.Map(mQueryResults);
 		if (mapped == null)
 			return;
-		defer mQueryResults.Unmap();
+		defer mDevice.Unmap(mQueryResults);
 
 		if (mTotalTime - mLastReportTime < cReportInterval)
 			return;
@@ -314,14 +314,14 @@ class OcclusionQuerySample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mQueryResults != null) mDevice.DestroyBuffer(ref mQueryResults);
+		if (mQueryResults.IsValid) mDevice.DestroyBuffer(ref mQueryResults);
 		if (mOcclusionQueries != null) mDevice.DestroyQuerySet(ref mOcclusionQueries);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mDepthView != null) mDevice.DestroyTextureView(ref mDepthView);
 		if (mDepthTexture != null) mDevice.DestroyTexture(ref mDepthTexture);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

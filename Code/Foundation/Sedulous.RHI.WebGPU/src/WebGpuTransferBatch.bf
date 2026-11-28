@@ -15,6 +15,8 @@ namespace Sedulous.RHI.WebGPU;
 /// contract: a write lands at submit time rather than at write time.
 sealed class WebGpuTransferBatch : ITransferBatch
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 	private struct BufferWrite
 	{
 		public WGPUBuffer Destination;
@@ -52,9 +54,9 @@ sealed class WebGpuTransferBatch : ITransferBatch
 	/// The device's counts, BORROWED; null counts nothing.
 	public DeviceCounterBlock Counters;
 
-	public void WriteBuffer(IBuffer dst, uint64 dstOffset, Span<uint8> data)
+	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
-		let destination = dst as WebGpuBuffer;
+		let destination = WebGpuBuffers.LookUp(Buffers, dst);
 		if (destination == null)
 			return;
 		Counters?.Transfer((uint64)data.Length);

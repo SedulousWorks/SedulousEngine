@@ -125,10 +125,10 @@ class DxComputePassEncoder : IComputePassEncoder
 		mCtx.CmdList.Dispatch(x, y, z);
 	}
 
-	public void DispatchIndirect(IBuffer buffer, uint64 offset)
+	public void DispatchIndirect(BufferHandle buffer, uint64 offset)
 	{
 		mCtx.Counters?.Dispatches();
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if ((dxBuf == null) || (mCtx.DispatchSig == null))
 			return;
 

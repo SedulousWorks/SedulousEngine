@@ -1227,7 +1227,7 @@ class RenderFrame
 		else
 		{
 			for (let renderer in mRegistry.Unique)
-				renderer.SetProbes(null, null, 0);
+				renderer.SetProbes(null, .Invalid, 0);
 		}
 
 		// Any pending programmatic environment source, before the graph executes.
@@ -1973,7 +1973,7 @@ class RenderFrame
 				parameters.MaxSteps = Math.Max((int32)post.SsgiMaxSteps, 1);
 				var sky = SsgiSky();
 				// The forward's own test for shading with the scene's environment.
-				if (ibl.Valid && (ibl.ShBuffer != null) && (ibl.PrefilterView != null)
+				if (ibl.Valid && (ibl.ShBuffer.IsValid) && (ibl.PrefilterView != null)
 					&& (ibl.BrdfView != null))
 				{
 					sky.ShBuffer = ibl.ShBuffer;

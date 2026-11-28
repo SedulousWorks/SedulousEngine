@@ -20,6 +20,8 @@ namespace Sedulous.RHI.DX12;
 class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 {
 	private DxDevice mDevice = null; // NOT owned
+	/// Begun by the pool at CreateEncoder; handed to the command buffer at Finish.
+	public SubmissionTracker.Recording Recording;
 	private ID3D12GraphicsCommandList* mCmdList = null; // NOT owned, the pool made it
 	private DxCommandPool mPool = null; // NOT owned, the pool owns this
 	private DxRayTracingPipeline mCurrentRtPipeline = null; // NOT owned
@@ -187,11 +189,11 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		// D3D12 needs no explicit reset: a query is reset implicitly when it is written.
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
 		let qs = querySet as DxQuerySet;
-		let dxDst = dst as DxBuffer;
+		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
 		if ((qs == null) || (dxDst == null))
 			return;
 
@@ -214,6 +216,8 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		// The buffer is handed to the POOL to own, which frees it on Reset behind the fence.
 		let cb = new DxCommandBuffer(mCmdList);
+		cb.Recording = Recording;
+		Recording = 0;
 		mPool.TrackCommandBuffer(cb);
 		return cb;
 	}
@@ -239,7 +243,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let bb in group.BufferBarriers)
 		{
-			let dxBuf = bb.Buffer as DxBuffer;
+			let dxBuf = DxBuffers.LookUp(mDevice.Buffers, bb.Buffer);
 			if (dxBuf == null)
 				continue;
 
@@ -454,20 +458,20 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return result;
 	}
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let dxSrc = src as DxBuffer;
-		let dxDst = dst as DxBuffer;
+		let dxSrc = DxBuffers.LookUp(mDevice.Buffers, src);
+		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
 		if ((dxSrc == null) || (dxDst == null))
 			return;
 
 		mCmdList.CopyBufferRegion(dxDst.Handle, dstOffset, dxSrc.Handle, srcOffset, size);
 	}
 
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
 	{
-		let dxSrc = src as DxBuffer;
+		let dxSrc = DxBuffers.LookUp(mDevice.Buffers, src);
 		let dxTex = dst as DxTexture;
 		if ((dxSrc == null) || (dxTex == null))
 			return;
@@ -496,10 +500,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			region.TextureOrigin.Z, &srcLoc, null);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		let dxTex = src as DxTexture;
-		let dxDst = dst as DxBuffer;
+		let dxDst = DxBuffers.LookUp(mDevice.Buffers, dst);
 		if ((dxTex == null) || (dxDst == null))
 			return;
 
@@ -768,12 +772,12 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return result;
 	}
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
+	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
 		let dxAs = dst as DxAccelStruct;
-		let dxScratch = scratchBuffer as DxBuffer;
+		let dxScratch = DxBuffers.LookUp(mDevice.Buffers, scratchBuffer);
 		if ((dxAs == null) || (dxScratch == null))
 			return;
 
@@ -795,7 +799,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			geomDescs[idx].Type = .D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
 			geomDescs[idx].Flags = ToGeometryFlags(t.Flags);
 
-			if (let vb = t.VertexBuffer as DxBuffer)
+			if (let vb = DxBuffers.LookUp(mDevice.Buffers, t.VertexBuffer))
 			{
 				geomDescs[idx].Triangles.VertexBuffer.StartAddress = vb.GpuAddress + t.VertexOffset;
 				geomDescs[idx].Triangles.VertexBuffer.StrideInBytes = t.VertexStride;
@@ -806,7 +810,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 			if (t.IndexBuffer != null)
 			{
-				if (let ib = t.IndexBuffer as DxBuffer)
+				if (let ib = DxBuffers.LookUp(mDevice.Buffers, t.IndexBuffer))
 				{
 					geomDescs[idx].Triangles.IndexBuffer = ib.GpuAddress + t.IndexOffset;
 					geomDescs[idx].Triangles.IndexCount = t.IndexCount;
@@ -823,7 +827,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 			if (t.TransformBuffer != null)
 			{
-				if (let tb = t.TransformBuffer as DxBuffer)
+				if (let tb = DxBuffers.LookUp(mDevice.Buffers, t.TransformBuffer))
 					geomDescs[idx].Triangles.Transform3x4 = tb.GpuAddress + t.TransformOffset;
 			}
 
@@ -836,7 +840,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			geomDescs[idx].Type = .D3D12_RAYTRACING_GEOMETRY_TYPE_PROCEDURAL_PRIMITIVE_AABBS;
 			geomDescs[idx].Flags = ToGeometryFlags(a.Flags);
 
-			if (let ab = a.AabbBuffer as DxBuffer)
+			if (let ab = DxBuffers.LookUp(mDevice.Buffers, a.AabbBuffer))
 			{
 				geomDescs[idx].AABBs.AABBs.StartAddress = ab.GpuAddress + a.Offset;
 				geomDescs[idx].AABBs.AABBs.StrideInBytes = a.Stride;
@@ -859,12 +863,12 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		cmdList4.BuildRaytracingAccelerationStructure(&buildDesc, 0, null);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
-		uint64 scratchOffset, IBuffer instanceBuffer, uint64 instanceOffset, uint32 instanceCount)
+	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset, uint32 instanceCount)
 	{
 		let dxAs = dst as DxAccelStruct;
-		let dxScratch = scratchBuffer as DxBuffer;
-		let dxInstances = instanceBuffer as DxBuffer;
+		let dxScratch = DxBuffers.LookUp(mDevice.Buffers, scratchBuffer);
+		let dxInstances = DxBuffers.LookUp(mDevice.Buffers, instanceBuffer);
 		if ((dxAs == null) || (dxScratch == null) || (dxInstances == null))
 			return;
 
@@ -990,9 +994,9 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			offset / 4);
 	}
 
-	public void TraceRays(IBuffer raygenSBT, uint64 raygenOffset, uint64 raygenStride,
-		IBuffer missSBT, uint64 missOffset, uint64 missStride,
-		IBuffer hitSBT, uint64 hitOffset, uint64 hitStride,
+	public void TraceRays(BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
+		BufferHandle missSBT, uint64 missOffset, uint64 missStride,
+		BufferHandle hitSBT, uint64 hitOffset, uint64 hitStride,
 		uint32 width, uint32 height, uint32 depth = 1)
 	{
 		mRpeCtx.Counters?.Dispatches(); // a trace counts as a dispatch
@@ -1005,15 +1009,15 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		D3D12_DISPATCH_RAYS_DESC dispatchDesc = .();
 
 		// The raygen record is a SINGLE record, so it carries a size and no stride.
-		if (let dxBuf = raygenSBT as DxBuffer)
+		if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, raygenSBT))
 		{
 			dispatchDesc.RayGenerationShaderRecord.StartAddress = dxBuf.GpuAddress + raygenOffset;
 			dispatchDesc.RayGenerationShaderRecord.SizeInBytes = raygenStride;
 		}
 
-		if (missSBT != null)
+		if (missSBT.IsValid)
 		{
-			if (let dxBuf = missSBT as DxBuffer)
+			if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, missSBT))
 			{
 				dispatchDesc.MissShaderTable.StartAddress = dxBuf.GpuAddress + missOffset;
 				dispatchDesc.MissShaderTable.StrideInBytes = missStride;
@@ -1021,9 +1025,9 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			}
 		}
 
-		if (hitSBT != null)
+		if (hitSBT.IsValid)
 		{
-			if (let dxBuf = hitSBT as DxBuffer)
+			if (let dxBuf = DxBuffers.LookUp(mDevice.Buffers, hitSBT))
 			{
 				dispatchDesc.HitGroupTable.StartAddress = dxBuf.GpuAddress + hitOffset;
 				dispatchDesc.HitGroupTable.StrideInBytes = hitStride;

@@ -27,13 +27,13 @@ class ReadbackSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mOffscreenPipeline = null;
 	private IRenderPipeline mSwapChainPipeline = null;
 	private ITexture mOffscreenTexture = null;
 	private ITextureView mOffscreenView = null;
-	private IBuffer mReadbackBuffer = null;
+	private BufferHandle mReadbackBuffer = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -252,10 +252,10 @@ class ReadbackSample : SampleApp
 	/// Prints the corners, the centre, and how much of the image the triangle covered.
 	private void ReadbackPixels()
 	{
-		let mapped = (uint8*)mReadbackBuffer.Map();
+		let mapped = (uint8*)mDevice.Map(mReadbackBuffer);
 		if (mapped == null)
 			return;
-		defer mReadbackBuffer.Unmap();
+		defer mDevice.Unmap(mReadbackBuffer);
 
 		let stride = BytesPerRow;
 		Console.WriteLine(scope $"=== Readback: {cTextureSize}x{cTextureSize} RGBA8 texture ===");
@@ -293,13 +293,13 @@ class ReadbackSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mReadbackBuffer != null) mDevice.DestroyBuffer(ref mReadbackBuffer);
+		if (mReadbackBuffer.IsValid) mDevice.DestroyBuffer(ref mReadbackBuffer);
 		if (mOffscreenView != null) mDevice.DestroyTextureView(ref mOffscreenView);
 		if (mOffscreenTexture != null) mDevice.DestroyTexture(ref mOffscreenTexture);
 		if (mSwapChainPipeline != null) mDevice.DestroyRenderPipeline(ref mSwapChainPipeline);
 		if (mOffscreenPipeline != null) mDevice.DestroyRenderPipeline(ref mOffscreenPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

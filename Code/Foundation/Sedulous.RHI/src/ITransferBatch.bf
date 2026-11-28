@@ -9,7 +9,7 @@ namespace Sedulous.RHI;
 /// submission; collecting them lets the backend use one staging buffer and one copy.
 interface ITransferBatch
 {
-	void WriteBuffer(IBuffer dst, uint64 dstOffset, Span<uint8> data);
+	void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data);
 
 	void WriteTexture(ITexture dst, Span<uint8> data, TextureDataLayout layout,
 		Extent3D extent, uint32 mipLevel = 0, uint32 arrayLayer = 0);

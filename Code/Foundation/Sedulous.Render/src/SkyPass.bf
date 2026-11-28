@@ -20,7 +20,7 @@ class SkyPass
 	/// One slot's uniform buffer and the group over it.
 	private struct Slot
 	{
-		public IBuffer Ubo;
+		public BufferHandle Ubo;
 		public IBindGroup BindGroup;
 		public ITextureView Env;
 		public uint64 EnvUid;
@@ -249,7 +249,7 @@ class SkyPass
 	{
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
 
-		if (slot.Ubo == null)
+		if (!slot.Ubo.IsValid)
 		{
 			var desc = BufferDesc();
 			desc.Size = sizeof(SkyUniform);
@@ -262,12 +262,12 @@ class SkyPass
 			slot.Ubo = buffer;
 		}
 
-		let mapped = slot.Ubo.Map();
+		let mapped = mDevice.Map(slot.Ubo);
 		if (mapped != null)
 		{
 			var value = uniform;
 			Internal.MemCpy(mapped, &value, sizeof(SkyUniform));
-			slot.Ubo.Unmap();
+			mDevice.Unmap(slot.Ubo);
 		}
 
 		if ((slot.BindGroup == null) || (slot.Env != envView)
@@ -305,7 +305,7 @@ class SkyPass
 		{
 			if (slot.BindGroup != null)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
-			if (slot.Ubo != null)
+			if (slot.Ubo.IsValid)
 				mDevice.DestroyBuffer(ref slot.Ubo);
 		}
 

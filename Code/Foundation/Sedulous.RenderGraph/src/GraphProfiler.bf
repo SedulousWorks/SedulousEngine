@@ -20,8 +20,8 @@ class GraphProfiler
 	{
 		public IQuerySet Timestamps;
 		public IQuerySet Statistics;
-		public IBuffer TimestampReadback;
-		public IBuffer StatisticsReadback;
+		public BufferHandle TimestampReadback;
+		public BufferHandle StatisticsReadback;
 		/// The passes measured, in order.
 		public List<uint32> Names = new .() ~ delete _;
 		public uint64 FrameNumber;
@@ -74,7 +74,7 @@ class GraphProfiler
 			}
 			slot.Timestamps = timestamps;
 			slot.TimestampReadback = MakeReadback((uint64)MaxPasses * 2 * sizeof(uint64));
-			if (slot.TimestampReadback == null)
+			if (!slot.TimestampReadback.IsValid)
 			{
 				Destroy();
 				return .Err;
@@ -91,7 +91,7 @@ class GraphProfiler
 				}
 				slot.Statistics = statistics;
 				slot.StatisticsReadback = MakeReadback((uint64)MaxPasses * mStatisticsSize);
-				if (slot.StatisticsReadback == null)
+				if (!slot.StatisticsReadback.IsValid)
 				{
 					Destroy();
 					return .Err;
@@ -176,9 +176,9 @@ class GraphProfiler
 					mDevice.DestroyQuerySet(ref slot.Timestamps);
 				if (slot.Statistics != null)
 					mDevice.DestroyQuerySet(ref slot.Statistics);
-				if (slot.TimestampReadback != null)
+				if (slot.TimestampReadback.IsValid)
 					mDevice.DestroyBuffer(ref slot.TimestampReadback);
-				if (slot.StatisticsReadback != null)
+				if (slot.StatisticsReadback.IsValid)
 					mDevice.DestroyBuffer(ref slot.StatisticsReadback);
 			}
 		}
@@ -187,7 +187,7 @@ class GraphProfiler
 		mDevice = null;
 	}
 
-	private IBuffer MakeReadback(uint64 size)
+	private BufferHandle MakeReadback(uint64 size)
 	{
 		var desc = BufferDesc();
 		desc.Size = size;
@@ -196,7 +196,7 @@ class GraphProfiler
 		desc.Label = "RG_Profiler_Readback";
 		if (mDevice.CreateBuffer(desc) case .Ok(let buffer))
 			return buffer;
-		return null;
+		return .Invalid;
 	}
 
 	/// Keeps the GPU to CPU clock mapping fresh: a calibrated pair once a second where the
@@ -232,7 +232,7 @@ class GraphProfiler
 		desc.Count = 1;
 		desc.Label = "RG_Profiler_Sync";
 		IQuerySet set = null;
-		IBuffer readback = null;
+		BufferHandle readback = .Invalid;
 		ICommandPool pool = null;
 		IFence fence = null;
 		defer
@@ -241,7 +241,7 @@ class GraphProfiler
 				mDevice.DestroyFence(ref fence);
 			if (pool != null)
 				mDevice.DestroyCommandPool(ref pool);
-			if (readback != null)
+			if (readback.IsValid)
 				mDevice.DestroyBuffer(ref readback);
 			if (set != null)
 				mDevice.DestroyQuerySet(ref set);
@@ -250,7 +250,7 @@ class GraphProfiler
 			return false;
 		set = createdSet;
 		readback = MakeReadback(sizeof(uint64));
-		if (readback == null)
+		if (!readback.IsValid)
 			return false;
 		if (!(mDevice.CreateCommandPool(.Graphics) case .Ok(let createdPool)))
 			return false;
@@ -275,11 +275,11 @@ class GraphProfiler
 		let after = ProfileClock.Now();
 		if (!waited)
 			return false;
-		let mapped = (uint64*)readback.Map();
+		let mapped = (uint64*)mDevice.Map(readback);
 		if (mapped == null)
 			return false;
 		let stamp = mapped[0];
-		readback.Unmap();
+		mDevice.Unmap(readback);
 		if (stamp == 0)
 			return false;
 		mGpuOrigin = stamp;
@@ -299,10 +299,10 @@ class GraphProfiler
 		if (!slot.Pending)
 			return;
 		slot.Pending = false;
-		let stamps = (uint64*)slot.TimestampReadback.Map();
+		let stamps = (uint64*)mDevice.Map(slot.TimestampReadback);
 		if (stamps == null)
 			return;
-		let statistics = (slot.Statistics != null) ? (uint8*)slot.StatisticsReadback.Map() : null;
+		let statistics = (slot.Statistics != null) ? (uint8*)mDevice.Map(slot.StatisticsReadback) : null;
 		let passes = scope List<GpuPassEvent>();
 		for (int i < slot.Names.Count)
 		{
@@ -325,8 +325,8 @@ class GraphProfiler
 			passes.Add(pass);
 		}
 		if (statistics != null)
-			slot.StatisticsReadback.Unmap();
-		slot.TimestampReadback.Unmap();
+			mDevice.Unmap(slot.StatisticsReadback);
+		mDevice.Unmap(slot.TimestampReadback);
 		// The frame numbers are the profiler's that measured them; another has none of them.
 		if ((profiler != null) && (profiler == mProfiler))
 			profiler.SubmitGpuPasses(slot.FrameNumber, passes);

@@ -170,11 +170,11 @@ class Program
 			return;
 		}
 
-		let mapped = buffer.Map();
-		Console.WriteLine(scope $"uniform buffer: size={buffer.Size} mapped=0x{(int)(void*)mapped:X}");
+		let mapped = device.Map(buffer);
+		Console.WriteLine(scope $"uniform buffer: size={device.Describe(buffer).Size} mapped=0x{(int)(void*)mapped:X}");
 		if (mapped != null)
 			Internal.MemSet(mapped, 0xAB, 16);
-		buffer.Unmap();
+		device.Unmap(buffer);
 		device.DestroyBuffer(ref buffer);
 	}
 
@@ -475,12 +475,12 @@ class Program
 		bufferDesc.Memory = .CpuToGpu;
 		if (device.CreateBuffer(bufferDesc) case .Ok(var buffer))
 		{
-			let mapped = buffer.Map();
+			let mapped = device.Map(buffer);
 			Console.WriteLine(scope $"WebGPU buffer mapped: {(mapped != null) ? "OK" : "FAIL"}");
 			if (mapped != null)
 			{
 				Internal.MemSet(mapped, 0x5A, 256);
-				buffer.Unmap();
+				device.Unmap(buffer);
 			}
 
 			device.DestroyBuffer(ref buffer);
@@ -568,8 +568,8 @@ class Program
 		bufferDesc.Memory = .CpuToGpu;
 		if (!(device.CreateBuffer(bufferDesc) case .Ok(var buffer)))
 			return;
-		Console.WriteLine(scope $"null buffer mapped: {(buffer.Map() != null) ? "yes" : "no"}");
-		buffer.Unmap();
+		Console.WriteLine(scope $"null buffer mapped: {(device.Map(buffer) != null) ? "yes" : "no"}");
+		device.Unmap(buffer);
 
 		if (!(device.CreateCommandPool(.Graphics) case .Ok(var pool)))
 			return;

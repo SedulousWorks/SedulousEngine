@@ -126,7 +126,7 @@ class MaterialSystemTests
 
 		let instance = scope MaterialInstance(material);
 		let buffer = fixture.System.EnsureUniformBuffer(instance);
-		Test.Assert(buffer != null);
+		Test.Assert(buffer.IsValid);
 		Test.Assert(!instance.IsUniformDirty);
 		Test.Assert(instance.IsBindGroupDirty, "only the buffer was asked for");
 	}
@@ -205,7 +205,7 @@ class MaterialSystemTests
 		Test.Assert(fixture.System.GetBindGroup(instance) == null, "the system let go of it");
 
 		let buffer = fixture.System.DetachUniformBuffer(instance);
-		Test.Assert(buffer != null);
+		Test.Assert(buffer.IsValid);
 
 		// Nothing left to detach twice.
 		Test.Assert(fixture.System.DetachBindGroup(instance) == null);

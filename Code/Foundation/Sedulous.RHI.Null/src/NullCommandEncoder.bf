@@ -24,6 +24,11 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mComputePass.Counters = counters;
 	}
 	private NullCommandBuffer mCommandBuffer = new .() ~ delete _;
+	/// Open from the pool's CreateEncoder to Finish.
+	public SubmissionTracker.Recording Recording;
+
+	/// The pool reaches this to end what it recorded when the pool is reset.
+	public NullCommandBuffer CommandBuffer => mCommandBuffer;
 
 	/// The pool reaches this to answer its own CreateRenderBundleEncoder.
 	public NullRenderBundleEncoder BundleEncoder => mBundleEncoder;
@@ -43,10 +48,10 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 	public void Barrier(BarrierGroup group) {}
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size) {}
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region) {}
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region) {}
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region) {}
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region) {}
 	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region) {}
 
 	public void Blit(ITexture src, ITexture dst) {}
@@ -57,27 +62,32 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}
 	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
 	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset) {}
 
 	public void BeginDebugLabel(StringView label, float r, float g, float b, float a) {}
 	public void EndDebugLabel() {}
 	public void InsertDebugLabel(StringView label, float r, float g, float b, float a) {}
 
-	public ICommandBuffer Finish() => mCommandBuffer;
+	public ICommandBuffer Finish()
+	{
+		mCommandBuffer.Recording = Recording;
+		Recording = 0;
+		return mCommandBuffer;
+	}
 
 	// IRayTracingEncoderExt
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
+	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs) {}
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
-		uint64 scratchOffset, IBuffer instanceBuffer, uint64 instanceOffset,
+	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount) {}
 	public void SetRayTracingPipeline(IRayTracingPipeline pipeline) => mCounters?.PipelineBinds();
 	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets) => mCounters?.BindGroupBinds();
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
-	public void TraceRays(IBuffer raygenSBT, uint64 raygenOffset, uint64 raygenStride,
-		IBuffer missSBT, uint64 missOffset, uint64 missStride,
-		IBuffer hitSBT, uint64 hitOffset, uint64 hitStride,
+	public void TraceRays(BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
+		BufferHandle missSBT, uint64 missOffset, uint64 missStride,
+		BufferHandle hitSBT, uint64 hitOffset, uint64 hitStride,
 		uint32 width, uint32 height, uint32 depth) => mCounters?.Dispatches(); // a trace counts as a dispatch
 }

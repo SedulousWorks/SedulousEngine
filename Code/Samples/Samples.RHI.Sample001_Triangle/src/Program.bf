@@ -17,7 +17,7 @@ class TriangleSample : SampleApp
 		 0.5f, -0.5f, 0.0f,   0.0f, 1.0f, 0.0f,
 		-0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f);
 
-	private IBuffer mVertexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
 	private IBindGroupLayout mBindGroupLayout = null;
@@ -189,7 +189,7 @@ class TriangleSample : SampleApp
 			mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null)
 			mDevice.DestroyShaderModule(ref mVertexShader);
-		if (mVertexBuffer != null)
+		if (mVertexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mVertexBuffer);
 	}
 }

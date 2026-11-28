@@ -34,7 +34,7 @@ class TerrainPaletteTextureCache
 		public ITexture MaskTexture = null;
 		public ITextureView MaskArrayView = null;
 
-		public IBuffer TileScaleBuffer = null;
+		public BufferHandle TileScaleBuffer = .Invalid;
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
@@ -268,11 +268,11 @@ class TerrainPaletteTextureCache
 		}
 		outEntry.TileScaleBuffer = buffer;
 
-		let mapped = buffer.Map();
+		let mapped = device.Map(buffer);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, scales.Ptr, scales.Count * sizeof(float));
-			buffer.Unmap();
+			device.Unmap(buffer);
 		}
 
 		return true;
@@ -308,7 +308,7 @@ class TerrainPaletteTextureCache
 		entry.HeightTexture = null;
 		entry.MaskArrayView = null;
 		entry.MaskTexture = null;
-		entry.TileScaleBuffer = null;
+		entry.TileScaleBuffer = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)
@@ -333,7 +333,7 @@ class TerrainPaletteTextureCache
 			device.DestroyTextureView(ref entry.MaskArrayView);
 		if (entry.MaskTexture != null)
 			device.DestroyTexture(ref entry.MaskTexture);
-		if (entry.TileScaleBuffer != null)
+		if (entry.TileScaleBuffer.IsValid)
 			device.DestroyBuffer(ref entry.TileScaleBuffer);
 	}
 }

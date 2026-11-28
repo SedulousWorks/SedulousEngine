@@ -133,15 +133,15 @@ class WebGpuBufferTests
 		ringDesc.Usage = .Uniform | .CopySrc;
 		ringDesc.Memory = .CpuToGpu;
 		var ring = device.CreateBuffer(ringDesc).GetValueOrDefault();
-		Test.Assert(ring != null);
-		let webgpuRing = (WebGpuBuffer)ring;
+		Test.Assert(ring.IsValid);
+		let webgpuRing = ((WebGpuDevice)device).BufferOf(ring);
 
 		var readbackDesc = BufferDesc();
 		readbackDesc.Size = 1024;
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var fence = device.CreateFence(0).GetValueOrDefault();
@@ -159,51 +159,51 @@ class WebGpuBufferTests
 
 		// Frame one: map, write the window, flush the window, unmap. Exactly ONE upload, and
 		// the Unmap after a ranged flush must not add a whole buffer one.
-		var mapped = (uint8*)ring.Map();
+		var mapped = (uint8*)device.Map(ring);
 		Test.Assert(mapped != null);
 		Internal.MemSet(mapped + 512, 0x5A, 64);
-		ring.FlushRange(512, 64);
+		device.FlushRange(ring, 512, 64);
 		Test.Assert(webgpuRing.UploadCount == 1, "the window uploaded");
-		ring.Unmap();
+		device.Unmap(ring);
 		Test.Assert(webgpuRing.UploadCount == 1, "and the Unmap added nothing");
 		SubmitCopy(1);
 		Test.Assert(webgpuRing.UploadCount == 1, "nor did the submit hook");
 
-		var bytes = (uint8*)readback.Map();
+		var bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 0x00, "the untouched bytes stayed zero initialised");
 		Test.Assert(bytes[511] == 0x00);
 		Test.Assert(bytes[512] == 0x5A, "the window landed");
 		Test.Assert(bytes[575] == 0x5A);
 		Test.Assert(bytes[576] == 0x00);
-		readback.Unmap();
+		device.Unmap(readback);
 
 		// Frame two: the same bytes flushed again are a SKIPPED upload, by the ranged compare.
-		ring.Map();
-		ring.FlushRange(512, 64);
-		ring.Unmap();
+		device.Map(ring);
+		device.FlushRange(ring, 512, 64);
+		device.Unmap(ring);
 		Test.Assert(webgpuRing.UploadCount == 1, "an unchanged window is not re-sent");
 
 		// Frame three: a different window uploads once more and lands BESIDE the first.
-		mapped = (uint8*)ring.Map();
+		mapped = (uint8*)device.Map(ring);
 		Internal.MemSet(mapped + 128, 0xA5, 32);
-		ring.FlushRange(128, 32);
-		ring.Unmap();
+		device.FlushRange(ring, 128, 32);
+		device.Unmap(ring);
 		Test.Assert(webgpuRing.UploadCount == 2);
 		SubmitCopy(2);
 
-		bytes = (uint8*)readback.Map();
+		bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[128] == 0xA5);
 		Test.Assert(bytes[159] == 0xA5);
 		Test.Assert(bytes[160] == 0x00);
 		Test.Assert(bytes[512] == 0x5A, "the earlier window survived a partial upload");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		// A plain Map and Unmap with no writes costs at most the whole shadow compare and
 		// never an upload: the GPU provably holds these exact bytes.
-		ring.Map();
-		ring.Unmap();
+		device.Map(ring);
+		device.Unmap(ring);
 		Test.Assert(webgpuRing.UploadCount == 2);
 
 		Test.Assert(!device.IsLost());

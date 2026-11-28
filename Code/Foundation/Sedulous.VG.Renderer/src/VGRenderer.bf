@@ -109,9 +109,9 @@ class VGRenderer
 	private ISampler mSamplerRepeat;
 	private ISampler mSamplerMirror;
 
-	private List<IBuffer> mVertexBuffers = new .() ~ delete _;
-	private List<IBuffer> mIndexBuffers = new .() ~ delete _;
-	private List<IBuffer> mUniformBuffers = new .() ~ delete _;
+	private List<BufferHandle> mVertexBuffers = new .() ~ delete _;
+	private List<BufferHandle> mIndexBuffers = new .() ~ delete _;
+	private List<BufferHandle> mUniformBuffers = new .() ~ delete _;
 
 	/// Only ever grows. An overflowing Prepare raises it and skips that slice; the buffers
 	/// are resized at the next BeginFrame, when the slot's previous submission is done.
@@ -1625,10 +1625,10 @@ class VGRenderer
 		return .Ok;
 	}
 
-	private Result<void> CreateGeometryBuffers(out IBuffer outVertexBuffer, out IBuffer outIndexBuffer)
+	private Result<void> CreateGeometryBuffers(out BufferHandle outVertexBuffer, out BufferHandle outIndexBuffer)
 	{
-		outVertexBuffer = null;
-		outIndexBuffer = null;
+		outVertexBuffer = .Invalid;
+		outIndexBuffer = .Invalid;
 
 		var vertexDesc = BufferDesc();
 		vertexDesc.Size = (uint64)mTargetVertexCapacity * (uint64)VGRenderVertex.SizeInBytes;
@@ -1682,17 +1682,17 @@ class VGRenderer
 		mFrameVertexCapacity[frameIndex] = mTargetVertexCapacity;
 	}
 
-	private static void WriteBuffer(IBuffer buffer, uint64 offset, void* data, uint32 size)
+	private void WriteBuffer(BufferHandle buffer, uint64 offset, void* data, uint32 size)
 	{
-		if ((buffer == null) || (size == 0))
+		if ((!buffer.IsValid) || (size == 0))
 			return;
 
-		let mapped = buffer.Map();
+		let mapped = mDevice.Map(buffer);
 		if (mapped == null)
 			return;
 
 		Internal.MemCpy((uint8*)mapped + offset, data, (int)size);
-		buffer.Unmap();
+		mDevice.Unmap(buffer);
 	}
 
 	/// The projection of a layer: device content from (x, y) over width by height onto its target.
@@ -2021,7 +2021,7 @@ class VGRenderer
 		pipeline = null;
 	}
 
-	private void DestroyBuffers(List<IBuffer> buffers)
+	private void DestroyBuffers(List<BufferHandle> buffers)
 	{
 		for (int i = 0; i < buffers.Count; i++)
 		{

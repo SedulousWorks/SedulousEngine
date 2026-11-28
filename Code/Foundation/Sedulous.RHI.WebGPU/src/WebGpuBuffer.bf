@@ -48,6 +48,8 @@ sealed class WebGpuBuffer : IBuffer
 	private uint64 mUploadCount = 0;
 
 	public BufferDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public BufferDesc* DescPtr => &mDesc;
 	public WGPUBuffer Handle => mHandle;
 
 	/// Queue writes require a size that is a multiple of four, so both the shadow and

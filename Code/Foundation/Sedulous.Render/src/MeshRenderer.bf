@@ -125,7 +125,7 @@ class MeshRenderer : Renderer
 
 	private struct RetiredBuffer
 	{
-		public IBuffer Buffer;
+		public BufferHandle Buffer;
 		public uint32 FramesLeft;
 	}
 
@@ -144,7 +144,7 @@ class MeshRenderer : Renderer
 		public uint64 IblGeneration;
 		public ITextureView Prefilter;
 		public ITextureView ProbeCube;
-		public IBuffer ProbeBuffer;
+		public BufferHandle ProbeBuffer;
 	}
 
 	/// A material instance and when it was last drawn.
@@ -223,7 +223,7 @@ class MeshRenderer : Renderer
 	/// A device local mirror of the staging ring. Skinning is read across many passes, the
 	/// forward and every cascade, so a host visible buffer would stream the same matrices over
 	/// the bus once per read; one copy a frame makes the rest land at device bandwidth.
-	private IBuffer mBoneDevice = null;
+	private BufferHandle mBoneDevice = .Invalid;
 	private uint64 mBoneDeviceBytes = 0;
 	/// Bumped on recreation, which invalidates the groups that bind it.
 	private uint32 mBoneDeviceGeneration = 0;
@@ -294,7 +294,7 @@ class MeshRenderer : Renderer
 	private IBindGroup mObjectBindGroup = null;
 	private IBindGroup mInstanceBindGroup = null;
 	/// The InstanceSet a per frame instanced batch binds: no fade, each instance its own id.
-	private IBuffer mNoFadeSetBuffer = null;
+	private BufferHandle mNoFadeSetBuffer = .Invalid;
 	private uint32 mObjectBindGroupGeneration = 0;
 	private uint32 mInstanceBindGroupGeneration = 0;
 
@@ -327,7 +327,7 @@ class MeshRenderer : Renderer
 	private const uint32 cMaxRingWarnings = 8;
 
 	private ISampler mEnvSampler = null;
-	private IBuffer mDummyShBuffer = null;
+	private BufferHandle mDummyShBuffer = .Invalid;
 	private ITexture mDummyCube = null;
 	private ITextureView mDummyCubeView = null;
 	private ITexture mDummyBrdf = null;
@@ -335,31 +335,31 @@ class MeshRenderer : Renderer
 
 	private ITexture mDummyProbeCube = null;
 	private ITextureView mDummyProbeCubeView = null;
-	private IBuffer mDummyProbeBuffer = null;
+	private BufferHandle mDummyProbeBuffer = .Invalid;
 	private ITextureView mActiveProbeCube = null;
-	private IBuffer mActiveProbeBuffer = null;
+	private BufferHandle mActiveProbeBuffer = .Invalid;
 	private uint32 mActiveProbeCount = 0;
 
 	private Dictionary<uint64, MultiMeshSet> mMultiMeshSets = new .() ~ delete _;
 	/// The shared offsets ramp, which serves EVERY set: the first component indexes that set's
 	/// own buffer, so one static ramp does for all of them. Bound for the depth prepass, the
 	/// forward and every shadow cascade.
-	private IBuffer mRampBuffer = null;
+	private BufferHandle mRampBuffer = .Invalid;
 	/// The ramp in the pick pass's layout, {i, nought, nought, nought}: a MultiMesh set's pick
 	/// draws bind it (its ids nought, so the set picks as its InstanceSet's entity), never the
 	/// forward layout's ramp.
-	private IBuffer mPickRampBuffer = null;
+	private BufferHandle mPickRampBuffer = .Invalid;
 	private uint32 mRampCapacity = 0;
 	private uint32 mMultiMeshFrame = 0;
 
-	private IBuffer mDummyClusterOffsets = null;
-	private IBuffer mDummyClusterIndices = null;
+	private BufferHandle mDummyClusterOffsets = .Invalid;
+	private BufferHandle mDummyClusterIndices = .Invalid;
 	private IBindGroup mDummyClusterBindGroup = null;
 	/// A view's set three group for one frame in flight, and what it was built over.
 	private struct ClusterSlot
 	{
 		public IBindGroup Group;
-		public IBuffer Offsets;
+		public BufferHandle Offsets;
 		public uint32 Version;
 	}
 	/// Per (view, frame in flight), grown to the most views one frame draws.
@@ -487,11 +487,11 @@ class MeshRenderer : Renderer
 			if (!(mDevice.CreateBuffer(desc) case .Ok(let buffer)))
 				return .Err;
 			mNoFadeSetBuffer = buffer;
-			let mapped = (MeshInstanceSetData*)buffer.Map();
+			let mapped = (MeshInstanceSetData*)mDevice.Map(buffer);
 			if (mapped != null)
 			{
 				*mapped = MeshInstanceSetData();
-				buffer.Unmap();
+				mDevice.Unmap(buffer);
 			}
 		}
 
@@ -615,9 +615,9 @@ class MeshRenderer : Renderer
 
 	/// This frame's probes. A null view falls back to the stand ins and a count of nought,
 	/// which keeps the shading on the global environment's reflection.
-	public override void SetProbes(ITextureView cubeArray, IBuffer probeBuffer, uint32 count)
+	public override void SetProbes(ITextureView cubeArray, BufferHandle probeBuffer, uint32 count)
 	{
-		let has = (cubeArray != null) && (probeBuffer != null) && (count > 0);
+		let has = (cubeArray != null) && (probeBuffer.IsValid) && (count > 0);
 		mActiveProbeCube = has ? cubeArray : mDummyProbeCubeView;
 		mActiveProbeBuffer = has ? probeBuffer : mDummyProbeBuffer;
 		mActiveProbeCount = has ? count : 0;
@@ -784,12 +784,12 @@ class MeshRenderer : Renderer
 	private bool EnsureBoneDevice()
 	{
 		let want = mBoneRing.ByteCapacity;
-		if ((mBoneDevice != null) && (mBoneDeviceBytes == want))
+		if ((mBoneDevice.IsValid) && (mBoneDeviceBytes == want))
 			return true;
 
 		// Idle only when REPLACING a live buffer: a first allocation has nothing to protect,
 		// and a mid frame wait pumps the browser's event loop and drops the frame's submission.
-		if (mBoneDevice != null)
+		if (mBoneDevice.IsValid)
 			RetireOrDrainBuffer(ref mBoneDevice);
 
 		var desc = BufferDesc();
@@ -1005,15 +1005,15 @@ class MeshRenderer : Renderer
 
 	/// Releases a replaced buffer through the retire queue when one is wired, which is what
 	/// keeps a mid frame wait off the web, and drains otherwise. Nulls the reference either way.
-	private void RetireOrDrainBuffer(ref IBuffer buffer)
+	private void RetireOrDrainBuffer(ref BufferHandle buffer)
 	{
-		if (buffer == null)
+		if (!buffer.IsValid)
 			return;
 
 		if (mRetire != null)
 		{
 			mRetire.Retire(buffer);
-			buffer = null;
+			buffer = .Invalid;
 			return;
 		}
 
@@ -1025,13 +1025,13 @@ class MeshRenderer : Renderer
 	/// index, so it is filled once per allocation and never rewritten.
 	private bool EnsureRamp(uint32 count)
 	{
-		if ((mRampBuffer != null) && (mPickRampBuffer != null) && (count <= mRampCapacity))
+		if ((mRampBuffer.IsValid) && (mPickRampBuffer.IsValid) && (count <= mRampCapacity))
 			return true;
 
 		// A frame in flight may still be reading the old ones.
-		if (mRampBuffer != null)
+		if (mRampBuffer.IsValid)
 			RetireOrDrainBuffer(ref mRampBuffer);
-		if (mPickRampBuffer != null)
+		if (mPickRampBuffer.IsValid)
 			RetireOrDrainBuffer(ref mPickRampBuffer);
 
 		var desc = BufferDesc();
@@ -1047,12 +1047,12 @@ class MeshRenderer : Renderer
 		}
 		mRampBuffer = buffer;
 
-		let mapped = (MeshDrawOffsets*)buffer.Map();
+		let mapped = (MeshDrawOffsets*)mDevice.Map(buffer);
 		if (mapped != null)
 		{
 			for (uint32 i = 0; i < count; i++)
 				mapped[i] = .(i, 0, 0, 0.0f);
-			buffer.Unmap();
+			mDevice.Unmap(buffer);
 		}
 
 		var pickDesc = desc;
@@ -1065,12 +1065,12 @@ class MeshRenderer : Renderer
 		}
 		mPickRampBuffer = pickBuffer;
 
-		let pickMapped = (MeshPickDrawOffsets*)pickBuffer.Map();
+		let pickMapped = (MeshPickDrawOffsets*)mDevice.Map(pickBuffer);
 		if (pickMapped != null)
 		{
 			for (uint32 i = 0; i < count; i++)
 				pickMapped[i] = .(i, 0, 0, 0);
-			pickBuffer.Unmap();
+			mDevice.Unmap(pickBuffer);
 		}
 
 		mRampCapacity = count;
@@ -1096,37 +1096,37 @@ class MeshRenderer : Renderer
 		}
 		set.ActiveInstanceBindGroup = null;
 
-		if (set.InstanceBuffer != null)
+		if (set.InstanceBuffer.IsValid)
 		{
 			if (mRetire != null)
 				mRetire.Retire(set.InstanceBuffer);
 			else
 				mDevice.DestroyBuffer(ref set.InstanceBuffer);
-			set.InstanceBuffer = null;
+			set.InstanceBuffer = .Invalid;
 		}
-		if (set.OffsetsBuffer != null)
+		if (set.OffsetsBuffer.IsValid)
 		{
 			if (mRetire != null)
 				mRetire.Retire(set.OffsetsBuffer);
 			else
 				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-			set.OffsetsBuffer = null;
+			set.OffsetsBuffer = .Invalid;
 		}
-		if (set.PickOffsetsBuffer != null)
+		if (set.PickOffsetsBuffer.IsValid)
 		{
 			if (mRetire != null)
 				mRetire.Retire(set.PickOffsetsBuffer);
 			else
 				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
-			set.PickOffsetsBuffer = null;
+			set.PickOffsetsBuffer = .Invalid;
 		}
-		if (set.SetBuffer != null)
+		if (set.SetBuffer.IsValid)
 		{
 			if (mRetire != null)
 				mRetire.Retire(set.SetBuffer);
 			else
 				mDevice.DestroyBuffer(ref set.SetBuffer);
-			set.SetBuffer = null;
+			set.SetBuffer = .Invalid;
 		}
 		set.Capacity = 0;
 		set.OffsetsCapacity = 0;
@@ -1164,13 +1164,13 @@ class MeshRenderer : Renderer
 		block = .();
 		if (!mMultiMeshSets.TryGetValue(key, let set))
 			return false;
-		if ((set.SetBuffer == null) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight))
+		if ((!set.SetBuffer.IsValid) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight))
 			return false;
-		let mapped = (uint8*)set.SetBuffer.Map();
+		let mapped = (uint8*)mDevice.Map(set.SetBuffer);
 		if (mapped == null)
 			return false;
 		block = *(MeshInstanceSetData*)(mapped + (int)region * (int)cViewSlot);
-		set.SetBuffer.Unmap();
+		mDevice.Unmap(set.SetBuffer);
 		return true;
 	}
 
@@ -1180,15 +1180,15 @@ class MeshRenderer : Renderer
 		tint = .(1, 1, 1, 1);
 		if (!mMultiMeshSets.TryGetValue(key, let set))
 			return false;
-		if ((set.InstanceBuffer == null) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight)
+		if ((!set.InstanceBuffer.IsValid) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight)
 			|| (index >= set.Capacity))
 			return false;
 
-		let mapped = (MeshInstanceData*)set.InstanceBuffer.Map();
+		let mapped = (MeshInstanceData*)mDevice.Map(set.InstanceBuffer);
 		if (mapped == null)
 			return false;
 		tint = mapped[(int)region * (int)set.Capacity + (int)index].Tint;
-		set.InstanceBuffer.Unmap();
+		mDevice.Unmap(set.InstanceBuffer);
 		return true;
 	}
 
@@ -1201,15 +1201,15 @@ class MeshRenderer : Renderer
 		world = .Identity();
 		if (!mMultiMeshSets.TryGetValue(key, let set))
 			return false;
-		if ((set.InstanceBuffer == null) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight)
+		if ((!set.InstanceBuffer.IsValid) || (region >= (uint32)MultiMeshSet.cMaxFramesInFlight)
 			|| (index >= set.Capacity))
 			return false;
 
-		let mapped = (MeshInstanceData*)set.InstanceBuffer.Map();
+		let mapped = (MeshInstanceData*)mDevice.Map(set.InstanceBuffer);
 		if (mapped == null)
 			return false;
 		world = mapped[(int)region * (int)set.Capacity + (int)index].World;
-		set.InstanceBuffer.Unmap();
+		mDevice.Unmap(set.InstanceBuffer);
 		return true;
 	}
 
@@ -1228,12 +1228,12 @@ class MeshRenderer : Renderer
 		// The whole list when the item carries one: a faded set draws a prefix of it.
 		let uploadCount = Max(multiMesh.InstanceCount, multiMesh.UploadCount);
 
-		if ((set.InstanceBuffer == null) || (uploadCount > set.Capacity))
+		if ((!set.InstanceBuffer.IsValid) || (uploadCount > set.Capacity))
 		{
 			// A frame in flight may still reference the old buffer and groups: retire them
 			// when a queue is wired, else drain the device once for the whole replacement.
 			if ((mRetire == null)
-				&& ((set.InstanceBuffer != null) || (set.InstanceBindGroups[0] != null)))
+				&& ((set.InstanceBuffer.IsValid) || (set.InstanceBindGroups[0] != null)))
 				mDevice.WaitIdle();
 
 			for (int r < MultiMeshSet.cMaxFramesInFlight)
@@ -1248,13 +1248,13 @@ class MeshRenderer : Renderer
 				set.InstanceBindGroups[r] = null;
 			}
 
-			if (set.InstanceBuffer != null)
+			if (set.InstanceBuffer.IsValid)
 			{
 				if (mRetire != null)
 					mRetire.Retire(set.InstanceBuffer);
 				else
 					mDevice.DestroyBuffer(ref set.InstanceBuffer);
-				set.InstanceBuffer = null;
+				set.InstanceBuffer = .Invalid;
 			}
 
 			// The capacity is ROUNDED so region r's byte offset meets every backend's storage
@@ -1275,7 +1275,7 @@ class MeshRenderer : Renderer
 			set.InstanceBuffer = buffer;
 
 			// The set's InstanceSet block, one slot per region, kept across a capacity change.
-			if (set.SetBuffer == null)
+			if (!set.SetBuffer.IsValid)
 			{
 				var setDesc = BufferDesc();
 				setDesc.Size = (uint64)MultiMeshSet.cMaxFramesInFlight * cViewSlot;
@@ -1340,9 +1340,9 @@ class MeshRenderer : Renderer
 		// This frame's InstanceSet, in its own region so the GPU's read of the last frame's is
 		// untouched: the fade window, the count each instance's rank divides by (the whole list,
 		// of which a faded set draws a prefix), and the one entity the set picks as.
-		if (set.SetBuffer != null)
+		if (set.SetBuffer.IsValid)
 		{
-			let mapped = (uint8*)set.SetBuffer.Map();
+			let mapped = (uint8*)mDevice.Map(set.SetBuffer);
 			if (mapped != null)
 			{
 				var block = MeshInstanceSetData();
@@ -1352,7 +1352,7 @@ class MeshRenderer : Renderer
 				block.PickIndex = EntityTag.Index(multiMesh.EntityId) + 1;
 				block.PickGeneration = EntityTag.Generation(multiMesh.EntityId);
 				*(MeshInstanceSetData*)(mapped + (int)region * (int)cViewSlot) = block;
-				set.SetBuffer.Unmap();
+				mDevice.Unmap(set.SetBuffer);
 			}
 		}
 
@@ -1363,9 +1363,9 @@ class MeshRenderer : Renderer
 		// would otherwise be stale bytes, and stale differently per region.
 		let behind = (set.RegionVersion[region] != multiMesh.Version)
 			|| (set.RegionCount[region] < uploadCount);
-		if (behind && (set.InstanceBuffer != null) && (multiMesh.Transforms != null))
+		if (behind && (set.InstanceBuffer.IsValid) && (multiMesh.Transforms != null))
 		{
-			let mapped = (MeshInstanceData*)set.InstanceBuffer.Map();
+			let mapped = (MeshInstanceData*)mDevice.Map(set.InstanceBuffer);
 			if (mapped != null)
 			{
 				let destination = mapped + (int)region * (int)set.Capacity;
@@ -1375,7 +1375,7 @@ class MeshRenderer : Renderer
 					// Static content has no motion, so the previous world is the current one.
 					destination[i] = .(multiMesh.Transforms[i], multiMesh.Transforms[i], tint);
 				}
-				set.InstanceBuffer.Unmap();
+				mDevice.Unmap(set.InstanceBuffer);
 				set.RegionVersion[region] = multiMesh.Version;
 				set.RegionCount[region] = uploadCount;
 			}
@@ -1387,11 +1387,11 @@ class MeshRenderer : Renderer
 			&& (multiMesh.PoseBoneCount > 0);
 
 		if (set.Skinned
-			&& ((set.OffsetsBuffer == null) || (multiMesh.InstanceCount > set.OffsetsCapacity)))
+			&& ((!set.OffsetsBuffer.IsValid) || (multiMesh.InstanceCount > set.OffsetsCapacity)))
 		{
-			if (set.OffsetsBuffer != null)
+			if (set.OffsetsBuffer.IsValid)
 				RetireOrDrainBuffer(ref set.OffsetsBuffer);
-			if (set.PickOffsetsBuffer != null)
+			if (set.PickOffsetsBuffer.IsValid)
 				RetireOrDrainBuffer(ref set.PickOffsetsBuffer);
 
 			var desc = BufferDesc();
@@ -1447,7 +1447,7 @@ class MeshRenderer : Renderer
 
 			if (!mMultiMeshSets.TryGetValue(multiMesh.Key, let set))
 				continue;
-			if ((set.OffsetsBuffer == null) || (set.OffsetsCapacity == 0))
+			if ((!set.OffsetsBuffer.IsValid) || (set.OffsetsCapacity == 0))
 				continue;
 
 			if (!mBoneStart.TryGetValue((int)(void*)multiMesh.PosePool, let pool))
@@ -1455,10 +1455,10 @@ class MeshRenderer : Renderer
 
 			// Write ONLY this frame's region; the GPU is reading the previous one.
 			let regionBase = region * set.OffsetsCapacity;
-			let mapped = (MeshDrawOffsets*)set.OffsetsBuffer.Map();
+			let mapped = (MeshDrawOffsets*)mDevice.Map(set.OffsetsBuffer);
 			if (mapped == null)
 				continue;
-			let pickMapped = (set.PickOffsetsBuffer != null) ? (MeshPickDrawOffsets*)set.PickOffsetsBuffer.Map() : null;
+			let pickMapped = (set.PickOffsetsBuffer.IsValid) ? (MeshPickDrawOffsets*)mDevice.Map(set.PickOffsetsBuffer) : null;
 
 			for (uint32 i = 0; i < multiMesh.InstanceCount; i++)
 			{
@@ -1474,9 +1474,9 @@ class MeshRenderer : Renderer
 					pickMapped[regionBase + i] = .(i, pool.Base + bucket, 0, 0); // ids nought: the set's own
 			}
 
-			set.OffsetsBuffer.Unmap();
+			mDevice.Unmap(set.OffsetsBuffer);
 			if (pickMapped != null)
-				set.PickOffsetsBuffer.Unmap();
+				mDevice.Unmap(set.PickOffsetsBuffer);
 			set.OffsetsByteOffset = regionBase * (uint32)sizeof(MeshDrawOffsets);
 		}
 	}
@@ -1552,7 +1552,7 @@ class MeshRenderer : Renderer
 		viewData.CameraPos = context.CameraPos;
 		viewData.Ambient = context.Ambient;
 
-		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer != null)
+		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer.IsValid)
 			&& (context.Ibl.PrefilterView != null) && (context.Ibl.BrdfView != null);
 		// Below nought means the shading falls back to flat ambient.
 		viewData.IblMaxLod = iblActive ? context.Ibl.MaxLod : -1.0f;
@@ -1802,7 +1802,7 @@ class MeshRenderer : Renderer
 		uint32 boneBase = 0;
 		uint32 prevBoneBase = 0;
 		var skinned = (md.BoneMatrices != null) && (md.BoneCount > 0) && (md.Mesh != null)
-			&& md.Mesh.IsSkinned && (mesh.SkinBuffer != null);
+			&& md.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid);
 
 		if (skinned)
 		{
@@ -1868,7 +1868,7 @@ class MeshRenderer : Renderer
 		// The skin stream is per MESH; each instance's bone base rides in its offsets, which is
 		// what lets one draw skin many characters.
 		let skinned = (head.BoneMatrices != null) && (head.Mesh != null) && head.Mesh.IsSkinned
-			&& (mesh.SkinBuffer != null);
+			&& (mesh.SkinBuffer.IsValid);
 		if (skinned)
 		{
 			config.VertexLayout = .SkinnedMesh;
@@ -2021,7 +2021,7 @@ class MeshRenderer : Renderer
 	{
 		uint32 boneBase = 0;
 		var skinned = (md.BoneMatrices != null) && (md.BoneCount > 0) && (md.Mesh != null)
-			&& md.Mesh.IsSkinned && (mesh.SkinBuffer != null);
+			&& md.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid);
 
 		if (skinned)
 		{
@@ -2075,7 +2075,7 @@ class MeshRenderer : Renderer
 	{
 		let head = (MeshRenderData)items[first].Data;
 		let skinned = (head.BoneMatrices != null) && (head.Mesh != null) && head.Mesh.IsSkinned
-			&& (mesh.SkinBuffer != null);
+			&& (mesh.SkinBuffer.IsValid);
 		let instances = mInstanceRing.AllocateRange(count);
 		let offsets = mOffsetsRing.AllocateRange(count);
 		if (!instances.Ok || !offsets.Ok)
@@ -2336,7 +2336,7 @@ class MeshRenderer : Renderer
 		List<DepthLikeRange> ranges, bool instanced, bool pick, bool skinned, List<ResolvedDraw> outDraws)
 	{
 		let stride = (mesh.IndexFormat == .UInt16) ? 2UL : 4UL;
-		let depthStream = mesh.DepthBuffer != null;
+		let depthStream = mesh.DepthBuffer.IsValid;
 		for (let range in ranges)
 		{
 			var draw = template;
@@ -2382,8 +2382,8 @@ class MeshRenderer : Renderer
 		// A skinned crowd takes its per instance bone bases from the set's own offsets buffer;
 		// a static one takes the shared ramp. A skinned set whose skin data is missing falls
 		// back to the static form rather than drawing nothing.
-		let skinned = set.Skinned && (set.OffsetsBuffer != null) && (mesh.SkinBuffer != null);
-		if (!skinned && (mRampBuffer == null))
+		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid);
+		if (!skinned && (!mRampBuffer.IsValid))
 			return;
 
 		let material = (multiMesh.Material != null) ? multiMesh.Material : mDefaultMaterial;
@@ -2432,8 +2432,8 @@ class MeshRenderer : Renderer
 		if ((set.ActiveInstanceBindGroup == null) || (set.Count == 0))
 			return;
 
-		let skinned = set.Skinned && (set.OffsetsBuffer != null) && (mesh.SkinBuffer != null)
-			&& (!pick || (set.PickOffsetsBuffer != null));
+		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid)
+			&& (!pick || (set.PickOffsetsBuffer.IsValid));
 		if (!skinned && ((pick ? mPickRampBuffer : mRampBuffer) == null))
 			return;
 
@@ -2920,15 +2920,15 @@ class MeshRenderer : Renderer
 	/// Retires an instance's effect group buffers (MaterialSystem.DetachEffectBuffers).
 	private void RetireEffectBuffers(MaterialInstance instance)
 	{
-		let buffers = scope List<IBuffer>();
+		let buffers = scope List<BufferHandle>();
 		mMaterials.DetachEffectBuffers(instance, buffers);
 		for (let buffer in buffers)
 			RetireBuffer(buffer);
 	}
 
-	private void RetireBuffer(IBuffer buffer)
+	private void RetireBuffer(BufferHandle buffer)
 	{
-		if (buffer != null)
+		if (buffer.IsValid)
 			mRetiredBuffers.Add(.() { Buffer = buffer, FramesLeft = mFramesInFlight });
 	}
 
@@ -2967,7 +2967,7 @@ class MeshRenderer : Renderer
 	/// InstanceSet).
 	private bool EnsureRingBindGroup(DynamicUniformRing ring, IBindGroupLayout layout,
 		uint64 bindSize, ref IBindGroup group, ref uint32 generation, bool whole,
-		IBuffer secondUniform = null)
+		BufferHandle secondUniform = .Invalid)
 	{
 		if ((group != null) && (generation == ring.Generation))
 			return true;
@@ -2977,15 +2977,15 @@ class MeshRenderer : Renderer
 		group = null;
 
 		let buffer = ring.Buffer;
-		if (buffer == null)
+		if (!buffer.IsValid)
 			return false;
 
 		BindGroupEntry[2] entries = .(
 			BindGroupEntry.BufferEntry(buffer, 0, whole ? ring.ByteCapacity : bindSize),
-			BindGroupEntry.BufferEntry(secondUniform, 0, (secondUniform != null) ? secondUniform.Size : 0));
+			BindGroupEntry.BufferEntry(secondUniform, 0, (secondUniform.IsValid) ? mDevice.Describe(secondUniform).Size : 0));
 		var desc = BindGroupDesc();
 		desc.Layout = layout;
-		desc.Entries = .(&entries[0], (secondUniform != null) ? 2 : 1);
+		desc.Entries = .(&entries[0], (secondUniform.IsValid) ? 2 : 1);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
 			return false;
@@ -3009,10 +3009,10 @@ class MeshRenderer : Renderer
 			mActiveAtlasView = mDummyAtlasView;
 		if (mActiveProbeCube == null)
 			mActiveProbeCube = mDummyProbeCubeView;
-		if (mActiveProbeBuffer == null)
+		if (!mActiveProbeBuffer.IsValid)
 			mActiveProbeBuffer = mDummyProbeBuffer;
 
-		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer != null)
+		let iblActive = context.Ibl.Valid && (context.Ibl.ShBuffer.IsValid)
 			&& (context.Ibl.PrefilterView != null) && (context.Ibl.BrdfView != null);
 		let sh = iblActive ? context.Ibl.ShBuffer : mDummyShBuffer;
 		let prefilter = iblActive ? context.Ibl.PrefilterView : mDummyCubeView;
@@ -3112,7 +3112,7 @@ class MeshRenderer : Renderer
 
 		let buffer = mShadowViewRing.Buffer;
 		let boneBuffer = mBoneDevice;
-		if ((buffer == null) || (boneBuffer == null))
+		if ((!buffer.IsValid) || (boneBuffer == null))
 			return false;
 
 		// The range is the larger of the two layouts that read this slot: the shadow view (80)
@@ -3353,10 +3353,10 @@ class MeshRenderer : Renderer
 	/// It is rebuilt when the buffers' VERSION changes rather than when their addresses do: a
 	/// freed buffer's address is reused by the new allocation, so a cache keyed on the address
 	/// would keep pointing at a destroyed one.
-	private IBindGroup EnsureClusterBindGroup(uint32 viewIndex, uint32 frameIndex, IBuffer offsets, IBuffer indices,
+	private IBindGroup EnsureClusterBindGroup(uint32 viewIndex, uint32 frameIndex, BufferHandle offsets, BufferHandle indices,
 		uint32 version)
 	{
-		if ((offsets == null) || (indices == null))
+		if ((!offsets.IsValid) || (!indices.IsValid))
 			return mDummyClusterBindGroup;
 		ref ClusterSlot slot = ref mClusterSlots.At(viewIndex, frameIndex);
 
@@ -3368,8 +3368,8 @@ class MeshRenderer : Renderer
 			mDevice.DestroyBindGroup(ref slot.Group);
 
 		var entries = BindGroupEntry[2](
-			BindGroupEntry.BufferEntry(offsets, 0, offsets.Size),
-			BindGroupEntry.BufferEntry(indices, 0, indices.Size));
+			BindGroupEntry.BufferEntry(offsets, 0, mDevice.Describe(offsets).Size),
+			BindGroupEntry.BufferEntry(indices, 0, mDevice.Describe(indices).Size));
 
 		var desc = BindGroupDesc();
 		desc.Layout = mClusterLayout;
@@ -3494,7 +3494,7 @@ class MeshRenderer : Renderer
 
 		for (var retired in ref mRetiredBuffers)
 		{
-			if (retired.Buffer != null)
+			if (retired.Buffer.IsValid)
 				mDevice.DestroyBuffer(ref retired.Buffer);
 		}
 		mRetiredBuffers.Clear();
@@ -3514,10 +3514,10 @@ class MeshRenderer : Renderer
 			mDevice.DestroyBindGroup(ref mObjectBindGroup);
 		if (mInstanceBindGroup != null)
 			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
-		if (mNoFadeSetBuffer != null)
+		if (mNoFadeSetBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mNoFadeSetBuffer);
 
-		if (mBoneDevice != null)
+		if (mBoneDevice.IsValid)
 		{
 			mDevice.DestroyBuffer(ref mBoneDevice);
 			mBoneDeviceBytes = 0;
@@ -3546,9 +3546,9 @@ class MeshRenderer : Renderer
 			mDevice.DestroyTextureView(ref mDummyProbeCubeView);
 		if (mDummyProbeCube != null)
 			mDevice.DestroyTexture(ref mDummyProbeCube);
-		if (mDummyProbeBuffer != null)
+		if (mDummyProbeBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyProbeBuffer);
-		if (mDummyShBuffer != null)
+		if (mDummyShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyShBuffer);
 		if (mEnvSampler != null)
 			mDevice.DestroySampler(ref mEnvSampler);
@@ -3561,24 +3561,24 @@ class MeshRenderer : Renderer
 				if (set.InstanceBindGroups[r] != null)
 					mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
 			}
-			if (set.InstanceBuffer != null)
+			if (set.InstanceBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.InstanceBuffer);
-			if (set.OffsetsBuffer != null)
+			if (set.OffsetsBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-			if (set.PickOffsetsBuffer != null)
+			if (set.PickOffsetsBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
-			if (set.SetBuffer != null)
+			if (set.SetBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.SetBuffer);
 			delete set;
 		}
 		mMultiMeshSets.Clear();
 
-		if (mRampBuffer != null)
+		if (mRampBuffer.IsValid)
 		{
 			mDevice.DestroyBuffer(ref mRampBuffer);
 			mRampCapacity = 0;
 		}
-		if (mPickRampBuffer != null)
+		if (mPickRampBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mPickRampBuffer);
 
 		for (var slot in ref mClusterSlots.All)
@@ -3588,9 +3588,9 @@ class MeshRenderer : Renderer
 		}
 		if (mDummyClusterBindGroup != null)
 			mDevice.DestroyBindGroup(ref mDummyClusterBindGroup);
-		if (mDummyClusterOffsets != null)
+		if (mDummyClusterOffsets.IsValid)
 			mDevice.DestroyBuffer(ref mDummyClusterOffsets);
-		if (mDummyClusterIndices != null)
+		if (mDummyClusterIndices.IsValid)
 			mDevice.DestroyBuffer(ref mDummyClusterIndices);
 
 		for (let pair in mPipelineLayouts)

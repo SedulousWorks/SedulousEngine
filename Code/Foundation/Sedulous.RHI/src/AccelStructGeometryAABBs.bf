@@ -4,7 +4,7 @@ namespace Sedulous.RHI;
 /// decides what is actually inside each box.
 struct AccelStructGeometryAABBs
 {
-	public IBuffer AabbBuffer = null;
+	public BufferHandle AabbBuffer = .Invalid;
 	public uint64 Offset = 0;
 	public uint32 Count = 0;
 	/// Twenty four bytes, being six floats: the minimum and maximum corners.

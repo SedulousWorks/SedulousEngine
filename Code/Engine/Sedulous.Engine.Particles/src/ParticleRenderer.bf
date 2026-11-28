@@ -68,8 +68,8 @@ class ParticleRenderer : Renderer
 	private IPipelineLayout mPipelineLayout = null;
 	private IPipelineLayout mTrailPipelineLayout = null;
 	private ISampler mSampler = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mTrailIndexBuffer = null;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mTrailIndexBuffer = .Invalid;
 
 	/// The fallback: a soft radial dot, so an untextured particle reads as a glowing spark
 	/// rather than a hard square.
@@ -438,7 +438,7 @@ class ParticleRenderer : Renderer
 		if (mViewBindGroup != null)
 			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
 
-		if (mViewRing.Buffer == null)
+		if (!mViewRing.Buffer.IsValid)
 			return null;
 
 		var entry = BindGroupEntry.BufferEntry(mViewRing.Buffer, 0, cViewSlotSize);
@@ -655,11 +655,11 @@ class ParticleRenderer : Renderer
 			return .Err;
 		mIndexBuffer = buffer;
 
-		let mapped = mIndexBuffer.Map();
+		let mapped = mDevice.Map(mIndexBuffer);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, &indices[0], sizeof(uint16) * 6);
-			mIndexBuffer.Unmap();
+			mDevice.Unmap(mIndexBuffer);
 		}
 		return .Ok;
 	}
@@ -677,13 +677,13 @@ class ParticleRenderer : Renderer
 			return .Err;
 		mTrailIndexBuffer = buffer;
 
-		let mapped = mTrailIndexBuffer.Map();
+		let mapped = mDevice.Map(mTrailIndexBuffer);
 		if (mapped != null)
 		{
 			var indices = (uint32*)mapped;
 			for (uint32 k < cTrailMaxIndices)
 				indices[k] = k;
-			mTrailIndexBuffer.Unmap();
+			mDevice.Unmap(mTrailIndexBuffer);
 		}
 		return .Ok;
 	}
@@ -773,9 +773,9 @@ class ParticleRenderer : Renderer
 				mDevice.DestroyRenderPipeline(ref mTrail[i].Pso);
 		}
 
-		if (mTrailIndexBuffer != null)
+		if (mTrailIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mTrailIndexBuffer);
-		if (mIndexBuffer != null)
+		if (mIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mTrailPipelineLayout != null)
 			mDevice.DestroyPipelineLayout(ref mTrailPipelineLayout);

@@ -222,13 +222,36 @@ class DeviceValidationTests
 		var buffer = fixture.MakeBuffer();
 		let stale = buffer;
 		fixture.Device.DestroyBuffer(ref buffer);
-		Test.Assert(buffer == null);
+		Test.Assert(!buffer.IsValid);
 		fixture.Messages.Clear();
 
-		// The same object again: the device no longer knows it.
+		// The same handle again: the device no longer knows it.
 		var again = stale;
 		fixture.Device.DestroyBuffer(ref again);
-		Test.Assert(fixture.Messages.HasWarning("not tracked"));
+		Test.Assert(fixture.Messages.HasError("stale or foreign buffer handle"));
+	}
+
+	/// A destroyed buffer's handle used again is reported, each time, by the label the buffer
+	/// was created with.
+	[Test]
+	public static void ADestroyedBuffersHandleUsedAgainIsReportedWithItsCreationLabel()
+	{
+		let fixture = scope ValidationFixture();
+		var desc = BufferDesc();
+		desc.Size = 64;
+		desc.Usage = .Uniform;
+		desc.Memory = .CpuToGpu;
+		desc.Label = "stale.probe.buffer";
+		Test.Assert(fixture.Device.CreateBuffer(desc) case .Ok(var buffer));
+		let kept = buffer;
+		fixture.Device.DestroyBuffer(ref buffer);
+
+		fixture.Messages.Clear();
+		Test.Assert(fixture.Device.Map(kept) == null);
+		fixture.Device.Unmap(kept);
+		Test.Assert(fixture.Device.Describe(kept) == null);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.buffer'"));
+		Test.Assert(fixture.Messages.CountOf(.Error) == 3); // each call, named
 	}
 
 	/// A resource outliving its device is a leak everywhere and a crash on some backends.

@@ -18,7 +18,7 @@ struct PaletteGpu
 
 	/// One tile scale per palette layer. The BASE tile rides the view's own constants, so
 	/// editing it never rebuilds this buffer.
-	public IBuffer TileScaleBuffer = null;
+	public BufferHandle TileScaleBuffer = .Invalid;
 
 	/// Part of the renderer's bind group cache key, so a rebuild is noticed.
 	public uint64 Generation = 0;

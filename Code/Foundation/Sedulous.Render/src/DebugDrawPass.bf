@@ -44,9 +44,9 @@ class DebugDrawPass
 	/// A view's vertex buffers for one frame in flight, each with its capacity.
 	private struct Slot
 	{
-		public IBuffer Geom;
+		public BufferHandle Geom;
 		public uint64 GeomCapacity;
-		public IBuffer Screen;
+		public BufferHandle Screen;
 		public uint64 ScreenCapacity;
 	}
 	/// Per (view, frame in flight), however many views a frame has.
@@ -180,8 +180,8 @@ class DebugDrawPass
 		if ((total == 0) && !gridDesc.HasValue)
 			return;
 
-		let buffer = (total > 0) ? UploadGeometry(viewIndex, frameIndex, mGeomScratch) : null;
-		if ((total > 0) && (buffer == null))
+		let buffer = (total > 0) ? UploadGeometry(viewIndex, frameIndex, mGeomScratch) : BufferHandle.Invalid;
+		if ((total > 0) && (!buffer.IsValid))
 			return;
 
 		let pipelines = EnsurePipelines(colorFormat, depthFormat);
@@ -225,7 +225,7 @@ class DebugDrawPass
 							encoder.SetPushConstants(.Vertex | .Fragment, 0, (uint32)sizeof(GridPush), &push);
 							encoder.Draw(6, 1, 0, 0);
 						}
-						if (buffer == null)
+						if (!buffer.IsValid)
 							return;
 						encoder.SetVertexBuffer(0, buffer, 0);
 
@@ -270,7 +270,7 @@ class DebugDrawPass
 			return;
 
 		let buffer = UploadScreen(viewIndex, frameIndex, mScreenScratch);
-		if (buffer == null)
+		if (!buffer.IsValid)
 			return;
 
 		let pipeline = EnsureScreenPipeline(colorFormat);
@@ -413,45 +413,45 @@ class DebugDrawPass
 		outVertices.Add(bottomLeft);
 	}
 
-	private IBuffer UploadGeometry(uint32 viewIndex, uint32 frameIndex, List<DebugVertex> vertices)
+	private BufferHandle UploadGeometry(uint32 viewIndex, uint32 frameIndex, List<DebugVertex> vertices)
 	{
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
 		let bytes = (uint64)vertices.Count * sizeof(DebugVertex);
 		if (!EnsureBuffer(ref slot.Geom, ref slot.GeomCapacity, bytes))
-			return null;
+			return .Invalid;
 
-		let mapped = slot.Geom.Map();
+		let mapped = mDevice.Map(slot.Geom);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, vertices.Ptr, (int)bytes);
-			slot.Geom.Unmap();
+			mDevice.Unmap(slot.Geom);
 		}
 		return slot.Geom;
 	}
 
-	private IBuffer UploadScreen(uint32 viewIndex, uint32 frameIndex, List<DebugTextVertex> vertices)
+	private BufferHandle UploadScreen(uint32 viewIndex, uint32 frameIndex, List<DebugTextVertex> vertices)
 	{
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
 		let bytes = (uint64)vertices.Count * sizeof(DebugTextVertex);
 		if (!EnsureBuffer(ref slot.Screen, ref slot.ScreenCapacity, bytes))
-			return null;
+			return .Invalid;
 
-		let mapped = slot.Screen.Map();
+		let mapped = mDevice.Map(slot.Screen);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, vertices.Ptr, (int)bytes);
-			slot.Screen.Unmap();
+			mDevice.Unmap(slot.Screen);
 		}
 		return slot.Screen;
 	}
 
 	/// Grows a slot's buffer by doubling, so a frame that draws steadily stops reallocating.
-	private bool EnsureBuffer(ref IBuffer buffer, ref uint64 capacity, uint64 bytes)
+	private bool EnsureBuffer(ref BufferHandle buffer, ref uint64 capacity, uint64 bytes)
 	{
-		if ((buffer != null) && (capacity >= bytes))
+		if ((buffer.IsValid) && (capacity >= bytes))
 			return true;
 
-		if (buffer != null)
+		if (buffer.IsValid)
 		{
 			mDevice.DestroyBuffer(ref buffer);
 			capacity = 0;
@@ -759,9 +759,9 @@ class DebugDrawPass
 
 		for (var slot in ref mSlots.All)
 		{
-			if (slot.Geom != null)
+			if (slot.Geom.IsValid)
 				mDevice.DestroyBuffer(ref slot.Geom);
-			if (slot.Screen != null)
+			if (slot.Screen.IsValid)
 				mDevice.DestroyBuffer(ref slot.Screen);
 		}
 

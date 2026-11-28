@@ -50,10 +50,10 @@ class DxRenderBundleEncoder : IRenderBundleEncoder
 	public void SetPushConstants(ShaderStage s, uint32 o, uint32 sz, void* d) =>
 		mRec.SetPushConstants(s, o, sz, d);
 
-	public void SetVertexBuffer(uint32 slot, IBuffer b, uint64 o = 0) =>
+	public void SetVertexBuffer(uint32 slot, BufferHandle b, uint64 o = 0) =>
 		mRec.SetVertexBuffer(slot, b, o);
 
-	public void SetIndexBuffer(IBuffer b, IndexFormat f, uint64 o = 0) =>
+	public void SetIndexBuffer(BufferHandle b, IndexFormat f, uint64 o = 0) =>
 		mRec.SetIndexBuffer(b, f, o);
 
 	public void Draw(uint32 v, uint32 inst = 1, uint32 fv = 0, uint32 fi = 0)
@@ -69,13 +69,13 @@ class DxRenderBundleEncoder : IRenderBundleEncoder
 		mRec.DrawIndexed(ic, inst, fi, bv, finst);
 	}
 
-	public void DrawIndirect(IBuffer b, uint64 o, uint32 dc = 1, uint32 st = 0)
+	public void DrawIndirect(BufferHandle b, uint64 o, uint32 dc = 1, uint32 st = 0)
 	{
 		mRecorded.Draws += dc;
 		mRec.DrawIndirect(b, o, dc, st);
 	}
 
-	public void DrawIndexedIndirect(IBuffer b, uint64 o, uint32 dc = 1, uint32 st = 0)
+	public void DrawIndexedIndirect(BufferHandle b, uint64 o, uint32 dc = 1, uint32 st = 0)
 	{
 		mRecorded.Draws += dc;
 		mRec.DrawIndexedIndirect(b, o, dc, st);

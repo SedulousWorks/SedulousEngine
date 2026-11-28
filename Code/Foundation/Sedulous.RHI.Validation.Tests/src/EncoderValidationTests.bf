@@ -115,11 +115,11 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasError("SetBindGroup: group is null"));
 
 		fixture.Messages.Clear();
-		pass.SetVertexBuffer(0, null);
+		pass.SetVertexBuffer(0, .Invalid);
 		Test.Assert(fixture.Messages.HasError("SetVertexBuffer: buffer is null"));
 
 		fixture.Messages.Clear();
-		pass.SetIndexBuffer(null, .UInt16);
+		pass.SetIndexBuffer(.Invalid, .UInt16);
 		Test.Assert(fixture.Messages.HasError("SetIndexBuffer: buffer is null"));
 
 		fixture.Messages.Clear();
@@ -252,11 +252,11 @@ class EncoderValidationTests
 		let buffer = fixture.MakeBuffer();
 		fixture.Messages.Clear();
 
-		encoder.CopyBufferToBuffer(null, 0, buffer, 0, 16);
+		encoder.CopyBufferToBuffer(.Invalid, 0, buffer, 0, 16);
 		Test.Assert(fixture.Messages.HasError("CopyBufferToBuffer: src is null"));
 
 		fixture.Messages.Clear();
-		encoder.CopyBufferToBuffer(buffer, 0, null, 0, 16);
+		encoder.CopyBufferToBuffer(buffer, 0, .Invalid, 0, 16);
 		Test.Assert(fixture.Messages.HasError("CopyBufferToBuffer: dst is null"));
 
 		fixture.Messages.Clear();
@@ -298,7 +298,7 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasError("Dispatch: no pipeline is bound"));
 
 		fixture.Messages.Clear();
-		compute.DispatchIndirect(null, 0);
+		compute.DispatchIndirect(.Invalid, 0);
 		Test.Assert(fixture.Messages.HasError("DispatchIndirect: no pipeline is bound"));
 
 		// Bind something, then the zero dimension warning becomes reachable.

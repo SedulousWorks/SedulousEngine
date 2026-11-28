@@ -36,7 +36,7 @@ class IblContext
 	/// The size the prefiltered cube was made at.
 	public uint32 PrefilterResolution = 0;
 	/// The nine spherical harmonic coefficients of the diffuse irradiance.
-	public IBuffer ShBuffer = null;
+	public BufferHandle ShBuffer = .Invalid;
 
 	public IBindGroup EnvBindGroup = null;
 	public IBindGroup[IBLSystem.cEnvMips] EnvMipBindGroups;

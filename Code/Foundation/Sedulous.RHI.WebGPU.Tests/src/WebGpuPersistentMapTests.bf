@@ -27,16 +27,16 @@ class WebGpuPersistentMapTests
 		uboDesc.Usage = .Uniform | .CopySrc;
 		uboDesc.Memory = .CpuToGpu;
 		var ubo = device.CreateBuffer(uboDesc).GetValueOrDefault();
-		Test.Assert(ubo != null);
+		Test.Assert(ubo.IsValid);
 
 		var readbackDesc = BufferDesc();
 		readbackDesc.Size = 64;
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
-		let persistent = (uint8*)ubo.Map(); // NEVER unmapped
+		let persistent = (uint8*)device.Map(ubo); // NEVER unmapped
 		Test.Assert(persistent != null);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
@@ -53,11 +53,11 @@ class WebGpuPersistentMapTests
 			queue.Submit(.(&submitted[0], 1), fence, frame);
 			Test.Assert(fence.Wait(frame, uint64.MaxValue));
 
-			let bytes = (uint8*)readback.Map();
+			let bytes = (uint8*)device.Map(readback);
 			Test.Assert(bytes != null);
 			Test.Assert(bytes[0] == value, "this frame's write arrived");
 			Test.Assert(bytes[63] == value);
-			readback.Unmap();
+			device.Unmap(readback);
 
 			pool.DestroyEncoder(ref encoder);
 		}
@@ -91,17 +91,17 @@ class WebGpuPersistentMapTests
 		uboDesc.Usage = .Uniform | .CopySrc;
 		uboDesc.Memory = .CpuToGpu;
 		var ubo = device.CreateBuffer(uboDesc).GetValueOrDefault();
-		Test.Assert(ubo != null);
-		let wgpuUbo = (WebGpuBuffer)ubo;
+		Test.Assert(ubo.IsValid);
+		let wgpuUbo = ((WebGpuDevice)device).BufferOf(ubo);
 
 		var readbackDesc = BufferDesc();
 		readbackDesc.Size = 64;
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
-		let persistent = (uint8*)ubo.Map(); // held open, never unmapped
+		let persistent = (uint8*)device.Map(ubo); // held open, never unmapped
 		Test.Assert(persistent != null);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
@@ -119,22 +119,22 @@ class WebGpuPersistentMapTests
 		Test.Assert(wgpuUbo.UploadCount == 1, "three redundant re uploads elided");
 
 		// And the GPU still holds frame 1's bytes despite those skipped flushes.
-		var bytes = (uint8*)readback.Map();
+		var bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 0x11);
 		Test.Assert(bytes[63] == 0x11);
-		readback.Unmap();
+		device.Unmap(readback);
 
 		// Frame 5: a real change uploads again, and the new data lands.
 		Internal.MemSet(persistent, 0x22, 64);
 		SubmitCopy(queue, pool, fence, ubo, readback, 5);
 		Test.Assert(wgpuUbo.UploadCount == 2);
 
-		bytes = (uint8*)readback.Map();
+		bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 0x22);
 		Test.Assert(bytes[63] == 0x22);
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 
@@ -147,8 +147,8 @@ class WebGpuPersistentMapTests
 
 	/// One submit that copies the ubo into the readback AND triggers the shadow flush.
 	/// A free method rather than a local one, Beef local methods not closing over locals.
-	private static void SubmitCopy(IQueue queue, ICommandPool pool, IFence fence, IBuffer ubo,
-		IBuffer readback, uint64 frame)
+	private static void SubmitCopy(IQueue queue, ICommandPool pool, IFence fence, BufferHandle ubo,
+		BufferHandle readback, uint64 frame)
 	{
 		var encoder = pool.CreateEncoder().GetValueOrDefault();
 		encoder.CopyBufferToBuffer(ubo, 0, readback, 0, 64);

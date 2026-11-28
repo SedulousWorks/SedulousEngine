@@ -11,6 +11,8 @@ namespace Sedulous.RHI.DX12;
 class DxCommandBuffer : ICommandBuffer
 {
 	private ID3D12GraphicsCommandList* mCommandList;
+	/// The recording it came from (its encoder's), ended when a queue submits it.
+	public SubmissionTracker.Recording Recording;
 
 	public this(ID3D12GraphicsCommandList* commandList) => mCommandList = commandList;
 

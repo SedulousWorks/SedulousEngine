@@ -29,11 +29,11 @@ class RecordingRenderEncoder : IRenderCommandEncoder
 
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
 		VertexBufferCount++;
 	}
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset) {}
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset) {}
 
 	public void Draw(uint32 vertexCount, uint32 instanceCount, uint32 firstVertex,
 		uint32 firstInstance)
@@ -49,7 +49,7 @@ class RecordingRenderEncoder : IRenderCommandEncoder
 		LastInstanceCount = instanceCount;
 	}
 
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride) {}
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride) {}
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride) {}
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride) {}
 
 }

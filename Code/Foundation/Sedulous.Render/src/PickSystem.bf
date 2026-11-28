@@ -96,7 +96,7 @@ class PickSystem
 		public uint32 Id = cInvalidRequest;
 		public void* ViewportKey = null;
 		public PickRect Rect = .();
-		public IBuffer Buffer = null;
+		public BufferHandle Buffer = .Invalid;
 		public uint64 Capacity = 0;
 		public uint32 SubmittedIndex = 0;
 		public bool SawOtherIndex = false;
@@ -122,7 +122,7 @@ class PickSystem
 	{
 		for (let slot in mSlots)
 		{
-			if (slot.Buffer != null)
+			if (slot.Buffer.IsValid)
 				mDevice.DestroyBuffer(ref slot.Buffer);
 		}
 	}
@@ -330,14 +330,14 @@ class PickSystem
 				if (!slot.SawOtherIndex)
 					break;
 				slot.Hits.Clear();
-				if (slot.Buffer != null)
+				if (slot.Buffer.IsValid)
 				{
-					let mapped = (uint8*)slot.Buffer.Map();
+					let mapped = (uint8*)mDevice.Map(slot.Buffer);
 					if (mapped != null)
 					{
 						DecodeTexels(mapped, slot.Rect.Width, slot.Rect.Height,
 							RowStride(slot.Rect.Width), slot.Hits);
-						slot.Buffer.Unmap();
+						mDevice.Unmap(slot.Buffer);
 					}
 				}
 				slot.Rendered = true;
@@ -432,7 +432,7 @@ class PickSystem
 				builder.SetCopyExecute(new [=](encoder) =>
 				{
 					let src = graph.GetTexture(ids);
-					if ((src == null) || (buffer == null))
+					if ((src == null) || (!buffer.IsValid))
 						return;
 					var region = BufferTextureCopyRegion();
 					region.BytesPerRow = rowStride;
@@ -477,7 +477,7 @@ class PickSystem
 
 	private bool EnsureBuffer(Slot slot, uint64 bytes)
 	{
-		if ((slot.Buffer != null) && (slot.Capacity >= bytes))
+		if ((slot.Buffer.IsValid) && (slot.Capacity >= bytes))
 			return true;
 		ReleaseBuffer(slot);
 		var desc = BufferDesc();
@@ -487,7 +487,7 @@ class PickSystem
 		desc.Label = "pick.readback";
 		if (!(mDevice.CreateBuffer(desc) case .Ok(let buffer)))
 		{
-			slot.Buffer = null;
+			slot.Buffer = .Invalid;
 			slot.Capacity = 0;
 			return false;
 		}
@@ -498,12 +498,12 @@ class PickSystem
 
 	private void ReleaseBuffer(Slot slot)
 	{
-		if (slot.Buffer == null)
+		if (!slot.Buffer.IsValid)
 			return;
 		if (mRetire != null)
 		{
 			mRetire.Retire(slot.Buffer);
-			slot.Buffer = null;
+			slot.Buffer = .Invalid;
 		}
 		else
 		{

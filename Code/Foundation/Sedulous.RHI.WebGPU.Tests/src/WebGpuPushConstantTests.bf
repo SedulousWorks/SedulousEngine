@@ -67,7 +67,7 @@ class WebGpuPushConstantTests
 		storageDesc.Usage = .Storage | .CopySrc;
 		storageDesc.Memory = .GpuOnly;
 		var storage = device.CreateBuffer(storageDesc).GetValueOrDefault();
-		Test.Assert(storage != null);
+		Test.Assert(storage.IsValid);
 
 		BindGroupEntry[1] groupEntries = .(BindGroupEntry.BufferEntry(storage, 0, 16));
 		var groupDesc = BindGroupDesc();
@@ -122,13 +122,13 @@ class WebGpuPushConstantTests
 		device.GetQueue(.Compute, 0).Submit(.(&submitted[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		let result = (uint32*)readback.Map();
+		let result = (uint32*)device.Map(readback);
 		Test.Assert(result != null);
 		Test.Assert(result[0] == pushValues[0], "the push data reached the shader...");
 		Test.Assert(result[1] == pushValues[1], "...through the emulated uniform bind group");
 		Test.Assert(result[2] == pushValues[2]);
 		Test.Assert(result[3] == pushValues[3]);
-		readback.Unmap();
+		device.Unmap(readback);
 
 		device.DestroyFence(ref fence);
 		device.DestroyBuffer(ref readback);
@@ -240,13 +240,13 @@ class WebGpuPushConstantTests
 		device.GetQueue(.Graphics, 0).Submit(.(&submitted[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		let pixels = (uint8*)readback.Map();
+		let pixels = (uint8*)device.Map(readback);
 		Test.Assert(pixels != null);
 		Test.Assert(pixels[0] == 255, "left is red: the first draw's push data survived");
 		Test.Assert(pixels[1] == 0);
 		Test.Assert(pixels[4] == 0, "and right is green");
 		Test.Assert(pixels[5] == 255);
-		readback.Unmap();
+		device.Unmap(readback);
 
 		device.DestroyFence(ref fence);
 		device.DestroyBuffer(ref readback);

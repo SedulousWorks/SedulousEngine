@@ -44,9 +44,9 @@ class MaterialSystem : IMaterialInstanceSink
 
 	private Dictionary<uint64, IBindGroupLayout> mLayoutCache = new .() ~ delete _;
 	private Dictionary<uint64, ISampler> mSamplerCache = new .() ~ delete _;
-	private Dictionary<MaterialInstance, IBuffer> mUniformBuffers = new .() ~ delete _;
+	private Dictionary<MaterialInstance, BufferHandle> mUniformBuffers = new .() ~ delete _;
 	/// Each instance's effect group buffers, by group index (null for a group without uniforms).
-	private Dictionary<MaterialInstance, List<IBuffer>> mEffectBuffers = new .() ~ DeleteDictionaryAndValues!(_);
+	private Dictionary<MaterialInstance, List<BufferHandle>> mEffectBuffers = new .() ~ DeleteDictionaryAndValues!(_);
 	/// The binding the first effect group's buffer takes in the material's set (b1:
 	/// ShaderProperties.cEffectRegister).
 	private const uint32 cFirstEffectBinding = 1;
@@ -85,24 +85,24 @@ class MaterialSystem : IMaterialInstanceSink
 	///
 	/// Exists so a renderer with its own fixed bind group layout can still source packed
 	/// uniform data from here rather than duplicating the packing.
-	public IBuffer EnsureUniformBuffer(MaterialInstance instance)
+	public BufferHandle EnsureUniformBuffer(MaterialInstance instance)
 	{
 		let material = instance.Material;
 		if ((material == null) || (material.UniformDataSize == 0))
-			return null;
+			return .Invalid;
 
 		instance.SetSink(this);
 
 		if (instance.IsUniformDirty)
 		{
 			if (!UpdateUniformBuffer(instance))
-				return null;
+				return .Invalid;
 			instance.ClearUniformDirty();
 		}
 
 		if (mUniformBuffers.TryGetValue(instance, let buffer))
 			return buffer;
-		return null;
+		return .Invalid;
 	}
 
 	/// The layout inferred from the material's properties, cached by content so two
@@ -273,7 +273,7 @@ class MaterialSystem : IMaterialInstanceSink
 	/// Hands the instance's effect buffers to the caller (removed from the system) WITHOUT
 	/// destroying them, appended to `outBuffers`: DetachUniformBuffer's twin for the effect
 	/// groups' buffers, retired the same way.
-	public void DetachEffectBuffers(MaterialInstance instance, List<IBuffer> outBuffers)
+	public void DetachEffectBuffers(MaterialInstance instance, List<BufferHandle> outBuffers)
 	{
 		if (instance == null)
 			return;
@@ -291,12 +291,12 @@ class MaterialSystem : IMaterialInstanceSink
 	/// Hands the instance's uniform buffer to the caller WITHOUT destroying it, so the
 	/// caller can retire it on its own schedule. The twin of DetachBindGroup, and both are
 	/// needed together.
-	public IBuffer DetachUniformBuffer(MaterialInstance instance)
+	public BufferHandle DetachUniformBuffer(MaterialInstance instance)
 	{
 		if (instance == null)
-			return null;
+			return .Invalid;
 		if (!mUniformBuffers.TryGetValue(instance, let buffer))
-			return null;
+			return .Invalid;
 
 		mUniformBuffers.Remove(instance);
 		return buffer;
@@ -433,11 +433,11 @@ class MaterialSystem : IMaterialInstanceSink
 			return true;
 		if (!mEffectBuffers.TryGetValue(instance, var buffers))
 		{
-			buffers = new List<IBuffer>();
+			buffers = new List<BufferHandle>();
 			mEffectBuffers[instance] = buffers;
 		}
 		while (buffers.Count < material.EffectGroupCount)
-			buffers.Add(null);
+			buffers.Add(.Invalid);
 		for (int g < material.EffectGroupCount)
 		{
 			let group = material.GetEffectGroup(g);
@@ -457,11 +457,11 @@ class MaterialSystem : IMaterialInstanceSink
 			let data = instance.EffectData(g);
 			if ((data.Length > 0) && (data.Length <= (int)group.UniformSize))
 			{
-				let mapped = buffers[g].Map();
+				let mapped = mDevice.Map(buffers[g]);
 				if (mapped != null)
 				{
 					MaterialUniforms.EncodeForGpu(group.Properties, data, (uint8*)mapped);
-					buffers[g].Unmap();
+					mDevice.Unmap(buffers[g]);
 				}
 			}
 		}
@@ -476,7 +476,7 @@ class MaterialSystem : IMaterialInstanceSink
 		if (material.UniformDataSize == 0)
 			return true;
 
-		IBuffer buffer;
+		BufferHandle buffer;
 		if (mUniformBuffers.TryGetValue(instance, let existing))
 		{
 			buffer = existing;
@@ -507,13 +507,13 @@ class MaterialSystem : IMaterialInstanceSink
 		if (data.IsEmpty)
 			return true;
 
-		let mapped = buffer.Map();
+		let mapped = mDevice.Map(buffer);
 		if (mapped == null)
 			return true;
 
 		// The authored colours decoded on the way (sRGB to linear).
 		MaterialUniforms.EncodeForGpu(instance.Material, data, (uint8*)mapped);
-		buffer.Unmap();
+		mDevice.Unmap(buffer);
 		return true;
 	}
 

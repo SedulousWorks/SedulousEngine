@@ -22,9 +22,9 @@ class ComputeSample : SampleApp
 	private IShaderModule mComputeShader = null;
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mParamsBuffer = null;
-	private IBuffer mViewProjectionBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mParamsBuffer = .Invalid;
+	private BufferHandle mViewProjectionBuffer = .Invalid;
 	private void* mParamsMapped = null;
 	private void* mViewProjectionMapped = null;
 	private IBindGroupLayout mComputeLayout = null;
@@ -100,7 +100,7 @@ class ComputeSample : SampleApp
 		if (!(mDevice.CreateBuffer(paramsDesc) case .Ok(let paramsBuffer)))
 			return .Err;
 		mParamsBuffer = paramsBuffer;
-		mParamsMapped = mParamsBuffer.Map();
+		mParamsMapped = mDevice.Map(mParamsBuffer);
 
 		var viewProjectionDesc = BufferDesc();
 		viewProjectionDesc.Size = 64;
@@ -109,7 +109,7 @@ class ComputeSample : SampleApp
 		if (!(mDevice.CreateBuffer(viewProjectionDesc) case .Ok(let viewProjectionBuffer)))
 			return .Err;
 		mViewProjectionBuffer = viewProjectionBuffer;
-		mViewProjectionMapped = mViewProjectionBuffer.Map();
+		mViewProjectionMapped = mDevice.Map(mViewProjectionBuffer);
 		return .Ok;
 	}
 
@@ -320,9 +320,9 @@ class ComputeSample : SampleApp
 		if (mComputeBindGroup != null) mDevice.DestroyBindGroup(ref mComputeBindGroup);
 		if (mRenderLayout != null) mDevice.DestroyBindGroupLayout(ref mRenderLayout);
 		if (mComputeLayout != null) mDevice.DestroyBindGroupLayout(ref mComputeLayout);
-		if (mViewProjectionBuffer != null) mDevice.DestroyBuffer(ref mViewProjectionBuffer);
-		if (mParamsBuffer != null) mDevice.DestroyBuffer(ref mParamsBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mViewProjectionBuffer.IsValid) mDevice.DestroyBuffer(ref mViewProjectionBuffer);
+		if (mParamsBuffer.IsValid) mDevice.DestroyBuffer(ref mParamsBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 		if (mComputeShader != null) mDevice.DestroyShaderModule(ref mComputeShader);

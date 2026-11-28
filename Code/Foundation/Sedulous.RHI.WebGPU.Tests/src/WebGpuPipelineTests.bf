@@ -52,7 +52,7 @@ class WebGpuPipelineTests
 		uboDesc.Usage = .Uniform;
 		uboDesc.Memory = .CpuToGpu;
 		var ubo = device.CreateBuffer(uboDesc).GetValueOrDefault();
-		Test.Assert(ubo != null);
+		Test.Assert(ubo.IsValid);
 
 		var texDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 4, 4);
 		texDesc.Usage = .Sampled | .CopyDst;

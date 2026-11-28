@@ -25,6 +25,8 @@ class DxBuffer : IBuffer
 	private void* mPersistentMap = null;
 
 	public BufferDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public BufferDesc* DescPtr => &mDesc;
 	public ID3D12Resource* Handle => mResource;
 	public D3D12_RESOURCE_STATES CurrentState => mState;
 

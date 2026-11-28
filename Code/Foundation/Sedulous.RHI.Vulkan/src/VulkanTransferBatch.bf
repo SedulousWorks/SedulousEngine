@@ -12,11 +12,16 @@ namespace Sedulous.RHI.Vulkan;
 /// device's, because it is filled and submitted on its own schedule.
 class VulkanTransferBatch : ITransferBatch
 {
+	/// The device's buffers, BORROWED: a handle is looked up as its copy is recorded.
+	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
+	/// Its queue's timeline, BORROWED, which its submissions signal like the queue's own.
+	public VulkanQueueTimeline Timeline;
 	/// A pending buffer write, recorded when the batch is submitted rather than when it is
 	/// staged, so one command buffer carries them all.
 	private struct BufferCopy
 	{
-		public VulkanBuffer Dst;
+		/// Looked up again as the copy is recorded: a buffer destroyed since is skipped.
+		public BufferHandle Dst;
 		public uint64 DstOffset;
 		public uint64 StagingOffset;
 		public uint64 Size;
@@ -73,9 +78,9 @@ class VulkanTransferBatch : ITransferBatch
 	/// The device's counts, BORROWED; null counts nothing.
 	public DeviceCounterBlock Counters;
 
-	public void WriteBuffer(IBuffer dst, uint64 dstOffset, Span<uint8> data)
+	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
-		let buffer = dst as VulkanBuffer;
+		let buffer = VulkanBuffers.LookUp(Buffers, dst);
 		if (buffer == null || data.IsEmpty)
 			return;
 		Counters?.Transfer((uint64)data.Length);
@@ -88,7 +93,7 @@ class VulkanTransferBatch : ITransferBatch
 		Internal.MemCpy((uint8*)mStagingMapped + mStagingOffset, data.Ptr, data.Length);
 		mBufferCopies.Add(.()
 			{
-				Dst = buffer,
+				Dst = dst,
 				DstOffset = dstOffset,
 				StagingOffset = mStagingOffset,
 				Size = (uint64)data.Length
@@ -131,11 +136,25 @@ class VulkanTransferBatch : ITransferBatch
 		if (commandBuffer == .Null)
 			return .Err;
 
+		// The queue's timeline: how the device knows the copies are done with their buffers.
+		var submission = (Timeline != null) ? Timeline.Next() : 0;
+		var timelineSemaphore = (submission != 0) ? Timeline.Semaphore : VkSemaphore.Null;
+		VkTimelineSemaphoreSubmitInfo timelineInfo = .();
+		timelineInfo.signalSemaphoreValueCount = (submission != 0) ? 1 : 0;
+		timelineInfo.pSignalSemaphoreValues = &submission;
+
 		VkSubmitInfo submitInfo = .();
+		submitInfo.pNext = &timelineInfo;
 		submitInfo.commandBufferCount = 1;
 		submitInfo.pCommandBuffers = &commandBuffer;
+		submitInfo.signalSemaphoreCount = (submission != 0) ? 1 : 0;
+		submitInfo.pSignalSemaphores = &timelineSemaphore;
 		if (VulkanNative.vkQueueSubmit(mQueue, 1, &submitInfo, .Null) != .VK_SUCCESS)
+		{
+			if (submission != 0)
+				Timeline.SignalFromHost(mDevice, submission); // the work is lost
 			return .Err;
+		}
 
 		VulkanNative.vkQueueWaitIdle(mQueue);
 		ResetCommandPool();
@@ -155,23 +174,29 @@ class VulkanTransferBatch : ITransferBatch
 		if (commandBuffer == .Null)
 			return .Err;
 
-		var semaphore = vulkanFence.Handle;
-		var target = signalValue;
+		// The caller's fence, and the queue's timeline (how the device knows the copies are done
+		// with their buffers).
+		let submission = (Timeline != null) ? Timeline.Next() : 0;
+		var semaphores = VkSemaphore[2](vulkanFence.Handle, (submission != 0) ? Timeline.Semaphore : .Null);
+		var values = uint64[2](signalValue, submission);
+		let signalCount = (submission != 0) ? 2 : 1;
 
 		VkTimelineSemaphoreSubmitInfo timelineInfo = .();
-		timelineInfo.signalSemaphoreValueCount = 1;
-		timelineInfo.pSignalSemaphoreValues = &target;
+		timelineInfo.signalSemaphoreValueCount = (uint32)signalCount;
+		timelineInfo.pSignalSemaphoreValues = &values[0];
 
 		VkSubmitInfo submitInfo = .();
 		submitInfo.pNext = &timelineInfo;
 		submitInfo.commandBufferCount = 1;
 		submitInfo.pCommandBuffers = &commandBuffer;
-		submitInfo.signalSemaphoreCount = 1;
-		submitInfo.pSignalSemaphores = &semaphore;
+		submitInfo.signalSemaphoreCount = (uint32)signalCount;
+		submitInfo.pSignalSemaphores = &semaphores[0];
 
 		if (VulkanNative.vkQueueSubmit(mQueue, 1, &submitInfo, .Null) != .VK_SUCCESS)
 		{
 			// Nothing was queued: the fence will never reach the value, so nothing waits on it.
+			if (submission != 0)
+				Timeline.SignalFromHost(mDevice, submission);
 			ResetCommandPool();
 			return .Err;
 		}
@@ -347,11 +372,14 @@ class VulkanTransferBatch : ITransferBatch
 
 		for (let copy in mBufferCopies)
 		{
+			let destination = VulkanBuffers.LookUp(Buffers, copy.Dst);
+			if (destination == null)
+				continue; // destroyed since it was staged
 			VkBufferCopy region = .();
 			region.srcOffset = copy.StagingOffset;
 			region.dstOffset = copy.DstOffset;
 			region.size = copy.Size;
-			VulkanNative.vkCmdCopyBuffer(commandBuffer, mStagingBuffer, copy.Dst.Handle, 1,
+			VulkanNative.vkCmdCopyBuffer(commandBuffer, mStagingBuffer, destination.Handle, 1,
 				&region);
 		}
 

@@ -131,7 +131,7 @@ class WebGpuDeviceTests
 		bufferDesc.Size = 256;
 		bufferDesc.Usage = .Uniform;
 		var buffer = device.CreateBuffer(bufferDesc).GetValueOrDefault();
-		Test.Assert(buffer != null, "a uniform buffer");
+		Test.Assert(buffer.IsValid, "a uniform buffer");
 
 		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 64, 64);
 		var texture = device.CreateTexture(textureDesc).GetValueOrDefault();
@@ -162,7 +162,7 @@ class WebGpuDeviceTests
 		device.DestroyBuffer(ref buffer);
 
 		Test.Assert(fence == null, "and every destroy nulls what it took");
-		Test.Assert(buffer == null);
+		Test.Assert(!buffer.IsValid);
 
 		device.Destroy();
 	}

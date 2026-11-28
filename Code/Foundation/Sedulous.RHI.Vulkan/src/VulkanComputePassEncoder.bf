@@ -9,6 +9,8 @@ namespace Sedulous.RHI.Vulkan;
 /// buffer, so beginning and ending it only tracks what is bound.
 class VulkanComputePassEncoder : IComputePassEncoder
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
 	private VkCommandBuffer mCommandBuffer;
 	private VulkanComputePipeline mPipeline;
 	/// The device's counts, BORROWED, set by the command encoder; null counts nothing.
@@ -69,10 +71,10 @@ class VulkanComputePassEncoder : IComputePassEncoder
 		VulkanNative.vkCmdDispatch(mCommandBuffer, x, y, z);
 	}
 
-	public void DispatchIndirect(IBuffer buffer, uint64 offset)
+	public void DispatchIndirect(BufferHandle buffer, uint64 offset)
 	{
 		Counters?.Dispatches();
-		let vulkanBuffer = buffer as VulkanBuffer;
+		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDispatchIndirect(mCommandBuffer, vulkanBuffer.Handle, offset);

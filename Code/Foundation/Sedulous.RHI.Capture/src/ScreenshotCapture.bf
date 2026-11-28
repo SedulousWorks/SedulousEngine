@@ -28,7 +28,7 @@ class ScreenshotCapture
 	private String mPath = new .() ~ delete _;
 	private bool mArmed = false;
 	private bool mRecorded = false;
-	private IBuffer mReadback = null;
+	private BufferHandle mReadback = .Invalid;
 	private uint64 mReadbackSize = 0;
 	private uint32 mWidth = 0;
 	private uint32 mHeight = 0;
@@ -110,7 +110,7 @@ class ScreenshotCapture
 
 		let bytesPerRow = (width * BytesPerPixel(format) + (cRowAlignment - 1)) & ~(cRowAlignment - 1);
 		let needed = (uint64)bytesPerRow * height;
-		if ((mReadback == null) || (mReadbackSize < needed))
+		if ((!mReadback.IsValid) || (mReadbackSize < needed))
 		{
 			Release(device);
 			var desc = BufferDesc();
@@ -121,7 +121,7 @@ class ScreenshotCapture
 			if (!(device.CreateBuffer(desc) case .Ok(let readback)))
 			{
 				GlobalLog(.Error, scope $"Screenshot: could not create the {needed} byte readback buffer");
-				mReadback = null;
+				mReadback = .Invalid;
 				return false;
 			}
 			mReadback = readback;
@@ -192,7 +192,7 @@ class ScreenshotCapture
 			return .Err(.Internal); // nothing recorded
 		mRecorded = false;
 
-		let mapped = (uint8*)mReadback.Map();
+		let mapped = (uint8*)device.Map(mReadback);
 		if (mapped == null)
 		{
 			GlobalLog(.Error, "Screenshot: could not map the readback buffer");
@@ -203,7 +203,7 @@ class ScreenshotCapture
 		let rgba = scope List<uint8>();
 		rgba.Resize((int)mWidth * (int)mHeight * 4);
 		UnpackRows(mapped, mBytesPerRow, mWidth, mHeight, mFormat, .(rgba.Ptr, rgba.Count));
-		mReadback.Unmap();
+		device.Unmap(mReadback);
 
 		var width = mWidth;
 		var height = mHeight;
@@ -249,9 +249,9 @@ class ScreenshotCapture
 	/// Drops the readback buffer, for device teardown.
 	public void Release(IDevice device)
 	{
-		if (mReadback != null)
+		if (mReadback.IsValid)
 			device.DestroyBuffer(ref mReadback);
-		mReadback = null;
+		mReadback = .Invalid;
 		mReadbackSize = 0;
 		mRecorded = false;
 	}

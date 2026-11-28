@@ -37,7 +37,7 @@ class MultiQueueSample : SampleApp
 	private IBindGroup mComputeBindGroup = null;
 	private IPipelineLayout mComputePipelineLayout = null;
 	private IComputePipeline mComputePipeline = null;
-	private IBuffer mParamsBuffer = null;
+	private BufferHandle mParamsBuffer = .Invalid;
 	private void* mParamsMapped = null;
 
 	private ICommandPool mGraphicsPool = null;
@@ -45,11 +45,11 @@ class MultiQueueSample : SampleApp
 	private IBindGroup mRenderBindGroup = null;
 	private IPipelineLayout mRenderPipelineLayout = null;
 	private IRenderPipeline mRenderPipeline = null;
-	private IBuffer mViewProjectionBuffer = null;
+	private BufferHandle mViewProjectionBuffer = .Invalid;
 	private void* mViewProjectionMapped = null;
 
 	/// Written by compute, read as geometry: the buffer both queues touch.
-	private IBuffer mVertexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
 	private DepthBuffer mDepthBuffer = new DepthBuffer() ~ delete _;
 
 	private IFence mComputeFence = null;
@@ -132,7 +132,7 @@ class MultiQueueSample : SampleApp
 		if (!(mDevice.CreateBuffer(paramsDesc) case .Ok(let paramsBuffer)))
 			return .Err;
 		mParamsBuffer = paramsBuffer;
-		mParamsMapped = mParamsBuffer.Map();
+		mParamsMapped = mDevice.Map(mParamsBuffer);
 
 		var viewProjectionDesc = BufferDesc();
 		viewProjectionDesc.Size = 64;
@@ -141,7 +141,7 @@ class MultiQueueSample : SampleApp
 		if (!(mDevice.CreateBuffer(viewProjectionDesc) case .Ok(let viewProjectionBuffer)))
 			return .Err;
 		mViewProjectionBuffer = viewProjectionBuffer;
-		mViewProjectionMapped = mViewProjectionBuffer.Map();
+		mViewProjectionMapped = mDevice.Map(mViewProjectionBuffer);
 		return .Ok;
 	}
 
@@ -387,9 +387,9 @@ class MultiQueueSample : SampleApp
 		if (mComputeBindGroup != null) mDevice.DestroyBindGroup(ref mComputeBindGroup);
 		if (mRenderLayout != null) mDevice.DestroyBindGroupLayout(ref mRenderLayout);
 		if (mComputeLayout != null) mDevice.DestroyBindGroupLayout(ref mComputeLayout);
-		if (mViewProjectionBuffer != null) mDevice.DestroyBuffer(ref mViewProjectionBuffer);
-		if (mParamsBuffer != null) mDevice.DestroyBuffer(ref mParamsBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mViewProjectionBuffer.IsValid) mDevice.DestroyBuffer(ref mViewProjectionBuffer);
+		if (mParamsBuffer.IsValid) mDevice.DestroyBuffer(ref mParamsBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 		if (mComputeShader != null) mDevice.DestroyShaderModule(ref mComputeShader);

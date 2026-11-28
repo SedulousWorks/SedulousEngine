@@ -12,14 +12,14 @@ interface IRayTracingEncoderExt
 {
 	/// Builds a bottom level structure. Triangles and boxes may both be given: a structure
 	/// can hold several geometries.
-	void BuildBottomLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
+	void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs);
 
 	/// Builds a top level structure from a buffer of instances, each naming a bottom level
 	/// by device address.
-	void BuildTopLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
-		uint64 scratchOffset, IBuffer instanceBuffer, uint64 instanceOffset,
+	void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount);
 
 	void SetRayTracingPipeline(IRayTracingPipeline pipeline);
@@ -33,8 +33,8 @@ interface IRayTracingEncoderExt
 	/// Dispatches a grid of rays. Each shader binding table is a buffer region with an
 	/// offset and a stride, which is how the driver finds the shader for a given hit.
 	void TraceRays(
-		IBuffer raygenSBT, uint64 raygenOffset, uint64 raygenStride,
-		IBuffer missSBT, uint64 missOffset, uint64 missStride,
-		IBuffer hitSBT, uint64 hitOffset, uint64 hitStride,
+		BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
+		BufferHandle missSBT, uint64 missOffset, uint64 missStride,
+		BufferHandle hitSBT, uint64 hitOffset, uint64 hitStride,
 		uint32 width, uint32 height, uint32 depth = 1);
 }

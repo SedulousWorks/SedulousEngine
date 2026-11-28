@@ -12,6 +12,8 @@ namespace Sedulous.RHI.Vulkan;
 /// than taken from the pass that later executes it.
 class VulkanRenderBundleEncoder : IRenderBundleEncoder
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, VulkanBuffer> Buffers;
 	/// What this recording has recorded, which the bundle counts each time it runs.
 	private RecordedCounts mRecorded;
 	private VkCommandBuffer mCommandBuffer;
@@ -127,9 +129,9 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 			VulkanConversions.ToVkShaderStageFlags(stages), offset, size, data);
 	}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
-		let vulkanBuffer = buffer as VulkanBuffer;
+		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
 		if (vulkanBuffer == null)
 			return;
 		var handle = vulkanBuffer.Handle;
@@ -137,9 +139,9 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 		VulkanNative.vkCmdBindVertexBuffers(mCommandBuffer, slot, 1, &handle, &bufferOffset);
 	}
 
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset)
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset)
 	{
-		let vulkanBuffer = buffer as VulkanBuffer;
+		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdBindIndexBuffer(mCommandBuffer, vulkanBuffer.Handle, offset,
@@ -164,20 +166,20 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 
 	/// A stride of zero means tightly packed, which for an indirect draw command is twenty
 	/// bytes, or sixteen for the non indexed form.
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride)
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		mRecorded.Draws += drawCount;
-		let vulkanBuffer = buffer as VulkanBuffer;
+		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndirect(mCommandBuffer, vulkanBuffer.Handle, offset, drawCount,
 			(stride > 0) ? stride : 16);
 	}
 
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride)
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		mRecorded.Draws += drawCount;
-		let vulkanBuffer = buffer as VulkanBuffer;
+		let vulkanBuffer = VulkanBuffers.LookUp(Buffers, buffer);
 		if (vulkanBuffer == null)
 			return;
 		VulkanNative.vkCmdDrawIndexedIndirect(mCommandBuffer, vulkanBuffer.Handle, offset,

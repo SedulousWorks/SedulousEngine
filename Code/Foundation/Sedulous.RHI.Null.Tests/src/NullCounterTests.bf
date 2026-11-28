@@ -35,19 +35,19 @@ class NullCounterTests
 		pass.SetBindGroup(1, null, default);
 		pass.Draw(3, 1, 0, 0);
 		pass.DrawIndexed(36, 1, 0, 0, 0);
-		pass.DrawIndirect(null, 0, 4, 16);
+		pass.DrawIndirect(.Invalid, 0, 4, 16);
 		IRenderBundle[2] bundles = .(bundle, bundle);
 		pass.ExecuteBundles(bundles); // the bundle runs twice
 		pass.End();
 		let compute = encoder.BeginComputePass("counts");
 		compute.SetPipeline(null);
 		compute.Dispatch(8, 8, 1);
-		compute.DispatchIndirect(null, 0);
+		compute.DispatchIndirect(.Invalid, 0);
 		compute.End();
 		var batch = device.GetQueue(.Graphics).CreateTransferBatch().Value;
 		defer device.GetQueue(.Graphics).DestroyTransferBatch(ref batch);
 		uint8[100] bytes = default;
-		batch.WriteBuffer(null, 0, bytes);
+		batch.WriteBuffer(.Invalid, 0, bytes);
 
 		let counts = device.Counters();
 		Test.Assert(counts.Draws == 2 + 4 + 2 * 2, scope $"{counts.Draws} draws: two direct, four indirect, the bundle's two twice");

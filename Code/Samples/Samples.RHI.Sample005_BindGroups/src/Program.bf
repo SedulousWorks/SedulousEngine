@@ -47,10 +47,10 @@ class BindGroupSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mGlobalUniforms = null;
-	private IBuffer mObjectUniforms = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mGlobalUniforms = .Invalid;
+	private BufferHandle mObjectUniforms = .Invalid;
 	private void* mGlobalMapped = null;
 	private void* mObjectMapped = null;
 	private IBindGroupLayout mGlobalLayout = null;
@@ -135,7 +135,7 @@ class BindGroupSample : SampleApp
 		if (!(mDevice.CreateBuffer(globalDesc) case .Ok(let globalBuffer)))
 			return .Err;
 		mGlobalUniforms = globalBuffer;
-		mGlobalMapped = mGlobalUniforms.Map();
+		mGlobalMapped = mDevice.Map(mGlobalUniforms);
 
 		// One buffer for every object, sliced by the dynamic offset.
 		var objectDesc = BufferDesc();
@@ -145,7 +145,7 @@ class BindGroupSample : SampleApp
 		if (!(mDevice.CreateBuffer(objectDesc) case .Ok(let objectBuffer)))
 			return .Err;
 		mObjectUniforms = objectBuffer;
-		mObjectMapped = mObjectUniforms.Map();
+		mObjectMapped = mDevice.Map(mObjectUniforms);
 		return .Ok;
 	}
 
@@ -343,10 +343,10 @@ class BindGroupSample : SampleApp
 		if (mGlobalBindGroup != null) mDevice.DestroyBindGroup(ref mGlobalBindGroup);
 		if (mObjectLayout != null) mDevice.DestroyBindGroupLayout(ref mObjectLayout);
 		if (mGlobalLayout != null) mDevice.DestroyBindGroupLayout(ref mGlobalLayout);
-		if (mObjectUniforms != null) mDevice.DestroyBuffer(ref mObjectUniforms);
-		if (mGlobalUniforms != null) mDevice.DestroyBuffer(ref mGlobalUniforms);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mObjectUniforms.IsValid) mDevice.DestroyBuffer(ref mObjectUniforms);
+		if (mGlobalUniforms.IsValid) mDevice.DestroyBuffer(ref mGlobalUniforms);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

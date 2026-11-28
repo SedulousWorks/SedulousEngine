@@ -22,8 +22,8 @@ class TextureSample : SampleApp
 	private const uint32 cTextureWidth = 64;
 	private const uint32 cTextureHeight = 64;
 
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
 	private ITexture mTexture = null;
@@ -265,8 +265,8 @@ class TextureSample : SampleApp
 		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 	}
 }
 

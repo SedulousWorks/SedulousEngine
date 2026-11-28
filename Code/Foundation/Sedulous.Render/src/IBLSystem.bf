@@ -59,7 +59,7 @@ class IBLSystem
 	// The shared PROGRAMMATIC image source, uploaded once and sampled by the source pass.
 	private ITexture mEquirectTexture = null;
 	private ITextureView mEquirectView = null;
-	private IBuffer mEquirectStaging = null;
+	private BufferHandle mEquirectStaging = .Invalid;
 	private ISampler mEquirectSampler = null;
 	private IBindGroupLayout mEquirectLayout = null;
 	private IPipelineLayout mEquirectPipelineLayout = null;
@@ -72,7 +72,7 @@ class IBLSystem
 	// The shared PROGRAMMATIC cubemap source.
 	private ITexture mSourceCube = null;
 	private ITextureView mSourceCubeView = null;
-	private IBuffer mCubemapStaging = null;
+	private BufferHandle mCubemapStaging = .Invalid;
 	private IRenderPipeline mCubemapPipeline = null;
 	private IBindGroup mCubemapBindGroup = null;
 	private uint32 mCubemapFaceSize = 0;
@@ -353,11 +353,11 @@ class IBLSystem
 		}
 		mEquirectStaging = staging;
 
-		let mapped = staging.Map();
+		let mapped = mDevice.Map(staging);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, rgba.Ptr, (int)bytes);
-			staging.Unmap();
+			mDevice.Unmap(staging);
 		}
 
 		if (!EnsureEquirectPipeline())
@@ -426,11 +426,11 @@ class IBLSystem
 		}
 		mCubemapStaging = staging;
 
-		let mapped = staging.Map();
+		let mapped = mDevice.Map(staging);
 		if (mapped != null)
 		{
 			Internal.MemCpy(mapped, sixFaces.Ptr, (int)(faceBytes * 6));
-			staging.Unmap();
+			mDevice.Unmap(staging);
 		}
 
 		if (!EnsureCubemapPipeline())
@@ -455,7 +455,7 @@ class IBLSystem
 	/// environment build samples an uploaded and readable source.
 	public void Upload(ICommandEncoder encoder)
 	{
-		if (mEquirectPending && (mEquirectTexture != null) && (mEquirectStaging != null))
+		if (mEquirectPending && (mEquirectTexture != null) && (mEquirectStaging.IsValid))
 		{
 			encoder.TransitionTexture(mEquirectTexture, .Undefined, .CopyDst);
 
@@ -469,7 +469,7 @@ class IBLSystem
 			mEquirectPending = false;
 		}
 
-		if (mCubemapPending && (mSourceCube != null) && (mCubemapStaging != null))
+		if (mCubemapPending && (mSourceCube != null) && (mCubemapStaging.IsValid))
 		{
 			encoder.TransitionTexture(mSourceCube, .Undefined, .CopyDst);
 
@@ -925,7 +925,7 @@ class IBLSystem
 				mDevice.DestroyBindGroup(ref context.EnvMipBindGroups[mip]);
 		}
 
-		if (context.ShBuffer != null)
+		if (context.ShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref context.ShBuffer);
 		if (context.PrefilterView != null)
 			mDevice.DestroyTextureView(ref context.PrefilterView);
@@ -1216,7 +1216,7 @@ class IBLSystem
 	{
 		if (mCubemapBindGroup != null)
 			mDevice.DestroyBindGroup(ref mCubemapBindGroup);
-		if (mCubemapStaging != null)
+		if (mCubemapStaging.IsValid)
 			mDevice.DestroyBuffer(ref mCubemapStaging);
 		if (mSourceCubeView != null)
 			mDevice.DestroyTextureView(ref mSourceCubeView);
@@ -1231,7 +1231,7 @@ class IBLSystem
 	{
 		if (mEquirectBindGroup != null)
 			mDevice.DestroyBindGroup(ref mEquirectBindGroup);
-		if (mEquirectStaging != null)
+		if (mEquirectStaging.IsValid)
 			mDevice.DestroyBuffer(ref mEquirectStaging);
 		if (mEquirectView != null)
 			mDevice.DestroyTextureView(ref mEquirectView);

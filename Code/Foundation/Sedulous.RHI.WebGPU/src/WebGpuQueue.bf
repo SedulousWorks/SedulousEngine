@@ -15,6 +15,8 @@ namespace Sedulous.RHI.WebGPU;
 /// a caller asking for a specific queue type expects.
 sealed class WebGpuQueue : IQueue
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 	/// How many command buffers go per submit. Batched and flushed when full, so a long
 	/// list costs a bounded number of calls.
 	private const int cSubmitBatch = 16;
@@ -141,6 +143,7 @@ sealed class WebGpuQueue : IQueue
 		let batch = new WebGpuTransferBatch();
 		batch.Initialize(mInstance, mDevice, mQueue);
 		batch.Counters = Counters;
+		batch.Buffers = Buffers;
 		mBatches.Add(batch);
 		return .Ok(batch);
 	}

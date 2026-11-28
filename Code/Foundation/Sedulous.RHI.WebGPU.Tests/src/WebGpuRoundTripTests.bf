@@ -66,7 +66,7 @@ class WebGpuRoundTripTests
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		Test.Assert(pool != null);
@@ -99,7 +99,7 @@ class WebGpuRoundTripTests
 		device.GetQueue(.Graphics, 0).Submit(.(&submitted[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue), "the submission retires");
 
-		let pixels = (uint8*)readback.Map();
+		let pixels = (uint8*)device.Map(readback);
 		Test.Assert(pixels != null, "a GpuToCpu buffer maps for real");
 		Test.Assert(pixels[0] == 255, "R");
 		Test.Assert(pixels[1] == 0, "G");
@@ -107,7 +107,7 @@ class WebGpuRoundTripTests
 		Test.Assert(pixels[3] == 255, "A");
 		// The last row, reached through the PADDED stride rather than through 4 * 4.
 		Test.Assert(pixels[256 * 3 + 0] == 255, "the last row cleared too");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 

@@ -27,12 +27,12 @@ class QuerySample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
 	private IQuerySet mTimestampQueries = null;
-	private IBuffer mQueryResults = null;
+	private BufferHandle mQueryResults = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -225,10 +225,10 @@ class QuerySample : SampleApp
 	/// Turns the two raw timestamps into a duration and prints it, occasionally.
 	private void ReportTimestamps()
 	{
-		let mapped = (uint64*)mQueryResults.Map();
+		let mapped = (uint64*)mDevice.Map(mQueryResults);
 		if (mapped == null)
 			return;
-		defer mQueryResults.Unmap();
+		defer mDevice.Unmap(mQueryResults);
 
 		let ticks = mapped[1] - mapped[0];
 		// The period is nanoseconds PER TICK, which is what turns a difference into a
@@ -246,12 +246,12 @@ class QuerySample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mQueryResults != null) mDevice.DestroyBuffer(ref mQueryResults);
+		if (mQueryResults.IsValid) mDevice.DestroyBuffer(ref mQueryResults);
 		if (mTimestampQueries != null) mDevice.DestroyQuerySet(ref mTimestampQueries);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

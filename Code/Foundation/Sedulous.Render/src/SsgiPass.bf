@@ -113,7 +113,7 @@ class SsgiPass
 	private uint64 mBindGroupsBuilt = 0;
 	/// Bound in the SH slot when a scene has no SH sky: the composite then never reads it (its
 	/// dimmer is nought), so its contents do not matter.
-	private IBuffer mDummyShBuffer = null;
+	private BufferHandle mDummyShBuffer = .Invalid;
 	private List<Retired> mRetired = new .() ~ delete _;
 	private uint32 mLastFrame = 0xFFFFFFFF;
 
@@ -479,7 +479,7 @@ class SsgiPass
 			resolvePush.ViewToWorld[row] = .(sky.ViewToWorld[row, 0], sky.ViewToWorld[row, 1],
 				sky.ViewToWorld[row, 2], 0.0f);
 		}
-		let shSky = sky.ShBuffer != null;
+		let shSky = sky.ShBuffer.IsValid;
 		resolvePush.SkyAmbient = sky.Ambient;
 		resolvePush.ShSkyDimmer = shSky ? sky.IblDiffuse : 0.0f; // nought: no SH sky (the shader's rule)
 		let shBuffer = shSky ? sky.ShBuffer : mDummyShBuffer;
@@ -959,7 +959,7 @@ class SsgiPass
 		}
 		mRetired.Clear();
 
-		if (mDummyShBuffer != null)
+		if (mDummyShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyShBuffer);
 
 		for (var history in ref mViews)

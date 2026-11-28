@@ -33,6 +33,13 @@ class VulkanCommandPool : ICommandPool
 	private List<VulkanRenderBundleEncoder> mBundleEncoders = new .() ~ DeleteContainerAndItems!(_);
 	/// A begin that failed is logged once for every pool (ReportVkFailure).
 	private static bool sBeginFailureReported = false;
+	/// The recordings this pool began (its encoders', its bundles'): each ends at its submit, or
+	/// at the pool's next Reset or its end if it is never submitted. Until then a buffer destroyed
+	/// after it began waits.
+	private List<SubmissionTracker.Recording> mRecordings = new .() ~ delete _;
+	/// The pool's bundles' recording, until Reset: a bundle may be executed by any later command
+	/// buffer until then.
+	private SubmissionTracker.Recording mBundleRecording = 0;
 
 	public VkCommandPool Handle => mPool;
 	public VkDevice Device => mDevice;
@@ -104,6 +111,7 @@ class VulkanCommandPool : ICommandPool
 		}
 
 		let encoder = new VulkanCommandEncoder(commandBuffer, mDevice, this);
+		encoder.Recording = BeginRecording();
 		mEncoders.Add(encoder);
 		return .Ok(encoder);
 	}
@@ -132,6 +140,7 @@ class VulkanCommandPool : ICommandPool
 	/// still executing.
 	public void Reset()
 	{
+		DiscardRecordings();
 		for (let buffer in mTrackedBuffers)
 			mFreeHandles.Add(buffer.Handle);
 		ClearAndDeleteItems!(mTrackedBuffers);
@@ -183,7 +192,10 @@ class VulkanCommandPool : ICommandPool
 		if (secondary == .Null)
 			return null;
 
+		if (mBundleRecording == 0)
+			mBundleRecording = BeginRecording();
 		let encoder = new VulkanRenderBundleEncoder();
+		encoder.Buffers = mOwner?.Buffers;
 		if (encoder.Initialize(mDevice, secondary, desc, mInheritedStatistics) case .Err)
 		{
 			delete encoder;
@@ -194,8 +206,32 @@ class VulkanCommandPool : ICommandPool
 		return encoder;
 	}
 
+	/// A recording this pool began; 0 without a device to count it.
+	private SubmissionTracker.Recording BeginRecording()
+	{
+		if (mOwner == null)
+			return 0;
+		let recording = mOwner.Tracker.Begin();
+		mRecordings.Add(recording);
+		return recording;
+	}
+
+	/// Ends every recording this pool began that nothing submitted (a submitted one is ended
+	/// already, and ending it again does nothing).
+	private void DiscardRecordings()
+	{
+		if (mOwner != null)
+		{
+			for (let recording in mRecordings)
+				mOwner.Tracker.End(recording);
+		}
+		mRecordings.Clear();
+		mBundleRecording = 0;
+	}
+
 	public void Cleanup()
 	{
+		DiscardRecordings();
 		ClearAndDeleteItems!(mTrackedBuffers);
 		ClearAndDeleteItems!(mEncoders);
 		ClearAndDeleteItems!(mBundleEncoders);

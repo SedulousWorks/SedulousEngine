@@ -83,11 +83,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.SetPushConstants(stages, offset, size, data);
 	}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
 		if (Ended("SetVertexBuffer"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("RenderPass.SetVertexBuffer: buffer is null");
 			return;
@@ -95,11 +95,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.SetVertexBuffer(slot, buffer, offset);
 	}
 
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset)
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset)
 	{
 		if (Ended("SetIndexBuffer"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("RenderPass.SetIndexBuffer: buffer is null");
 			return;
@@ -158,11 +158,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.DrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
 	}
 
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride)
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		if (!ReadyToDraw("DrawIndirect"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("RenderPass.DrawIndirect: buffer is null");
 			return;
@@ -170,12 +170,12 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.DrawIndirect(buffer, offset, drawCount, stride);
 	}
 
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount,
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride)
 	{
 		if (!ReadyToDraw("DrawIndexedIndirect"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("RenderPass.DrawIndexedIndirect: buffer is null");
 			return;
@@ -280,12 +280,12 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInnerMeshShaders.DrawMeshTasks(groupCountX, groupCountY, groupCountZ);
 	}
 
-	public void DrawMeshTasksIndirect(IBuffer buffer, uint64 offset, uint32 drawCount,
+	public void DrawMeshTasksIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride)
 	{
 		if (!ReadyToDrawMesh("DrawMeshTasksIndirect"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("RenderPass.DrawMeshTasksIndirect: buffer is null");
 			return;
@@ -293,12 +293,12 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInnerMeshShaders.DrawMeshTasksIndirect(buffer, offset, drawCount, stride);
 	}
 
-	public void DrawMeshTasksIndirectCount(IBuffer buffer, uint64 offset, IBuffer countBuffer,
+	public void DrawMeshTasksIndirectCount(BufferHandle buffer, uint64 offset, BufferHandle countBuffer,
 		uint64 countOffset, uint32 maxDrawCount, uint32 stride)
 	{
 		if (!ReadyToDrawMesh("DrawMeshTasksIndirectCount"))
 			return;
-		if ((buffer == null) || (countBuffer == null))
+		if ((!buffer.IsValid) || (!countBuffer.IsValid))
 		{
 			ValidationLog.Error("RenderPass.DrawMeshTasksIndirectCount: buffer is null");
 			return;

@@ -24,8 +24,8 @@ interface IRenderCommandEncoder
 	void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size,
 		void* data);
 
-	void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset = 0);
-	void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset = 0);
+	void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset = 0);
+	void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset = 0);
 
 	void Draw(uint32 vertexCount, uint32 instanceCount = 1,
 		uint32 firstVertex = 0, uint32 firstInstance = 0);
@@ -35,9 +35,9 @@ interface IRenderCommandEncoder
 
 	/// A draw whose parameters are read from a buffer the GPU filled. `stride` of zero means
 	/// tightly packed.
-	void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0);
 
-	void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0);
 }

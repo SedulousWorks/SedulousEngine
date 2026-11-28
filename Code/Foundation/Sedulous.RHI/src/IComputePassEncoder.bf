@@ -17,7 +17,7 @@ interface IComputePassEncoder
 	/// times the workgroup size the shader declared.
 	void Dispatch(uint32 x, uint32 y = 1, uint32 z = 1);
 
-	void DispatchIndirect(IBuffer buffer, uint64 offset);
+	void DispatchIndirect(BufferHandle buffer, uint64 offset);
 
 	/// Orders one dispatch's writes before the next dispatch's reads, within the pass.
 	void ComputeBarrier();

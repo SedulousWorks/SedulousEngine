@@ -88,23 +88,23 @@ class NullBackendTests
 		desc.Memory = .CpuToGpu;
 
 		Test.Assert(device.CreateBuffer(desc) case .Ok(var buffer));
-		Test.Assert(buffer.Size == 256, "the descriptor came back through the interface");
-		Test.Assert(buffer.Usage.HasFlag(.Vertex));
+		Test.Assert(device.Describe(buffer).Size == 256, "the descriptor came back through the device");
+		Test.Assert(device.Describe(buffer).Usage.HasFlag(.Vertex));
 
-		let mapped = (uint8*)buffer.Map();
+		let mapped = (uint8*)device.Map(buffer);
 		Test.Assert(mapped != null);
 		for (int i < 256)
 			mapped[i] = (uint8)i;
-		buffer.Unmap();
+		device.Unmap(buffer);
 
 		// Mapping again sees the same storage.
-		let again = (uint8*)buffer.Map();
+		let again = (uint8*)device.Map(buffer);
 		Test.Assert(again[0] == 0);
 		Test.Assert(again[255] == 255, "the writes stuck");
-		buffer.Unmap();
+		device.Unmap(buffer);
 
 		device.DestroyBuffer(ref buffer);
-		Test.Assert(buffer == null, "destroy nulls the caller's handle");
+		Test.Assert(!buffer.IsValid, "destroy clears the caller's handle");
 	}
 
 	/// A zero sized buffer maps to nothing rather than to a dangling pointer.
@@ -116,7 +116,7 @@ class NullBackendTests
 		Test.Assert(backend.EnumerateAdapters()[0].CreateDevice(.()) case .Ok(let device));
 
 		Test.Assert(device.CreateBuffer(.() { Label = "NullBackendTests.AnEmptyBufferMapsToNull" }) case .Ok(var buffer));
-		Test.Assert(buffer.Map() == null);
+		Test.Assert(device.Map(buffer) == null);
 		device.DestroyBuffer(ref buffer);
 	}
 

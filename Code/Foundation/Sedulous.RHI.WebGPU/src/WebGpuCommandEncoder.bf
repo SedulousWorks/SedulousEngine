@@ -35,6 +35,19 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	private uint64 mQueryScratchSize = 0;
 
 	private DeviceCounterBlock mCounters;
+	private ResourceTable<BufferTag, WebGpuBuffer> mBuffers;
+
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded, here and in its
+	/// passes and bundles.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers
+	{
+		set
+		{
+			mBuffers = value;
+			mRenderPass.Buffers = value;
+			mComputePass.Buffers = value;
+		}
+	}
 
 	/// The device's counts, BORROWED: this encoder and its passes bump them.
 	public DeviceCounterBlock Counters
@@ -201,6 +214,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	public IRenderBundleEncoder CreateRenderBundleEncoder(RenderBundleDesc desc)
 	{
 		let encoder = new WebGpuRenderBundleEncoder();
+		encoder.Buffers = mBuffers;
 		if (encoder.Initialize(mDevice, desc) case .Err)
 		{
 			delete encoder;
@@ -217,11 +231,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 	{
 	}
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let source = src as WebGpuBuffer;
-		let destination = dst as WebGpuBuffer;
+		let source = WebGpuBuffers.LookUp(mBuffers, src);
+		let destination = WebGpuBuffers.LookUp(mBuffers, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -230,7 +244,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 			destination.Handle, dstOffset, size);
 	}
 
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
 	{
 		EnsureOpen();
 		var source = MakeBufferInfo(src, region);
@@ -240,7 +254,7 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		wgpuCommandEncoderCopyBufferToTexture(mEncoder, &source, &destination, &extent);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		EnsureOpen();
 		var source = MakeTextureInfo(src, region);
@@ -386,11 +400,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		WebGpuApi.NativeOnly.EncoderWriteTimestamp(mEncoder, set.Handle, index);
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
 		let set = querySet as WebGpuQuerySet;
-		let destination = dst as WebGpuBuffer;
+		let destination = WebGpuBuffers.LookUp(mBuffers, dst);
 		if ((set == null) || (destination == null))
 			return;
 
@@ -467,11 +481,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		mQueryScratchSize = size;
 	}
 
-	private static WGPUTexelCopyBufferInfo MakeBufferInfo(IBuffer buffer,
+	private WGPUTexelCopyBufferInfo MakeBufferInfo(BufferHandle buffer,
 		BufferTextureCopyRegion region)
 	{
 		WGPUTexelCopyBufferInfo info = .();
-		if (let wgpuBuffer = buffer as WebGpuBuffer)
+		if (let wgpuBuffer = WebGpuBuffers.LookUp(mBuffers, buffer))
 			info.buffer = wgpuBuffer.Handle;
 
 		info.layout.offset = region.BufferOffset;

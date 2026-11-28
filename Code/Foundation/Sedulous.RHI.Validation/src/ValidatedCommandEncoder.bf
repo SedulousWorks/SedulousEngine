@@ -95,17 +95,17 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.Barrier(group);
 	}
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
 		if (NotRecording("CopyBufferToBuffer"))
 			return;
-		if (src == null)
+		if (!src.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyBufferToBuffer: src is null");
 			return;
 		}
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyBufferToBuffer: dst is null");
 			return;
@@ -115,11 +115,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyBufferToBuffer(src, srcOffset, dst, dstOffset, size);
 	}
 
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
 	{
 		if (NotRecording("CopyBufferToTexture"))
 			return;
-		if (src == null)
+		if (!src.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyBufferToTexture: src is null");
 			return;
@@ -132,7 +132,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.CopyBufferToTexture(src, dst, region);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		if (NotRecording("CopyTextureToBuffer"))
 			return;
@@ -141,7 +141,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ValidationLog.Error("CommandEncoder.CopyTextureToBuffer: src is null");
 			return;
 		}
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.CopyTextureToBuffer: dst is null");
 			return;
@@ -259,7 +259,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.EndPipelineStatisticsQuery(querySet, index);
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
 		if (NotRecording("ResolveQuerySet"))
@@ -269,7 +269,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ValidationLog.Error("CommandEncoder.ResolveQuerySet: querySet is null");
 			return;
 		}
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.ResolveQuerySet: dst is null");
 			return;
@@ -337,7 +337,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 	// ---- IRayTracingEncoderExt ----
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
+	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
@@ -348,7 +348,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ValidationLog.Error("CommandEncoder.BuildBottomLevelAccelStruct: dst is null");
 			return;
 		}
-		if (scratchBuffer == null)
+		if (!scratchBuffer.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.BuildBottomLevelAccelStruct: scratch buffer is null");
 			return;
@@ -359,13 +359,13 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			triangles, aabbs);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
-		uint64 scratchOffset, IBuffer instanceBuffer, uint64 instanceOffset,
+	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount)
 	{
 		if (NotRecording("BuildTopLevelAccelStruct"))
 			return;
-		if ((dst == null) || (scratchBuffer == null) || (instanceBuffer == null))
+		if ((dst == null) || (!scratchBuffer.IsValid) || (!instanceBuffer.IsValid))
 		{
 			ValidationLog.Error("CommandEncoder.BuildTopLevelAccelStruct: a required argument is null");
 			return;
@@ -423,9 +423,9 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInnerRayTracing.SetPushConstants(stages, offset, size, data);
 	}
 
-	public void TraceRays(IBuffer raygenSBT, uint64 raygenOffset, uint64 raygenStride,
-		IBuffer missSBT, uint64 missOffset, uint64 missStride,
-		IBuffer hitSBT, uint64 hitOffset, uint64 hitStride,
+	public void TraceRays(BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
+		BufferHandle missSBT, uint64 missOffset, uint64 missStride,
+		BufferHandle hitSBT, uint64 hitOffset, uint64 hitStride,
 		uint32 width, uint32 height, uint32 depth)
 	{
 		if (NotRecording("TraceRays"))
@@ -435,7 +435,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ValidationLog.Error("CommandEncoder.TraceRays: no ray tracing pipeline is bound");
 			return;
 		}
-		if (raygenSBT == null)
+		if (!raygenSBT.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.TraceRays: the ray generation table is null");
 			return;

@@ -97,7 +97,7 @@ class DescriptorTests
 	[Test]
 	public static void BindGroupEntryFactoriesSetOnlyTheirOwnField()
 	{
-		let buffer = BindGroupEntry.BufferEntry(null, 64, 256);
+		let buffer = BindGroupEntry.BufferEntry(.Invalid, 64, 256);
 		Test.Assert(buffer.BufferOffset == 64);
 		Test.Assert(buffer.BufferSize == 256);
 		Test.Assert(buffer.TextureView == null);
@@ -106,6 +106,7 @@ class DescriptorTests
 
 		let texture = BindGroupEntry.TextureEntry(null);
 		Test.Assert(texture.BufferSize == 0, "a texture entry leaves the buffer fields alone");
+		Test.Assert(!texture.Buffer.IsValid, "and names no buffer");
 	}
 
 	[Test]

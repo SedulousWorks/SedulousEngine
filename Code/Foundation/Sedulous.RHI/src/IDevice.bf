@@ -64,7 +64,7 @@ interface IDevice
 
 	// ---- creation ----
 
-	Result<IBuffer> CreateBuffer(BufferDesc desc);
+	Result<BufferHandle> CreateBuffer(BufferDesc desc);
 	Result<ITexture> CreateTexture(TextureDesc desc);
 	Result<ITextureView> CreateTextureView(ITexture texture, TextureViewDesc desc);
 	Result<ISampler> CreateSampler(SamplerDesc desc);
@@ -80,9 +80,32 @@ interface IDevice
 	Result<IQuerySet> CreateQuerySet(QuerySetDesc desc);
 	Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc);
 
+	// ---- buffers ----
+
+	/// What the buffer was created with; null for a stale handle.
+	BufferDesc* Describe(BufferHandle buffer);
+
+	/// Maps the buffer for CPU access; null when it is not mappable or the handle is stale.
+	///
+	/// Null rather than a failure result because mappability is a property of the memory
+	/// location the caller already chose: asking a GpuOnly buffer to map is a question with a
+	/// known answer, not an error to report.
+	void* Map(BufferHandle buffer);
+
+	void Unmap(BufferHandle buffer);
+
+	/// Makes [offset, offset+size) of a mapped CpuToGpu buffer visible to the GPU. A real
+	/// coherent mapping needs nothing; a backend that emulates mapping with a CPU shadow
+	/// (WebGPU) uploads exactly that range. A caller that uses it flushes every range it wrote
+	/// during the mapping, and Unmap then only closes the mapping.
+	void FlushRange(BufferHandle buffer, uint64 offset, uint64 size);
+
 	// ---- destruction ----
 
-	void DestroyBuffer(ref IBuffer buffer);
+	/// The handle (and every copy of it) is stale at once; the buffer is freed when the GPU can
+	/// no longer use it: once every recording begun before the destroy has been submitted or
+	/// discarded, and those submissions have completed.
+	void DestroyBuffer(ref BufferHandle buffer);
 	void DestroyTexture(ref ITexture texture);
 	void DestroyTextureView(ref ITextureView view);
 	void DestroySampler(ref ISampler sampler);

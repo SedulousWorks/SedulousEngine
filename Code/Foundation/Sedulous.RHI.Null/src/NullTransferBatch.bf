@@ -11,7 +11,7 @@ class NullTransferBatch : ITransferBatch
 	/// The device's counts, BORROWED.
 	public DeviceCounterBlock Counters;
 
-	public void WriteBuffer(IBuffer dst, uint64 dstOffset, Span<uint8> data)
+	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
 		Counters?.Transfer((uint64)data.Length);
 	}

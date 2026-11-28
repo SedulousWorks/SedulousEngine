@@ -78,7 +78,7 @@ class TerrainRenderData : RenderData
 	public ITextureView OrmArrayView = null;
 	public ITextureView HeightArrayView = null;
 	public ITextureView MaskArrayView = null;
-	public IBuffer TileScaleBuffer = null;
+	public BufferHandle TileScaleBuffer = .Invalid;
 	/// Part of the renderer's bind group key, so a rebuilt palette is noticed. Never an
 	/// address.
 	public uint64 TileScaleGeneration = 0;

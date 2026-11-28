@@ -12,6 +12,8 @@ namespace Sedulous.RHI.WebGPU;
 /// It OWNS every bundle it finishes, until the encoder itself goes.
 sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 	private WGPURenderBundleEncoder mEncoder;
 	private PushConstantEmulator mPushConstants = new .() ~ delete _;
 	private List<WebGpuRenderBundle> mBundles = new .() ~ DeleteContainerAndItems!(_);
@@ -82,9 +84,9 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 			WebGpuApi.NativeOnly.BundleSetImmediates(mEncoder, offset, data, size);
 	}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset = 0)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset = 0)
 	{
-		let wgpuBuffer = buffer as WebGpuBuffer;
+		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -92,9 +94,9 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 			WGPU_WHOLE_SIZE);
 	}
 
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset = 0)
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset = 0)
 	{
-		let wgpuBuffer = buffer as WebGpuBuffer;
+		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -121,10 +123,10 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 		mRecorded.Draws++;
 	}
 
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
-		let wgpuBuffer = buffer as WebGpuBuffer;
+		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
 		if (wgpuBuffer == null)
 			return;
 
@@ -136,10 +138,10 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 		mRecorded.Draws += drawCount;
 	}
 
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
-		let wgpuBuffer = buffer as WebGpuBuffer;
+		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
 		if (wgpuBuffer == null)
 			return;
 

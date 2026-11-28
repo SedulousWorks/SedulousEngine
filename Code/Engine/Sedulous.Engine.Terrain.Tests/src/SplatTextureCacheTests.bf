@@ -130,7 +130,7 @@ class SplatTextureCacheTests
 
 		let first = cache.GetOrCreate(fixture.Device, data, scales);
 		Test.Assert(first.ArrayView != null);
-		Test.Assert(first.TileScaleBuffer != null);
+		Test.Assert(first.TileScaleBuffer.IsValid);
 		Test.Assert(first.Generation == 1);
 		Test.Assert(cache.Size == 1);
 
@@ -180,7 +180,7 @@ class SplatTextureCacheTests
 		let bad = scope TerrainPaletteData();
 		let gpu = cache.GetOrCreate(fixture.Device, bad, scope List<float>());
 		Test.Assert(gpu.ArrayView == null);
-		Test.Assert(gpu.TileScaleBuffer == null);
+		Test.Assert(!gpu.TileScaleBuffer.IsValid);
 		Test.Assert(cache.Size == 0);
 	}
 

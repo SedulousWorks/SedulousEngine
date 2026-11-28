@@ -50,7 +50,7 @@ class VulkanRayTracingTests
 	}
 
 	/// A buffer holding `data`, created for the address-taking a build needs.
-	private static IBuffer MakeInputBuffer(void* data, uint64 size)
+	private static BufferHandle MakeInputBuffer(void* data, uint64 size)
 	{
 		var desc = BufferDesc();
 		desc.Label = "VulkanRayTracingTests.MakeInputBuffer";
@@ -60,13 +60,13 @@ class VulkanRayTracingTests
 		// exactly what was written.
 		desc.Memory = .CpuToGpu;
 		if (!(sDevice.CreateBuffer(desc) case .Ok(let buffer)))
-			return null;
+			return .Invalid;
 		if (data != null)
-			Internal.MemCpy(buffer.Map(), data, (int)size);
+			Internal.MemCpy(sDevice.Map(buffer), data, (int)size);
 		return buffer;
 	}
 
-	private static IBuffer MakeScratchBuffer(uint64 size)
+	private static BufferHandle MakeScratchBuffer(uint64 size)
 	{
 		var desc = BufferDesc();
 		desc.Label = "VulkanRayTracingTests.MakeScratchBuffer";
@@ -74,7 +74,7 @@ class VulkanRayTracingTests
 		desc.Usage = .AccelStructScratch;
 		desc.Memory = .GpuOnly;
 		if (!(sDevice.CreateBuffer(desc) case .Ok(let buffer)))
-			return null;
+			return .Invalid;
 		return buffer;
 	}
 
@@ -97,7 +97,7 @@ class VulkanRayTracingTests
 
 		let vertexBuffer = MakeInputBuffer(&vertices[0], sizeof(float) * 9);
 		let indexBuffer = MakeInputBuffer(&indices[0], sizeof(uint32) * 3);
-		Test.Assert(vertexBuffer != null && indexBuffer != null, "the geometry buffers were made");
+		Test.Assert(vertexBuffer.IsValid && indexBuffer.IsValid, "the geometry buffers were made");
 
 		var bottomDesc = AccelStructDesc();
 		bottomDesc.Type = .BottomLevel;
@@ -110,7 +110,7 @@ class VulkanRayTracingTests
 		Test.Assert(top.DeviceAddress != 0);
 
 		let scratch = MakeScratchBuffer(1 << 20);
-		Test.Assert(scratch != null);
+		Test.Assert(scratch.IsValid);
 
 		// VkAccelerationStructureInstanceKHR laid out by hand: the RHI has no type for it,
 		// since the record is a Vulkan and DXR ABI rather than an RHI concept.
@@ -133,7 +133,7 @@ class VulkanRayTracingTests
 		*(uint64*)&instance[56] = bottom.DeviceAddress;
 
 		let instanceBuffer = MakeInputBuffer(&instance[0], 64);
-		Test.Assert(instanceBuffer != null);
+		Test.Assert(instanceBuffer.IsValid);
 
 		Test.Assert(sDevice.CreateCommandPool(.Graphics) case .Ok(var pool));
 		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));

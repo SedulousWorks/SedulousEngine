@@ -23,6 +23,8 @@ sealed class WebGpuCommandPool : ICommandPool
 
 	/// The device's counts, BORROWED, handed to every encoder this pool makes.
 	public DeviceCounterBlock Counters;
+	/// The device's buffers, BORROWED, by which its encoders look their buffer handles up.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 
 	public void Initialize(WGPUDevice device, WebGpuBlitHelper blitHelper)
 	{
@@ -35,6 +37,7 @@ sealed class WebGpuCommandPool : ICommandPool
 		let encoder = new WebGpuCommandEncoder();
 		encoder.Initialize(mDevice, mBlitHelper);
 		encoder.Counters = Counters;
+		encoder.Buffers = Buffers;
 		mEncoders.Add(encoder);
 		return .Ok(encoder);
 	}
@@ -80,6 +83,7 @@ sealed class WebGpuCommandPool : ICommandPool
 	public IRenderBundleEncoder CreateRenderBundleEncoder(RenderBundleDesc desc)
 	{
 		let encoder = new WebGpuRenderBundleEncoder();
+		encoder.Buffers = Buffers;
 		if (encoder.Initialize(mDevice, desc) case .Err)
 		{
 			delete encoder;

@@ -8,10 +8,10 @@ namespace Imgui;
 /// being written: one shared buffer would have the interface tearing under its own overlay.
 class ImguiFrameSlot
 {
-	public IBuffer Vertices = null;
+	public BufferHandle Vertices = .Invalid;
 	public uint64 VertexCapacity = 0;
-	public IBuffer Indices = null;
+	public BufferHandle Indices = .Invalid;
 	public uint64 IndexCapacity = 0;
-	public IBuffer Projection = null;
+	public BufferHandle Projection = .Invalid;
 	public IBindGroup Bindings = null;
 }

@@ -28,10 +28,10 @@ class RayTracingSample : SampleApp
 	private IRayTracingPipeline mPipeline = null;
 	private IAccelStruct mBottomLevel = null;
 	private IAccelStruct mTopLevel = null;
-	private IBuffer mScratchBuffer = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mInstanceBuffer = null;
-	private IBuffer mShaderBindingTable = null;
+	private BufferHandle mScratchBuffer = .Invalid;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mInstanceBuffer = .Invalid;
+	private BufferHandle mShaderBindingTable = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
@@ -243,7 +243,7 @@ class RayTracingSample : SampleApp
 	/// flags, then the bottom level structure's device address.
 	private void WriteInstanceRecord()
 	{
-		let bytes = (uint8*)mInstanceBuffer.Map();
+		let bytes = (uint8*)mDevice.Map(mInstanceBuffer);
 		if (bytes == null)
 			return;
 		Internal.MemSet(bytes, 0, (int)cInstanceSize);
@@ -259,7 +259,7 @@ class RayTracingSample : SampleApp
 		bytes[55] = 0x04;
 		*(uint64*)(bytes + 56) = mBottomLevel.DeviceAddress;
 
-		mInstanceBuffer.Unmap();
+		mDevice.Unmap(mInstanceBuffer);
 	}
 
 	private Result<void> CreateBindings()
@@ -376,7 +376,7 @@ class RayTracingSample : SampleApp
 			return .Err;
 		mShaderBindingTable = table;
 
-		let mapped = (uint8*)mShaderBindingTable.Map();
+		let mapped = (uint8*)mDevice.Map(mShaderBindingTable);
 		if (mapped == null)
 		{
 			Console.Error.WriteLine("Sample021: the shader binding table could not be mapped");
@@ -390,7 +390,7 @@ class RayTracingSample : SampleApp
 			Internal.MemCpy(mapped + (i * mShaderBindingTableStride),
 				&handles[(int)i * (int)handleSize], (int)handleSize);
 		}
-		mShaderBindingTable.Unmap();
+		mDevice.Unmap(mShaderBindingTable);
 
 		Console.WriteLine(scope $"SBT built: handleSize={handleSize}, baseAlignment={baseAlignment}, alignedStride={mShaderBindingTableStride}, totalSize={tableSize}");
 		return .Ok;
@@ -469,7 +469,7 @@ class RayTracingSample : SampleApp
 
 	protected override void OnShutdown()
 	{
-		if (mShaderBindingTable != null) mDevice.DestroyBuffer(ref mShaderBindingTable);
+		if (mShaderBindingTable.IsValid) mDevice.DestroyBuffer(ref mShaderBindingTable);
 		if (mPipeline != null) mDevice.DestroyRayTracingPipeline(ref mPipeline);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
@@ -478,9 +478,9 @@ class RayTracingSample : SampleApp
 		if (mOutputTexture != null) mDevice.DestroyTexture(ref mOutputTexture);
 		if (mTopLevel != null) mDevice.DestroyAccelStruct(ref mTopLevel);
 		if (mBottomLevel != null) mDevice.DestroyAccelStruct(ref mBottomLevel);
-		if (mInstanceBuffer != null) mDevice.DestroyBuffer(ref mInstanceBuffer);
-		if (mScratchBuffer != null) mDevice.DestroyBuffer(ref mScratchBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);
+		if (mScratchBuffer.IsValid) mDevice.DestroyBuffer(ref mScratchBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mShaderLibrary != null) mDevice.DestroyShaderModule(ref mShaderLibrary);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);

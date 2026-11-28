@@ -15,11 +15,11 @@ class ValidatedTransferBatch : ITransferBatch
 
 	public ITransferBatch Inner => mInner;
 
-	public void WriteBuffer(IBuffer dst, uint64 dstOffset, Span<uint8> data)
+	public void WriteBuffer(BufferHandle dst, uint64 dstOffset, Span<uint8> data)
 	{
 		if (Destroyed("WriteBuffer"))
 			return;
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("TransferBatch.WriteBuffer: dst is null");
 			return;

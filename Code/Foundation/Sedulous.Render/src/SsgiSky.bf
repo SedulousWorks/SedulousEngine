@@ -11,7 +11,7 @@ namespace Sedulous.Render;
 struct SsgiSky
 {
 	/// The scene's SH9 irradiance; null is none.
-	public IBuffer ShBuffer = null;
+	public BufferHandle ShBuffer = .Invalid;
 	/// Read by the composite, which orders the SH bake ahead of it.
 	public RGHandle ShHandle = .Invalid;
 	/// The environment context's, a key of the composite's bind group.

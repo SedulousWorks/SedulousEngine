@@ -11,6 +11,9 @@ class VulkanCommandBuffer : ICommandBuffer
 {
 	private VkCommandBuffer mCommandBuffer;
 
+	/// The recording it came from (its encoder's), ended when a queue submits it.
+	public SubmissionTracker.Recording Recording;
+
 	public this(VkCommandBuffer commandBuffer) => mCommandBuffer = commandBuffer;
 
 	public VkCommandBuffer Handle => mCommandBuffer;

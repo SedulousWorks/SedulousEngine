@@ -205,7 +205,7 @@ class ResourceCycleValidationTests
 		let payload = scope uint8[4](1, 2, 3, 4);
 		fixture.Messages.Clear();
 
-		batch.WriteBuffer(null, 0, payload);
+		batch.WriteBuffer(.Invalid, 0, payload);
 		Test.Assert(fixture.Messages.HasError("WriteBuffer: dst is null"));
 
 		fixture.Messages.Clear();

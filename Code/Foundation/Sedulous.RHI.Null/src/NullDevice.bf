@@ -17,13 +17,48 @@ class NullDevice : IDevice
 	/// What its encoders recorded and its resources hold, though nothing reaches a GPU: the
 	/// profiler's counters read the same on the headless backend.
 	private DeviceCounterBlock mCounters = new .() ~ delete _;
+	/// When a destroyed buffer may be freed: once nothing recorded before its destroy is still
+	/// open. A submission completes as it is made here.
+	private SubmissionTracker mTracker = new .() ~ delete _;
+	private ResourceTable<BufferTag, NullBuffer> mBuffers ~ delete _;
 
 	public this()
 	{
+		mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this));
+		mGraphicsQueue.Track(this, mTracker, mTracker.AddQueue());
+		mComputeQueue.Track(this, mTracker, mTracker.AddQueue());
+		mTransferQueue.Track(this, mTracker, mTracker.AddQueue());
 		mGraphicsQueue.Initialize(.Graphics, mCounters);
 		mComputeQueue.Initialize(.Compute, mCounters);
 		mTransferQueue.Initialize(.Transfer, mCounters);
 	}
+
+	public ~this()
+	{
+		// Everything left is freed while the counters it reports to are still here.
+		mBuffers.FreeAll();
+		mTracker.FreeAll();
+	}
+
+	private static void FreeBuffer(void* context, Object held)
+	{
+		let device = (NullDevice)Internal.UnsafeCastToObject(context);
+		let buffer = (NullBuffer)held;
+		device.mCounters.BufferFreed(buffer.Desc.Size);
+		delete buffer;
+	}
+
+	/// Everything submitted is complete: frees what no open recording can still use.
+	public void CollectRetired()
+	{
+		uint64[SubmissionTracker.cMaxQueues] completed = .();
+		for (int queue < SubmissionTracker.cMaxQueues)
+			completed[queue] = mTracker.LastSubmission(queue);
+		mTracker.Collect(completed);
+	}
+
+	/// How many destroyed buffers wait to be freed.
+	public int RetiredCount => mTracker.RetiredCount;
 
 	/// The turn its display presents at, as a phone's surface reports one held away from its
 	/// natural orientation (a test sets it): a swap chain asked to pre-rotate takes it, its images
@@ -75,13 +110,34 @@ class NullDevice : IDevice
 
 	// ---- creation ----
 
-	public Result<IBuffer> CreateBuffer(BufferDesc desc)
+	public Result<BufferHandle> CreateBuffer(BufferDesc desc)
 	{
 		let buffer = new NullBuffer();
 		buffer.Initialize(desc);
+		let handle = mBuffers.Add(buffer);
+		if (!handle.IsValid)
+		{
+			delete buffer;
+			return .Err;
+		}
 		mCounters.BufferMade(desc.Size);
-		return .Ok(buffer);
+		return .Ok(handle);
 	}
+
+	// ---- buffers ----
+
+	public BufferDesc* Describe(BufferHandle buffer)
+	{
+		let held = mBuffers.Get(buffer);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+
+	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+
+	/// Nothing to flush: the mapping is the buffer's own memory.
+	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
 	public Result<ITexture> CreateTexture(TextureDesc desc)
 	{
@@ -145,7 +201,7 @@ class NullDevice : IDevice
 	}
 
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
-		=> .Ok(new NullCommandPool(mCounters));
+		=> .Ok(new NullCommandPool(mCounters, mTracker));
 
 	public Result<IFence> CreateFence(uint64 initialValue)
 	{
@@ -173,12 +229,12 @@ class NullDevice : IDevice
 	// Each nulls the caller's handle as well as freeing, so a stale variable cannot be
 	// used again.
 
-	public void DestroyBuffer(ref IBuffer buffer)
+	/// Stale at once; freed as soon as no open recording began before it (submissions complete
+	/// as they are made).
+	public void DestroyBuffer(ref BufferHandle buffer)
 	{
-		if (buffer != null)
-			mCounters.BufferFreed(buffer.Desc.Size);
-		delete buffer;
-		buffer = null;
+		if (mBuffers.Retire(ref buffer))
+			CollectRetired();
 	}
 
 	public void DestroyTexture(ref ITexture texture)

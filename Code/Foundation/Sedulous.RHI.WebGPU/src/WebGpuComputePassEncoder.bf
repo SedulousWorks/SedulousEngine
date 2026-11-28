@@ -9,6 +9,8 @@ namespace Sedulous.RHI.WebGPU;
 /// A compute pass.
 sealed class WebGpuComputePassEncoder : IComputePassEncoder
 {
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	public ResourceTable<BufferTag, WebGpuBuffer> Buffers;
 	private WGPUComputePassEncoder mEncoder;
 	private PushConstantEmulator mPushConstants = new .() ~ delete _;
 	/// The device's counts, BORROWED, set by the command encoder; null counts nothing.
@@ -57,9 +59,9 @@ sealed class WebGpuComputePassEncoder : IComputePassEncoder
 		Counters?.Dispatches();
 	}
 
-	public void DispatchIndirect(IBuffer buffer, uint64 offset)
+	public void DispatchIndirect(BufferHandle buffer, uint64 offset)
 	{
-		let wgpuBuffer = buffer as WebGpuBuffer;
+		let wgpuBuffer = WebGpuBuffers.LookUp(Buffers, buffer);
 		if (wgpuBuffer == null)
 			return;
 

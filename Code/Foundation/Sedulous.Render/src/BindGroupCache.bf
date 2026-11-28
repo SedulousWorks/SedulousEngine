@@ -19,7 +19,7 @@ struct BindGroupInputs<TCount> where TCount : const int
 	public ITextureView[TCount] Views = default;
 	public uint64[TCount] Ids = default;
 	public uint64[TCount] Generations = default;
-	public IBuffer Buffer = null;
+	public BufferHandle Buffer = .Invalid;
 	public uint64 BufferGeneration = 0;
 
 	public this()
@@ -35,7 +35,7 @@ struct BindGroupInputs<TCount> where TCount : const int
 
 	/// The buffer a group binds that can change between frames. Two views of different scenes
 	/// take turns on one history texture, so a group built with another scene's sky must miss.
-	public void SetBuffer(IBuffer buffer, uint64 generation) mut
+	public void SetBuffer(BufferHandle buffer, uint64 generation) mut
 	{
 		Buffer = buffer;
 		BufferGeneration = generation;

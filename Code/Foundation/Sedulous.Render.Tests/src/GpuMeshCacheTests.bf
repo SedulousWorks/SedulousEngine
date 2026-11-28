@@ -33,8 +33,8 @@ class GpuMeshCacheTests
 		defer delete cube;
 
 		Test.Assert(cache.GetOrUpload(cube) case .Ok(let uploaded));
-		Test.Assert(uploaded.VertexBuffer != null);
-		Test.Assert(uploaded.IndexBuffer != null);
+		Test.Assert(uploaded.VertexBuffer.IsValid);
+		Test.Assert(uploaded.IndexBuffer.IsValid);
 		Test.Assert(uploaded.IndexCount == cube.IndexCount);
 		Test.Assert(cache.Size == 1);
 
@@ -185,7 +185,7 @@ class GpuMeshCacheTests
 		let cube = Primitives.Cube(1.0f);
 		defer delete cube;
 		Test.Assert(cache.GetOrUpload(cube) case .Ok(let uploaded));
-		Test.Assert(uploaded.DepthBuffer != null);
+		Test.Assert(uploaded.DepthBuffer.IsValid);
 
 		// Each vertex's position then uv, packed: 20 bytes, not the full 52.
 		let stream = scope List<uint8>();
@@ -217,7 +217,7 @@ class GpuMeshCacheTests
 		skinned.Indices.Resize(3);
 		skinned.Indices.AddTriangle(0, 1, 2);
 		Test.Assert(cache.GetOrUpload(skinned) case .Ok(let deformed));
-		Test.Assert(deformed.DepthBuffer == null);
-		Test.Assert(deformed.SkinBuffer != null);
+		Test.Assert(!deformed.DepthBuffer.IsValid);
+		Test.Assert(deformed.SkinBuffer.IsValid);
 	}
 }

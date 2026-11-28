@@ -142,16 +142,16 @@ class MaterialEffectTests
 
 		// Handed over for retirement with the uniform buffer, then gone from the system; it holds
 		// the instance's values, by the effect's offsets.
-		let detached = scope List<IBuffer>();
+		let detached = scope List<BufferHandle>();
 		fixture.System.DetachEffectBuffers(instance, detached);
 		Test.Assert(detached.Count == 1);
-		let written = (uint8*)detached[0].Map();
+		let written = (uint8*)fixture.Device.Map(detached[0]);
 		Test.Assert(written != null);
 		Test.Assert(Near(*(float*)(written + 0), 0.3f));
 		Test.Assert(Near(*(float*)(written + 4), 4.0f));
 		Test.Assert(Near(*(float*)(written + 8), 0.5f));
-		detached[0].Unmap();
-		let again = scope List<IBuffer>();
+		fixture.Device.Unmap(detached[0]);
+		let again = scope List<BufferHandle>();
 		fixture.System.DetachEffectBuffers(instance, again);
 		Test.Assert(again.IsEmpty);
 		var buffer = detached[0];

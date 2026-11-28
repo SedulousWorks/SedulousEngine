@@ -27,16 +27,16 @@ struct ResolvedDraw
 	/// A built in depth like program's cut-out (GpuCutoutPush), pushed when nought or above.
 	public float AlphaThreshold = -1.0f;
 
-	public IBuffer VertexBuffer0 = null;
+	public BufferHandle VertexBuffer0 = .Invalid;
 	public uint64 VertexOffset0 = 0;
 	/// The skinning stream, or the instance offsets.
-	public IBuffer VertexBuffer1 = null;
+	public BufferHandle VertexBuffer1 = .Invalid;
 	public uint64 VertexOffset1 = 0;
 	/// The instance offsets, where the skinning stream took the slot above.
-	public IBuffer VertexBuffer2 = null;
+	public BufferHandle VertexBuffer2 = .Invalid;
 	public uint64 VertexOffset2 = 0;
 
-	public IBuffer IndexBuffer = null;
+	public BufferHandle IndexBuffer = .Invalid;
 	public uint64 IndexOffset = 0;
 	public IndexFormat IndexFormat = .UInt32;
 	public uint32 IndexCount = 0;

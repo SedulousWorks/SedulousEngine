@@ -21,7 +21,7 @@ class GpuRetireQueue
 		public ITexture Texture;
 		public ITextureView View;
 		public IBindGroup BindGroup;
-		public IBuffer Buffer;
+		public BufferHandle Buffer;
 		public int32 FramesLeft;
 	}
 
@@ -37,9 +37,9 @@ class GpuRetireQueue
 		mAge = Max(framesInFlight, 1) + 1;
 	}
 
-	public void Retire(IBuffer buffer)
+	public void Retire(BufferHandle buffer)
 	{
-		if (buffer != null)
+		if (buffer.IsValid)
 			mEntries.Add(.() { Buffer = buffer, FramesLeft = mAge });
 	}
 
@@ -110,7 +110,7 @@ class GpuRetireQueue
 			mDevice.DestroyTexture(ref entry.Texture);
 		if (entry.BindGroup != null)
 			mDevice.DestroyBindGroup(ref entry.BindGroup);
-		if (entry.Buffer != null)
+		if (entry.Buffer.IsValid)
 			mDevice.DestroyBuffer(ref entry.Buffer);
 	}
 }

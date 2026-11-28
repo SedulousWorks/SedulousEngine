@@ -28,7 +28,7 @@ class WebGpuTransferTests
 		gpuDesc.Usage = .Storage | .CopySrc | .CopyDst;
 		gpuDesc.Memory = .GpuOnly;
 		var gpuBuffer = device.CreateBuffer(gpuDesc).GetValueOrDefault();
-		Test.Assert(gpuBuffer != null);
+		Test.Assert(gpuBuffer.IsValid);
 
 		uint8[64] pattern = .();
 		for (int i = 0; i < 64; i++)
@@ -62,7 +62,7 @@ class WebGpuTransferTests
 		readDesc.Usage = .CopyDst;
 		readDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var fence = device.CreateFence(0).GetValueOrDefault();
@@ -74,12 +74,12 @@ class WebGpuTransferTests
 		queue.Submit(.(&first[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		var bytes = (uint8*)readback.Map();
+		var bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 0);
 		Test.Assert(bytes[21] == (uint8)(21 * 3));
 		Test.Assert(bytes[63] == (uint8)(63 * 3));
-		readback.Unmap();
+		device.Unmap(readback);
 
 		var textureEncoder = pool.CreateEncoder().GetValueOrDefault();
 		BufferTextureCopyRegion region = .();
@@ -91,13 +91,13 @@ class WebGpuTransferTests
 		queue.Submit(.(&second[0], 1), fence, 2);
 		Test.Assert(fence.Wait(2, uint64.MaxValue));
 
-		bytes = (uint8*)readback.Map();
+		bytes = (uint8*)device.Map(readback);
 		Test.Assert(bytes != null);
 		Test.Assert(bytes[0] == 255, "the first texel byte");
 		Test.Assert(bytes[15] == (uint8)(255 - 15), "the last byte of row 0");
 		// Row 1 starts at bytesPerRow, not at 16: the copy PADS its rows.
 		Test.Assert(bytes[256 + 0] == (uint8)(255 - 16), "row 1 starts a stride in");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 
@@ -127,14 +127,14 @@ class WebGpuTransferTests
 		sourceDesc.Usage = .CopySrc | .CopyDst;
 		sourceDesc.Memory = .CpuToGpu;
 		var source = device.CreateBuffer(sourceDesc).GetValueOrDefault();
-		Test.Assert(source != null);
+		Test.Assert(source.IsValid);
 
 		var readbackDesc = BufferDesc();
 		readbackDesc.Size = 64;
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var fence = device.CreateFence(0).GetValueOrDefault();
@@ -145,9 +145,9 @@ class WebGpuTransferTests
 			if (frame > 1)
 			{
 				Test.Assert(fence.Wait(frame - 1, uint64.MaxValue));
-				let mapped = readback.Map();
+				let mapped = device.Map(readback);
 				Test.Assert(mapped != null);
-				readback.Unmap();
+				device.Unmap(readback);
 			}
 
 			var encoder = pool.CreateEncoder().GetValueOrDefault();

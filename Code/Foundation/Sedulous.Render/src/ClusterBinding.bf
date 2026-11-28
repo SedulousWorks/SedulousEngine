@@ -8,9 +8,9 @@ namespace Sedulous.Render;
 struct ClusterBinding
 {
 	/// Per cluster: where its light list starts, and how long it is.
-	public IBuffer Offsets = null;
+	public BufferHandle Offsets = .Invalid;
 	/// The flat list those index into.
-	public IBuffer LightIndices = null;
+	public BufferHandle LightIndices = .Invalid;
 
 	/// Bumped whenever this slot's buffers are REALLOCATED.
 	///
@@ -43,5 +43,5 @@ struct ClusterBinding
 
 	public this() {}
 
-	public bool Valid => (Offsets != null) && (LightIndices != null);
+	public bool Valid => (Offsets.IsValid) && (LightIndices.IsValid);
 }

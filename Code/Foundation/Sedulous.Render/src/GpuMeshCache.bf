@@ -283,7 +283,7 @@ class GpuMeshCache
 				.((uint8*)skinning.Ptr, skinning.Length * sizeof(VertexSkinning)));
 		}
 
-		if (gpuMesh.DepthBuffer != null)
+		if (gpuMesh.DepthBuffer.IsValid)
 			batch.WriteBuffer(gpuMesh.DepthBuffer, gpuMesh.DepthOffset, .(depthStream.Ptr, depthStream.Count));
 
 		batch.Submit().IgnoreError();

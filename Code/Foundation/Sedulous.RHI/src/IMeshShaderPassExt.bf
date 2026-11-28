@@ -16,11 +16,11 @@ interface IMeshShaderPassExt
 	void DrawMeshTasks(uint32 groupCountX, uint32 groupCountY = 1,
 		uint32 groupCountZ = 1);
 
-	void DrawMeshTasksIndirect(IBuffer buffer, uint64 offset,
+	void DrawMeshTasksIndirect(BufferHandle buffer, uint64 offset,
 		uint32 drawCount = 1, uint32 stride = 0);
 
 	/// Indirect, with the DRAW COUNT itself read from a buffer, so the GPU decides how many
 	/// dispatches happen and the CPU never learns the number.
-	void DrawMeshTasksIndirectCount(IBuffer buffer, uint64 offset,
-		IBuffer countBuffer, uint64 countOffset, uint32 maxDrawCount, uint32 stride);
+	void DrawMeshTasksIndirectCount(BufferHandle buffer, uint64 offset,
+		BufferHandle countBuffer, uint64 countOffset, uint32 maxDrawCount, uint32 stride);
 }

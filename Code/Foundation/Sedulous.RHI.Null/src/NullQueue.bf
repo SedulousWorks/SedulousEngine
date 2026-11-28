@@ -13,6 +13,11 @@ class NullQueue : IQueue
 {
 	private NullTransferBatch mTransferBatch = new .() ~ delete _;
 	private QueueType mQueueType = .Graphics;
+	/// The device's, BORROWED: a submission ends its command buffers' recordings there at this
+	/// queue's next value, which is complete at once, then the device frees what is safe.
+	private NullDevice mDevice;
+	private SubmissionTracker mTracker;
+	private int mSlot;
 
 	public QueueType QueueType => mQueueType;
 
@@ -23,11 +28,19 @@ class NullQueue : IQueue
 		mTransferBatch.Counters = counters;
 	}
 
-	public void Submit(Span<ICommandBuffer> commandBuffers) {}
+	public void Track(NullDevice device, SubmissionTracker tracker, int slot)
+	{
+		mDevice = device;
+		mTracker = tracker;
+		mSlot = slot;
+	}
+
+	public void Submit(Span<ICommandBuffer> commandBuffers) => Submitted(commandBuffers);
 
 	public void Submit(Span<ICommandBuffer> commandBuffers, IFence signalFence,
 		uint64 signalValue)
 	{
+		Submitted(commandBuffers);
 		if (let fence = signalFence as NullFence)
 			fence.Signal(signalValue);
 	}
@@ -37,8 +50,27 @@ class NullQueue : IQueue
 	public void Submit(Span<ICommandBuffer> commandBuffers, Span<IFence> waitFences,
 		Span<uint64> waitValues, IFence signalFence, uint64 signalValue)
 	{
+		Submitted(commandBuffers);
 		if (let fence = signalFence as NullFence)
 			fence.Signal(signalValue);
+	}
+
+	/// The submission completes as it is made (there is no GPU): its command buffers'
+	/// recordings end at this queue's next value, and what nothing can use any more is freed.
+	private void Submitted(Span<ICommandBuffer> commandBuffers)
+	{
+		if (mTracker == null)
+			return;
+		let value = mTracker.NextSubmission(mSlot);
+		for (let commandBuffer in commandBuffers)
+		{
+			if (let recorded = commandBuffer as NullCommandBuffer)
+			{
+				mTracker.End(recorded.Recording, mSlot, value);
+				recorded.Recording = 0;
+			}
+		}
+		mDevice.CollectRetired();
 	}
 
 	/// Nothing to order against a surface that does not exist: a frame is a fenced submit.

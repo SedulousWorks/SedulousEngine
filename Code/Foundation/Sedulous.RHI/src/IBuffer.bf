@@ -1,6 +1,9 @@
 namespace Sedulous.RHI;
 
-/// A GPU buffer: vertices, indices, uniforms, storage, whatever its usage declared.
+/// A backend's GPU buffer: vertices, indices, uniforms, storage, whatever its usage declared.
+///
+/// It lives in its device's table: everything outside the backend names it by BufferHandle and
+/// reaches it through the device (Describe, Map, Unmap, FlushRange), so no copy outlives it.
 interface IBuffer
 {
 	/// What it was created with, so a caller need not keep the descriptor alongside the

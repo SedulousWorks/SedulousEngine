@@ -93,10 +93,10 @@ class MultiDrawIndirectSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mIndirectBuffer = null;
-	private IBuffer mLineVertexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mIndirectBuffer = .Invalid;
+	private BufferHandle mLineVertexBuffer = .Invalid;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mFillPipeline = null;
 	private IRenderPipeline mLinePipeline = null;
@@ -299,10 +299,10 @@ class MultiDrawIndirectSample : SampleApp
 		if (mLinePipeline != null) mDevice.DestroyRenderPipeline(ref mLinePipeline);
 		if (mFillPipeline != null) mDevice.DestroyRenderPipeline(ref mFillPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mLineVertexBuffer != null) mDevice.DestroyBuffer(ref mLineVertexBuffer);
-		if (mIndirectBuffer != null) mDevice.DestroyBuffer(ref mIndirectBuffer);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mLineVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mLineVertexBuffer);
+		if (mIndirectBuffer.IsValid) mDevice.DestroyBuffer(ref mIndirectBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

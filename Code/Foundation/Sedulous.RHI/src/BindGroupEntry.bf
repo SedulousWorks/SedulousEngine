@@ -6,7 +6,7 @@ namespace Sedulous.RHI;
 /// assignment and the factories below say which kind was meant.
 struct BindGroupEntry
 {
-	public IBuffer Buffer = null;
+	public BufferHandle Buffer = .Invalid;
 	public uint64 BufferOffset = 0;
 	public uint64 BufferSize = 0;
 	public ITextureView TextureView = null;
@@ -15,7 +15,7 @@ struct BindGroupEntry
 
 	public this() {}
 
-	public static BindGroupEntry BufferEntry(IBuffer buffer, uint64 offset, uint64 size)
+	public static BindGroupEntry BufferEntry(BufferHandle buffer, uint64 offset, uint64 size)
 	{
 		var e = BindGroupEntry();
 		e.Buffer = buffer;

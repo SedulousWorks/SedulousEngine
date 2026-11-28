@@ -87,7 +87,7 @@ class ValidatedComputePassEncoder : IComputePassEncoder
 		mInner.Dispatch(x, y, z);
 	}
 
-	public void DispatchIndirect(IBuffer buffer, uint64 offset)
+	public void DispatchIndirect(BufferHandle buffer, uint64 offset)
 	{
 		if (Ended("DispatchIndirect"))
 			return;
@@ -96,7 +96,7 @@ class ValidatedComputePassEncoder : IComputePassEncoder
 			ValidationLog.Error("ComputePass.DispatchIndirect: no pipeline is bound");
 			return;
 		}
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("ComputePass.DispatchIndirect: buffer is null");
 			return;

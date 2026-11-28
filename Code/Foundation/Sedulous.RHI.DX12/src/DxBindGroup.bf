@@ -131,6 +131,8 @@ class DxSamplerTables
 /// ranges, rewritten in place, keeps its own.
 class DxBindGroup : IBindGroup
 {
+	/// The device's buffers, BORROWED: a handle is looked up as its descriptor is written.
+	public ResourceTable<BufferTag, DxBuffer> Buffers;
 	private ID3D12Device* mDevice = null; // NOT owned
 	private DxBindGroupLayout mLayout = null; // NOT owned
 	private DxGpuDescriptorHeap mCpuSrvHeap = null; // none owned, all the device's
@@ -344,7 +346,7 @@ class DxBindGroup : IBindGroup
 			{
 				// Bound as a root descriptor, so what is recorded is the ADDRESS rather than
 				// a descriptor written into a table.
-				if (let buf = e.Buffer as DxBuffer)
+				if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
 					mDynAddrs.Add(buf.GpuAddress + e.BufferOffset);
 				else
 					mDynAddrs.Add(0);
@@ -366,7 +368,7 @@ class DxBindGroup : IBindGroup
 		switch (r.Type)
 		{
 		case .UniformBuffer:
-			if (let buf = e.Buffer as DxBuffer)
+			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
 			{
 				D3D12_CONSTANT_BUFFER_VIEW_DESC cbv = .();
 				cbv.BufferLocation = buf.GpuAddress + e.BufferOffset;
@@ -376,7 +378,7 @@ class DxBindGroup : IBindGroup
 			}
 
 		case .StorageBufferReadOnly:
-			if (let buf = e.Buffer as DxBuffer)
+			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
 			{
 				let sz = (e.BufferSize > 0) ? e.BufferSize : buf.Desc.Size;
 
@@ -405,7 +407,7 @@ class DxBindGroup : IBindGroup
 			}
 
 		case .StorageBufferReadWrite:
-			if (let buf = e.Buffer as DxBuffer)
+			if (let buf = DxBuffers.LookUp(Buffers, e.Buffer))
 			{
 				let sz = (e.BufferSize > 0) ? e.BufferSize : buf.Desc.Size;
 

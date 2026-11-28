@@ -123,11 +123,11 @@ class TerrainHoledMeshCache
 					mesh.IndexCounts[lod] = 0;
 					continue;
 				}
-				let mapped = buffer.Map();
+				let mapped = device.Map(buffer);
 				if (mapped != null)
 				{
 					Internal.MemCpy(mapped, indices.Ptr, indices.Count * sizeof(uint32));
-					buffer.Unmap();
+					device.Unmap(buffer);
 				}
 				mesh.IndexBuffers[lod] = buffer;
 			}
@@ -148,7 +148,7 @@ class TerrainHoledMeshCache
 					mRetire.Retire(mesh.IndexBuffers[lod]);
 				else
 					device.DestroyBuffer(ref mesh.IndexBuffers[lod]);
-				mesh.IndexBuffers[lod] = null;
+				mesh.IndexBuffers[lod] = .Invalid;
 			}
 		}
 		entry.Meshes.Clear();

@@ -56,7 +56,7 @@ class TerrainRenderer : Renderer
 			mesh.IndexBuffer = holed.IndexBuffers[lod];
 			mesh.IndexCount = holed.IndexCounts[lod];
 			mesh.SurfaceIndexCount = holed.SurfaceIndexCounts[lod];
-			return (mesh.IndexBuffer != null) && (mesh.IndexCount != 0);
+			return (mesh.IndexBuffer.IsValid) && (mesh.IndexCount != 0);
 		}
 		// A holed chunk without its buffers, which a failed upload leaves, draws nothing.
 		return false;
@@ -64,7 +64,7 @@ class TerrainRenderer : Renderer
 
 	private struct LodMesh
 	{
-		public IBuffer IndexBuffer = null;
+		public BufferHandle IndexBuffer = .Invalid;
 		/// The surface plus the skirt walls.
 		public uint32 IndexCount = 0;
 		/// The surface prefix alone, which is the skirtless draw range.
@@ -152,7 +152,7 @@ class TerrainRenderer : Renderer
 	private IPipelineLayout mHolePipelineLayout = null;
 	private IPipelineLayout mHoleDepthPipelineLayout = null;
 
-	private IBuffer mGridVertexBuffer = null;
+	private BufferHandle mGridVertexBuffer = .Invalid;
 	private uint32 mGridVertexCount = 0;
 	private LodMesh[TerrainMesh.MaxChunkLod + 1] mLodMeshes = .();
 
@@ -206,7 +206,7 @@ class TerrainRenderer : Renderer
 	private ITexture mOpaqueMaskArrayTexture = null;
 	private ITextureView mOpaqueMaskArrayView = null;
 	/// One float, holding a tile scale of one.
-	private IBuffer mDummyTileBuffer = null;
+	private BufferHandle mDummyTileBuffer = .Invalid;
 
 	/// BORROWED: the render subsystem owns and ticks it.
 	private GpuRetireQueue mRetire = null;
@@ -425,7 +425,7 @@ class TerrainRenderer : Renderer
 				var mesh = mLodMeshes[lod];
 				if (!SelectChunkMesh(data, (uint32)draw.ChunkIndex, lod, ref mesh))
 					continue;
-				if ((mesh.IndexBuffer == null) || (mesh.IndexCount == 0))
+				if ((!mesh.IndexBuffer.IsValid) || (mesh.IndexCount == 0))
 					continue;
 
 				mFrameChunkAllocations++;
@@ -567,7 +567,7 @@ class TerrainRenderer : Renderer
 				var mesh = mLodMeshes[lod];
 				if (!SelectChunkMesh(data, (uint32)draw.ChunkIndex, lod, ref mesh))
 					continue;
-				if ((mesh.IndexBuffer == null) || (mesh.SurfaceIndexCount == 0))
+				if ((!mesh.IndexBuffer.IsValid) || (mesh.SurfaceIndexCount == 0))
 					continue;
 
 				mFrameChunkAllocations++;
@@ -774,7 +774,7 @@ class TerrainRenderer : Renderer
 		if (bindGroup != null)
 			BindGroups.Retire(mDevice, mRetire, ref bindGroup);
 
-		if ((mViewRing.Buffer == null) || (shadowView == null))
+		if ((!mViewRing.Buffer.IsValid) || (shadowView == null))
 			return null;
 
 		var entries = BindGroupEntry[3](
@@ -805,7 +805,7 @@ class TerrainRenderer : Renderer
 		if (mChunkBindGroup != null)
 			BindGroups.Retire(mDevice, mRetire, ref mChunkBindGroup);
 
-		if (mChunkRing.Buffer == null)
+		if (!mChunkRing.Buffer.IsValid)
 			return null;
 
 		var entry = BindGroupEntry.BufferEntry(mChunkRing.Buffer, 0, cChunkSlotSize);
@@ -896,8 +896,8 @@ class TerrainRenderer : Renderer
 		let weight = (data.WeightView != null) ? data.WeightView : mZeroWeightView;
 		let @base = (data.BaseAlbedoView != null) ? data.BaseAlbedoView : mWhiteView;
 		let palette = (data.PaletteArrayView != null) ? data.PaletteArrayView : mWhiteArrayView;
-		let tiles = (data.TileScaleBuffer != null) ? data.TileScaleBuffer : mDummyTileBuffer;
-		let tileGeneration = (data.TileScaleBuffer != null) ? data.TileScaleGeneration : 0;
+		let tiles = (data.TileScaleBuffer.IsValid) ? data.TileScaleBuffer : mDummyTileBuffer;
+		let tileGeneration = (data.TileScaleBuffer.IsValid) ? data.TileScaleGeneration : 0;
 
 		let baseNormal = (data.BaseNormalView != null) ? data.BaseNormalView : mFlatNormalView;
 		let normalArray = (data.NormalArrayView != null)
@@ -929,7 +929,7 @@ class TerrainRenderer : Renderer
 			mMaterialBindGroups.Remove(key);
 		}
 
-		let tilesSize = (data.TileScaleBuffer != null)
+		let tilesSize = (data.TileScaleBuffer.IsValid)
 			? ((uint64)data.PaletteCount * sizeof(float))
 			: (uint64)sizeof(float);
 
@@ -1351,11 +1351,11 @@ class TerrainRenderer : Renderer
 			return .Err;
 		mGridVertexBuffer = vertexBuffer;
 
-		let mappedVertices = mGridVertexBuffer.Map();
+		let mappedVertices = mDevice.Map(mGridVertexBuffer);
 		if (mappedVertices != null)
 		{
 			Internal.MemCpy(mappedVertices, vertices.Ptr, vertices.Count * sizeof(Float3));
-			mGridVertexBuffer.Unmap();
+			mDevice.Unmap(mGridVertexBuffer);
 		}
 
 		// One index buffer per level, each a stride of two to the level over the shared grid.
@@ -1379,11 +1379,11 @@ class TerrainRenderer : Renderer
 				return .Err;
 			mesh.IndexBuffer = indexBuffer;
 
-			let mappedIndices = mesh.IndexBuffer.Map();
+			let mappedIndices = mDevice.Map(mesh.IndexBuffer);
 			if (mappedIndices != null)
 			{
 				Internal.MemCpy(mappedIndices, indices.Ptr, indices.Count * sizeof(uint32));
-				mesh.IndexBuffer.Unmap();
+				mDevice.Unmap(mesh.IndexBuffer);
 			}
 		}
 
@@ -1501,12 +1501,12 @@ class TerrainRenderer : Renderer
 			return .Err;
 		mDummyTileBuffer = buffer;
 
-		let mapped = mDummyTileBuffer.Map();
+		let mapped = mDevice.Map(mDummyTileBuffer);
 		if (mapped != null)
 		{
 			float one = 1.0f;
 			Internal.MemCpy(mapped, &one, sizeof(float));
-			mDummyTileBuffer.Unmap();
+			mDevice.Unmap(mDummyTileBuffer);
 		}
 
 		return .Ok;
@@ -1639,10 +1639,10 @@ class TerrainRenderer : Renderer
 
 		for (int i < mLodMeshes.Count)
 		{
-			if (mLodMeshes[i].IndexBuffer != null)
+			if (mLodMeshes[i].IndexBuffer.IsValid)
 				mDevice.DestroyBuffer(ref mLodMeshes[i].IndexBuffer);
 		}
-		if (mGridVertexBuffer != null)
+		if (mGridVertexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mGridVertexBuffer);
 
 		if (mDummyShadowView != null)
@@ -1665,7 +1665,7 @@ class TerrainRenderer : Renderer
 		DestroyFallback(ref mMidHeightArrayTexture, ref mMidHeightArrayView);
 		DestroyFallback(ref mOpaqueMaskArrayTexture, ref mOpaqueMaskArrayView);
 
-		if (mDummyTileBuffer != null)
+		if (mDummyTileBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyTileBuffer);
 		if (mAlbedoSampler != null)
 			mDevice.DestroySampler(ref mAlbedoSampler);

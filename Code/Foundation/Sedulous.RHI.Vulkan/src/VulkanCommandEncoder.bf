@@ -18,6 +18,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	private VulkanRayTracingPipeline mRayTracingPipeline;
 	/// The device's counts, BORROWED; null counts nothing.
 	private DeviceCounterBlock mCounters;
+	/// The device's buffers, BORROWED: a handle is looked up as it is recorded.
+	private ResourceTable<BufferTag, VulkanBuffer> mBuffers;
+	/// Begun by the pool at CreateEncoder; handed to the command buffer at Finish.
+	public SubmissionTracker.Recording Recording;
 
 	public this(VkCommandBuffer commandBuffer, VkDevice device, VulkanCommandPool pool)
 	{
@@ -27,8 +31,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mRenderPass = new VulkanRenderPassEncoder(commandBuffer, device);
 		mComputePass = new VulkanComputePassEncoder(commandBuffer);
 		mCounters = (pool?.Owner != null) ? pool.Owner.CounterBlock : null;
+		mBuffers = pool?.Owner?.Buffers;
 		mRenderPass.Counters = mCounters;
 		mComputePass.Counters = mCounters;
+		mRenderPass.Buffers = mBuffers;
+		mComputePass.Buffers = mBuffers;
 	}
 
 	public VkCommandBuffer Handle => mCommandBuffer;
@@ -220,7 +227,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			// Not a queue transfer, which is a separate concern the RHI does not express.
 			bufferBarriers[i].srcQueueFamilyIndex = VulkanNative.VK_QUEUE_FAMILY_IGNORED;
 			bufferBarriers[i].dstQueueFamilyIndex = VulkanNative.VK_QUEUE_FAMILY_IGNORED;
-			if (let buffer = barrier.Buffer as VulkanBuffer)
+			if (let buffer = VulkanBuffers.LookUp(mBuffers, barrier.Buffer))
 				bufferBarriers[i].buffer = buffer.Handle;
 			bufferBarriers[i].offset = barrier.Offset;
 			bufferBarriers[i].size = (barrier.Size == uint64.MaxValue)
@@ -304,11 +311,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		VulkanNative.vkCmdPipelineBarrier2(mCommandBuffer, &dependency);
 	}
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size)
 	{
-		let source = src as VulkanBuffer;
-		let destination = dst as VulkanBuffer;
+		let source = VulkanBuffers.LookUp(mBuffers, src);
+		let destination = VulkanBuffers.LookUp(mBuffers, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -316,9 +323,9 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		VulkanNative.vkCmdCopyBuffer(mCommandBuffer, source.Handle, destination.Handle, 1, &region);
 	}
 
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region)
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region)
 	{
-		let source = src as VulkanBuffer;
+		let source = VulkanBuffers.LookUp(mBuffers, src);
 		let destination = dst as VulkanTexture;
 		if ((source == null) || (destination == null))
 			return;
@@ -328,10 +335,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 	}
 
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region)
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region)
 	{
 		let source = src as VulkanTexture;
-		let destination = dst as VulkanBuffer;
+		let destination = VulkanBuffers.LookUp(mBuffers, dst);
 		if ((source == null) || (destination == null))
 			return;
 
@@ -634,11 +641,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	/// Copies results into a buffer, WAITING for them: without that the destination holds
 	/// whatever was there when the copy ran. One result per query, as wide as its kind
 	/// (IDevice.QueryResultSize): a statistics query carries all six of its counters.
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
 		let query = querySet as VulkanQuerySet;
-		let destination = dst as VulkanBuffer;
+		let destination = VulkanBuffers.LookUp(mBuffers, dst);
 		if ((query == null) || (destination == null))
 			return;
 
@@ -696,6 +703,8 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			return null;
 
 		mFinished = new VulkanCommandBuffer(mCommandBuffer);
+		mFinished.Recording = Recording;
+		Recording = 0;
 		mPool.TrackCommandBuffer(mFinished);
 		return mFinished;
 	}
@@ -725,12 +734,12 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return result;
 	}
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
+	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
 		let accelStruct = dst as VulkanAccelStruct;
-		let scratch = scratchBuffer as VulkanBuffer;
+		let scratch = VulkanBuffers.LookUp(mBuffers, scratchBuffer);
 		if ((accelStruct == null) || (scratch == null))
 			return;
 
@@ -744,7 +753,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let triangle in triangles)
 		{
-			let vertexBuffer = triangle.VertexBuffer as VulkanBuffer;
+			let vertexBuffer = VulkanBuffers.LookUp(mBuffers, triangle.VertexBuffer);
 			// A geometry with no vertices is SKIPPED rather than built empty, which keeps
 			// the caller from having to filter its own list.
 			if (vertexBuffer == null)
@@ -758,7 +767,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			// The highest INDEX, not the count, which is what bounds the driver's reads.
 			data.maxVertex = triangle.VertexCount - 1;
 
-			if (let indexBuffer = triangle.IndexBuffer as VulkanBuffer)
+			if (let indexBuffer = VulkanBuffers.LookUp(mBuffers, triangle.IndexBuffer))
 			{
 				data.indexType = VulkanConversions.ToVkIndexType(triangle.IndexFormat);
 				data.indexData.deviceAddress = GetBufferDeviceAddress(indexBuffer)
@@ -769,7 +778,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 				data.indexType = .VK_INDEX_TYPE_NONE_KHR;
 			}
 
-			if (let transformBuffer = triangle.TransformBuffer as VulkanBuffer)
+			if (let transformBuffer = VulkanBuffers.LookUp(mBuffers, triangle.TransformBuffer))
 			{
 				data.transformData.deviceAddress = GetBufferDeviceAddress(transformBuffer)
 					+ triangle.TransformOffset;
@@ -783,7 +792,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			ranges[count] = .();
 			// Indexed geometry counts its INDICES, not its vertices, since the vertex
 			// buffer is then shared between triangles.
-			ranges[count].primitiveCount = (triangle.IndexBuffer != null)
+			ranges[count].primitiveCount = triangle.IndexBuffer.IsValid
 				? triangle.IndexCount / 3
 				: triangle.VertexCount / 3;
 			count++;
@@ -791,7 +800,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		for (let aabb in aabbs)
 		{
-			let aabbBuffer = aabb.AabbBuffer as VulkanBuffer;
+			let aabbBuffer = VulkanBuffers.LookUp(mBuffers, aabb.AabbBuffer);
 			if (aabbBuffer == null)
 				continue;
 
@@ -827,13 +836,13 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			&rangePointer);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, IBuffer scratchBuffer,
-		uint64 scratchOffset, IBuffer instanceBuffer, uint64 instanceOffset,
+	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount)
 	{
 		let accelStruct = dst as VulkanAccelStruct;
-		let scratch = scratchBuffer as VulkanBuffer;
-		let instances = instanceBuffer as VulkanBuffer;
+		let scratch = VulkanBuffers.LookUp(mBuffers, scratchBuffer);
+		let instances = VulkanBuffers.LookUp(mBuffers, instanceBuffer);
 		if ((accelStruct == null) || (scratch == null) || (instances == null))
 			return;
 
@@ -900,13 +909,13 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			VulkanConversions.ToVkShaderStageFlags(stages), offset, size, data);
 	}
 
-	public void TraceRays(IBuffer raygenSBT, uint64 raygenOffset, uint64 raygenStride,
-		IBuffer missSBT, uint64 missOffset, uint64 missStride,
-		IBuffer hitSBT, uint64 hitOffset, uint64 hitStride,
+	public void TraceRays(BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
+		BufferHandle missSBT, uint64 missOffset, uint64 missStride,
+		BufferHandle hitSBT, uint64 hitOffset, uint64 hitStride,
 		uint32 width, uint32 height, uint32 depth)
 	{
 		mCounters?.Dispatches(); // a trace counts as a dispatch
-		let raygen = raygenSBT as VulkanBuffer;
+		let raygen = VulkanBuffers.LookUp(mBuffers, raygenSBT);
 		// The raygen table is the only one a trace cannot do without.
 		if (raygen == null)
 			return;
@@ -919,7 +928,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		raygenRegion.size = raygenStride;
 
 		VkStridedDeviceAddressRegionKHR missRegion = .();
-		if (let miss = missSBT as VulkanBuffer)
+		if (let miss = VulkanBuffers.LookUp(mBuffers, missSBT))
 		{
 			missRegion.deviceAddress = GetBufferDeviceAddress(miss) + missOffset;
 			missRegion.stride = missStride;
@@ -927,7 +936,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		}
 
 		VkStridedDeviceAddressRegionKHR hitRegion = .();
-		if (let hit = hitSBT as VulkanBuffer)
+		if (let hit = VulkanBuffers.LookUp(mBuffers, hitSBT))
 		{
 			hitRegion.deviceAddress = GetBufferDeviceAddress(hit) + hitOffset;
 			hitRegion.stride = hitStride;

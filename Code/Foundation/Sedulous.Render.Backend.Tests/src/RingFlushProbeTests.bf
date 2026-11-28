@@ -71,7 +71,7 @@ class RingFlushProbeTests
 		let ring = scope DynamicUniformRing(device, 2, 256, .Uniform | .CopyDst, "probe.ring");
 		Test.Assert(ring.Reserve(1024));
 
-		let buffer = (WebGpuBuffer)ring.Buffer;
+		let buffer = ((WebGpuDevice)device).BufferOf(ring.Buffer);
 		Test.Assert(buffer != null);
 
 		// Ten idle frames: nothing maps, so nothing uploads.

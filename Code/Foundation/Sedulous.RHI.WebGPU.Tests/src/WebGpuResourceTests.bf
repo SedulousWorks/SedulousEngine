@@ -24,12 +24,12 @@ class WebGpuResourceTests
 		desc.Usage = .Uniform | .CopyDst;
 		desc.Memory = .CpuToGpu;
 		var buffer = device.CreateBuffer(desc).GetValueOrDefault();
-		Test.Assert(buffer != null);
+		Test.Assert(buffer.IsValid);
 
-		let mapped = buffer.Map();
+		let mapped = device.Map(buffer);
 		Test.Assert(mapped != null, "Map hands out the CPU shadow");
 		Internal.MemSet(mapped, 0xAB, 256);
-		buffer.Unmap(); // a queue ordered upload; a bad one would log GPU validation
+		device.Unmap(buffer); // a queue ordered upload; a bad one would log GPU validation
 
 		device.WaitIdle();
 		Test.Assert(!device.IsLost());
@@ -40,8 +40,8 @@ class WebGpuResourceTests
 		gpuOnly.Usage = .Storage;
 		gpuOnly.Memory = .GpuOnly;
 		var deviceLocal = device.CreateBuffer(gpuOnly).GetValueOrDefault();
-		Test.Assert(deviceLocal != null);
-		Test.Assert(deviceLocal.Map() == null, "a GpuOnly buffer has no host view");
+		Test.Assert(deviceLocal.IsValid);
+		Test.Assert(device.Map(deviceLocal) == null, "a GpuOnly buffer has no host view");
 
 		device.DestroyBuffer(ref deviceLocal);
 		device.DestroyBuffer(ref buffer);

@@ -100,7 +100,7 @@ class ViewUniformRing
 
 	public void EndFrame() => mRing.EndFrame();
 
-	public IBuffer Buffer => mRing.Buffer;
+	public BufferHandle Buffer => mRing.Buffer;
 	/// Bumps on growth.
 	public uint32 Generation => mRing.Generation;
 	public uint32 SlotsPerFrame => mRing.SlotsPerFrame;

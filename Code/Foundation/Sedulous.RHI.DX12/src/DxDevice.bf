@@ -33,6 +33,45 @@ class DxDevice : IDevice
 	private DxAdapter mAdapter = null; // NOT owned, the adapter outlives its devices
 	/// What its encoders recorded and its resources hold (IDevice.Counters).
 	private DeviceCounterBlock mCounters = new .() ~ delete _;
+	/// When a destroyed resource may go: its queues report their submissions and their pools
+	/// their recordings.
+	private SubmissionTracker mTracker = new .() ~ delete _;
+	/// Its buffers by handle. Encoders, bind groups and transfer batches look a handle up here as
+	/// they record; a stale handle answers null.
+	private ResourceTable<BufferTag, DxBuffer> mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this)) ~ delete _;
+
+	public SubmissionTracker Tracker => mTracker;
+	public ResourceTable<BufferTag, DxBuffer> Buffers => mBuffers;
+
+	private static void FreeBuffer(void* context, Object held)
+	{
+		let device = (DxDevice)Internal.UnsafeCastToObject(context);
+		let buffer = (DxBuffer)held;
+		device.mCounters.BufferFreed(buffer.Desc.Size);
+		buffer.Cleanup();
+		delete buffer;
+	}
+
+	/// Frees the retired resources no recording and no queue can still use. After each submit,
+	/// each destroy and each idle.
+	public void CollectRetired()
+	{
+		uint64[SubmissionTracker.cMaxQueues] completed = .();
+		for (int queue < SubmissionTracker.cMaxQueues)
+			completed[queue] = uint64.MaxValue; // a slot no queue took holds nothing back
+		void Read(List<DxQueue> queues)
+		{
+			for (let queue in queues)
+			{
+				if (queue.Timeline.IsValid)
+					completed[queue.Timeline.Slot] = queue.Timeline.Completed;
+			}
+		}
+		Read(mGraphicsQueues);
+		Read(mComputeQueues);
+		Read(mTransferQueues);
+		mTracker.Collect(completed);
+	}
 
 	private DeviceFeatures mFeatures = .();
 	private uint32 mShaderGroupHandleSize = 0;
@@ -268,6 +307,7 @@ class DxDevice : IDevice
 		// A natural point to empty the queue: the GPU is idle, so whatever it was going to
 		// complain about it has complained about by now.
 		DrainDebugMessages();
+		CollectRetired();
 	}
 
 	/// Report and clear whatever the debug layer has stored.
@@ -314,6 +354,9 @@ class DxDevice : IDevice
 	public void Destroy()
 	{
 		WaitIdle();
+		// Freed while the D3D12 device still lives: the device is idle and going.
+		mBuffers.FreeAll();
+		mTracker.FreeAll();
 
 		for (let q in mGraphicsQueues) q.Cleanup();
 		for (let q in mComputeQueues) q.Cleanup();
@@ -388,7 +431,7 @@ class DxDevice : IDevice
 	// through the matching Destroy, which is what the Vulkan device does too.
 	// ==================================================================
 
-	public Result<IBuffer> CreateBuffer(BufferDesc desc)
+	public Result<BufferHandle> CreateBuffer(BufferDesc desc)
 	{
 		let b = new DxBuffer();
 		if (b.Initialize(mDevice, desc) case .Err)
@@ -396,10 +439,30 @@ class DxDevice : IDevice
 			delete b;
 			return .Err;
 		}
+		let handle = mBuffers.Add(b);
+		if (!handle.IsValid)
+		{
+			b.Cleanup();
+			delete b;
+			return .Err;
+		}
 		SetDebugName((ID3D12Object*)b.Handle, desc.Label);
 		mCounters.BufferMade(desc.Size);
-		return .Ok(b);
+		return .Ok(handle);
 	}
+
+	public BufferDesc* Describe(BufferHandle buffer)
+	{
+		let held = mBuffers.Get(buffer);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+
+	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+
+	/// Nothing to flush: an upload heap's memory is coherent.
+	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) {}
 
 	public Result<ITexture> CreateTexture(TextureDesc desc)
 	{
@@ -469,6 +532,7 @@ class DxDevice : IDevice
 	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
 	{
 		let g = new DxBindGroup();
+		g.Buffers = mBuffers;
 		if (g.Initialize(mDevice, desc, mCpuSrvHeap, mCpuSamplerHeap, mGpuSamplerHeap, mSamplerTables) case .Err)
 		{
 			delete g;
@@ -669,15 +733,12 @@ class DxDevice : IDevice
 	// Resource destruction. Cleanup gives up the native handles, then the object goes.
 	// ==================================================================
 
-	public void DestroyBuffer(ref IBuffer buffer)
+	/// Stale at once; freed when no recording begun before it is open and the submissions that
+	/// could use it have completed.
+	public void DestroyBuffer(ref BufferHandle buffer)
 	{
-		if (let r = buffer as DxBuffer)
-		{
-			mCounters.BufferFreed(r.Desc.Size);
-			r.Cleanup();
-			delete r;
-		}
-		buffer = null;
+		if (mBuffers.Retire(ref buffer))
+			CollectRetired();
 	}
 
 	public void DestroyTexture(ref ITexture texture)

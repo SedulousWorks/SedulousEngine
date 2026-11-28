@@ -14,7 +14,7 @@ namespace Sedulous.Engine.Terrain;
 struct HoledChunkMesh
 {
 	public uint32 ChunkIndex = 0;
-	public IBuffer[TerrainMesh.MaxChunkLod + 1] IndexBuffers = .();
+	public BufferHandle[TerrainMesh.MaxChunkLod + 1] IndexBuffers = .();
 	public uint32[TerrainMesh.MaxChunkLod + 1] IndexCounts = .();
 	public uint32[TerrainMesh.MaxChunkLod + 1] SurfaceIndexCounts = .();
 

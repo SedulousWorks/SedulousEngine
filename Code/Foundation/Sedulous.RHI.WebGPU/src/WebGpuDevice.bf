@@ -24,6 +24,22 @@ sealed class WebGpuDevice : IDevice
 	private WebGpuBufferRegistry mBufferRegistry = new .() ~ delete _;
 	/// What its encoders recorded and its resources hold (IDevice.Counters).
 	private DeviceCounterBlock mCounters = new .() ~ delete _;
+	/// The tracker its buffer table retires through. No recordings are registered: what an
+	/// encoder recorded and what a submission uses hold their own references, so a destroyed
+	/// buffer is freed at once (see DestroyBuffer).
+	private SubmissionTracker mTracker = new .() ~ delete _;
+	/// Its buffers by handle; encoders, bind groups and transfer batches look their handles up
+	/// in it as they record.
+	private ResourceTable<BufferTag, WebGpuBuffer> mBuffers ~ delete _;
+
+	private static void FreeBuffer(void* context, Object held)
+	{
+		let device = (WebGpuDevice)Internal.UnsafeCastToObject(context);
+		let buffer = (WebGpuBuffer)held;
+		device.mBufferRegistry.Remove(buffer);
+		device.mCounters.BufferFreed(buffer.Desc.Size);
+		delete buffer;
+	}
 
 	// ONE WebGPU queue, three RHI typed views of it. See WebGpuQueue.
 	private WebGpuQueue mGraphicsQueue = new .() ~ delete _;
@@ -49,6 +65,7 @@ sealed class WebGpuDevice : IDevice
 		mInstance = instance;
 		mAdapter = adapter;
 		mDevice = device;
+		mBuffers = new .(mTracker, => FreeBuffer, Internal.UnsafeCastToPtr(this));
 
 		let queue = wgpuDeviceGetQueue(mDevice);
 		mGraphicsQueue.Initialize(instance, device, queue, .Graphics, mBufferRegistry);
@@ -57,6 +74,9 @@ sealed class WebGpuDevice : IDevice
 		mGraphicsQueue.Counters = mCounters;
 		mComputeQueue.Counters = mCounters;
 		mTransferQueue.Counters = mCounters;
+		mGraphicsQueue.Buffers = mBuffers;
+		mComputeQueue.Buffers = mBuffers;
+		mTransferQueue.Buffers = mBuffers;
 		mBlitHelper.Initialize(device);
 
 		// DEBUG: force the FULL browser shader path on desktop wgpu-native - WGSL text AND
@@ -261,7 +281,7 @@ sealed class WebGpuDevice : IDevice
 	}
 
 	// ---- creation ----
-	public Result<IBuffer> CreateBuffer(BufferDesc desc)
+	public Result<BufferHandle> CreateBuffer(BufferDesc desc)
 	{
 		let buffer = new WebGpuBuffer();
 		if (buffer.Initialize(mInstance, mDevice, mGraphicsQueue.Handle, desc) case .Err)
@@ -269,11 +289,35 @@ sealed class WebGpuDevice : IDevice
 			delete buffer;
 			return .Err;
 		}
+		let handle = mBuffers.Add(buffer);
+		if (!handle.IsValid)
+		{
+			delete buffer;
+			return .Err;
+		}
 
 		mBufferRegistry.Add(buffer);
 		mCounters.BufferMade(desc.Size);
-		return .Ok(buffer);
+		return .Ok(handle);
 	}
+
+	// ---- buffers ----
+
+	/// The backend's own buffer a handle names, or null: for tests that read its state (its
+	/// shadow's uploads).
+	public WebGpuBuffer BufferOf(BufferHandle buffer) => mBuffers.Get(buffer);
+
+	public BufferDesc* Describe(BufferHandle buffer)
+	{
+		let held = mBuffers.Get(buffer);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public void* Map(BufferHandle buffer) => mBuffers.Get(buffer)?.Map();
+
+	public void Unmap(BufferHandle buffer) => mBuffers.Get(buffer)?.Unmap();
+
+	public void FlushRange(BufferHandle buffer, uint64 offset, uint64 size) => mBuffers.Get(buffer)?.FlushRange(offset, size);
 
 	public Result<ITexture> CreateTexture(TextureDesc desc)
 	{
@@ -343,6 +387,7 @@ sealed class WebGpuDevice : IDevice
 	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
 	{
 		let group = new WebGpuBindGroup();
+		group.Buffers = mBuffers;
 		if (group.Initialize(mDevice, desc) case .Err)
 		{
 			delete group;
@@ -410,6 +455,7 @@ sealed class WebGpuDevice : IDevice
 		let pool = new WebGpuCommandPool();
 		pool.Initialize(mDevice, mBlitHelper);
 		pool.Counters = mCounters;
+		pool.Buffers = mBuffers;
 		return .Ok(pool);
 	}
 
@@ -449,16 +495,13 @@ sealed class WebGpuDevice : IDevice
 	// ---- destruction ----
 	//
 	// Every path tolerates the null a failed creation handed out.
-	public void DestroyBuffer(ref IBuffer x)
+	/// WebGPU frees by releasing a reference: what an encoder recorded and what a submission
+	/// uses hold their own, so a destroyed buffer goes at once, nothing recorded or submitted
+	/// losing it.
+	public void DestroyBuffer(ref BufferHandle x)
 	{
-		if (let resource = x as WebGpuBuffer)
-		{
-			mBufferRegistry.Remove(resource);
-			mCounters.BufferFreed(resource.Desc.Size);
-			delete resource;
-		}
-
-		x = null;
+		if (mBuffers.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
 	public void DestroyTexture(ref ITexture x)
@@ -609,6 +652,10 @@ sealed class WebGpuDevice : IDevice
 			return;
 
 		mDestroyed = true;
+
+		// Freed while the WebGPU device still lives.
+		mBuffers.FreeAll();
+		mTracker.FreeAll();
 
 		mBlitHelper.Release();
 		wgpuQueueRelease(mGraphicsQueue.Handle);

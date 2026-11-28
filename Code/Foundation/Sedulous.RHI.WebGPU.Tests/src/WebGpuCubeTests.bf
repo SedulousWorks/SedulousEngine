@@ -154,11 +154,11 @@ class WebGpuCubeTests
 		queue.Submit(.(&submitted[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		let pixel = (uint8*)readback.Map();
+		let pixel = (uint8*)device.Map(readback);
 		Test.Assert(pixel != null);
 		// Direction +X is face 0, whose red is 1/8, which quantises to 32.
 		Test.Assert(pixel[0] == 32, "the +X face came back, not another one");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 

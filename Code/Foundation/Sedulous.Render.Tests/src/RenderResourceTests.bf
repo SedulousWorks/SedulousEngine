@@ -22,7 +22,7 @@ class RenderResourceTests
 			Device = Backend.EnumerateAdapters()[0].CreateDevice(.()).Value;
 		}
 
-		public IBuffer MakeBuffer(uint64 size = 256) =>
+		public BufferHandle MakeBuffer(uint64 size = 256) =>
 			Device.CreateBuffer(.() { Label = "RenderResourceTests.Harness.MakeBuffer", Size = size, Usage = .Uniform | .CopyDst }).Value;
 	}
 
@@ -135,7 +135,7 @@ class RenderResourceTests
 		let queue = scope GpuRetireQueue();
 		queue.Initialize(null, 2);
 
-		queue.Retire((IBuffer)null);
+		queue.Retire(BufferHandle.Invalid);
 		queue.Retire((ITexture)null);
 		queue.Retire((ITextureView)null);
 		queue.Retire((IBindGroup)null);

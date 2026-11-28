@@ -17,7 +17,7 @@ class GpuBufferPool
 {
 	private struct Chunk
 	{
-		public IBuffer Buffer;
+		public BufferHandle Buffer;
 		public uint64 Used;
 		public uint64 Size;
 	}
@@ -25,7 +25,7 @@ class GpuBufferPool
 	/// A range given back and waiting to be reused.
 	private struct Range
 	{
-		public IBuffer Buffer;
+		public BufferHandle Buffer;
 		public uint64 Offset;
 		public uint64 Size;
 	}
@@ -157,7 +157,7 @@ class GpuBufferPool
 		mFree.Clear();
 		for (var chunk in ref mChunks)
 		{
-			if (chunk.Buffer != null)
+			if (chunk.Buffer.IsValid)
 				mDevice.DestroyBuffer(ref chunk.Buffer);
 		}
 		mChunks.Clear();

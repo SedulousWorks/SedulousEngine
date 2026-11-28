@@ -49,7 +49,7 @@ class TerrainProbeConfig
 
 	/// The tangent frame follows THIS.
 	public Float4x4 ChunkToWorld = Float4x4.Identity();
-	public IBuffer TileScaleBuffer = null;
+	public BufferHandle TileScaleBuffer = .Invalid;
 	public uint64 TileScaleGeneration = 0;
 	public uint32 PaletteCount = 0;
 }

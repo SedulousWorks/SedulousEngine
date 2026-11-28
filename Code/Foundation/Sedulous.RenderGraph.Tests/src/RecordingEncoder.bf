@@ -47,10 +47,10 @@ class RecordingEncoder : ICommandEncoder
 	public IComputePassEncoder BeginComputePass(StringView label) => null;
 	public IRenderBundleEncoder CreateRenderBundleEncoder(RenderBundleDesc desc) => null;
 
-	public void CopyBufferToBuffer(IBuffer src, uint64 srcOffset, IBuffer dst, uint64 dstOffset,
+	public void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
 		uint64 size) {}
-	public void CopyBufferToTexture(IBuffer src, ITexture dst, BufferTextureCopyRegion region) {}
-	public void CopyTextureToBuffer(ITexture src, IBuffer dst, BufferTextureCopyRegion region) {}
+	public void CopyBufferToTexture(BufferHandle src, ITexture dst, BufferTextureCopyRegion region) {}
+	public void CopyTextureToBuffer(ITexture src, BufferHandle dst, BufferTextureCopyRegion region) {}
 	public void CopyTextureToTexture(ITexture src, ITexture dst, TextureCopyRegion region) {}
 	public void Blit(ITexture src, ITexture dst) {}
 	public void GenerateMipmaps(ITexture texture) {}
@@ -60,7 +60,7 @@ class RecordingEncoder : ICommandEncoder
 	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}
 	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
 	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, IBuffer dst,
+	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset) {}
 
 	public void BeginDebugLabel(StringView label, float r, float g, float b, float a) {}

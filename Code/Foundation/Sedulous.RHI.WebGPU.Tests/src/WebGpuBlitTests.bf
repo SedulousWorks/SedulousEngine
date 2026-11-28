@@ -57,7 +57,7 @@ class WebGpuBlitTests
 		readbackDesc.Usage = .CopyDst;
 		readbackDesc.Memory = .GpuToCpu;
 		var readback = device.CreateBuffer(readbackDesc).GetValueOrDefault();
-		Test.Assert(readback != null);
+		Test.Assert(readback.IsValid);
 
 		// Mip 3 is 1x1. A solid colour chain has to stay solid through every level, so a
 		// downsample that sampled the wrong level or the wrong place shows up here.
@@ -75,13 +75,13 @@ class WebGpuBlitTests
 		queue.Submit(.(&first[0], 1), fence, 1);
 		Test.Assert(fence.Wait(1, uint64.MaxValue));
 
-		var pixel = (uint8*)readback.Map();
+		var pixel = (uint8*)device.Map(readback);
 		Test.Assert(pixel != null);
 		Test.Assert(pixel[0] == 0, "R");
 		Test.Assert(pixel[1] == 255, "G survived three downsamples");
 		Test.Assert(pixel[2] == 0, "B");
 		Test.Assert(pixel[3] == 255, "A");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		// The scaling blit: the 8x8 green source into a 4x4 target of a DIFFERENT format,
 		// which is the case a copy could not serve.
@@ -103,13 +103,13 @@ class WebGpuBlitTests
 		queue.Submit(.(&second[0], 1), fence, 2);
 		Test.Assert(fence.Wait(2, uint64.MaxValue));
 
-		pixel = (uint8*)readback.Map();
+		pixel = (uint8*)device.Map(readback);
 		Test.Assert(pixel != null);
 		// BGRA order now, so the channels come back swapped from the source's RGBA.
 		Test.Assert(pixel[0] == 0, "B");
 		Test.Assert(pixel[1] == 255, "G");
 		Test.Assert(pixel[2] == 0, "R");
-		readback.Unmap();
+		device.Unmap(readback);
 
 		Test.Assert(!device.IsLost());
 

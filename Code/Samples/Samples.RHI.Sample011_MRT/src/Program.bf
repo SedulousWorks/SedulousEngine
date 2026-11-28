@@ -27,8 +27,8 @@ class MRTSample : SampleApp
 	private IShaderModule mGBufferPixelShader = null;
 	private IShaderModule mCompositeVertexShader = null;
 	private IShaderModule mCompositePixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private ISampler mSampler = null;
 	private IPipelineLayout mGBufferPipelineLayout = null;
 	private IPipelineLayout mCompositePipelineLayout = null;
@@ -347,8 +347,8 @@ class MRTSample : SampleApp
 		if (mCompositePipelineLayout != null) mDevice.DestroyPipelineLayout(ref mCompositePipelineLayout);
 		if (mGBufferPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mGBufferPipelineLayout);
 		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mCompositePixelShader != null) mDevice.DestroyShaderModule(ref mCompositePixelShader);
 		if (mCompositeVertexShader != null) mDevice.DestroyShaderModule(ref mCompositeVertexShader);
 		if (mGBufferPixelShader != null) mDevice.DestroyShaderModule(ref mGBufferPixelShader);

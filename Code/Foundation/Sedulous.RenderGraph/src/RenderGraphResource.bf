@@ -42,7 +42,7 @@ class RenderGraphResource
 
 	// ---- buffer ----
 	public RGBufferDesc BufferDesc = .();
-	public IBuffer Buffer = null;
+	public BufferHandle Buffer = .Invalid;
 
 	// ---- state ----
 	public ResourceState LastKnownState = .Undefined;
@@ -142,7 +142,7 @@ class RenderGraphResource
 			device.DestroyTextureView(ref TextureView);
 		if (Texture != null)
 			device.DestroyTexture(ref Texture);
-		if (Buffer != null)
+		if (Buffer.IsValid)
 			device.DestroyBuffer(ref Buffer);
 	}
 

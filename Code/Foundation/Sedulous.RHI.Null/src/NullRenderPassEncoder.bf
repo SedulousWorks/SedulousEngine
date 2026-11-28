@@ -14,14 +14,14 @@ class NullRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	public void SetPipeline(IRenderPipeline pipeline) => Counters?.PipelineBinds();
 	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets) => Counters?.BindGroupBinds();
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset) {}
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset) {}
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset) {}
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset) {}
 	public void Draw(uint32 vertexCount, uint32 instanceCount, uint32 firstVertex,
 		uint32 firstInstance) => Counters?.Draws();
 	public void DrawIndexed(uint32 indexCount, uint32 instanceCount, uint32 firstIndex,
 		int32 baseVertex, uint32 firstInstance) => Counters?.Draws();
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride) => Counters?.Draws(drawCount);
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount,
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride) => Counters?.Draws(drawCount);
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride) => Counters?.Draws(drawCount);
 
 	public void SetViewport(float x, float y, float width, float height, float minDepth,
@@ -48,8 +48,8 @@ class NullRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	// IMeshShaderPassExt
 	public void SetMeshPipeline(IMeshPipeline pipeline) => Counters?.PipelineBinds();
 	public void DrawMeshTasks(uint32 groupCountX, uint32 groupCountY, uint32 groupCountZ) => Counters?.Draws();
-	public void DrawMeshTasksIndirect(IBuffer buffer, uint64 offset, uint32 drawCount,
+	public void DrawMeshTasksIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride) => Counters?.Draws(drawCount);
-	public void DrawMeshTasksIndirectCount(IBuffer buffer, uint64 offset, IBuffer countBuffer,
+	public void DrawMeshTasksIndirectCount(BufferHandle buffer, uint64 offset, BufferHandle countBuffer,
 		uint64 countOffset, uint32 maxDrawCount, uint32 stride) => Counters?.Draws(maxDrawCount); // the count is on the GPU: at most this many
 }

@@ -164,9 +164,9 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 			data, offset / 4);
 	}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset = 0)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset = 0)
 	{
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if ((dxBuf == null) || (slot >= 8))
 			return;
 
@@ -184,9 +184,9 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mCtx.CmdList.IASetVertexBuffers(slot, 1, &view);
 	}
 
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset = 0)
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset = 0)
 	{
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if (dxBuf == null)
 			return;
 
@@ -244,11 +244,11 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 			firstInstance);
 	}
 
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if ((dxBuf == null) || (mCtx.DrawSig == null))
 			return;
 
@@ -262,11 +262,11 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if ((dxBuf == null) || (mCtx.DrawIndexedSig == null))
 			return;
 
@@ -326,11 +326,11 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void DrawMeshTasksIndirect(IBuffer buffer, uint64 offset, uint32 drawCount = 1,
+	public void DrawMeshTasksIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount = 1,
 		uint32 stride = 0)
 	{
 		mCtx.Counters?.Draws(drawCount);
-		let dxBuf = buffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
 		if ((dxBuf == null) || (mCtx.DispatchMeshSig == null))
 			return;
 
@@ -342,12 +342,12 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void DrawMeshTasksIndirectCount(IBuffer buffer, uint64 offset, IBuffer countBuffer,
+	public void DrawMeshTasksIndirectCount(BufferHandle buffer, uint64 offset, BufferHandle countBuffer,
 		uint64 countOffset, uint32 maxDrawCount, uint32 stride)
 	{
 		mCtx.Counters?.Draws(maxDrawCount); // the count is on the GPU: at most this many
-		let dxBuf = buffer as DxBuffer;
-		let dxCountBuf = countBuffer as DxBuffer;
+		let dxBuf = DxBuffers.LookUp(mCtx.Buffers, buffer);
+		let dxCountBuf = DxBuffers.LookUp(mCtx.Buffers, countBuffer);
 		if ((dxBuf == null) || (dxCountBuf == null) || (mCtx.DispatchMeshSig == null))
 			return;
 

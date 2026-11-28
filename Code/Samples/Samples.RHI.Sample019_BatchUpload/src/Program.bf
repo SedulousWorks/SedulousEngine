@@ -18,12 +18,12 @@ class BatchUploadSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
 	private ITexture mTexture = null;
 	private ITextureView mTextureView = null;
 	private ISampler mSampler = null;
-	private IBuffer mTransformBuffer = null;
+	private BufferHandle mTransformBuffer = .Invalid;
 	private void* mTransformMapped = null;
 	private IBindGroupLayout mBindGroupLayout = null;
 	private IBindGroup mBindGroup = null;
@@ -120,7 +120,7 @@ class BatchUploadSample : SampleApp
 		if (!(mDevice.CreateBuffer(transformDesc) case .Ok(let transformBuffer)))
 			return .Err;
 		mTransformBuffer = transformBuffer;
-		mTransformMapped = mTransformBuffer.Map();
+		mTransformMapped = mDevice.Map(mTransformBuffer);
 		return .Ok;
 	}
 
@@ -332,12 +332,12 @@ class BatchUploadSample : SampleApp
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mTransformBuffer != null) mDevice.DestroyBuffer(ref mTransformBuffer);
+		if (mTransformBuffer.IsValid) mDevice.DestroyBuffer(ref mTransformBuffer);
 		if (mSampler != null) mDevice.DestroySampler(ref mSampler);
 		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
 		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

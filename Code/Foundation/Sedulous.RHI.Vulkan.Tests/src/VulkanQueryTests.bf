@@ -110,11 +110,11 @@ class VulkanQueryTests
 				Test.Assert(device.CreateBuffer(bufferDesc) case .Ok(var readback));
 				defer device.DestroyBuffer(ref readback);
 				// A pattern, so a resolve that writes nothing would show.
-				if (let bytes = (uint8*)readback.Map())
+				if (let bytes = (uint8*)device.Map(readback))
 				{
 					for (uint64 i < bufferDesc.Size)
 						bytes[i] = 0xAB;
-					readback.Unmap();
+					device.Unmap(readback);
 				}
 
 				Test.Assert(device.CreateCommandPool(.Graphics) case .Ok(var pool));
@@ -134,7 +134,7 @@ class VulkanQueryTests
 				device.GetQueue(.Graphics).Submit(.(&buffers[0], 1), fence, 1);
 				Test.Assert(fence.Wait(1));
 
-				let bytes = (uint8*)readback.Map();
+				let bytes = (uint8*)device.Map(readback);
 				Test.Assert(bytes != null);
 				for (uint32 q < 2)
 				{
@@ -146,7 +146,7 @@ class VulkanQueryTests
 					Test.Assert(statistics.FragmentInvocations == 0);
 					Test.Assert(statistics.ComputeInvocations == 0);
 				}
-				readback.Unmap();
+				device.Unmap(readback);
 				pool.DestroyEncoder(ref encoder);
 			});
 	}

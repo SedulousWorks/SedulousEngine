@@ -8,7 +8,7 @@ struct BindlessUpdateEntry
 {
 	public uint32 LayoutIndex = 0;
 	public uint32 ArrayIndex = 0;
-	public IBuffer Buffer = null;
+	public BufferHandle Buffer = .Invalid;
 	public uint64 BufferOffset = 0;
 	public uint64 BufferSize = 0;
 	public ITextureView TextureView = null;

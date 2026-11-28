@@ -14,7 +14,7 @@ namespace Sedulous.Render;
 struct IblBinding
 {
 	/// The spherical harmonic diffuse irradiance.
-	public IBuffer ShBuffer = null;
+	public BufferHandle ShBuffer = .Invalid;
 	/// The prefiltered specular cube, whose mip level stands for roughness.
 	public ITextureView PrefilterView = null;
 	/// The split sum approximation's lookup table.

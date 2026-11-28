@@ -36,9 +36,9 @@ class InstancingSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mInstanceBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mInstanceBuffer = .Invalid;
 	private void* mInstanceMapped = null;
 	private IPipelineLayout mPipelineLayout = null;
 	private IRenderPipeline mPipeline = null;
@@ -108,7 +108,7 @@ class InstancingSample : SampleApp
 		if (!(mDevice.CreateBuffer(instanceDesc) case .Ok(let instanceBuffer)))
 			return .Err;
 		mInstanceBuffer = instanceBuffer;
-		mInstanceMapped = mInstanceBuffer.Map();
+		mInstanceMapped = mDevice.Map(mInstanceBuffer);
 		if (mInstanceMapped == null)
 			return .Err;
 		return .Ok;
@@ -240,9 +240,9 @@ class InstancingSample : SampleApp
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mInstanceBuffer != null) mDevice.DestroyBuffer(ref mInstanceBuffer);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

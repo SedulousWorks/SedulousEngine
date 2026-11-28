@@ -12,7 +12,7 @@ struct DeferredDeletion
 	public ITextureView View = null;
 	/// A second view of the same texture, which is the depth only one.
 	public ITextureView SecondView = null;
-	public IBuffer Buffer = null;
+	public BufferHandle Buffer = .Invalid;
 
 	public this() {}
 
@@ -27,7 +27,7 @@ struct DeferredDeletion
 			device.DestroyTextureView(ref View);
 		if (Texture != null)
 			device.DestroyTexture(ref Texture);
-		if (Buffer != null)
+		if (Buffer.IsValid)
 			device.DestroyBuffer(ref Buffer);
 	}
 }

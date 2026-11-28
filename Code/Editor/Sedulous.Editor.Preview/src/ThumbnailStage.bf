@@ -53,7 +53,7 @@ class ThumbnailStage
 	private IDevice mDevice = null;
 	private ITexture mTarget = null;
 	private ITextureView mTargetView = null;
-	private IBuffer mReadback = null;
+	private BufferHandle mReadback = .Invalid;
 	private Sedulous.RHI.ResourceState mTargetState = .Undefined;
 
 	private ThumbnailStageState mState = .Idle;
@@ -180,12 +180,12 @@ class ThumbnailStage
 			}
 			if (!mSawOtherIndex)
 				return;
-			let mapped = (uint8*)mReadback.Map();
+			let mapped = (uint8*)mDevice.Map(mReadback);
 			if (mapped != null)
 			{
 				let pixels = new Image(cTileSize, cTileSize, .RGBA8);
 				Downscale(mapped, cRenderSize * 8, pixels);
-				mReadback.Unmap();
+				mDevice.Unmap(mReadback);
 				ReleaseJobScene();
 				mService.AcceptSceneResult(mJob.Id, pixels, true);
 				mJob = .();
@@ -277,7 +277,7 @@ class ThumbnailStage
 		if (mDevice != null)
 		{
 			mDevice.WaitIdle(); // an in-flight readback copy may still reference these
-			if (mReadback != null)
+			if (mReadback.IsValid)
 				mDevice.DestroyBuffer(ref mReadback);
 			if (mTargetView != null)
 				mDevice.DestroyTextureView(ref mTargetView);
@@ -323,13 +323,13 @@ class ThumbnailStage
 		bufferDesc.Size = (uint64)cRenderSize * cRenderSize * 8;
 		bufferDesc.Usage = .CopyDst;
 		bufferDesc.Memory = .GpuToCpu;
-		if (!(mDevice.CreateBuffer(bufferDesc) case .Ok(out mReadback)) || (mReadback == null))
+		if (!(mDevice.CreateBuffer(bufferDesc) case .Ok(out mReadback)) || (!mReadback.IsValid))
 		{
 			mDevice.DestroyTextureView(ref mTargetView);
 			mDevice.DestroyTexture(ref mTarget);
 			mTargetView = null;
 			mTarget = null;
-			mReadback = null;
+			mReadback = .Invalid;
 			return false;
 		}
 		mTargetState = .Undefined;

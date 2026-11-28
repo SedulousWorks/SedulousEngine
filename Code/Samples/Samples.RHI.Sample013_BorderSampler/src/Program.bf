@@ -28,9 +28,9 @@ class BorderSamplerSample : SampleApp
 
 	private IShaderModule mVertexShader = null;
 	private IShaderModule mPixelShader = null;
-	private IBuffer mVertexBuffer = null;
-	private IBuffer mIndexBuffer = null;
-	private IBuffer mUniformBuffer = null;
+	private BufferHandle mVertexBuffer = .Invalid;
+	private BufferHandle mIndexBuffer = .Invalid;
+	private BufferHandle mUniformBuffer = .Invalid;
 	private void* mUniformMapped = null;
 	private ITexture mTexture = null;
 	private ITextureView mTextureView = null;
@@ -121,7 +121,7 @@ class BorderSamplerSample : SampleApp
 		if (!(mDevice.CreateBuffer(uniformDesc) case .Ok(let uniformBuffer)))
 			return .Err;
 		mUniformBuffer = uniformBuffer;
-		mUniformMapped = mUniformBuffer.Map();
+		mUniformMapped = mDevice.Map(mUniformBuffer);
 
 		float[4] left = .(-0.55f, 0.0f, 0.0f, 0.0f);
 		float[4] middle = .(0.0f, 0.0f, 0.0f, 0.0f);
@@ -347,9 +347,9 @@ class BorderSamplerSample : SampleApp
 		if (mTextureLayout != null) mDevice.DestroyBindGroupLayout(ref mTextureLayout);
 		if (mTextureView != null) mDevice.DestroyTextureView(ref mTextureView);
 		if (mTexture != null) mDevice.DestroyTexture(ref mTexture);
-		if (mUniformBuffer != null) mDevice.DestroyBuffer(ref mUniformBuffer);
-		if (mIndexBuffer != null) mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mVertexBuffer != null) mDevice.DestroyBuffer(ref mVertexBuffer);
+		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
+		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
+		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
 		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
 		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
 	}

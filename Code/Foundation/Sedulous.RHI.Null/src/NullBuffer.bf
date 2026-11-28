@@ -15,6 +15,8 @@ class NullBuffer : IBuffer
 	private List<uint8> mData = new .() ~ delete _;
 
 	public BufferDesc Desc => mDesc;
+	/// The device's Describe answers this.
+	public BufferDesc* DescPtr => &mDesc;
 
 	public void Initialize(BufferDesc desc)
 	{

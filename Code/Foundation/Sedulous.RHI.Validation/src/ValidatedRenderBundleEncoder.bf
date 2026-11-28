@@ -63,11 +63,11 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 		mInner.SetPushConstants(stages, offset, size, data);
 	}
 
-	public void SetVertexBuffer(uint32 slot, IBuffer buffer, uint64 offset)
+	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset)
 	{
 		if (Finished("SetVertexBuffer"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("Bundle.SetVertexBuffer: buffer is null");
 			return;
@@ -75,11 +75,11 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 		mInner.SetVertexBuffer(slot, buffer, offset);
 	}
 
-	public void SetIndexBuffer(IBuffer buffer, IndexFormat format, uint64 offset)
+	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset)
 	{
 		if (Finished("SetIndexBuffer"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("Bundle.SetIndexBuffer: buffer is null");
 			return;
@@ -107,11 +107,11 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 		mInner.DrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
 	}
 
-	public void DrawIndirect(IBuffer buffer, uint64 offset, uint32 drawCount, uint32 stride)
+	public void DrawIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount, uint32 stride)
 	{
 		if (!ReadyToDraw("DrawIndirect"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("Bundle.DrawIndirect: buffer is null");
 			return;
@@ -119,12 +119,12 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 		mInner.DrawIndirect(buffer, offset, drawCount, stride);
 	}
 
-	public void DrawIndexedIndirect(IBuffer buffer, uint64 offset, uint32 drawCount,
+	public void DrawIndexedIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride)
 	{
 		if (!ReadyToDraw("DrawIndexedIndirect"))
 			return;
-		if (buffer == null)
+		if (!buffer.IsValid)
 		{
 			ValidationLog.Error("Bundle.DrawIndexedIndirect: buffer is null");
 			return;

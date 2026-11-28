@@ -103,7 +103,7 @@ static class RhiTestSupport
 		queue.Submit(.(&buffers[0], 1), fence, 1);
 		fence.Wait(1);
 
-		let mapped = (uint8*)readback.Map();
+		let mapped = (uint8*)device.Map(readback);
 		if (mapped != null)
 		{
 			image.Width = width;
@@ -118,7 +118,7 @@ static class RhiTestSupport
 					mapped + (int)y * (int)bytesPerRow, (int)width * 4);
 			}
 
-			readback.Unmap();
+			device.Unmap(readback);
 			image.Valid = true;
 		}
 

@@ -201,4 +201,60 @@ class VulkanQueueTests
 		Test.Assert(VulkanBarrierHelper.GetImageLayout(.ShaderRead | .ShaderWrite, .RGBA16Float) == .VK_IMAGE_LAYOUT_GENERAL);
 		Test.Assert(VulkanBarrierHelper.GetImageLayout(.ShaderRead, .RGBA16Float) == .VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	}
+
+	/// A buffer destroyed after commands naming it were recorded lives until those commands
+	/// ran: the commands copy into it and it is destroyed before they are submitted, so its
+	/// memory stays until the queue's timeline passes their submission, and goes after.
+	[Test]
+	public static void ABufferDestroyedAfterCommandsNamingItWereRecordedLivesUntilTheyRan()
+	{
+		if (!(VulkanRhi.CreateBackend(false) case .Ok(let backend)))
+		{
+			Console.WriteLine("SKIP: no Vulkan");
+			return;
+		}
+		defer { backend.Destroy(); delete backend; }
+		let adapters = backend.EnumerateAdapters();
+		if (adapters.IsEmpty)
+		{
+			Console.WriteLine("SKIP: no Vulkan adapter");
+			return;
+		}
+		if (!(adapters[0].CreateDevice(.()) case .Ok(let device)))
+		{
+			Console.WriteLine("SKIP: no Vulkan device");
+			return;
+		}
+		defer device.Destroy();
+
+		var desc = BufferDesc();
+		desc.Size = 4096;
+		desc.Memory = .CpuToGpu;
+		desc.Usage = .CopySrc;
+		desc.Label = "VulkanQueueTests.lifetime.src";
+		Test.Assert(device.CreateBuffer(desc) case .Ok(var source));
+		desc.Memory = .GpuOnly;
+		desc.Usage = .CopyDst;
+		desc.Label = "VulkanQueueTests.lifetime.dst";
+		Test.Assert(device.CreateBuffer(desc) case .Ok(var destination));
+		let held = device.Counters().BufferBytes;
+
+		Test.Assert(device.CreateCommandPool(.Graphics) case .Ok(var pool));
+		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
+		encoder.CopyBufferToBuffer(source, 0, destination, 0, 4096);
+		let kept = destination;
+		device.DestroyBuffer(ref destination);
+		Test.Assert(device.Describe(kept) == null); // stale at once
+		Test.Assert(device.Counters().BufferBytes == held); // its memory stays: the recording names it
+		let commandBuffer = encoder.Finish();
+		pool.DestroyEncoder(ref encoder);
+		Test.Assert(device.Counters().BufferBytes == held); // finished, not submitted
+		ICommandBuffer[1] commandBuffers = .(commandBuffer);
+		device.GetQueue(.Graphics, 0).Submit(commandBuffers);
+		device.WaitIdle(); // the timeline passes the submission
+		Test.Assert(device.Counters().BufferBytes < held); // freed
+
+		device.DestroyCommandPool(ref pool);
+		device.DestroyBuffer(ref source);
+	}
 }
