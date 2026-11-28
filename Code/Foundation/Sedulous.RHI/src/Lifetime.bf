@@ -218,6 +218,18 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 			return mPool.Allocate(held);
 	}
 
+	/// Names `made`; when the table is full, frees it through the table's free function and fails.
+	public Result<Handle<TTag>> AddOrFree(TImpl made)
+	{
+		let handle = Add(made);
+		if (!handle.IsValid)
+		{
+			mFree(mContext, made);
+			return .Err;
+		}
+		return .Ok(handle);
+	}
+
 	/// The object `handle` names; null for a stale or invalid one.
 	public TImpl Get(Handle<TTag> handle)
 	{

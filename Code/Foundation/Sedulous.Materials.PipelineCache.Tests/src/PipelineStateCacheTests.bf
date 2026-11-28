@@ -19,7 +19,7 @@ class PipelineStateCacheTests
 		let config = PipelineConfig.ForOpaqueMesh("forward");
 
 		let first = fixture.Cache.GetPipeline(config, fixture.Layout);
-		Test.Assert(first != null);
+		Test.Assert(first.IsValid);
 		Test.Assert(fixture.Cache.Size == 1);
 
 		let second = fixture.Cache.GetPipeline(config, fixture.Layout);
@@ -38,12 +38,12 @@ class PipelineStateCacheTests
 		let config = PipelineConfig.ForOpaqueMesh("forward");
 
 		let original = fixture.Cache.GetPipeline(config, fixture.Layout);
-		Test.Assert(original != null);
+		Test.Assert(original.IsValid);
 
 		fixture.Shaders.InvalidateShader("forward");
 
 		let rebuilt = fixture.Cache.GetPipeline(config, fixture.Layout);
-		Test.Assert(rebuilt != null);
+		Test.Assert(rebuilt.IsValid);
 		Test.Assert(rebuilt != original, "built against the new shader");
 		Test.Assert(fixture.Cache.Size == 1, "the same key, replaced in place");
 		// Retired rather than freed: frames in flight are still drawing with it.
@@ -100,8 +100,8 @@ class PipelineStateCacheTests
 		let transparent = fixture.Cache.GetPipeline(PipelineConfig.ForTransparentMesh("forward"),
 			fixture.Layout);
 
-		Test.Assert(opaque != null);
-		Test.Assert(transparent != null);
+		Test.Assert(opaque.IsValid);
+		Test.Assert(transparent.IsValid);
 		Test.Assert(opaque != transparent);
 		Test.Assert(fixture.Cache.Size == 2);
 	}
@@ -135,7 +135,7 @@ class PipelineStateCacheTests
 		config.DepthOnly = true;
 		config.VertexLayout = .PositionOnly;
 
-		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) != null);
+		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 	}
 
 	/// A shader with no vertex variant cannot produce a pipeline, and the failure is null
@@ -146,7 +146,7 @@ class PipelineStateCacheTests
 		let fixture = scope PipelineCacheFixture();
 		let config = PipelineConfig.ForOpaqueMesh("absent");
 
-		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) == null);
+		Test.Assert(!fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 		// The entry is still recorded, so a later request after the shader arrives finds
 		// it and rebuilds rather than retrying from nothing every draw.
 		Test.Assert(fixture.Cache.Size == 1);
@@ -160,8 +160,8 @@ class PipelineStateCacheTests
 		let fixture = scope PipelineCacheFixture();
 		fixture.Cook("half", .Vertex);
 
-		Test.Assert(fixture.Cache.GetPipeline(PipelineConfig.ForOpaqueMesh("half"),
-			fixture.Layout) == null);
+		Test.Assert(!fixture.Cache.GetPipeline(PipelineConfig.ForOpaqueMesh("half"),
+			fixture.Layout).IsValid);
 	}
 
 	/// A failed entry rebuilds once its shader turns up, without needing the cache cleared.
@@ -171,14 +171,14 @@ class PipelineStateCacheTests
 		let fixture = scope PipelineCacheFixture();
 		let config = PipelineConfig.ForOpaqueMesh("late");
 
-		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) == null);
+		Test.Assert(!fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 
 		fixture.CookBothStages("late");
 		// The version poll is what notices: cooking alone does not bump it, so the
 		// invalidation is what a reload would do.
 		fixture.Shaders.InvalidateShader("late");
 
-		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) != null);
+		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 		Test.Assert(fixture.Cache.Size == 1);
 		Test.Assert(fixture.Cache.RetiredCount == 0, "there was no pipeline to retire");
 	}
@@ -215,7 +215,7 @@ class PipelineStateCacheTests
 			PipelineConfig.ForSprites("s"),
 			PipelineConfig.ForFullscreen("s")))
 		{
-			Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) != null);
+			Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 		}
 		Test.Assert(fixture.Cache.Size == 5);
 	}
@@ -231,16 +231,15 @@ class PipelineStateCacheTests
 		var skinned = PipelineConfig.ForOpaqueMesh("s");
 		skinned.VertexLayout = .SkinnedMesh;
 		skinned.Instanced = true;
-		Test.Assert(fixture.Cache.GetPipeline(skinned, fixture.Layout) != null,
+		Test.Assert(fixture.Cache.GetPipeline(skinned, fixture.Layout).IsValid,
 			"mesh, skinning and instance streams");
 
 		var instanced = PipelineConfig.ForOpaqueMesh("s");
 		instanced.Instanced = true;
-		Test.Assert(fixture.Cache.GetPipeline(instanced, fixture.Layout) != null);
+		Test.Assert(fixture.Cache.GetPipeline(instanced, fixture.Layout).IsValid);
 
 		// No vertex input at all, so no buffers to assemble.
-		Test.Assert(fixture.Cache.GetPipeline(PipelineConfig.ForFullscreen("s"), fixture.Layout)
-			!= null);
+		Test.Assert(fixture.Cache.GetPipeline(PipelineConfig.ForFullscreen("s"), fixture.Layout).IsValid);
 	}
 
 	/// A fragment stage writing NO colour is a real configuration: a masked shadow pass
@@ -255,7 +254,7 @@ class PipelineStateCacheTests
 		var config = PipelineConfig.ForOpaqueMesh("masked_shadow");
 		config.ColorTargetCount = 0;
 
-		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) != null);
+		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 	}
 
 	/// Multiple render targets: the G buffer shape builds, and the aux write flag is part
@@ -275,8 +274,8 @@ class PipelineStateCacheTests
 		blended.BlendMode = .AlphaBlend;
 		blended.WriteAuxTargets = false;
 
-		Test.Assert(fixture.Cache.GetPipeline(opaque, fixture.Layout) != null);
-		Test.Assert(fixture.Cache.GetPipeline(blended, fixture.Layout) != null);
+		Test.Assert(fixture.Cache.GetPipeline(opaque, fixture.Layout).IsValid);
+		Test.Assert(fixture.Cache.GetPipeline(blended, fixture.Layout).IsValid);
 		Test.Assert(fixture.Cache.Size == 2, "the aux flag separates them");
 	}
 
@@ -300,10 +299,10 @@ class PipelineStateCacheTests
 		var features = device.Features;
 		features.DepthClamp = true;
 		device.Features = features;
-		let clampedPso = fixture.Cache.GetPipeline(clamped, fixture.Layout) as NullRenderPipeline;
+		let clampedPso = ((NullDevice)fixture.Device).RenderPipelineOf(fixture.Cache.GetPipeline(clamped, fixture.Layout));
 		Test.Assert(clampedPso != null);
 		Test.Assert(!clampedPso.Primitive.DepthClipEnabled);
-		let clippedPso = fixture.Cache.GetPipeline(clipped, fixture.Layout) as NullRenderPipeline;
+		let clippedPso = ((NullDevice)fixture.Device).RenderPipelineOf(fixture.Cache.GetPipeline(clipped, fixture.Layout));
 		Test.Assert(clippedPso != null);
 		Test.Assert(clippedPso.Primitive.DepthClipEnabled);
 
@@ -311,7 +310,7 @@ class PipelineStateCacheTests
 		features.DepthClamp = false;
 		device.Features = features;
 		let unsupported = scope PipelineStateCache(fixture.Shaders, fixture.Device);
-		let fallback = unsupported.GetPipeline(clamped, fixture.Layout) as NullRenderPipeline;
+		let fallback = ((NullDevice)fixture.Device).RenderPipelineOf(unsupported.GetPipeline(clamped, fixture.Layout));
 		Test.Assert(fallback != null);
 		Test.Assert(fallback.Primitive.DepthClipEnabled);
 		unsupported.Clear();
@@ -336,7 +335,7 @@ class PipelineStateCacheTests
 		prepass.DepthBiasSlopeScale = 0.0f;
 		let a = cache.GetPipeline(caster, fixture.Layout);
 		let b = cache.GetPipeline(prepass, fixture.Layout);
-		Test.Assert((a != null) && (b != null));
+		Test.Assert((a.IsValid) && (b.IsValid));
 		Test.Assert(a != b, "two pipelines");
 		Test.Assert(cache.Size == 2);
 
@@ -349,10 +348,10 @@ class PipelineStateCacheTests
 
 		// A shader with no variants fails once, and is not built again on every draw after.
 		let broken = PipelineConfig.ForOpaqueMesh("missing");
-		Test.Assert(cache.GetPipeline(broken, fixture.Layout) == null);
+		Test.Assert(!cache.GetPipeline(broken, fixture.Layout).IsValid);
 		let tried = cache.BuildAttempts;
 		for (int draw < 10)
-			Test.Assert(cache.GetPipeline(broken, fixture.Layout) == null);
+			Test.Assert(!cache.GetPipeline(broken, fixture.Layout).IsValid);
 		Test.Assert(cache.BuildAttempts == tried);
 		fixture.Shaders.InvalidateShader("missing"); // an edit: worth trying again
 		cache.GetPipeline(broken, fixture.Layout);

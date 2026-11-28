@@ -21,14 +21,14 @@ class SkyPass
 	private struct Slot
 	{
 		public BufferHandle Ubo;
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Env;
 		public uint64 EnvUid;
 	}
 
 	private struct RetiredPipeline
 	{
-		public IRenderPipeline Pipeline;
+		public RenderPipelineHandle Pipeline;
 		public uint32 FramesLeft;
 	}
 
@@ -36,9 +36,9 @@ class SkyPass
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight = 2;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private TextureFormat mColorFormat = .Undefined;
 	private TextureFormat mDepthFormat = .Undefined;
 	/// The sample count the cached pipeline was built for.
@@ -82,7 +82,7 @@ class SkyPass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -117,7 +117,7 @@ class SkyPass
 		DrainRetiredPipelines(frameIndex);
 
 		let pipeline = EnsurePipeline(colorFormat, depthFormat, samples);
-		if ((pipeline == null) || (!envView.IsValid))
+		if ((!pipeline.IsValid) || (!envView.IsValid))
 			return;
 
 
@@ -151,7 +151,7 @@ class SkyPass
 				builder.SetExecute(new (encoder) =>
 					{
 						let bindGroup = EnsureBindGroup(viewIndex, frameIndex, envView, uid, uniform);
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(pipeline);
@@ -183,25 +183,25 @@ class SkyPass
 		}
 	}
 
-	private IRenderPipeline EnsurePipeline(TextureFormat colorFormat, TextureFormat depthFormat,
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, TextureFormat depthFormat,
 		uint32 samples)
 	{
 		let sampleCount = Max(samples, (uint32)1);
 		let shaderVersion = mShaders.Version("sky");
 
-		if ((mPipeline != null) && (mColorFormat == colorFormat) && (mDepthFormat == depthFormat)
+		if ((mPipeline.IsValid) && (mColorFormat == colorFormat) && (mDepthFormat == depthFormat)
 			&& (mPipelineSampleCount == sampleCount) && (mPipelineShaderVersion == shaderVersion))
 			return mPipeline;
 
 		let vertex = mShaders.GetVariant("sky", .Vertex, .None);
 		let fragment = mShaders.GetVariant("sky", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 		{
 			mRetiredPipelines.Add(.() { Pipeline = mPipeline, FramesLeft = cRetireFrames });
-			mPipeline = null;
+			mPipeline = .Invalid;
 		}
 
 		var targets = ColorTargetState[2](.(), .());
@@ -232,7 +232,7 @@ class SkyPass
 		desc.Label = "sky";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mPipeline = pipeline;
 		mColorFormat = colorFormat;
@@ -244,7 +244,7 @@ class SkyPass
 
 	/// The environment's identity is the view AND the context's own id: the id catches an
 	/// address that came back around after a context was evicted.
-	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle envView, uint64 envUid,
+	private BindGroupHandle EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle envView, uint64 envUid,
 		SkyUniform uniform)
 	{
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
@@ -258,7 +258,7 @@ class SkyPass
 			desc.Label = "sky.ubo";
 
 			if (!(mDevice.CreateBuffer(desc) case .Ok(let buffer)))
-				return null;
+				return .Invalid;
 			slot.Ubo = buffer;
 		}
 
@@ -270,10 +270,10 @@ class SkyPass
 			mDevice.Unmap(slot.Ubo);
 		}
 
-		if ((slot.BindGroup == null) || (slot.Env != envView)
+		if ((!slot.BindGroup.IsValid) || (slot.Env != envView)
 			|| (slot.EnvUid != envUid))
 		{
-			if (slot.BindGroup != null)
+			if (slot.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
 
 			var entries = BindGroupEntry[3](
@@ -286,7 +286,7 @@ class SkyPass
 			desc.Entries = .(&entries[0], 3);
 
 			if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-				return null;
+				return .Invalid;
 
 			slot.BindGroup = bindGroup;
 			slot.Env = envView;
@@ -303,7 +303,7 @@ class SkyPass
 
 		for (var slot in ref mSlots.All)
 		{
-			if (slot.BindGroup != null)
+			if (slot.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
 			if (slot.Ubo.IsValid)
 				mDevice.DestroyBuffer(ref slot.Ubo);
@@ -311,18 +311,18 @@ class SkyPass
 
 		for (var retired in ref mRetiredPipelines)
 		{
-			if (retired.Pipeline != null)
+			if (retired.Pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref retired.Pipeline);
 		}
 		mRetiredPipelines.Clear();
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

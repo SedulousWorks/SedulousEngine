@@ -19,6 +19,8 @@ namespace Sedulous.RHI.DX12;
 /// The stream API lives on ID3D12Device2, so the device is queried for it.
 class DxMeshPipeline : IMeshPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public DxTables Tables;
 	private ID3D12PipelineState* mPipelineState = null; // owned, released in Cleanup
 	private DxPipelineLayout mLayout = null; // NOT owned
 
@@ -28,7 +30,7 @@ class DxMeshPipeline : IMeshPipeline
 
 	public Result<void> Initialize(ID3D12Device* device, MeshPipelineDesc desc)
 	{
-		mLayout = desc.Layout as DxPipelineLayout;
+		mLayout = DxTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 		{
 			GlobalLog(.Error, "DxMeshPipeline: the pipeline layout is null");
@@ -64,7 +66,7 @@ class DxMeshPipeline : IMeshPipeline
 			offset += sizeof(ID3D12RootSignature*);
 		}
 
-		let msMod = desc.Mesh.Module as DxShaderModule;
+		let msMod = DxTables.LookUp(Tables, desc.Mesh.Module);
 		if (msMod == null)
 		{
 			GlobalLog(.Error, "DxMeshPipeline: the mesh shader module is null");
@@ -82,7 +84,7 @@ class DxMeshPipeline : IMeshPipeline
 
 		if (desc.Task.HasValue)
 		{
-			if (let asMod = desc.Task.Value.Module as DxShaderModule)
+			if (let asMod = DxTables.LookUp(Tables, desc.Task.Value.Module))
 			{
 				let asCode = asMod.Bytecode;
 				D3D12_SHADER_BYTECODE asBC = .();
@@ -95,7 +97,7 @@ class DxMeshPipeline : IMeshPipeline
 
 		if (desc.Fragment.HasValue)
 		{
-			if (let psMod = desc.Fragment.Value.Shader.Module as DxShaderModule)
+			if (let psMod = DxTables.LookUp(Tables, desc.Fragment.Value.Shader.Module))
 			{
 				let psCode = psMod.Bytecode;
 				D3D12_SHADER_BYTECODE psBC = .();

@@ -47,7 +47,7 @@ class SsgiPass
 
 	private struct Entry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Depth;
 		public TextureViewHandle Normal;
 		public uint64 Generation;
@@ -55,41 +55,41 @@ class SsgiPass
 
 	private struct DownEntry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint64 Generation;
 	}
 
 	private struct BlurEntry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Depth;
 		public uint64 Generation;
 	}
 
 	private struct Retired
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint32 FramesLeft;
 	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 
-	private IBindGroupLayout mDownLayout = null;
-	private IPipelineLayout mDownPipelineLayout = null;
-	private IRenderPipeline mDownPipeline = null;
+	private BindGroupLayoutHandle mDownLayout = .Invalid;
+	private PipelineLayoutHandle mDownPipelineLayout = .Invalid;
+	private RenderPipelineHandle mDownPipeline = .Invalid;
 
-	private IBindGroupLayout mBlurLayout = null;
-	private IPipelineLayout mBlurPipelineLayout = null;
-	private IRenderPipeline mBlurPipeline = null;
+	private BindGroupLayoutHandle mBlurLayout = .Invalid;
+	private PipelineLayoutHandle mBlurPipelineLayout = .Invalid;
+	private RenderPipelineHandle mBlurPipeline = .Invalid;
 
-	private IBindGroupLayout mResolveLayout = null;
-	private IPipelineLayout mResolvePipelineLayout = null;
-	private IRenderPipeline mResolvePipeline = null;
+	private BindGroupLayoutHandle mResolveLayout = .Invalid;
+	private PipelineLayoutHandle mResolvePipelineLayout = .Invalid;
+	private RenderPipelineHandle mResolvePipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 
 	/// Point, for the depth and the reconstruction; linear, for the radiance gather.
@@ -149,7 +149,7 @@ class SsgiPass
 		mLayout = layout;
 
 		mPipelineLayout = MakePipelineLayout(mLayout, sizeof(SsgiPush));
-		if (mPipelineLayout == null)
+		if (!mPipelineLayout.IsValid)
 			return .Err;
 
 		var pointDesc = SamplerDesc();
@@ -190,7 +190,7 @@ class SsgiPass
 		mDownLayout = downLayout;
 
 		mDownPipelineLayout = MakePipelineLayout(mDownLayout, sizeof(SsgiDownPush));
-		if (mDownPipelineLayout == null)
+		if (!mDownPipelineLayout.IsValid)
 			return .Err;
 
 		if (!CreateDownPipeline())
@@ -212,7 +212,7 @@ class SsgiPass
 		mBlurLayout = blurLayout;
 
 		mBlurPipelineLayout = MakePipelineLayout(mBlurLayout, sizeof(SsgiBlurPush));
-		if (mBlurPipelineLayout == null)
+		if (!mBlurPipelineLayout.IsValid)
 			return .Err;
 
 		if (!CreateBlurPipeline())
@@ -238,7 +238,7 @@ class SsgiPass
 		mResolveLayout = resolveLayout;
 
 		mResolvePipelineLayout = MakePipelineLayout(mResolveLayout, sizeof(SsgiResolvePush));
-		if (mResolvePipelineLayout == null)
+		if (!mResolvePipelineLayout.IsValid)
 			return .Err;
 
 		if (!CreateResolvePipeline())
@@ -285,13 +285,13 @@ class SsgiPass
 		let shaderVersion = ShaderVersion();
 		if (shaderVersion != mPipelineShaderVersion)
 		{
-			if (mPipeline != null)
+			if (mPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPipeline);
-			if (mDownPipeline != null)
+			if (mDownPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mDownPipeline);
-			if (mBlurPipeline != null)
+			if (mBlurPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mBlurPipeline);
-			if (mResolvePipeline != null)
+			if (mResolvePipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mResolvePipeline);
 
 			CreateTracePipeline();
@@ -300,8 +300,8 @@ class SsgiPass
 			CreateResolvePipeline();
 			mPipelineShaderVersion = shaderVersion;
 
-			if ((mPipeline == null) || (mDownPipeline == null) || (mBlurPipeline == null)
-				|| (mResolvePipeline == null))
+			if ((!mPipeline.IsValid) || (!mDownPipeline.IsValid) || (!mBlurPipeline.IsValid)
+				|| (!mResolvePipeline.IsValid))
 			{
 				// A reloaded shader that no longer matches this binary, its push block having
 				// grown say, fails to build and the pass silently stops. Say so once per
@@ -310,8 +310,8 @@ class SsgiPass
 			}
 		}
 
-		if ((mPipeline == null) || (mDownPipeline == null) || (mBlurPipeline == null)
-			|| (mResolvePipeline == null))
+		if ((!mPipeline.IsValid) || (!mDownPipeline.IsValid) || (!mBlurPipeline.IsValid)
+			|| (!mResolvePipeline.IsValid))
 			return hdr;
 
 		Tick(frameIndex);
@@ -343,7 +343,7 @@ class SsgiPass
 					{
 						let bindGroup = EnsureDownBindGroup(graph.GetTextureView(hdr),
 							graph.GetTextureGeneration(hdr));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mDownPipeline);
@@ -386,7 +386,7 @@ class SsgiPass
 						let bindGroup = EnsureBindGroup(graph.GetTextureView(sceneQuarter),
 							graph.GetTextureView(depth), graph.GetTextureView(normal),
 							Combine(graph, sceneQuarter, depth, normal));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mPipeline);
@@ -426,7 +426,7 @@ class SsgiPass
 								graph.GetTextureView(depth),
 								graph.GetTextureGeneration(source)
 								^ (graph.GetTextureGeneration(depth) &* 1099511628211UL));
-							if (bindGroup == null)
+							if (!bindGroup.IsValid)
 								return;
 
 							encoder.SetPipeline(mBlurPipeline);
@@ -522,7 +522,7 @@ class SsgiPass
 						inputs.Set(4, graph.GetTextureView(normal), graph.GetTextureGeneration(normal));
 						inputs.SetBuffer(shBuffer, shGeneration);
 						let bindGroup = EnsureResolveBindGroup(mResolveBindGroups, previousView, inputs);
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mResolvePipeline);
@@ -579,7 +579,7 @@ class SsgiPass
 							inputs.Set(4, graph.GetTextureView(normal), graph.GetTextureGeneration(normal));
 							inputs.SetBuffer(shBuffer, shGeneration);
 							let bindGroup = EnsureResolveBindGroup(mCompositeBindGroups, currentView, inputs);
-							if (bindGroup == null)
+							if (!bindGroup.IsValid)
 								return;
 
 							encoder.SetPipeline(mResolvePipeline);
@@ -603,9 +603,9 @@ class SsgiPass
 			+ mShaders.Version("ssgi_blur") + mShaders.Version("ssgi_resolve");
 	}
 
-	private IPipelineLayout MakePipelineLayout(IBindGroupLayout bindGroupLayout, int pushSize)
+	private PipelineLayoutHandle MakePipelineLayout(BindGroupLayoutHandle bindGroupLayout, int pushSize)
 	{
-		var layouts = IBindGroupLayout[1](bindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](bindGroupLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -616,18 +616,18 @@ class SsgiPass
 		desc.PushConstantRanges = .(&pushRange, 1);
 
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
 	/// The single target passes all build the same way, differing only in their shader and
 	/// their layout.
-	private bool CreateSingleTargetPipeline(StringView name, IPipelineLayout pipelineLayout,
-		ref IRenderPipeline pipeline)
+	private bool CreateSingleTargetPipeline(StringView name, PipelineLayoutHandle pipelineLayout,
+		ref RenderPipelineHandle pipeline)
 	{
 		let vertex = mShaders.GetVariant(name, .Vertex, .None);
 		let fragment = mShaders.GetVariant(name, .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
+		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return false;
 
 		var color = ColorTargetState();
@@ -665,7 +665,7 @@ class SsgiPass
 	{
 		let vertex = mShaders.GetVariant("ssgi_resolve", .Vertex, .None);
 		let fragment = mShaders.GetVariant("ssgi_resolve", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
+		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return false;
 
 		// The composited scene, and the bounce history it becomes.
@@ -781,18 +781,18 @@ class SsgiPass
 		}
 	}
 
-	private IBindGroup EnsureDownBindGroup(TextureViewHandle hdr, uint64 generation)
+	private BindGroupHandle EnsureDownBindGroup(TextureViewHandle hdr, uint64 generation)
 	{
 		if (!hdr.IsValid)
-			return null;
+			return .Invalid;
 
 		let key = hdr;
 		if (mDownBindGroups.TryGetValue(key, var existing))
 		{
-			if ((existing.Generation == generation) && (existing.BindGroup != null))
+			if ((existing.Generation == generation) && (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
-			if (existing.BindGroup != null)
+			if (existing.BindGroup.IsValid)
 				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
 		}
 
@@ -805,27 +805,27 @@ class SsgiPass
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		mBindGroupsBuilt++;
 
 		mDownBindGroups[key] = .() { BindGroup = bindGroup, Generation = generation };
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureBindGroup(TextureViewHandle scene, TextureViewHandle depth, TextureViewHandle normal,
+	private BindGroupHandle EnsureBindGroup(TextureViewHandle scene, TextureViewHandle depth, TextureViewHandle normal,
 		uint64 generation)
 	{
 		if ((!scene.IsValid) || (!depth.IsValid) || (!normal.IsValid))
-			return null;
+			return .Invalid;
 
 		let key = (int)(void*)Internal.UnsafeCastToPtr(scene);
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Depth == depth)
-				&& (existing.Normal == normal) && (existing.BindGroup != null))
+				&& (existing.Normal == normal) && (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
-			if (existing.BindGroup != null)
+			if (existing.BindGroup.IsValid)
 				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
 		}
 
@@ -841,7 +841,7 @@ class SsgiPass
 		desc.Entries = .(&entries[0], 5);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		mBindGroupsBuilt++;
 
 		mBindGroups[key] = .()
@@ -851,20 +851,20 @@ class SsgiPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureBlurBindGroup(TextureViewHandle bounce, TextureViewHandle depth,
+	private BindGroupHandle EnsureBlurBindGroup(TextureViewHandle bounce, TextureViewHandle depth,
 		uint64 generation)
 	{
 		if ((!bounce.IsValid) || (!depth.IsValid))
-			return null;
+			return .Invalid;
 
 		let key = bounce;
 		if (mBlurBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Depth == depth)
-				&& (existing.BindGroup != null))
+				&& (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
-			if (existing.BindGroup != null)
+			if (existing.BindGroup.IsValid)
 				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
 		}
 
@@ -878,7 +878,7 @@ class SsgiPass
 		desc.Entries = .(&entries[0], 3);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		mBindGroupsBuilt++;
 
 		mBlurBindGroups[key] = .()
@@ -888,16 +888,17 @@ class SsgiPass
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureResolveBindGroup(BindGroupCache<5> cache, TextureViewHandle historyPrevious,
+	private BindGroupHandle EnsureResolveBindGroup(BindGroupCache<5> cache, TextureViewHandle historyPrevious,
 		BindGroupInputs<5> inputs)
 	{
 		if ((!historyPrevious.IsValid) || !inputs.Complete)
-			return null;
+			return .Invalid;
 
-		if (let cached = cache.Find(historyPrevious, inputs, var stale))
+		let cached = cache.Find(historyPrevious, inputs, var stale);
+		if (cached.IsValid)
 			return cached;
 		// A frame in flight may still bind the stale group, so it is retired, not destroyed.
-		if (stale != null)
+		if (stale.IsValid)
 			mRetired.Add(.() { BindGroup = stale, FramesLeft = cRetireFrames });
 
 		var entries = BindGroupEntry[9](
@@ -916,7 +917,7 @@ class SsgiPass
 		desc.Entries = .(&entries[0], 9);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		mBindGroupsBuilt++;
 
 		cache.Store(historyPrevious, inputs, bindGroup);
@@ -930,21 +931,21 @@ class SsgiPass
 
 		for (var entry in ref mBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mBindGroups.Clear();
 
 		for (var entry in ref mDownBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mDownBindGroups.Clear();
 
 		for (var entry in ref mBlurBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mBlurBindGroups.Clear();
@@ -954,7 +955,7 @@ class SsgiPass
 
 		for (var retired in ref mRetired)
 		{
-			if (retired.BindGroup != null)
+			if (retired.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref retired.BindGroup);
 		}
 		mRetired.Clear();
@@ -966,33 +967,33 @@ class SsgiPass
 			DestroyHistory(ref history);
 		mViews.Clear();
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mDownPipeline != null)
+		if (mDownPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mDownPipeline);
-		if (mBlurPipeline != null)
+		if (mBlurPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mBlurPipeline);
-		if (mResolvePipeline != null)
+		if (mResolvePipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mResolvePipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mDownPipelineLayout != null)
+		if (mDownPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mDownPipelineLayout);
-		if (mBlurPipelineLayout != null)
+		if (mBlurPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mBlurPipelineLayout);
-		if (mResolvePipelineLayout != null)
+		if (mResolvePipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mResolvePipelineLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		if (mLinearSampler.IsValid)
 			mDevice.DestroySampler(ref mLinearSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
-		if (mDownLayout != null)
+		if (mDownLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mDownLayout);
-		if (mBlurLayout != null)
+		if (mBlurLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mBlurLayout);
-		if (mResolveLayout != null)
+		if (mResolveLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mResolveLayout);
 	}
 }

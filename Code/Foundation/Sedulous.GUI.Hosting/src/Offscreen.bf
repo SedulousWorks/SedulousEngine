@@ -91,9 +91,9 @@ class GuiOffscreen
 			shaders.BlurVertex, shaders.BlurFragment) case .Err)
 			return;
 		mCanvas = new .(host.mFonts);
-		mCanvas.SetPerPixelGradients((shaders.GradientRadial != null) && (shaders.GradientConic != null));
-		mCanvas.SetAnalyticBoxes((shaders.BoxVertex != null) && (shaders.BoxFragment != null));
-		mCanvas.SetLayers(shaders.Layer != null);
+		mCanvas.SetPerPixelGradients((shaders.GradientRadial.IsValid) && (shaders.GradientConic.IsValid));
+		mCanvas.SetAnalyticBoxes((shaders.BoxVertex.IsValid) && (shaders.BoxFragment.IsValid));
+		mCanvas.SetLayers(shaders.Layer.IsValid);
 		mCanvas.SetStencilFills(mRenderer.StencilFillsSupported);
 		if (host.EnsureBaker(format, space))
 			host.mBaker.AddTarget(mRenderer);

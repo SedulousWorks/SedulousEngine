@@ -16,11 +16,11 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 
 	public IRenderBundleEncoder Inner => mInner;
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		if (Finished("SetPipeline"))
 			return;
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 		{
 			ValidationLog.Error("Bundle.SetPipeline: pipeline is null");
 			return;
@@ -29,11 +29,11 @@ class ValidatedRenderBundleEncoder : IRenderBundleEncoder
 		mInner.SetPipeline(pipeline);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		if (Finished("SetBindGroup"))
 			return;
-		if (group == null)
+		if (!group.IsValid)
 		{
 			ValidationLog.Error("Bundle.SetBindGroup: group is null");
 			return;

@@ -45,11 +45,11 @@ class StencilOutlineSample : SampleApp
 
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mStencilWritePipeline = null;
-	private IRenderPipeline mStencilTestPipeline = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mStencilWritePipeline = .Invalid;
+	private RenderPipelineHandle mStencilTestPipeline = .Invalid;
 	private TextureHandle mDepthStencilTexture = .Invalid;
 	private TextureViewHandle mDepthStencilView = .Invalid;
 	private ICommandPool mPool = null;
@@ -284,15 +284,15 @@ class StencilOutlineSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mStencilTestPipeline != null) mDevice.DestroyRenderPipeline(ref mStencilTestPipeline);
-		if (mStencilWritePipeline != null) mDevice.DestroyRenderPipeline(ref mStencilWritePipeline);
+		if (mStencilTestPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mStencilTestPipeline);
+		if (mStencilWritePipeline.IsValid) mDevice.DestroyRenderPipeline(ref mStencilWritePipeline);
 		if (mDepthStencilView.IsValid) mDevice.DestroyTextureView(ref mDepthStencilView);
 		if (mDepthStencilTexture.IsValid) mDevice.DestroyTexture(ref mDepthStencilTexture);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

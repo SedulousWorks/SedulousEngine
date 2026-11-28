@@ -4,7 +4,7 @@ namespace Sedulous.RHI;
 
 struct RenderPipelineDesc
 {
-	public IPipelineLayout Layout = null;
+	public PipelineLayoutHandle Layout = .Invalid;
 	public VertexState Vertex = .();
 	/// Null for a depth only pass, which writes no colour and needs no fragment stage.
 	public FragmentState? Fragment = null;
@@ -13,7 +13,7 @@ struct RenderPipelineDesc
 	public DepthStencilState? DepthStencil = null;
 	public MultisampleState Multisample = .();
 	/// Optional. Speeds up creation and is otherwise invisible.
-	public IPipelineCache Cache = null;
+	public PipelineCacheHandle Cache = .Invalid;
 	public StringView Label = default;
 
 	public this() {}

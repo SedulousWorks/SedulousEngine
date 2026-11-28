@@ -37,26 +37,26 @@ class CubeMapSample : SampleApp
 		0.9f, -0.3f, 0.0f,   1.0f, 0.0f,
 		0.3f, -0.3f, 0.0f,   0.0f, 0.0f);
 
-	private IShaderModule mSkyboxVertexShader = null;
-	private IShaderModule mSkyboxPixelShader = null;
+	private ShaderModuleHandle mSkyboxVertexShader = .Invalid;
+	private ShaderModuleHandle mSkyboxPixelShader = .Invalid;
 	private TextureHandle mCubeTexture = .Invalid;
 	private TextureViewHandle mCubeView = .Invalid;
 	private SamplerHandle mLinearSampler = .Invalid;
-	private IBindGroupLayout mSkyboxLayout = null;
-	private IBindGroup mSkyboxBindGroup = null;
-	private IPipelineLayout mSkyboxPipelineLayout = null;
-	private IRenderPipeline mSkyboxPipeline = null;
+	private BindGroupLayoutHandle mSkyboxLayout = .Invalid;
+	private BindGroupHandle mSkyboxBindGroup = .Invalid;
+	private PipelineLayoutHandle mSkyboxPipelineLayout = .Invalid;
+	private RenderPipelineHandle mSkyboxPipeline = .Invalid;
 
-	private IShaderModule mShadowVertexShader = null;
-	private IShaderModule mShadowPixelShader = null;
+	private ShaderModuleHandle mShadowVertexShader = .Invalid;
+	private ShaderModuleHandle mShadowPixelShader = .Invalid;
 	private TextureHandle mDepthTexture = .Invalid;
 	private TextureViewHandle mDepthView = .Invalid;
 	private SamplerHandle mComparisonSampler = .Invalid;
 	private BufferHandle mQuadVertexBuffer = .Invalid;
-	private IBindGroupLayout mShadowLayout = null;
-	private IBindGroup mShadowBindGroup = null;
-	private IPipelineLayout mShadowPipelineLayout = null;
-	private IRenderPipeline mShadowPipeline = null;
+	private BindGroupLayoutHandle mShadowLayout = .Invalid;
+	private BindGroupHandle mShadowBindGroup = .Invalid;
+	private PipelineLayoutHandle mShadowPipelineLayout = .Invalid;
+	private RenderPipelineHandle mShadowPipeline = .Invalid;
 
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
@@ -255,7 +255,7 @@ class CubeMapSample : SampleApp
 			return .Err;
 		mSkyboxBindGroup = bindGroup;
 
-		var layouts = IBindGroupLayout[1](mSkyboxLayout);
+		var layouts = BindGroupLayoutHandle[1](mSkyboxLayout);
 		var pushConstants = PushConstantRange[1](
 			.() { Stages = .Vertex | .Fragment, Offset = 0, Size = (uint32)sizeof(PushData) });
 		var pipelineLayoutDesc = PipelineLayoutDesc();
@@ -332,7 +332,7 @@ class CubeMapSample : SampleApp
 			return .Err;
 		mShadowBindGroup = bindGroup;
 
-		var layouts = IBindGroupLayout[1](mShadowLayout);
+		var layouts = BindGroupLayoutHandle[1](mShadowLayout);
 		var pushConstants = PushConstantRange[1](
 			.() { Stages = .Vertex | .Fragment, Offset = 0, Size = (uint32)sizeof(PushData) });
 		var pipelineLayoutDesc = PipelineLayoutDesc();
@@ -451,25 +451,25 @@ class CubeMapSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mShadowPipeline != null) mDevice.DestroyRenderPipeline(ref mShadowPipeline);
-		if (mShadowPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mShadowPipelineLayout);
-		if (mShadowBindGroup != null) mDevice.DestroyBindGroup(ref mShadowBindGroup);
-		if (mShadowLayout != null) mDevice.DestroyBindGroupLayout(ref mShadowLayout);
+		if (mShadowPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mShadowPipeline);
+		if (mShadowPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mShadowPipelineLayout);
+		if (mShadowBindGroup.IsValid) mDevice.DestroyBindGroup(ref mShadowBindGroup);
+		if (mShadowLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mShadowLayout);
 		if (mQuadVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mQuadVertexBuffer);
 		if (mComparisonSampler.IsValid) mDevice.DestroySampler(ref mComparisonSampler);
 		if (mDepthView.IsValid) mDevice.DestroyTextureView(ref mDepthView);
 		if (mDepthTexture.IsValid) mDevice.DestroyTexture(ref mDepthTexture);
-		if (mSkyboxPipeline != null) mDevice.DestroyRenderPipeline(ref mSkyboxPipeline);
-		if (mSkyboxPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mSkyboxPipelineLayout);
-		if (mSkyboxBindGroup != null) mDevice.DestroyBindGroup(ref mSkyboxBindGroup);
-		if (mSkyboxLayout != null) mDevice.DestroyBindGroupLayout(ref mSkyboxLayout);
+		if (mSkyboxPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mSkyboxPipeline);
+		if (mSkyboxPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mSkyboxPipelineLayout);
+		if (mSkyboxBindGroup.IsValid) mDevice.DestroyBindGroup(ref mSkyboxBindGroup);
+		if (mSkyboxLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mSkyboxLayout);
 		if (mLinearSampler.IsValid) mDevice.DestroySampler(ref mLinearSampler);
 		if (mCubeView.IsValid) mDevice.DestroyTextureView(ref mCubeView);
 		if (mCubeTexture.IsValid) mDevice.DestroyTexture(ref mCubeTexture);
-		if (mShadowPixelShader != null) mDevice.DestroyShaderModule(ref mShadowPixelShader);
-		if (mShadowVertexShader != null) mDevice.DestroyShaderModule(ref mShadowVertexShader);
-		if (mSkyboxPixelShader != null) mDevice.DestroyShaderModule(ref mSkyboxPixelShader);
-		if (mSkyboxVertexShader != null) mDevice.DestroyShaderModule(ref mSkyboxVertexShader);
+		if (mShadowPixelShader.IsValid) mDevice.DestroyShaderModule(ref mShadowPixelShader);
+		if (mShadowVertexShader.IsValid) mDevice.DestroyShaderModule(ref mShadowVertexShader);
+		if (mSkyboxPixelShader.IsValid) mDevice.DestroyShaderModule(ref mSkyboxPixelShader);
+		if (mSkyboxVertexShader.IsValid) mDevice.DestroyShaderModule(ref mSkyboxVertexShader);
 	}
 }
 

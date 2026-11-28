@@ -75,7 +75,7 @@ class TerrainRenderer : Renderer
 
 	private struct DepthPso
 	{
-		public IRenderPipeline Pso = null;
+		public RenderPipelineHandle Pso = .Invalid;
 		public TextureFormat Format = .Undefined;
 		public uint32 Samples = 1;
 		public uint64 ShaderVersion = 0;
@@ -85,7 +85,7 @@ class TerrainRenderer : Renderer
 
 	private struct ColorPso
 	{
-		public IRenderPipeline Pso = null;
+		public RenderPipelineHandle Pso = .Invalid;
 		public TextureFormat Format = .Undefined;
 		public uint32 Samples = 1;
 		public uint64 ShaderVersion = 0;
@@ -95,7 +95,7 @@ class TerrainRenderer : Renderer
 
 	private struct PickPso
 	{
-		public IRenderPipeline Pso = null;
+		public RenderPipelineHandle Pso = .Invalid;
 		public TextureFormat ColorFormat = .Undefined;
 		public TextureFormat DepthFormat = .Undefined;
 		public uint64 ShaderVersion = 0;
@@ -106,13 +106,13 @@ class TerrainRenderer : Renderer
 	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct HeightBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 	}
 
 	/// The holed twin, keyed by the MASK view and validated by the height view it was built with.
 	private struct HeightHoleBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Height;
 	}
 
@@ -120,7 +120,7 @@ class TerrainRenderer : Renderer
 	/// the base and array normal, ORM, height, and the coverage mask.
 	private struct MaterialBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle[11] Views;
 		public uint64 TileGeneration;
 	}
@@ -133,26 +133,26 @@ class TerrainRenderer : Renderer
 	private DynamicUniformRing mViewRing ~ delete _;
 	private DynamicUniformRing mChunkRing ~ delete _;
 
-	private IBindGroupLayout mViewLayout = null;
-	private IBindGroupLayout mChunkLayout = null;
-	private IBindGroupLayout mHeightLayout = null;
+	private BindGroupLayoutHandle mViewLayout = .Invalid;
+	private BindGroupLayoutHandle mChunkLayout = .Invalid;
+	private BindGroupLayoutHandle mHeightLayout = .Invalid;
 	/// Set two for a holed chunk: the height texture plus the mask and its sampler.
-	private IBindGroupLayout mHeightHoleLayout = null;
-	private IBindGroupLayout mMaterialLayout = null;
+	private BindGroupLayoutHandle mHeightHoleLayout = .Invalid;
+	private BindGroupLayoutHandle mMaterialLayout = .Invalid;
 	/// The colour pass binds all four sets.
-	private IPipelineLayout mPipelineLayout = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
 	/// The depth pass leaves the material out, so the backend's rule that every declared set
 	/// is bound holds without a spurious bind.
-	private IPipelineLayout mDepthPipelineLayout = null;
+	private PipelineLayoutHandle mDepthPipelineLayout = .Invalid;
 	/// The HOLES twins of both, set two carrying the mask.
-	private IPipelineLayout mHolePipelineLayout = null;
-	private IPipelineLayout mHoleDepthPipelineLayout = null;
+	private PipelineLayoutHandle mHolePipelineLayout = .Invalid;
+	private PipelineLayoutHandle mHoleDepthPipelineLayout = .Invalid;
 
 	private BufferHandle mGridVertexBuffer = .Invalid;
 	private uint32 mGridVertexCount = 0;
 	private LodMesh[TerrainMesh.MaxChunkLod + 1] mLodMeshes = .();
 
-	private IBindGroup mViewBindGroup = null;
+	private BindGroupHandle mViewBindGroup = .Invalid;
 	private uint32 mViewBindGroupGeneration = 0;
 	private TextureViewHandle mViewBindGroupShadow = .Invalid;
 	private uint64 mViewBindGroupShadowGeneration = 0;
@@ -160,12 +160,12 @@ class TerrainRenderer : Renderer
 	/// The depth and shadow cast pass keeps its OWN view group, bound to the stand in shadow
 	/// map rather than the live cascade being written: a cascade cast would otherwise sample
 	/// its own render attachment.
-	private IBindGroup mDepthViewBindGroup = null;
+	private BindGroupHandle mDepthViewBindGroup = .Invalid;
 	private uint32 mDepthViewBindGroupGeneration = 0;
 	private TextureViewHandle mDepthViewBindGroupShadow = .Invalid;
 	private uint64 mDepthViewBindGroupShadowGeneration = 0;
 
-	private IBindGroup mChunkBindGroup = null;
+	private BindGroupHandle mChunkBindGroup = .Invalid;
 	private uint32 mChunkBindGroupGeneration = 0;
 
 	private Dictionary<TextureViewHandle, HeightBindGroup> mHeightBindGroups = new .() ~ delete _;
@@ -309,12 +309,12 @@ class TerrainRenderer : Renderer
 		mDepthFormat = context.DepthFormat;
 
 		let pso = EnsurePipeline(context.ColorFormat, context.SampleCount);
-		if (pso == null)
+		if (!pso.IsValid)
 			return;
 
 		let viewBindGroup = EnsureViewBindGroup();
 		let chunkBindGroup = EnsureChunkBindGroup();
-		if ((viewBindGroup == null) || (chunkBindGroup == null))
+		if ((!viewBindGroup.IsValid) || (!chunkBindGroup.IsValid))
 			return;
 
 		let projection = (context.View != null)
@@ -405,14 +405,14 @@ class TerrainRenderer : Renderer
 
 			let heightBindGroup = EnsureHeightBindGroup(data.HeightView);
 			let materialBindGroup = EnsureMaterialBindGroup(data);
-			if ((heightBindGroup == null) || (materialBindGroup == null))
+			if ((!heightBindGroup.IsValid) || (!materialBindGroup.IsValid))
 				continue;
 
 			// A cut terrain also carries the HOLES twin and the mask set, for its holed chunks.
-			let holePso = (data.HoleView.IsValid) ? EnsurePipeline(context.ColorFormat, context.SampleCount, true) : null;
+			let holePso = (data.HoleView.IsValid) ? EnsurePipeline(context.ColorFormat, context.SampleCount, true) : RenderPipelineHandle.Invalid;
 			let holeBindGroup = (data.HoleView.IsValid)
 				? EnsureHeightHoleBindGroup(data.HeightView, data.HoleView)
-				: null;
+				: BindGroupHandle.Invalid;
 
 			for (let draw in mDraws)
 			{
@@ -437,8 +437,8 @@ class TerrainRenderer : Renderer
 				var chunkUniforms = MakeChunkUniforms(data, data.Chunks[draw.ChunkIndex]);
 				Internal.MemCpy(chunkRange.Ptr, &chunkUniforms, sizeof(GpuTerrainChunk));
 
-				let holed = data.Chunks[draw.ChunkIndex].HasHoles && (holePso != null)
-					&& (holeBindGroup != null);
+				let holed = data.Chunks[draw.ChunkIndex].HasHoles && (holePso.IsValid)
+					&& (holeBindGroup.IsValid);
 
 				var resolved = ResolvedDraw();
 				resolved.Pso = holed ? holePso : pso;
@@ -493,7 +493,7 @@ class TerrainRenderer : Renderer
 			: EnsureDepthPipeline(context.DepthFormat, !context.DepthPrepass, context.ClampShadowCasters, DepthSamples(context));
 		let viewBindGroup = EnsureDepthViewBindGroup();
 		let chunkBindGroup = EnsureChunkBindGroup();
-		if ((pso == null) || (viewBindGroup == null) || (chunkBindGroup == null))
+		if ((!pso.IsValid) || (!viewBindGroup.IsValid) || (!chunkBindGroup.IsValid))
 			return;
 
 		let projection = (context.View != null)
@@ -544,11 +544,11 @@ class TerrainRenderer : Renderer
 				continue;
 
 			let heightBindGroup = EnsureHeightBindGroup(data.HeightView);
-			if (heightBindGroup == null)
+			if (!heightBindGroup.IsValid)
 				continue;
 
-			IRenderPipeline holePso = null;
-			IBindGroup holeBindGroup = null;
+			RenderPipelineHandle holePso = .Invalid;
+			BindGroupHandle holeBindGroup = .Invalid;
 			if (data.HoleView.IsValid)
 			{
 				holePso = pick
@@ -577,8 +577,8 @@ class TerrainRenderer : Renderer
 				var chunkUniforms = MakeChunkUniforms(data, data.Chunks[draw.ChunkIndex]);
 				Internal.MemCpy(chunkRange.Ptr, &chunkUniforms, sizeof(GpuTerrainChunk));
 
-				let holed = data.Chunks[draw.ChunkIndex].HasHoles && (holePso != null)
-					&& (holeBindGroup != null);
+				let holed = data.Chunks[draw.ChunkIndex].HasHoles && (holePso.IsValid)
+					&& (holeBindGroup.IsValid);
 
 				var resolved = ResolvedDraw();
 				resolved.Pso = holed ? holePso : pso;
@@ -735,7 +735,7 @@ class TerrainRenderer : Renderer
 
 	/// The forward pass's view group, whose shadow slot is the LIVE cascade array, or the
 	/// stand in when nothing cast this frame.
-	private IBindGroup EnsureViewBindGroup()
+	private BindGroupHandle EnsureViewBindGroup()
 	{
 		return BuildViewBindGroup(mActiveShadowView, mActiveShadowGeneration,
 			ref mViewBindGroup, ref mViewBindGroupGeneration, ref mViewBindGroupShadow,
@@ -746,32 +746,32 @@ class TerrainRenderer : Renderer
 	/// sample it, and during a cascade cast the live cascade IS the render attachment: binding
 	/// it here too is a read and write of one image in a single scope, which the backends
 	/// reject. The stand in is never an attachment, so it is always safe.
-	private IBindGroup EnsureDepthViewBindGroup()
+	private BindGroupHandle EnsureDepthViewBindGroup()
 	{
 		return BuildViewBindGroup(mDummyShadowView, 0, ref mDepthViewBindGroup,
 			ref mDepthViewBindGroupGeneration, ref mDepthViewBindGroupShadow,
 			ref mDepthViewBindGroupShadowGeneration);
 	}
 
-	private IBindGroup BuildViewBindGroup(TextureViewHandle shadowView, uint64 shadowGeneration,
-		ref IBindGroup bindGroup, ref uint32 bindGroupGeneration, ref TextureViewHandle cachedShadow,
+	private BindGroupHandle BuildViewBindGroup(TextureViewHandle shadowView, uint64 shadowGeneration,
+		ref BindGroupHandle bindGroup, ref uint32 bindGroupGeneration, ref TextureViewHandle cachedShadow,
 		ref uint64 cachedShadowGeneration)
 	{
 		let generation = mViewRing.Generation;
 
 		// Rebuilt on a ring roll over, or on a change of the bound shadow map. The generation
 		// is checked beside the address because a freed view's address comes back around.
-		if ((bindGroup != null) && (bindGroupGeneration == generation)
+		if ((bindGroup.IsValid) && (bindGroupGeneration == generation)
 			&& (cachedShadow === shadowView) && (cachedShadowGeneration == shadowGeneration))
 			return bindGroup;
 
 		// May sit in a submitted frame's descriptor set: retired, or with no queue wired, freed
 		// once the device idles.
-		if (bindGroup != null)
+		if (bindGroup.IsValid)
 			BindGroups.Retire(mDevice, mRetire, ref bindGroup);
 
 		if ((!mViewRing.Buffer.IsValid) || (!shadowView.IsValid))
-			return null;
+			return .Invalid;
 
 		var entries = BindGroupEntry[3](
 			BindGroupEntry.BufferEntry(mViewRing.Buffer, 0, cViewSlotSize),
@@ -782,7 +782,7 @@ class TerrainRenderer : Renderer
 		desc.Layout = mViewLayout;
 		desc.Entries = .(&entries[0], 3);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
-			return null;
+			return .Invalid;
 
 		bindGroup = created;
 		bindGroupGeneration = generation;
@@ -791,18 +791,18 @@ class TerrainRenderer : Renderer
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureChunkBindGroup()
+	private BindGroupHandle EnsureChunkBindGroup()
 	{
 		let generation = mChunkRing.Generation;
-		if ((mChunkBindGroup != null) && (mChunkBindGroupGeneration == generation))
+		if ((mChunkBindGroup.IsValid) && (mChunkBindGroupGeneration == generation))
 			return mChunkBindGroup;
 
 		// May sit in a submitted frame's descriptor set, now that the ring grows.
-		if (mChunkBindGroup != null)
+		if (mChunkBindGroup.IsValid)
 			BindGroups.Retire(mDevice, mRetire, ref mChunkBindGroup);
 
 		if (!mChunkRing.Buffer.IsValid)
-			return null;
+			return .Invalid;
 
 		var entry = BindGroupEntry.BufferEntry(mChunkRing.Buffer, 0, cChunkSlotSize);
 
@@ -810,17 +810,17 @@ class TerrainRenderer : Renderer
 		desc.Layout = mChunkLayout;
 		desc.Entries = .(&entry, 1);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
-			return null;
+			return .Invalid;
 
 		mChunkBindGroup = created;
 		mChunkBindGroupGeneration = generation;
 		return mChunkBindGroup;
 	}
 
-	private IBindGroup EnsureHeightBindGroup(TextureViewHandle view)
+	private BindGroupHandle EnsureHeightBindGroup(TextureViewHandle view)
 	{
 		if (!view.IsValid)
-			return null;
+			return .Invalid;
 
 		if (mHeightBindGroups.TryGetValue(view, let found))
 			return found.BindGroup;
@@ -831,7 +831,7 @@ class TerrainRenderer : Renderer
 		desc.Layout = mHeightLayout;
 		desc.Entries = .(&entry, 1);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
-			return null;
+			return .Invalid;
 
 		mHeightBindGroups[view] = .() { BindGroup = created };
 		return created;
@@ -840,17 +840,17 @@ class TerrainRenderer : Renderer
 	/// Set two for a HOLED chunk: the height texture, the mask and the bilinear sampler.
 	///
 	/// Keyed by the MASK view's handle and validated against the height view's.
-	private IBindGroup EnsureHeightHoleBindGroup(TextureViewHandle height, TextureViewHandle hole)
+	private BindGroupHandle EnsureHeightHoleBindGroup(TextureViewHandle height, TextureViewHandle hole)
 	{
 		if ((!height.IsValid) || (!hole.IsValid) || (!mHoleSampler.IsValid))
-			return null;
+			return .Invalid;
 
 		if (mHeightHoleBindGroups.TryGetValue(hole, var found))
 		{
 			if (found.Height == height)
 				return found.BindGroup;
 
-			if (found.BindGroup != null)
+			if (found.BindGroup.IsValid)
 				RetireBindGroup(ref found.BindGroup);
 			mHeightHoleBindGroups.Remove(hole);
 		}
@@ -863,7 +863,7 @@ class TerrainRenderer : Renderer
 		desc.Layout = mHeightHoleLayout;
 		desc.Entries = .(&entries[0], 3);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
-			return null;
+			return .Invalid;
 
 		mHeightHoleBindGroups[hole] = .() { BindGroup = created, Height = height };
 		return created;
@@ -881,7 +881,7 @@ class TerrainRenderer : Renderer
 
 	/// The splat material set. Keyed by the WEIGHT view's handle, but validated against EVERY
 	/// view plus the tile buffer's generation.
-	private IBindGroup EnsureMaterialBindGroup(TerrainRenderData data)
+	private BindGroupHandle EnsureMaterialBindGroup(TerrainRenderData data)
 	{
 		// An absent slot binds a stand in, which is what keeps the shader free of a branch per
 		// map: zero weights and indices read as pure base, a white base leaves it untinted.
@@ -911,7 +911,7 @@ class TerrainRenderer : Renderer
 			if (SameViews(found.Views, views) && (found.TileGeneration == tileGeneration))
 				return found.BindGroup;
 
-			if (found.BindGroup != null)
+			if (found.BindGroup.IsValid)
 				RetireBindGroup(ref found.BindGroup);
 			mMaterialBindGroups.Remove(weight);
 		}
@@ -939,7 +939,7 @@ class TerrainRenderer : Renderer
 		desc.Layout = mMaterialLayout;
 		desc.Entries = .(&entries[0], 13);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
-			return null;
+			return .Invalid;
 
 		var entry = MaterialBindGroup();
 		entry.BindGroup = created;
@@ -952,12 +952,12 @@ class TerrainRenderer : Renderer
 	/// A group may still sit in a submitted frame's descriptor bindings, so it ages out
 	/// through the queue where one is wired, and is destroyed in place only where none is,
 	/// which a headless test is.
-	private void RetireBindGroup(ref IBindGroup bindGroup)
+	private void RetireBindGroup(ref BindGroupHandle bindGroup)
 	{
 		if (mRetire != null)
 		{
 			mRetire.Retire(bindGroup);
-			bindGroup = null;
+			bindGroup = .Invalid;
 			return;
 		}
 
@@ -976,22 +976,22 @@ class TerrainRenderer : Renderer
 	/// `holes` selects the HOLES twin, which a holed chunk draws with: set two carries the
 	/// mask and the pixel shader discards by it. `samples` is the scene pass's MSAA count: the
 	/// pipeline's must equal its targets'.
-	private IRenderPipeline EnsurePipeline(TextureFormat colorFormat, uint32 samples, bool holes = false)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, uint32 samples, bool holes = false)
 	{
 		let shaderVersion = mShaders.Version("terrain");
 		let entry = holes ? &mHoleColorPso : &mColorPso;
-		if ((entry.Pso != null) && (entry.Format == colorFormat) && (entry.Samples == samples)
+		if ((entry.Pso.IsValid) && (entry.Format == colorFormat) && (entry.Samples == samples)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
-		if (entry.Pso != null)
+		if (entry.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let flags = holes ? ShaderFlags.Holes : ShaderFlags.None;
 		let vs = mShaders.GetVariant("terrain", .Vertex, flags);
 		let ps = mShaders.GetVariant("terrain", .Fragment, flags);
-		if ((vs == null) || (ps == null))
-			return null;
+		if ((!vs.IsValid) || (!ps.IsValid))
+			return .Invalid;
 
 		var attributes = VertexAttribute[1](.(.Float32x3, 0, 0));
 
@@ -1036,7 +1036,7 @@ class TerrainRenderer : Renderer
 		desc.Label = holes ? "terrain.holes" : "terrain";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pso)))
-			return null;
+			return .Invalid;
 
 		entry.Pso = pso;
 		entry.Format = colorFormat;
@@ -1066,7 +1066,7 @@ class TerrainRenderer : Renderer
 	/// matched by location rather than by semantic, so a shorter one is a mismatch and not a
 	/// subset. A holed chunk is rare, so the cascade's extra interpolants cost nothing that
 	/// matters, and its prepass and colour draws then share one vertex bytecode.
-	private IRenderPipeline EnsureDepthPipeline(TextureFormat depthFormat, bool biased,
+	private RenderPipelineHandle EnsureDepthPipeline(TextureFormat depthFormat, bool biased,
 		bool clamped, uint32 samples, bool holes = false)
 	{
 		let shaderName = (biased && !holes) ? "terrain_depth" : "terrain";
@@ -1074,18 +1074,18 @@ class TerrainRenderer : Renderer
 		let entry = holes ? &mHoleDepthPso[slot] : &mDepthPso[slot];
 
 		let shaderVersion = mShaders.Version(shaderName);
-		if ((entry.Pso != null) && (entry.Format == depthFormat) && (entry.Samples == samples)
+		if ((entry.Pso.IsValid) && (entry.Format == depthFormat) && (entry.Samples == samples)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
-		if (entry.Pso != null)
+		if (entry.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let flags = holes ? ShaderFlags.Holes : ShaderFlags.None;
 		let vs = mShaders.GetVariant(shaderName, .Vertex, flags);
-		let holePs = holes ? mShaders.GetVariant("terrain_depth", .Fragment, flags) : null;
-		if ((vs == null) || (holes && (holePs == null)))
-			return null;
+		let holePs = holes ? mShaders.GetVariant("terrain_depth", .Fragment, flags) : ShaderModuleHandle.Invalid;
+		if ((!vs.IsValid) || (holes && (!holePs.IsValid)))
+			return .Invalid;
 
 		var attributes = VertexAttribute[1](.(.Float32x3, 0, 0));
 
@@ -1129,7 +1129,7 @@ class TerrainRenderer : Renderer
 		desc.Label = holes ? "terrain.depth.holes" : "terrain.depth";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pso)))
-			return null;
+			return .Invalid;
 
 		entry.Pso = pso;
 		entry.Format = depthFormat;
@@ -1140,23 +1140,23 @@ class TerrainRenderer : Renderer
 
 	/// The pick pipeline: the depth cast's layout and vertex path with the id writing fragment
 	/// into the single RG32Uint target, no bias, the nearest surface owning the texel.
-	private IRenderPipeline EnsurePickPipeline(TextureFormat colorFormat,
+	private RenderPipelineHandle EnsurePickPipeline(TextureFormat colorFormat,
 		TextureFormat depthFormat, bool holes = false)
 	{
 		let shaderVersion = mShaders.Version("terrain_pick");
 		let entry = holes ? &mHolePickPso : &mPickPso;
-		if ((entry.Pso != null) && (entry.ColorFormat == colorFormat)
+		if ((entry.Pso.IsValid) && (entry.ColorFormat == colorFormat)
 			&& (entry.DepthFormat == depthFormat) && (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
-		if (entry.Pso != null)
+		if (entry.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let flags = holes ? ShaderFlags.Holes : ShaderFlags.None;
 		let vs = mShaders.GetVariant("terrain_pick", .Vertex, flags);
 		let ps = mShaders.GetVariant("terrain_pick", .Fragment, flags);
-		if ((vs == null) || (ps == null))
-			return null;
+		if ((!vs.IsValid) || (!ps.IsValid))
+			return .Invalid;
 
 		var attributes = VertexAttribute[1](.(.Float32x3, 0, 0));
 
@@ -1189,7 +1189,7 @@ class TerrainRenderer : Renderer
 		desc.Label = holes ? "terrain.pick.holes" : "terrain.pick";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pso)))
-			return null;
+			return .Invalid;
 
 		entry.Pso = pso;
 		entry.ColorFormat = colorFormat;
@@ -1287,7 +1287,7 @@ class TerrainRenderer : Renderer
 			return .Err;
 		mMaterialLayout = materialLayout;
 
-		var colorLayouts = IBindGroupLayout[4](mViewLayout, mChunkLayout, mHeightLayout,
+		var colorLayouts = BindGroupLayoutHandle[4](mViewLayout, mChunkLayout, mHeightLayout,
 			mMaterialLayout);
 		var colorDesc = PipelineLayoutDesc();
 		colorDesc.BindGroupLayouts = .(&colorLayouts[0], 4);
@@ -1295,7 +1295,7 @@ class TerrainRenderer : Renderer
 			return .Err;
 		mPipelineLayout = pipelineLayout;
 
-		var depthLayouts = IBindGroupLayout[3](mViewLayout, mChunkLayout, mHeightLayout);
+		var depthLayouts = BindGroupLayoutHandle[3](mViewLayout, mChunkLayout, mHeightLayout);
 		var depthDesc = PipelineLayoutDesc();
 		depthDesc.BindGroupLayouts = .(&depthLayouts[0], 3);
 		if (!(mDevice.CreatePipelineLayout(depthDesc) case .Ok(let depthPipelineLayout)))
@@ -1303,7 +1303,7 @@ class TerrainRenderer : Renderer
 		mDepthPipelineLayout = depthPipelineLayout;
 
 		// The HOLES twins, the same sets with the mask carrying set two.
-		var holeColorLayouts = IBindGroupLayout[4](mViewLayout, mChunkLayout, mHeightHoleLayout,
+		var holeColorLayouts = BindGroupLayoutHandle[4](mViewLayout, mChunkLayout, mHeightHoleLayout,
 			mMaterialLayout);
 		var holeColorDesc = PipelineLayoutDesc();
 		holeColorDesc.BindGroupLayouts = .(&holeColorLayouts[0], 4);
@@ -1311,7 +1311,7 @@ class TerrainRenderer : Renderer
 			return .Err;
 		mHolePipelineLayout = holePipelineLayout;
 
-		var holeDepthLayouts = IBindGroupLayout[3](mViewLayout, mChunkLayout, mHeightHoleLayout);
+		var holeDepthLayouts = BindGroupLayoutHandle[3](mViewLayout, mChunkLayout, mHeightHoleLayout);
 		var holeDepthDesc = PipelineLayoutDesc();
 		holeDepthDesc.BindGroupLayouts = .(&holeDepthLayouts[0], 3);
 		if (!(mDevice.CreatePipelineLayout(holeDepthDesc) case .Ok(let holeDepthPipelineLayout)))
@@ -1578,7 +1578,7 @@ class TerrainRenderer : Renderer
 		for (var pair in mHeightBindGroups)
 		{
 			var group = pair.value.BindGroup;
-			if (group != null)
+			if (group.IsValid)
 				mDevice.DestroyBindGroup(ref group);
 		}
 		mHeightBindGroups.Clear();
@@ -1586,7 +1586,7 @@ class TerrainRenderer : Renderer
 		for (var pair in mHeightHoleBindGroups)
 		{
 			var group = pair.value.BindGroup;
-			if (group != null)
+			if (group.IsValid)
 				mDevice.DestroyBindGroup(ref group);
 		}
 		mHeightHoleBindGroups.Clear();
@@ -1594,32 +1594,32 @@ class TerrainRenderer : Renderer
 		for (var pair in mMaterialBindGroups)
 		{
 			var group = pair.value.BindGroup;
-			if (group != null)
+			if (group.IsValid)
 				mDevice.DestroyBindGroup(ref group);
 		}
 		mMaterialBindGroups.Clear();
 
-		if (mViewBindGroup != null)
+		if (mViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mViewBindGroup);
-		if (mDepthViewBindGroup != null)
+		if (mDepthViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mDepthViewBindGroup);
-		if (mChunkBindGroup != null)
+		if (mChunkBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mChunkBindGroup);
 
-		if (mColorPso.Pso != null)
+		if (mColorPso.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref mColorPso.Pso);
-		if (mHoleColorPso.Pso != null)
+		if (mHoleColorPso.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref mHoleColorPso.Pso);
 		for (int i < mDepthPso.Count)
 		{
-			if (mDepthPso[i].Pso != null)
+			if (mDepthPso[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mDepthPso[i].Pso);
-			if (mHoleDepthPso[i].Pso != null)
+			if (mHoleDepthPso[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mHoleDepthPso[i].Pso);
 		}
-		if (mPickPso.Pso != null)
+		if (mPickPso.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPickPso.Pso);
-		if (mHolePickPso.Pso != null)
+		if (mHolePickPso.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref mHolePickPso.Pso);
 
 		for (int i < mLodMeshes.Count)
@@ -1657,24 +1657,24 @@ class TerrainRenderer : Renderer
 		if (mHoleSampler.IsValid)
 			mDevice.DestroySampler(ref mHoleSampler);
 
-		if (mDepthPipelineLayout != null)
+		if (mDepthPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mDepthPipelineLayout);
-		if (mHoleDepthPipelineLayout != null)
+		if (mHoleDepthPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mHoleDepthPipelineLayout);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mHolePipelineLayout != null)
+		if (mHolePipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mHolePipelineLayout);
 
-		if (mMaterialLayout != null)
+		if (mMaterialLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mMaterialLayout);
-		if (mHeightLayout != null)
+		if (mHeightLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mHeightLayout);
-		if (mHeightHoleLayout != null)
+		if (mHeightHoleLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mHeightHoleLayout);
-		if (mChunkLayout != null)
+		if (mChunkLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mChunkLayout);
-		if (mViewLayout != null)
+		if (mViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
 	}
 

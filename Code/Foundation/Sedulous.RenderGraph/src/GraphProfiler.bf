@@ -18,8 +18,8 @@ class GraphProfiler
 
 	private class Slot
 	{
-		public IQuerySet Timestamps;
-		public IQuerySet Statistics;
+		public QuerySetHandle Timestamps;
+		public QuerySetHandle Statistics;
 		public BufferHandle TimestampReadback;
 		public BufferHandle StatisticsReadback;
 		/// The passes measured, in order.
@@ -120,7 +120,7 @@ class GraphProfiler
 		mCurrent.FrameNumber = profiler.CurrentFrameNumber;
 		mCurrent.Names.Clear();
 		encoder.ResetQuerySet(mCurrent.Timestamps, 0, MaxPasses * 2);
-		if (mCurrent.Statistics != null)
+		if (mCurrent.Statistics.IsValid)
 			encoder.ResetQuerySet(mCurrent.Statistics, 0, MaxPasses);
 		return true;
 	}
@@ -133,7 +133,7 @@ class GraphProfiler
 		let index = (uint32)mCurrent.Names.Count;
 		mCurrent.Names.Add(name);
 		encoder.WriteTimestamp(mCurrent.Timestamps, index * 2);
-		if (mCurrent.Statistics != null)
+		if (mCurrent.Statistics.IsValid)
 			encoder.BeginPipelineStatisticsQuery(mCurrent.Statistics, index);
 		mInPass = true;
 	}
@@ -143,7 +143,7 @@ class GraphProfiler
 		if ((mCurrent == null) || !mInPass)
 			return;
 		let index = (uint32)(mCurrent.Names.Count - 1);
-		if (mCurrent.Statistics != null)
+		if (mCurrent.Statistics.IsValid)
 			encoder.EndPipelineStatisticsQuery(mCurrent.Statistics, index);
 		encoder.WriteTimestamp(mCurrent.Timestamps, index * 2 + 1);
 		mInPass = false;
@@ -159,7 +159,7 @@ class GraphProfiler
 		if (count > 0)
 		{
 			encoder.ResolveQuerySet(mCurrent.Timestamps, 0, count * 2, mCurrent.TimestampReadback, 0);
-			if (mCurrent.Statistics != null)
+			if (mCurrent.Statistics.IsValid)
 				encoder.ResolveQuerySet(mCurrent.Statistics, 0, count, mCurrent.StatisticsReadback, 0);
 			mCurrent.Pending = true;
 		}
@@ -172,9 +172,9 @@ class GraphProfiler
 		{
 			for (let slot in mSlots)
 			{
-				if (slot.Timestamps != null)
+				if (slot.Timestamps.IsValid)
 					mDevice.DestroyQuerySet(ref slot.Timestamps);
-				if (slot.Statistics != null)
+				if (slot.Statistics.IsValid)
 					mDevice.DestroyQuerySet(ref slot.Statistics);
 				if (slot.TimestampReadback.IsValid)
 					mDevice.DestroyBuffer(ref slot.TimestampReadback);
@@ -231,7 +231,7 @@ class GraphProfiler
 		desc.Type = .Timestamp;
 		desc.Count = 1;
 		desc.Label = "RG_Profiler_Sync";
-		IQuerySet set = null;
+		QuerySetHandle set = .Invalid;
 		BufferHandle readback = .Invalid;
 		ICommandPool pool = null;
 		IFence fence = null;
@@ -243,7 +243,7 @@ class GraphProfiler
 				mDevice.DestroyCommandPool(ref pool);
 			if (readback.IsValid)
 				mDevice.DestroyBuffer(ref readback);
-			if (set != null)
+			if (set.IsValid)
 				mDevice.DestroyQuerySet(ref set);
 		}
 		if (!(mDevice.CreateQuerySet(desc) case .Ok(let createdSet)))
@@ -302,7 +302,7 @@ class GraphProfiler
 		let stamps = (uint64*)mDevice.Map(slot.TimestampReadback);
 		if (stamps == null)
 			return;
-		let statistics = (slot.Statistics != null) ? (uint8*)mDevice.Map(slot.StatisticsReadback) : null;
+		let statistics = (slot.Statistics.IsValid) ? (uint8*)mDevice.Map(slot.StatisticsReadback) : null;
 		let passes = scope List<GpuPassEvent>();
 		for (int i < slot.Names.Count)
 		{

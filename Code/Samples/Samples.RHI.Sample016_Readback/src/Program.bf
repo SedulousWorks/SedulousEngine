@@ -25,12 +25,12 @@ class ReadbackSample : SampleApp
 		 1.0f, -1.0f, 0.0f,   0.0f, 1.0f, 0.0f, 1.0f,
 		-1.0f, -1.0f, 0.0f,   0.0f, 0.0f, 1.0f, 1.0f);
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mOffscreenPipeline = null;
-	private IRenderPipeline mSwapChainPipeline = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mOffscreenPipeline = .Invalid;
+	private RenderPipelineHandle mSwapChainPipeline = .Invalid;
 	private TextureHandle mOffscreenTexture = .Invalid;
 	private TextureViewHandle mOffscreenView = .Invalid;
 	private BufferHandle mReadbackBuffer = .Invalid;
@@ -296,12 +296,12 @@ class ReadbackSample : SampleApp
 		if (mReadbackBuffer.IsValid) mDevice.DestroyBuffer(ref mReadbackBuffer);
 		if (mOffscreenView.IsValid) mDevice.DestroyTextureView(ref mOffscreenView);
 		if (mOffscreenTexture.IsValid) mDevice.DestroyTexture(ref mOffscreenTexture);
-		if (mSwapChainPipeline != null) mDevice.DestroyRenderPipeline(ref mSwapChainPipeline);
-		if (mOffscreenPipeline != null) mDevice.DestroyRenderPipeline(ref mOffscreenPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mSwapChainPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mSwapChainPipeline);
+		if (mOffscreenPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mOffscreenPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

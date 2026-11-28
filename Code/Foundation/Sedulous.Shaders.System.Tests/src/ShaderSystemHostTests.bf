@@ -78,7 +78,7 @@ class ShaderSystemHostTests
 		Test.Assert(host.PackVariantCount == 0);
 
 		// The provider was attached, so a shader nothing registered still resolves.
-		Test.Assert(host.GetVariant("hosted", .Fragment, .None) != null);
+		Test.Assert(host.GetVariant("hosted", .Fragment, .None).IsValid);
 	}
 
 	/// Forcing pack mode with no pack present falls back to compiling rather than failing:
@@ -105,7 +105,7 @@ class ShaderSystemHostTests
 		Test.Assert(host.Initialize(device, scope NativeFileSystem(root), .ForcePack) case .Ok);
 		Test.Assert(host.IsReady);
 		Test.Assert(!host.UsingPack, "there was no pack to use");
-		Test.Assert(host.GetVariant("hosted", .Fragment, .None) != null,
+		Test.Assert(host.GetVariant("hosted", .Fragment, .None).IsValid,
 			"and the shader still resolves");
 	}
 
@@ -130,12 +130,12 @@ class ShaderSystemHostTests
 		Test.Assert(host.Initialize(device, scope NativeFileSystem("/no/such/shader/root"), .ForceDev) case .Ok);
 		Test.Assert(host.IsReady, "a compiler alone is enough to be ready");
 		Test.Assert(!host.UsingPack);
-		Test.Assert(host.GetVariant("hosted", .Fragment, .None) == null,
+		Test.Assert(!host.GetVariant("hosted", .Fragment, .None).IsValid,
 			"but nothing resolves from files");
 
 		host.System.RegisterSource("inline", .Fragment,
 			"float4 main() : SV_Target0 { return 0; }", "main");
-		Test.Assert(host.GetVariant("inline", .Fragment, .None) != null,
+		Test.Assert(host.GetVariant("inline", .Fragment, .None).IsValid,
 			"while a registered source still works");
 	}
 
@@ -165,7 +165,7 @@ class ShaderSystemHostTests
 
 		host.Shutdown();
 		Test.Assert(!host.IsReady);
-		Test.Assert(host.GetVariant("hosted", .Fragment, .None) == null);
+		Test.Assert(!host.GetVariant("hosted", .Fragment, .None).IsValid);
 
 		host.Shutdown();
 		Test.Assert(!host.IsReady, "a second shutdown changes nothing");
@@ -241,7 +241,7 @@ class ShaderSystemHostTests
 				host.System.RegisterSource("custom", .Vertex,
 					"#include \"hosted_common.hlsli\"\nfloat4 main(uint id : SV_VertexID) : SV_Position { return float4(HostedZero(), 0, 0, 1); }\n",
 					"main");
-				Test.Assert(host.GetVariant("custom", .Vertex, .None) != null, "an include resolves beside the pack");
+				Test.Assert(host.GetVariant("custom", .Vertex, .None).IsValid, "an include resolves beside the pack");
 			}
 		}
 	}

@@ -27,24 +27,24 @@ class MultiQueueSample : SampleApp
 	private const uint64 cVertexBufferSize = cPointCount * cVertexSize;
 	private const uint32 cThreadsPerGroup = 64;
 
-	private IShaderModule mComputeShader = null;
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mComputeShader = .Invalid;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 
 	private IQueue mComputeQueue = null;
 	private ICommandPool mComputePool = null;
-	private IBindGroupLayout mComputeLayout = null;
-	private IBindGroup mComputeBindGroup = null;
-	private IPipelineLayout mComputePipelineLayout = null;
-	private IComputePipeline mComputePipeline = null;
+	private BindGroupLayoutHandle mComputeLayout = .Invalid;
+	private BindGroupHandle mComputeBindGroup = .Invalid;
+	private PipelineLayoutHandle mComputePipelineLayout = .Invalid;
+	private ComputePipelineHandle mComputePipeline = .Invalid;
 	private BufferHandle mParamsBuffer = .Invalid;
 	private void* mParamsMapped = null;
 
 	private ICommandPool mGraphicsPool = null;
-	private IBindGroupLayout mRenderLayout = null;
-	private IBindGroup mRenderBindGroup = null;
-	private IPipelineLayout mRenderPipelineLayout = null;
-	private IRenderPipeline mRenderPipeline = null;
+	private BindGroupLayoutHandle mRenderLayout = .Invalid;
+	private BindGroupHandle mRenderBindGroup = .Invalid;
+	private PipelineLayoutHandle mRenderPipelineLayout = .Invalid;
+	private RenderPipelineHandle mRenderPipeline = .Invalid;
 	private BufferHandle mViewProjectionBuffer = .Invalid;
 	private void* mViewProjectionMapped = null;
 
@@ -166,7 +166,7 @@ class MultiQueueSample : SampleApp
 			return .Err;
 		mComputeBindGroup = bindGroup;
 
-		var layouts = IBindGroupLayout[1](mComputeLayout);
+		var layouts = BindGroupLayoutHandle[1](mComputeLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -201,7 +201,7 @@ class MultiQueueSample : SampleApp
 			return .Err;
 		mRenderBindGroup = bindGroup;
 
-		var layouts = IBindGroupLayout[1](mRenderLayout);
+		var layouts = BindGroupLayoutHandle[1](mRenderLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -379,20 +379,20 @@ class MultiQueueSample : SampleApp
 		if (mComputeFence != null) mDevice.DestroyFence(ref mComputeFence);
 		if (mComputePool != null) mDevice.DestroyCommandPool(ref mComputePool);
 		if (mGraphicsPool != null) mDevice.DestroyCommandPool(ref mGraphicsPool);
-		if (mRenderPipeline != null) mDevice.DestroyRenderPipeline(ref mRenderPipeline);
-		if (mComputePipeline != null) mDevice.DestroyComputePipeline(ref mComputePipeline);
-		if (mRenderPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mRenderPipelineLayout);
-		if (mComputePipelineLayout != null) mDevice.DestroyPipelineLayout(ref mComputePipelineLayout);
-		if (mRenderBindGroup != null) mDevice.DestroyBindGroup(ref mRenderBindGroup);
-		if (mComputeBindGroup != null) mDevice.DestroyBindGroup(ref mComputeBindGroup);
-		if (mRenderLayout != null) mDevice.DestroyBindGroupLayout(ref mRenderLayout);
-		if (mComputeLayout != null) mDevice.DestroyBindGroupLayout(ref mComputeLayout);
+		if (mRenderPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mRenderPipeline);
+		if (mComputePipeline.IsValid) mDevice.DestroyComputePipeline(ref mComputePipeline);
+		if (mRenderPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mRenderPipelineLayout);
+		if (mComputePipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mComputePipelineLayout);
+		if (mRenderBindGroup.IsValid) mDevice.DestroyBindGroup(ref mRenderBindGroup);
+		if (mComputeBindGroup.IsValid) mDevice.DestroyBindGroup(ref mComputeBindGroup);
+		if (mRenderLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mRenderLayout);
+		if (mComputeLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mComputeLayout);
 		if (mViewProjectionBuffer.IsValid) mDevice.DestroyBuffer(ref mViewProjectionBuffer);
 		if (mParamsBuffer.IsValid) mDevice.DestroyBuffer(ref mParamsBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
-		if (mComputeShader != null) mDevice.DestroyShaderModule(ref mComputeShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mComputeShader.IsValid) mDevice.DestroyShaderModule(ref mComputeShader);
 	}
 }
 

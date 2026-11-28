@@ -53,14 +53,14 @@ class WebGpuPushConstantTests
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cComputeWgsl.Ptr, cComputeWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		BindGroupLayoutEntry[1] layoutEntries = .(
 			BindGroupLayoutEntry.StorageBuffer(0, .Compute, false));
 		var bglDesc = BindGroupLayoutDesc();
 		bglDesc.Entries = .(&layoutEntries[0], 1);
 		var bgl = device.CreateBindGroupLayout(bglDesc).GetValueOrDefault();
-		Test.Assert(bgl != null);
+		Test.Assert(bgl.IsValid);
 
 		var storageDesc = BufferDesc();
 		storageDesc.Size = 16;
@@ -74,7 +74,7 @@ class WebGpuPushConstantTests
 		groupDesc.Layout = bgl;
 		groupDesc.Entries = .(&groupEntries[0], 1);
 		var bindGroup = device.CreateBindGroup(groupDesc).GetValueOrDefault();
-		Test.Assert(bindGroup != null);
+		Test.Assert(bindGroup.IsValid);
 
 		// The range targets group 1, so the layout has to SYNTHESIZE the emulated uniform
 		// bind group layout there rather than declaring immediates.
@@ -84,18 +84,18 @@ class WebGpuPushConstantTests
 		pushRange.Size = 16;
 		pushRange.BindGroupIndex = 1;
 
-		IBindGroupLayout[1] layouts = .(bgl);
+		BindGroupLayoutHandle[1] layouts = .(bgl);
 		var plDesc = PipelineLayoutDesc();
 		plDesc.BindGroupLayouts = .(&layouts[0], 1);
 		plDesc.PushConstantRanges = .(&pushRange, 1);
 		var pipelineLayout = device.CreatePipelineLayout(plDesc).GetValueOrDefault();
-		Test.Assert(pipelineLayout != null);
+		Test.Assert(pipelineLayout.IsValid);
 
 		var cpDesc = ComputePipelineDesc();
 		cpDesc.Layout = pipelineLayout;
 		cpDesc.Compute = .(module, "computeMain", .Compute);
 		var pipeline = device.CreateComputePipeline(cpDesc).GetValueOrDefault();
-		Test.Assert(pipeline != null);
+		Test.Assert(pipeline.IsValid);
 
 		var readbackDesc = BufferDesc();
 		readbackDesc.Size = 16;
@@ -162,7 +162,7 @@ class WebGpuPushConstantTests
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cRenderWgsl.Ptr, cRenderWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		PushConstantRange pushRange = .();
 		pushRange.Stages = .Fragment;
@@ -173,7 +173,7 @@ class WebGpuPushConstantTests
 		var plDesc = PipelineLayoutDesc();
 		plDesc.PushConstantRanges = .(&pushRange, 1);
 		var pipelineLayout = device.CreatePipelineLayout(plDesc).GetValueOrDefault();
-		Test.Assert(pipelineLayout != null);
+		Test.Assert(pipelineLayout.IsValid);
 
 		ColorTargetState target = .();
 		target.Format = .RGBA8Unorm;
@@ -187,7 +187,7 @@ class WebGpuPushConstantTests
 		rpDesc.Fragment = frag;
 		rpDesc.Primitive.Topology = .TriangleList;
 		var pipeline = device.CreateRenderPipeline(rpDesc).GetValueOrDefault();
-		Test.Assert(pipeline != null);
+		Test.Assert(pipeline.IsValid);
 
 		var texDesc = TextureDesc();
 		texDesc.Format = .RGBA8Unorm;

@@ -167,9 +167,12 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
-- Rendering (native code): GPU buffers, textures, texture views and samplers are named by handles
-  (`BufferHandle`, `TextureHandle`, `TextureViewHandle`, `SamplerHandle`), and what was their own
-  is the device's: `Describe`, `Map`, `Unmap`, `FlushRange`, and `TextureOf` for a view's texture.
+- Rendering (native code): every GPU object a device makes is named by a handle: buffers,
+  textures, texture views and samplers (`BufferHandle`, `TextureHandle`, `TextureViewHandle`,
+  `SamplerHandle`), shader modules, bind group layouts and bind groups, pipeline layouts, caches
+  and pipelines, query sets and acceleration structures. What was their own is the device's:
+  `Describe`, `Map`, `Unmap`, `FlushRange`, `TextureOf` for a view's texture, `EntryPointOf`,
+  `LayoutEntries`, `LayoutOf`, `UpdateBindless`, `PipelineCacheData` and `DeviceAddress`.
   A destroyed resource's handle goes stale at once, every copy of it, and the resource itself is
   freed only once the GPU has finished every command recorded before the destroy, so code no
   longer waits for frames in flight or idles the GPU to replace one.

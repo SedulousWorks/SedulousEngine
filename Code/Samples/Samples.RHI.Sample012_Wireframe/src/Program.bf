@@ -15,16 +15,16 @@ class WireframeSample : SampleApp
 	/// Twelve triangles' worth of shared corners.
 	private const uint32 cIndexCount = 60;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mUniformBuffer = .Invalid;
 	private void* mUniformMapped = null;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IBindGroup mBindGroup = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private BindGroupHandle mBindGroup = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -179,7 +179,7 @@ class WireframeSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -303,15 +303,15 @@ class WireframeSample : SampleApp
 		mDepthBuffer.Destroy(mDevice);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

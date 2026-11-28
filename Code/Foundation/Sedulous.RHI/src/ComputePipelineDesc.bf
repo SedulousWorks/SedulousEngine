@@ -4,9 +4,9 @@ namespace Sedulous.RHI;
 
 struct ComputePipelineDesc
 {
-	public IPipelineLayout Layout = null;
+	public PipelineLayoutHandle Layout = .Invalid;
 	public ProgrammableStage Compute = .();
-	public IPipelineCache Cache = null;
+	public PipelineCacheHandle Cache = .Invalid;
 	public StringView Label = default;
 
 	public this() {}

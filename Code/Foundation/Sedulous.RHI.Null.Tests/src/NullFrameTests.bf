@@ -366,8 +366,8 @@ class NullFrameTests
 		var accelDesc = AccelStructDesc();
 		accelDesc.Type = .TopLevel;
 		Test.Assert(device.CreateAccelStruct(accelDesc) case .Ok(var accelStruct));
-		Test.Assert(accelStruct.Type == .TopLevel, "it remembers which level it is");
-		Test.Assert(accelStruct.DeviceAddress == 0, "and addresses nothing, having no memory");
+		Test.Assert(accelStruct.IsValid);
+		Test.Assert(device.DeviceAddress(accelStruct) == 0, "and addresses nothing, having no memory");
 		device.DestroyAccelStruct(ref accelStruct);
 
 		Test.Assert(device.CreateRayTracingPipeline(.()) case .Ok(var rtPipeline));

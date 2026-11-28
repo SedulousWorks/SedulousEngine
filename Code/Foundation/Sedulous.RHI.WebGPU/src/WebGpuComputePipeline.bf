@@ -9,6 +9,8 @@ namespace Sedulous.RHI.WebGPU;
 /// A compute pipeline.
 sealed class WebGpuComputePipeline : IComputePipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public WebGpuTables Tables;
 	private WGPUComputePipeline mHandle;
 	private WebGpuPipelineLayout mLayout;
 	/// Snapshotted off the layout so a pass encoder can resolve it on SetPipeline.
@@ -29,8 +31,8 @@ sealed class WebGpuComputePipeline : IComputePipeline
 
 	public Result<void> Initialize(WGPUDevice device, ComputePipelineDesc desc)
 	{
-		mLayout = desc.Layout as WebGpuPipelineLayout;
-		let module = desc.Compute.Module as WebGpuShaderModule;
+		mLayout = WebGpuTables.LookUp(Tables, desc.Layout);
+		let module = WebGpuTables.LookUp(Tables, desc.Compute.Module);
 		if ((mLayout == null) || (module == null))
 			return .Err;
 
@@ -39,7 +41,7 @@ sealed class WebGpuComputePipeline : IComputePipeline
 		WGPUComputePipelineDescriptor wgpu = .();
 		wgpu.label = WebGpuConversions.ToWgpuStringView(desc.Label);
 		wgpu.layout = mLayout.Handle;
-		let entryPoint = desc.Compute.ResolvedEntryPoint;
+		let entryPoint = desc.Compute.ResolvedEntryPoint(module.EntryPoint);
 		if (entryPoint.IsEmpty)
 			return .Err; // no entry point named by the stage or its module
 		wgpu.compute.module = module.Handle;

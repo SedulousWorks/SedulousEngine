@@ -24,17 +24,17 @@ class RayTracingSample : SampleApp
 	/// A VkAccelerationStructureInstanceKHR.
 	private const uint64 cInstanceSize = 64;
 
-	private IShaderModule mShaderLibrary = null;
-	private IRayTracingPipeline mPipeline = null;
-	private IAccelStruct mBottomLevel = null;
-	private IAccelStruct mTopLevel = null;
+	private ShaderModuleHandle mShaderLibrary = .Invalid;
+	private RayTracingPipelineHandle mPipeline = .Invalid;
+	private AccelStructHandle mBottomLevel = .Invalid;
+	private AccelStructHandle mTopLevel = .Invalid;
 	private BufferHandle mScratchBuffer = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mInstanceBuffer = .Invalid;
 	private BufferHandle mShaderBindingTable = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IBindGroup mBindGroup = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private BindGroupHandle mBindGroup = .Invalid;
 	private TextureHandle mOutputTexture = .Invalid;
 	private TextureViewHandle mOutputTextureView = .Invalid;
 	/// Tracked across frames, because the first frame's old state is Undefined and every
@@ -231,8 +231,8 @@ class RayTracingSample : SampleApp
 		mPool.DestroyEncoder(ref encoder);
 
 		Console.WriteLine("BLAS and TLAS built successfully.");
-		Console.WriteLine(scope $"  BLAS DeviceAddress: 0x{mBottomLevel.DeviceAddress:X}");
-		Console.WriteLine(scope $"  TLAS DeviceAddress: 0x{mTopLevel.DeviceAddress:X}");
+		Console.WriteLine(scope $"  BLAS DeviceAddress: 0x{mDevice.DeviceAddress(mBottomLevel):X}");
+		Console.WriteLine(scope $"  TLAS DeviceAddress: 0x{mDevice.DeviceAddress(mTopLevel):X}");
 		return .Ok;
 	}
 
@@ -257,7 +257,7 @@ class RayTracingSample : SampleApp
 		bytes[51] = 0xFF;
 		// VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR, matching the ray flags in the shader.
 		bytes[55] = 0x04;
-		*(uint64*)(bytes + 56) = mBottomLevel.DeviceAddress;
+		*(uint64*)(bytes + 56) = mDevice.DeviceAddress(mBottomLevel);
 
 		mDevice.Unmap(mInstanceBuffer);
 	}
@@ -307,7 +307,7 @@ class RayTracingSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		pipelineLayoutDesc.Label = "RTPipelineLayout";
@@ -457,7 +457,7 @@ class RayTracingSample : SampleApp
 		if (mFence != null)
 			mFence.Wait(mFenceValue);
 
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
 		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
 
@@ -470,18 +470,18 @@ class RayTracingSample : SampleApp
 	protected override void OnShutdown()
 	{
 		if (mShaderBindingTable.IsValid) mDevice.DestroyBuffer(ref mShaderBindingTable);
-		if (mPipeline != null) mDevice.DestroyRayTracingPipeline(ref mPipeline);
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRayTracingPipeline(ref mPipeline);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
 		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
-		if (mTopLevel != null) mDevice.DestroyAccelStruct(ref mTopLevel);
-		if (mBottomLevel != null) mDevice.DestroyAccelStruct(ref mBottomLevel);
+		if (mTopLevel.IsValid) mDevice.DestroyAccelStruct(ref mTopLevel);
+		if (mBottomLevel.IsValid) mDevice.DestroyAccelStruct(ref mBottomLevel);
 		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);
 		if (mScratchBuffer.IsValid) mDevice.DestroyBuffer(ref mScratchBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mShaderLibrary != null) mDevice.DestroyShaderModule(ref mShaderLibrary);
+		if (mShaderLibrary.IsValid) mDevice.DestroyShaderModule(ref mShaderLibrary);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 	}

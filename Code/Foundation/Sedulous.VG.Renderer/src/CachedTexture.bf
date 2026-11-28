@@ -20,7 +20,7 @@ class CachedTexture
 
 	/// Per frame and per spread, indexed as frame times the spread count plus the spread.
 	/// The spread picks the sampler, and the sampler lives in the bind group.
-	public List<IBindGroup> BindGroups = new .() ~ delete _;
+	public List<BindGroupHandle> BindGroups = new .() ~ delete _;
 
 	/// The view is CALLER OWNED, such as a viewport's render target, and is never
 	/// destroyed here.

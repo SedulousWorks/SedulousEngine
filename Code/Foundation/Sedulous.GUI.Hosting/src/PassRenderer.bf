@@ -110,8 +110,8 @@ class GuiPassRenderer
 		mCanvas = new .(fonts);
 		if (!mShaders.IsUsable)
 			return;
-		mCanvas.SetPerPixelGradients((mShaders.GradientRadial != null) && (mShaders.GradientConic != null));
-		mCanvas.SetAnalyticBoxes((mShaders.BoxVertex != null) && (mShaders.BoxFragment != null));
+		mCanvas.SetPerPixelGradients((mShaders.GradientRadial.IsValid) && (mShaders.GradientConic.IsValid));
+		mCanvas.SetAnalyticBoxes((mShaders.BoxVertex.IsValid) && (mShaders.BoxFragment.IsValid));
 		mBaker = new GpuPictureBaker(device, fonts);
 		var setup = PictureBakerSetup();
 		setup.VertexShader = mShaders.Vertex;
@@ -191,7 +191,7 @@ class GuiPassRenderer
 		if (renderer == null)
 			return prepared;
 		let stencil = (view.DepthStencilFormat != .Undefined) && renderer.StencilFillsSupported;
-		let layered = (layers != null) && (mShaders.Layer != null);
+		let layered = (layers != null) && (mShaders.Layer.IsValid);
 		mCanvas.SetStencilFills(stencil); // what the batch emits matches the pass it draws into
 		mCanvas.SetLayers(layered);
 		mCanvas.Clear();

@@ -22,30 +22,30 @@ class AoPass
 
 	private struct Entry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Second;
 		public uint64 Generation;
 	}
 
 	private struct Retired
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint32 FramesLeft;
 	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mGtaoLayout = null;
-	private IPipelineLayout mSsaoLayout = null;
-	private IPipelineLayout mBlurLayout = null;
-	private IPipelineLayout mApplyLayout = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mGtaoLayout = .Invalid;
+	private PipelineLayoutHandle mSsaoLayout = .Invalid;
+	private PipelineLayoutHandle mBlurLayout = .Invalid;
+	private PipelineLayoutHandle mApplyLayout = .Invalid;
 
-	private IRenderPipeline mGtaoPipeline = null;
-	private IRenderPipeline mSsaoPipeline = null;
-	private IRenderPipeline mBlurPipeline = null;
-	private IRenderPipeline mApplyPipeline = null;
+	private RenderPipelineHandle mGtaoPipeline = .Invalid;
+	private RenderPipelineHandle mSsaoPipeline = .Invalid;
+	private RenderPipelineHandle mBlurPipeline = .Invalid;
+	private RenderPipelineHandle mApplyPipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 
 	private SamplerHandle mSampler = .Invalid;
@@ -94,8 +94,8 @@ class AoPass
 		mSsaoLayout = MakePipelineLayout(sizeof(SsaoPush));
 		mBlurLayout = MakePipelineLayout(sizeof(AoBlurPush));
 		mApplyLayout = MakePipelineLayout(sizeof(AoApplyPush));
-		if ((mGtaoLayout == null) || (mSsaoLayout == null) || (mBlurLayout == null)
-			|| (mApplyLayout == null))
+		if ((!mGtaoLayout.IsValid) || (!mSsaoLayout.IsValid) || (!mBlurLayout.IsValid)
+			|| (!mApplyLayout.IsValid))
 			return .Err;
 
 		var samplerDesc = SamplerDesc();
@@ -143,8 +143,8 @@ class AoPass
 			mPipelineShaderVersion = shaderVersion;
 		}
 
-		if ((mGtaoPipeline == null) || (mSsaoPipeline == null) || (mBlurPipeline == null)
-			|| (mApplyPipeline == null))
+		if ((!mGtaoPipeline.IsValid) || (!mSsaoPipeline.IsValid) || (!mBlurPipeline.IsValid)
+			|| (!mApplyPipeline.IsValid))
 			return .Invalid;
 
 		Tick(frameIndex);
@@ -238,7 +238,7 @@ class AoPass
 						let bindGroup = EnsureBindGroup(graph.GetTextureView(hdr),
 							graph.GetTextureView(ao), graph.GetTextureGeneration(hdr)
 							^ (graph.GetTextureGeneration(ao) &* 1099511628211UL));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mApplyPipeline);
@@ -254,7 +254,7 @@ class AoPass
 	}
 
 	private void DeclareGenerate(RenderGraph graph, RGHandle depth, RGHandle normal, RGHandle raw,
-		uint32 width, uint32 height, IRenderPipeline pipeline, void* push, int pushSize)
+		uint32 width, uint32 height, RenderPipelineHandle pipeline, void* push, int pushSize)
 	{
 		// Copied by value, so the pass body owns what it pushes rather than pointing at a
 		// caller's stack that is long gone by execute time.
@@ -277,7 +277,7 @@ class AoPass
 						let bindGroup = EnsureBindGroup(graph.GetTextureView(depth),
 							graph.GetTextureView(normal), graph.GetTextureGeneration(depth)
 							^ (graph.GetTextureGeneration(normal) &* 1099511628211UL));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(pipeline);
@@ -314,7 +314,7 @@ class AoPass
 						let bindGroup = EnsureBindGroup(graph.GetTextureView(ao),
 							graph.GetTextureView(depth), graph.GetTextureGeneration(ao)
 							^ (graph.GetTextureGeneration(depth) &* 14695981039346656037UL));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mBlurPipeline);
@@ -338,25 +338,25 @@ class AoPass
 		mBlurPipeline = MakePipeline("ao_blur", mBlurLayout);
 		mApplyPipeline = MakePipeline("ao_apply", mApplyLayout, cHdrFormat);
 
-		return (mGtaoPipeline != null) && (mSsaoPipeline != null) && (mBlurPipeline != null)
-			&& (mApplyPipeline != null);
+		return (mGtaoPipeline.IsValid) && (mSsaoPipeline.IsValid) && (mBlurPipeline.IsValid)
+			&& (mApplyPipeline.IsValid);
 	}
 
 	private void DestroyPipelines()
 	{
-		if (mGtaoPipeline != null)
+		if (mGtaoPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mGtaoPipeline);
-		if (mSsaoPipeline != null)
+		if (mSsaoPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mSsaoPipeline);
-		if (mBlurPipeline != null)
+		if (mBlurPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mBlurPipeline);
-		if (mApplyPipeline != null)
+		if (mApplyPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mApplyPipeline);
 	}
 
-	private IPipelineLayout MakePipelineLayout(int pushSize)
+	private PipelineLayoutHandle MakePipelineLayout(int pushSize)
 	{
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -367,17 +367,17 @@ class AoPass
 		desc.PushConstantRanges = .(&pushRange, 1);
 
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
-	private IRenderPipeline MakePipeline(StringView name, IPipelineLayout layout,
+	private RenderPipelineHandle MakePipeline(StringView name, PipelineLayoutHandle layout,
 		TextureFormat format = AoFormat)
 	{
 		let vertex = mShaders.GetVariant(name, .Vertex, .None);
 		let fragment = mShaders.GetVariant(name, .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var color = ColorTargetState();
 		color.Format = format;
@@ -395,7 +395,7 @@ class AoPass
 		desc.Label = name;
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		return pipeline;
 	}
@@ -422,20 +422,20 @@ class AoPass
 		}
 	}
 
-	private IBindGroup EnsureBindGroup(TextureViewHandle first, TextureViewHandle second, uint64 generation)
+	private BindGroupHandle EnsureBindGroup(TextureViewHandle first, TextureViewHandle second, uint64 generation)
 	{
 		if ((!first.IsValid) || (!second.IsValid))
-			return null;
+			return .Invalid;
 
 		let key = first;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Second == second)
-				&& (existing.BindGroup != null))
+				&& (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
 			// Deferred rather than freed: the frame that bound it may still be in flight.
-			if (existing.BindGroup != null)
+			if (existing.BindGroup.IsValid)
 				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
 		}
 
@@ -449,7 +449,7 @@ class AoPass
 		desc.Entries = .(&entries[0], 3);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mBindGroups[key] = .() { BindGroup = bindGroup, Second = second, Generation = generation };
 		return bindGroup;
@@ -462,32 +462,32 @@ class AoPass
 
 		for (var entry in ref mBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mBindGroups.Clear();
 
 		for (var retired in ref mRetired)
 		{
-			if (retired.BindGroup != null)
+			if (retired.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref retired.BindGroup);
 		}
 		mRetired.Clear();
 
 		DestroyPipelines();
 
-		if (mGtaoLayout != null)
+		if (mGtaoLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mGtaoLayout);
-		if (mSsaoLayout != null)
+		if (mSsaoLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mSsaoLayout);
-		if (mBlurLayout != null)
+		if (mBlurLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mBlurLayout);
-		if (mApplyLayout != null)
+		if (mApplyLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mApplyLayout);
 
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

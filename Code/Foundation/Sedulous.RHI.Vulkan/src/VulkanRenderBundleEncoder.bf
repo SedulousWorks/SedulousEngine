@@ -88,10 +88,10 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 		return .Ok;
 	}
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		mRecorded.PipelineBinds++;
-		mPipeline = pipeline as VulkanRenderPipeline;
+		mPipeline = VulkanTables.LookUp(Tables, pipeline);
 		if (mPipeline != null)
 		{
 			VulkanNative.vkCmdBindPipeline(mCommandBuffer, .VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -101,13 +101,13 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 
 	/// The layout comes from the BOUND PIPELINE, so binding a group before a pipeline does
 	/// nothing rather than binding against the wrong layout.
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		mRecorded.BindGroupBinds++;
-		let bindGroup = group as VulkanBindGroup;
+		let bindGroup = VulkanTables.LookUp(Tables, group);
 		if ((bindGroup == null) || (mPipeline == null))
 			return;
-		let layout = mPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 
@@ -121,7 +121,7 @@ class VulkanRenderBundleEncoder : IRenderBundleEncoder
 	{
 		if (mPipeline == null)
 			return;
-		let layout = mPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 

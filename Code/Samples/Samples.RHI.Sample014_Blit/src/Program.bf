@@ -16,11 +16,11 @@ class BlitSample : SampleApp
 	/// Three vertices of three position floats and four colour floats.
 	private const uint64 cVertexBufferSize = 84;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private TextureHandle mOffscreenTexture = .Invalid;
 	private TextureViewHandle mOffscreenView = .Invalid;
 	private ICommandPool mPool = null;
@@ -214,11 +214,11 @@ class BlitSample : SampleApp
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mOffscreenView.IsValid) mDevice.DestroyTextureView(ref mOffscreenView);
 		if (mOffscreenTexture.IsValid) mDevice.DestroyTexture(ref mOffscreenTexture);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

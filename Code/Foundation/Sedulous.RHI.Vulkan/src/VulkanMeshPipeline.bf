@@ -13,6 +13,8 @@ namespace Sedulous.RHI.Vulkan;
 /// buffer, which is the point of it.
 class VulkanMeshPipeline : IMeshPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public VulkanTables Tables;
 	private VkPipeline mPipeline;
 	private VulkanPipelineLayout mLayout;
 
@@ -21,16 +23,16 @@ class VulkanMeshPipeline : IMeshPipeline
 
 	public Result<void> Initialize(VkDevice device, MeshPipelineDesc desc)
 	{
-		mLayout = desc.Layout as VulkanPipelineLayout;
+		mLayout = VulkanTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 
-		let meshModule = desc.Mesh.Module as VulkanShaderModule;
+		let meshModule = VulkanTables.LookUp(Tables, desc.Mesh.Module);
 		if (meshModule == null)
 			return .Err;
 
 		let taskEntry = scope String();
-		let meshEntry = scope String(desc.Mesh.ResolvedEntryPoint);
+		let meshEntry = scope String(desc.Mesh.ResolvedEntryPoint(meshModule.EntryPoint));
 		if (meshEntry.IsEmpty)
 			return .Err; // no entry point named by the stage or its module
 		let fragmentEntry = scope String();
@@ -39,9 +41,9 @@ class VulkanMeshPipeline : IMeshPipeline
 		// The task stage is optional: without it the mesh shader is dispatched directly.
 		if (desc.Task.HasValue)
 		{
-			if (let taskModule = desc.Task.Value.Module as VulkanShaderModule)
+			if (let taskModule = VulkanTables.LookUp(Tables, desc.Task.Value.Module))
 			{
-				taskEntry.Set(desc.Task.Value.ResolvedEntryPoint);
+				taskEntry.Set(desc.Task.Value.ResolvedEntryPoint(taskModule.EntryPoint));
 				VkPipelineShaderStageCreateInfo taskStage = .();
 				taskStage.stage = .VK_SHADER_STAGE_TASK_BIT_EXT;
 				taskStage.module = taskModule.Handle;
@@ -58,9 +60,9 @@ class VulkanMeshPipeline : IMeshPipeline
 
 		if (desc.Fragment.HasValue)
 		{
-			if (let fragmentModule = desc.Fragment.Value.Shader.Module as VulkanShaderModule)
+			if (let fragmentModule = VulkanTables.LookUp(Tables, desc.Fragment.Value.Shader.Module))
 			{
-				fragmentEntry.Set(desc.Fragment.Value.Shader.ResolvedEntryPoint);
+				fragmentEntry.Set(desc.Fragment.Value.Shader.ResolvedEntryPoint(fragmentModule.EntryPoint));
 				VkPipelineShaderStageCreateInfo fragmentStage = .();
 				fragmentStage.stage = .VK_SHADER_STAGE_FRAGMENT_BIT;
 				fragmentStage.module = fragmentModule.Handle;
@@ -162,7 +164,7 @@ class VulkanMeshPipeline : IMeshPipeline
 		createInfo.layout = mLayout.Handle;
 
 		VkPipelineCache cache = .Null;
-		if (let pipelineCache = desc.Cache as VulkanPipelineCache)
+		if (let pipelineCache = VulkanTables.LookUp(Tables, desc.Cache))
 			cache = pipelineCache.Handle;
 
 		if (VulkanNative.vkCreateGraphicsPipelines(device, cache, 1, &createInfo, null, &mPipeline)

@@ -22,10 +22,10 @@ struct PushData
 /// why the pipeline is a mesh pipeline rather than a render pipeline.
 class MeshShaderSample : SampleApp
 {
-	private IShaderModule mMeshModule = null;
-	private IShaderModule mFragmentModule = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IMeshPipeline mMeshPipeline = null;
+	private ShaderModuleHandle mMeshModule = .Invalid;
+	private ShaderModuleHandle mFragmentModule = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private MeshPipelineHandle mMeshPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -167,10 +167,10 @@ class MeshShaderSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mMeshPipeline != null) mDevice.DestroyMeshPipeline(ref mMeshPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mFragmentModule != null) mDevice.DestroyShaderModule(ref mFragmentModule);
-		if (mMeshModule != null) mDevice.DestroyShaderModule(ref mMeshModule);
+		if (mMeshPipeline.IsValid) mDevice.DestroyMeshPipeline(ref mMeshPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mFragmentModule.IsValid) mDevice.DestroyShaderModule(ref mFragmentModule);
+		if (mMeshModule.IsValid) mDevice.DestroyShaderModule(ref mMeshModule);
 	}
 }
 

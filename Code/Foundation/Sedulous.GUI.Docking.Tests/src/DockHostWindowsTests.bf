@@ -16,8 +16,8 @@ class HostWindowsBed
 {
 	public NullShell Shell = new .();
 	public GraphicsDevice Device;
-	public IShaderModule Vs;
-	public IShaderModule Fs;
+	public ShaderModuleHandle Vs;
+	public ShaderModuleHandle Fs;
 	public RenderWindow Main;
 	public GuiHost Host;
 	public List<RenderWindow> Opened = new .();
@@ -92,7 +92,7 @@ class HostWindowsBed
 	}
 
 	/// A module the caller destroys.
-	public static IShaderModule MakeModule(IDevice device)
+	public static ShaderModuleHandle MakeModule(IDevice device)
 	{
 		uint8[4] code = .(0, 0, 0, 0);
 		var desc = ShaderModuleDesc();
@@ -100,7 +100,7 @@ class HostWindowsBed
 		desc.EntryPoint = "main";
 		if (device.CreateShaderModule(desc) case .Ok(let module))
 			return module;
-		return null;
+		return .Invalid;
 	}
 
 	public static Sedulous.Shell.WindowEvent EventOf(Sedulous.Shell.WindowEventType type, uint32 windowId, int32 x = 0, int32 y = 0)

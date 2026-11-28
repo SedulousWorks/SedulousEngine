@@ -193,11 +193,11 @@ class ShaderSystemHost
 	}
 
 	/// Resolves a variant to a GPU module, or null when nothing is ready.
-	public Sedulous.RHI.IShaderModule GetVariant(StringView name, ShaderStage stage,
+	public Sedulous.RHI.ShaderModuleHandle GetVariant(StringView name, ShaderStage stage,
 		ShaderFlags flags)
 	{
 		if (mShaders == null)
-			return null;
+			return .Invalid;
 		return mShaders.GetVariant(name, stage, flags);
 	}
 

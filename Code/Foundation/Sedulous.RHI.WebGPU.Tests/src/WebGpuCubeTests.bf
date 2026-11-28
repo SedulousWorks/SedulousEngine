@@ -85,7 +85,7 @@ class WebGpuCubeTests
 		var layoutDesc = BindGroupLayoutDesc();
 		layoutDesc.Entries = .(&layoutEntries[0], 2);
 		var layout = device.CreateBindGroupLayout(layoutDesc).GetValueOrDefault();
-		Test.Assert(layout != null);
+		Test.Assert(layout.IsValid);
 
 		BindGroupEntry[2] groupEntries = .(
 			BindGroupEntry.TextureEntry(cubeView),
@@ -94,14 +94,14 @@ class WebGpuCubeTests
 		groupDesc.Layout = layout;
 		groupDesc.Entries = .(&groupEntries[0], 2);
 		var group = device.CreateBindGroup(groupDesc).GetValueOrDefault();
-		Test.Assert(group != null);
+		Test.Assert(group.IsValid);
 
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cCubeWgsl.Ptr, cCubeWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
-		IBindGroupLayout[1] layouts = .(layout);
+		BindGroupLayoutHandle[1] layouts = .(layout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 		var pipelineLayout = device.CreatePipelineLayout(pipelineLayoutDesc).GetValueOrDefault();
@@ -117,7 +117,7 @@ class WebGpuCubeTests
 		pipelineDesc.Vertex.Shader = .(module, "vertexMain", .Vertex);
 		pipelineDesc.Fragment = fragment;
 		var pipeline = device.CreateRenderPipeline(pipelineDesc).GetValueOrDefault();
-		Test.Assert(pipeline != null);
+		Test.Assert(pipeline.IsValid);
 
 		var outDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 1, 1);
 		outDesc.Usage = .RenderTarget | .CopySrc;

@@ -102,12 +102,12 @@ class VulkanRayTracingTests
 		var bottomDesc = AccelStructDesc();
 		bottomDesc.Type = .BottomLevel;
 		Test.Assert(sDevice.CreateAccelStruct(bottomDesc) case .Ok(var bottom));
-		Test.Assert(bottom.DeviceAddress != 0, "a built structure is reachable by address");
+		Test.Assert(sDevice.DeviceAddress(bottom) != 0, "a built structure is reachable by address");
 
 		var topDesc = AccelStructDesc();
 		topDesc.Type = .TopLevel;
 		Test.Assert(sDevice.CreateAccelStruct(topDesc) case .Ok(var top));
-		Test.Assert(top.DeviceAddress != 0);
+		Test.Assert(sDevice.DeviceAddress(top) != 0);
 
 		let scratch = MakeScratchBuffer(1 << 20);
 		Test.Assert(scratch.IsValid);
@@ -130,7 +130,7 @@ class VulkanRayTracingTests
 		*(uint32*)&instance[52] = 0;
 		// The bottom level structure this instance refers to, by ADDRESS: the field the
 		// build actually follows, and the one a wrong build gets wrong.
-		*(uint64*)&instance[56] = bottom.DeviceAddress;
+		*(uint64*)&instance[56] = sDevice.DeviceAddress(bottom);
 
 		let instanceBuffer = MakeInputBuffer(&instance[0], 64);
 		Test.Assert(instanceBuffer.IsValid);

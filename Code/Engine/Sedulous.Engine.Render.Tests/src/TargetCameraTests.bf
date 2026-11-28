@@ -150,6 +150,21 @@ class TargetCameraTests
 		Test.Assert(views.IsEmpty, "a depth texture");
 	}
 
+	/// A render texture's view keys its history the same every frame, so its TAA and the other
+	/// histories carry over; another texture, or the window's target, is another key.
+	[Test]
+	public static void ATargetViewKeysItsHistoryTheSameEveryFrame()
+	{
+		let targets = scope Targets();
+		let first = targets.Make(64, 64);
+		let second = targets.Make(64, 64);
+		let a = RenderSubsystem.HistoryKeyFor(null, first.View, 7, 0, 0);
+		Test.Assert(RenderSubsystem.HistoryKeyFor(null, first.View, 7, 0, 0) == a, "the same view, the same key");
+		Test.Assert(RenderSubsystem.HistoryKeyFor(null, second.View, 7, 0, 0) != a, "another texture's view");
+		Test.Assert(RenderSubsystem.HistoryKeyFor(null, .Invalid, 7, 0, 0) != a, "the window's target");
+		Test.Assert(RenderSubsystem.HistoryKeyFor(null, first.View, 8, 0, 0) != a, "another scene");
+	}
+
 	[Test]
 	public static void TheTargetAndItsIntervalRoundTripWithTheScene()
 	{

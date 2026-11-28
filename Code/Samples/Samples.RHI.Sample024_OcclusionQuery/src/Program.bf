@@ -42,15 +42,15 @@ class OcclusionQuerySample : SampleApp
 	private const uint32 cQueryCount = 2;
 	private const float cReportInterval = 2.0f;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private TextureHandle mDepthTexture = .Invalid;
 	private TextureViewHandle mDepthView = .Invalid;
-	private IQuerySet mOcclusionQueries = null;
+	private QuerySetHandle mOcclusionQueries = .Invalid;
 	private BufferHandle mQueryResults = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
@@ -315,15 +315,15 @@ class OcclusionQuerySample : SampleApp
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 		if (mQueryResults.IsValid) mDevice.DestroyBuffer(ref mQueryResults);
-		if (mOcclusionQueries != null) mDevice.DestroyQuerySet(ref mOcclusionQueries);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mOcclusionQueries.IsValid) mDevice.DestroyQuerySet(ref mOcclusionQueries);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mDepthView.IsValid) mDevice.DestroyTextureView(ref mDepthView);
 		if (mDepthTexture.IsValid) mDevice.DestroyTexture(ref mDepthTexture);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

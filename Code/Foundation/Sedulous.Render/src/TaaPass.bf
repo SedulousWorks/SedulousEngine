@@ -34,9 +34,9 @@ class TaaPass
 	/// BORROWED. Null: the GPU is idled before a replaced bind group is destroyed.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 
 	private SamplerHandle mPointSampler = .Invalid;
@@ -85,7 +85,7 @@ class TaaPass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -106,7 +106,7 @@ class TaaPass
 		mLinearSampler = linear;
 
 		mPipeline = MakePipeline();
-		if (mPipeline == null)
+		if (!mPipeline.IsValid)
 			return .Err;
 
 		return .Ok;
@@ -138,14 +138,14 @@ class TaaPass
 		let shaderVersion = mShaders.Version("taa");
 		if (shaderVersion != mPipelineShaderVersion)
 		{
-			if (mPipeline != null)
+			if (mPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPipeline);
 
 			mPipeline = MakePipeline();
 			mPipelineShaderVersion = shaderVersion;
 		}
 
-		if (mPipeline == null)
+		if (!mPipeline.IsValid)
 			return current;
 
 		if (!EnsureHistory(ref mViews[viewIndex], width, height))
@@ -200,7 +200,7 @@ class TaaPass
 						inputs.Set(1, graph.GetTextureView(motion), graph.GetTextureGeneration(motion));
 						inputs.Set(2, graph.GetTextureView(depth), graph.GetTextureGeneration(depth));
 						let bindGroup = EnsureBindGroup(previousView, inputs);
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mPipeline);
@@ -296,12 +296,12 @@ class TaaPass
 		history.Valid = false;
 	}
 
-	private IRenderPipeline MakePipeline()
+	private RenderPipelineHandle MakePipeline()
 	{
 		let vertex = mShaders.GetVariant("taa", .Vertex, .None);
 		let fragment = mShaders.GetVariant("taa", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		// The resolved image and the history it becomes, written in one pass.
 		var targets = ColorTargetState[2](.(), .());
@@ -321,17 +321,18 @@ class TaaPass
 		desc.Label = "taa";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(TextureViewHandle historyPrevious, BindGroupInputs<3> inputs)
+	private BindGroupHandle EnsureBindGroup(TextureViewHandle historyPrevious, BindGroupInputs<3> inputs)
 	{
 		if ((!historyPrevious.IsValid) || !inputs.Complete)
-			return null;
+			return .Invalid;
 
-		if (let cached = mBindGroups.Find(historyPrevious, inputs, var stale))
+		let cached = mBindGroups.Find(historyPrevious, inputs, var stale);
+		if (cached.IsValid)
 			return cached;
 		BindGroups.Retire(mDevice, mRetire, ref stale); // a frame in flight may still use it
 
@@ -348,7 +349,7 @@ class TaaPass
 		desc.Entries = .(&entries[0], 6);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mBindGroups.Store(historyPrevious, inputs, bindGroup);
 		return bindGroup;
@@ -365,15 +366,15 @@ class TaaPass
 			DestroyHistory(ref history);
 		mViews.Clear();
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mPointSampler.IsValid)
 			mDevice.DestroySampler(ref mPointSampler);
 		if (mLinearSampler.IsValid)
 			mDevice.DestroySampler(ref mLinearSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

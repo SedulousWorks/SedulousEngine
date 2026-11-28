@@ -145,8 +145,8 @@ class WebGpuDeviceTests
 		// No cache object exists in WebGPU, so creation SUCCEEDS with an empty stand in
 		// rather than failing: the RHI treats caches as best effort.
 		var cache = device.CreatePipelineCache(.()).GetValueOrDefault();
-		Test.Assert(cache != null, "an empty pipeline cache");
-		Test.Assert(cache.GetDataSize() == 0, "which has nothing to serve");
+		Test.Assert(cache.IsValid, "an empty pipeline cache");
+		Test.Assert(device.PipelineCacheDataSize(cache) == 0, "which has nothing to serve");
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		Test.Assert(pool != null, "a command pool");

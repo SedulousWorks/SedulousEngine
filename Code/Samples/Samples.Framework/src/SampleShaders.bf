@@ -66,7 +66,7 @@ class SampleShaders
 	}
 
 	/// The module for one entry of `file` (relative to the folder, "Sample001_Triangle/Shader.hlsl").
-	public Result<IShaderModule> Load(IDevice device, StringView file,
+	public Result<ShaderModuleHandle> Load(IDevice device, StringView file,
 		// QUALIFIED: Sedulous.RHI has its own ShaderStage, a set of stages.
 		Sedulous.Shaders.ShaderStage stage, StringView entryPoint, StringView label, StringView shaderModel)
 	{

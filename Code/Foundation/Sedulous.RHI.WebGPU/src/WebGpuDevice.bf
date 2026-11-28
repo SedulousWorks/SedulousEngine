@@ -394,6 +394,49 @@ sealed class WebGpuDevice : IDevice
 		return .Ok(handle);
 	}
 
+	// ---- shaders, bindings, pipelines and queries ----
+
+	public StringView EntryPointOf(ShaderModuleHandle module)
+	{
+		let held = mTables.ShaderModules.Get(module);
+		return (held != null) ? held.EntryPoint : default;
+	}
+
+	public Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout)
+	{
+		let held = mTables.BindGroupLayouts.Get(layout);
+		return (held != null) ? held.Entries : default;
+	}
+
+	public BindGroupLayoutHandle LayoutOf(BindGroupHandle group)
+	{
+		let held = mTables.BindGroups.Get(group);
+		return (held != null) ? held.LayoutHandle : .Invalid;
+	}
+
+	public void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries) => mTables.BindGroups.Get(group)?.UpdateBindless(entries);
+
+	public uint32 PipelineCacheDataSize(PipelineCacheHandle cache)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetDataSize() : 0;
+	}
+
+	public Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetData(outData) : .Err;
+	}
+
+	public QuerySetDesc* Describe(QuerySetHandle querySet)
+	{
+		let held = mTables.QuerySets.Get(querySet);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	/// No acceleration structures here.
+	public uint64 DeviceAddress(AccelStructHandle accelStruct) => 0;
+
 	// ---- textures, views and samplers ----
 
 	public TextureDesc* Describe(TextureHandle texture)
@@ -420,7 +463,7 @@ sealed class WebGpuDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
+	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
 	{
 		let module = new WebGpuShaderModule();
 		if (module.Initialize(mDevice, desc) case .Err)
@@ -429,10 +472,10 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return .Ok(module);
+		return mTables.ShaderModules.AddOrFree(module);
 	}
 
-	public Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc)
+	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
 	{
 		let layout = new WebGpuBindGroupLayout();
 		if (layout.Initialize(mDevice, desc) case .Err)
@@ -441,10 +484,10 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return .Ok(layout);
+		return mTables.BindGroupLayouts.AddOrFree(layout);
 	}
 
-	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
+	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
 	{
 		let group = new WebGpuBindGroup();
 		group.Tables = mTables;
@@ -454,59 +497,62 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return .Ok(group);
+		return mTables.BindGroups.AddOrFree(group);
 	}
 
-	public Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc)
+	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
 	{
 		let layout = new WebGpuPipelineLayout();
+		layout.Tables = mTables;
 		if (layout.Initialize(mDevice, desc, EmulatesPushConstants) case .Err)
 		{
 			delete layout;
 			return .Err;
 		}
 
-		return .Ok(layout);
+		return mTables.PipelineLayouts.AddOrFree(layout);
 	}
 
 	/// No cache object exists in WebGPU, so a benign empty stand in keeps callers happy.
-	public Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc)
+	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
-		return .Ok(new WebGpuPipelineCache());
+		return mTables.PipelineCaches.AddOrFree(new WebGpuPipelineCache());
 	}
 
 	/// WebGPU has no mesh shaders and no ray tracing: each refuses, and a destroy has nothing to
 	/// let go.
-	public Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc) => .Err;
-	public void DestroyMeshPipeline(ref IMeshPipeline pipeline) { }
-	public Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc) => .Err;
-	public void DestroyAccelStruct(ref IAccelStruct accelStruct) { }
-	public Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc) => .Err;
-	public void DestroyRayTracingPipeline(ref IRayTracingPipeline pipeline) { }
-	public Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline, uint32 firstGroup, uint32 groupCount, Span<uint8> outData) => .Err;
+	public Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc) => .Err;
+	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline) { }
+	public Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc) => .Err;
+	public void DestroyAccelStruct(ref AccelStructHandle accelStruct) { }
+	public Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc) => .Err;
+	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline) { }
+	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup, uint32 groupCount, Span<uint8> outData) => .Err;
 
-	public Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc)
+	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
 	{
 		let pipeline = new WebGpuRenderPipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
 
-		return .Ok(pipeline);
+		return mTables.RenderPipelines.AddOrFree(pipeline);
 	}
 
-	public Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc)
+	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		let pipeline = new WebGpuComputePipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
 
-		return .Ok(pipeline);
+		return mTables.ComputePipelines.AddOrFree(pipeline);
 	}
 
 	/// Every queue type funnels into the ONE WebGPU queue, so a pool is bookkeeping.
@@ -524,7 +570,7 @@ sealed class WebGpuDevice : IDevice
 		return .Ok(new WebGpuFence(mInstance, mDevice, initialValue));
 	}
 
-	public Result<IQuerySet> CreateQuerySet(QuerySetDesc desc)
+	public Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc)
 	{
 		let querySet = new WebGpuQuerySet();
 		if (querySet.Initialize(mDevice, desc) case .Err)
@@ -533,7 +579,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return .Ok(querySet);
+		return mTables.QuerySets.AddOrFree(querySet);
 	}
 
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
@@ -585,60 +631,46 @@ sealed class WebGpuDevice : IDevice
 			mTracker.Collect(.());
 	}
 
-	public void DestroyShaderModule(ref IShaderModule x)
+	public void DestroyShaderModule(ref ShaderModuleHandle x)
 	{
-		if (let resource = x as WebGpuShaderModule)
-			delete resource;
-
-		x = null;
+		if (mTables.ShaderModules.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyBindGroupLayout(ref IBindGroupLayout x)
+	public void DestroyBindGroupLayout(ref BindGroupLayoutHandle x)
 	{
-		if (let resource = x as WebGpuBindGroupLayout)
-			delete resource;
-
-		x = null;
+		if (mTables.BindGroupLayouts.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyBindGroup(ref IBindGroup x)
+	public void DestroyBindGroup(ref BindGroupHandle x)
 	{
-		if (let resource = x as WebGpuBindGroup)
-			delete resource;
-
-		x = null;
+		if (mTables.BindGroups.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyPipelineLayout(ref IPipelineLayout x)
+	public void DestroyPipelineLayout(ref PipelineLayoutHandle x)
 	{
-		if (let resource = x as WebGpuPipelineLayout)
-			delete resource;
-
-		x = null;
+		if (mTables.PipelineLayouts.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyPipelineCache(ref IPipelineCache x)
+	public void DestroyPipelineCache(ref PipelineCacheHandle x)
 	{
-		if (let resource = x as WebGpuPipelineCache)
-			delete resource;
-
-		x = null;
+		if (mTables.PipelineCaches.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyRenderPipeline(ref IRenderPipeline x)
+	public void DestroyRenderPipeline(ref RenderPipelineHandle x)
 	{
-		if (let resource = x as WebGpuRenderPipeline)
-			delete resource;
-
-		x = null;
+		if (mTables.RenderPipelines.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
-	public void DestroyComputePipeline(ref IComputePipeline x)
+	public void DestroyComputePipeline(ref ComputePipelineHandle x)
 	{
-		if (let resource = x as WebGpuComputePipeline)
-			delete resource;
-
-		x = null;
+		if (mTables.ComputePipelines.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
 	public void DestroyCommandPool(ref ICommandPool x)
@@ -657,12 +689,10 @@ sealed class WebGpuDevice : IDevice
 		x = null;
 	}
 
-	public void DestroyQuerySet(ref IQuerySet x)
+	public void DestroyQuerySet(ref QuerySetHandle x)
 	{
-		if (let resource = x as WebGpuQuerySet)
-			delete resource;
-
-		x = null;
+		if (mTables.QuerySets.Retire(ref x))
+			mTracker.Collect(.());
 	}
 
 	public void DestroySwapChain(ref ISwapChain x)

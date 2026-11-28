@@ -97,7 +97,7 @@ class StaticShadowTileProbeTests
 		Test.Assert(shadows.Initialize() case .Ok);
 		shadows.SetShaderSystem(tileClear ? fixture.Shaders : null);
 		// The mode under test.
-		Test.Assert((shadows.TileClearPipeline() != null) == tileClear);
+		Test.Assert((shadows.TileClearPipeline().IsValid) == tileClear);
 		let frame = scope RenderFrame(device, registry, 2, null, null, shadows);
 
 		let planeMesh = Primitives.Plane(24.0f, 8.0f);

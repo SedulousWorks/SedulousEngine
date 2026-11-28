@@ -14,11 +14,11 @@ namespace Sedulous.RHI;
 /// the pass, and no queries.
 interface IRenderCommandEncoder
 {
-	void SetPipeline(IRenderPipeline pipeline);
+	void SetPipeline(RenderPipelineHandle pipeline);
 
 	/// Binds a resource group at a group index. The dynamic offsets apply, in order, to the
 	/// group's slots that declared HasDynamicOffset.
-	void SetBindGroup(uint32 index, IBindGroup group,
+	void SetBindGroup(uint32 index, BindGroupHandle group,
 		Span<uint32> dynamicOffsets = default);
 
 	void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size,

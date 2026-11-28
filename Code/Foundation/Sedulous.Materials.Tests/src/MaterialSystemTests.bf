@@ -42,7 +42,7 @@ class MaterialSystemTests
 
 		let first = fixture.System.GetOrCreateLayout(material);
 		let second = fixture.System.GetOrCreateLayout(material);
-		Test.Assert(first != null);
+		Test.Assert(first.IsValid);
 		Test.Assert(first == second, "the same property shape gives the same layout");
 	}
 
@@ -92,7 +92,7 @@ class MaterialSystemTests
 		let material = builder.Shader("s").Build();
 		defer delete material;
 
-		Test.Assert(fixture.System.GetOrCreateLayout(material) == null);
+		Test.Assert(!fixture.System.GetOrCreateLayout(material).IsValid);
 	}
 
 	[Test]
@@ -108,7 +108,7 @@ class MaterialSystemTests
 		Test.Assert(instance.IsBindGroupDirty);
 
 		let group = fixture.System.PrepareInstance(instance);
-		Test.Assert(group != null);
+		Test.Assert(group.IsValid);
 		Test.Assert(instance.BindGroupLayout == layout);
 		Test.Assert(!instance.IsUniformDirty);
 		Test.Assert(!instance.IsBindGroupDirty);
@@ -143,7 +143,7 @@ class MaterialSystemTests
 		let instance = scope MaterialInstance(material);
 		Test.Assert(!fixture.System.EnsureUniformBuffer(instance).IsValid);
 		// It still preps: the textures and sampler are the whole bind group.
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 	}
 
 	/// An unbound cube slot binds a cube, an unbound 2D slot a 2D texture: the layout declares a
@@ -159,7 +159,7 @@ class MaterialSystemTests
 		defer delete material;
 
 		let instance = scope MaterialInstance(material);
-		let group = fixture.System.PrepareInstance(instance) as NullBindGroup;
+		let group = ((NullDevice)fixture.Device).BindGroupOf(fixture.System.PrepareInstance(instance));
 		Test.Assert(group != null);
 		Test.Assert(group.Entries.Length == 3, "t0, t1, s0 (no uniforms)");
 		let albedo = group.Entries[0].TextureView;
@@ -199,16 +199,16 @@ class MaterialSystemTests
 
 		let instance = scope MaterialInstance(material);
 		let group = fixture.System.PrepareInstance(instance);
-		Test.Assert(group != null);
+		Test.Assert(group.IsValid);
 
 		Test.Assert(fixture.System.DetachBindGroup(instance) == group);
-		Test.Assert(fixture.System.GetBindGroup(instance) == null, "the system let go of it");
+		Test.Assert(!fixture.System.GetBindGroup(instance).IsValid, "the system let go of it");
 
 		let buffer = fixture.System.DetachUniformBuffer(instance);
 		Test.Assert(buffer.IsValid);
 
 		// Nothing left to detach twice.
-		Test.Assert(fixture.System.DetachBindGroup(instance) == null);
+		Test.Assert(!fixture.System.DetachBindGroup(instance).IsValid);
 		Test.Assert(!fixture.System.DetachUniformBuffer(instance).IsValid);
 
 		// Retiring BOTH, which is what the contract above says and what this test was only
@@ -233,11 +233,11 @@ class MaterialSystemTests
 
 		let instance = scope MaterialInstance(material);
 		let first = fixture.System.PrepareInstance(instance);
-		Test.Assert(first != null);
+		Test.Assert(first.IsValid);
 
 		instance.SetTexture("albedoMap", fixture.System.WhiteTexture);
 		let second = fixture.System.PrepareInstance(instance);
-		Test.Assert(second != null);
+		Test.Assert(second.IsValid);
 		Test.Assert(second != first, "a new group, the old one retired");
 
 		// Ticking past the ring frees it, and ticking again is harmless.

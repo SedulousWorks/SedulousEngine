@@ -4,7 +4,7 @@ namespace Sedulous.RHI;
 
 struct RayTracingPipelineDesc
 {
-	public IPipelineLayout Layout = null;
+	public PipelineLayoutHandle Layout = .Invalid;
 	/// Every shader the pipeline contains. The groups below index into this.
 	public Span<ProgrammableStage> Stages = default;
 	public Span<RayTracingShaderGroup> Groups = default;
@@ -15,7 +15,7 @@ struct RayTracingPipelineDesc
 	public uint32 MaxPayloadSize = 0;
 	public uint32 MaxAttributeSize = 0;
 
-	public IPipelineCache Cache = null;
+	public PipelineCacheHandle Cache = .Invalid;
 	public StringView Label = default;
 
 	public this() {}

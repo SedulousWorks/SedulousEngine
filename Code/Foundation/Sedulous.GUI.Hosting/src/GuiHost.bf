@@ -426,9 +426,9 @@ class GuiHost
 			delete data;
 			return;
 		}
-		data.Canvas.SetPerPixelGradients((mShaders.GradientRadial != null) && (mShaders.GradientConic != null));
-		data.Canvas.SetAnalyticBoxes((mShaders.BoxVertex != null) && (mShaders.BoxFragment != null));
-		data.Canvas.SetLayers(mShaders.Layer != null);
+		data.Canvas.SetPerPixelGradients((mShaders.GradientRadial.IsValid) && (mShaders.GradientConic.IsValid));
+		data.Canvas.SetAnalyticBoxes((mShaders.BoxVertex.IsValid) && (mShaders.BoxFragment.IsValid));
+		data.Canvas.SetLayers(mShaders.Layer.IsValid);
 		data.Canvas.SetStencilFills(data.Renderer.StencilFillsSupported);
 
 		// The bakes: the first window gives the baker its format, every window samples them.

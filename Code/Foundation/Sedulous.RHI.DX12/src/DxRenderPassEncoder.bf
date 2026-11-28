@@ -57,10 +57,10 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		return null;
 	}
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		mCtx.Counters?.PipelineBinds();
-		let dxPipeline = pipeline as DxRenderPipeline;
+		let dxPipeline = DxTables.LookUp(mCtx.Tables, pipeline);
 		if (dxPipeline == null)
 			return;
 
@@ -83,10 +83,10 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
 		mCtx.Counters?.BindGroupBinds();
-		let dxGroup = group as DxBindGroup;
+		let dxGroup = DxTables.LookUp(mCtx.Tables, group);
 		if (dxGroup == null)
 			return;
 
@@ -95,7 +95,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 			return;
 
 		let cmdList = mCtx.CmdList;
-		let dxLayout = dxGroup.Layout as DxBindGroupLayout;
+		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.Layout);
 
 		// COPY ON BIND, which is also what makes destroying a bind group safe while recording:
 		// the GPU only ever references the staged copy.
@@ -278,30 +278,30 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mCtx.Tables, querySet))
 			mCtx.CmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_TIMESTAMP, index);
 	}
 
-	public void BeginOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mCtx.Tables, querySet))
 			mCtx.CmdList.BeginQuery(qs.Handle, .D3D12_QUERY_TYPE_OCCLUSION, index);
 	}
 
-	public void EndOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void EndOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mCtx.Tables, querySet))
 			mCtx.CmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_OCCLUSION, index);
 	}
 
 	// ---- mesh shading ----
 
-	public void SetMeshPipeline(IMeshPipeline pipeline)
+	public void SetMeshPipeline(MeshPipelineHandle pipeline)
 	{
 		mCtx.Counters?.PipelineBinds();
-		let dxPipeline = pipeline as DxMeshPipeline;
+		let dxPipeline = DxTables.LookUp(mCtx.Tables, pipeline);
 		if (dxPipeline == null)
 			return;
 
@@ -380,7 +380,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	{
 		if (mDesc.TimestampQuerySet != null)
 		{
-			if (let qs = mDesc.TimestampQuerySet as DxQuerySet)
+			if (let qs = DxTables.LookUp(mCtx.Tables, mDesc.TimestampQuerySet))
 			{
 				mCtx.CmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_TIMESTAMP,
 					mDesc.EndTimestampIndex);

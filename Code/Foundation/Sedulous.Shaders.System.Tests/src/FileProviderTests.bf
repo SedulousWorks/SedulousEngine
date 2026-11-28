@@ -140,7 +140,7 @@ class FileProviderTests
 
 		// Nothing was registered, so this can only have come from the provider, and it only
 		// compiles if the include resolved.
-		Test.Assert(shaders.GetVariant("viainclude", .Fragment, .None) != null,
+		Test.Assert(shaders.GetVariant("viainclude", .Fragment, .None).IsValid,
 			"the source was pulled and its include resolved");
 	}
 
@@ -188,7 +188,7 @@ class FileProviderTests
 		shaders.SetSourceProvider(provider);
 
 		let plain = shaders.GetVariant("declared", .Fragment, .None);
-		Test.Assert(plain != null);
+		Test.Assert(plain.IsValid);
 
 		// GBUFFER is not declared, so it is stripped and this must be the SAME module, not
 		// a second compile of an identical shader.
@@ -210,7 +210,7 @@ class FileProviderTests
 			""", "main");
 		let rawPlain = shaders.GetVariant("raw", .Fragment, .None);
 		let rawGBuffer = shaders.GetVariant("raw", .Fragment, .GBuffer);
-		Test.Assert(rawPlain != null && rawGBuffer != null);
+		Test.Assert(rawPlain.IsValid && rawGBuffer.IsValid);
 		Test.Assert(rawPlain !== rawGBuffer,
 			"a registered source applies every requested flag");
 	}
@@ -247,7 +247,7 @@ class FileProviderTests
 		// DXC spends its time on.
 		shaders.OptimizationLevel = 0;
 		shaders.SetSourceProvider(provider);
-		Test.Assert(shaders.GetVariant("live", .Fragment, .None) != null);
+		Test.Assert(shaders.GetVariant("live", .Fragment, .None).IsValid);
 		Test.Assert(shaders.Version("live") == 0);
 
 		Write(root, "live.ps.hlsl", "float4 main() : SV_Target0 { return float4(0,1,0,1); }\n");
@@ -264,7 +264,7 @@ class FileProviderTests
 
 		Test.Assert(reloaded > 0, "the edit was seen");
 		Test.Assert(shaders.Version("live") >= 1, "and the version moved for the rebuild");
-		Test.Assert(shaders.GetVariant("live", .Fragment, .None) != null,
+		Test.Assert(shaders.GetVariant("live", .Fragment, .None).IsValid,
 			"and the shader still resolves afterwards");
 	}
 
@@ -303,7 +303,7 @@ class FileProviderTests
 
 		// The library does not yet define what the project shader needs: it fails, remembered.
 		shaders.RegisterSource("user", .Fragment, "#include \"reload_common.hlsli\"\nfloat4 main() : SV_Target0 { return float4(COMMON_RED, 0, 0, 1); }\n", "main");
-		Test.Assert(shaders.GetVariant("user", .Fragment, .None) == null);
+		Test.Assert(!shaders.GetVariant("user", .Fragment, .None).IsValid);
 		Test.Assert(shaders.FailedVariantCount == 1);
 
 		Write(root, "reload_common.hlsli", "// v2, bigger than before\n#define COMMON_RED 1\n");
@@ -316,7 +316,7 @@ class FileProviderTests
 		}
 		Test.Assert(reloaded == 2, "the library edit reloads the corpus shader and the registered one that includes");
 		Test.Assert(shaders.Version("user") == 1);
-		Test.Assert(shaders.GetVariant("user", .Fragment, .None) != null, "the project shader that needed it now compiles");
+		Test.Assert(shaders.GetVariant("user", .Fragment, .None).IsValid, "the project shader that needed it now compiles");
 
 		Write(root, "reload_common.hlsli", "// v3, bigger than both before it\n#define COMMON_RED 0.5\n");
 		reloaded = 0;
@@ -328,7 +328,7 @@ class FileProviderTests
 		}
 		Test.Assert(reloaded == 2);
 		Test.Assert(shaders.Version("user") == 2, "the compiled registered shader rebuilt");
-		Test.Assert(shaders.GetVariant("user", .Fragment, .None) != null);
+		Test.Assert(shaders.GetVariant("user", .Fragment, .None).IsValid);
 	}
 
 	/// Reload detection works with an ABSOLUTE root.

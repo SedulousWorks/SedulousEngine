@@ -20,10 +20,14 @@ class DxQuerySet : IQuerySet
 
 	public QueryType Type => mType;
 	public uint32 Count => mCount;
+	/// What it was made with; the device's Describe answers this.
+	private QuerySetDesc mDesc;
+	public QuerySetDesc* DescPtr => &mDesc;
 	public ID3D12QueryHeap* Handle => mHeap;
 
 	public Result<void> Initialize(ID3D12Device* device, QuerySetDesc d)
 	{
+		mDesc = d;
 		mType = d.Type;
 		mCount = d.Count;
 

@@ -18,17 +18,17 @@ class ProceduralRTSample : SampleApp
 	/// Six floats: the minimum and maximum corner.
 	private const uint32 cAabbStride = 24;
 
-	private IShaderModule mShaderLibrary = null;
-	private IRayTracingPipeline mPipeline = null;
-	private IAccelStruct mBottomLevel = null;
-	private IAccelStruct mTopLevel = null;
+	private ShaderModuleHandle mShaderLibrary = .Invalid;
+	private RayTracingPipelineHandle mPipeline = .Invalid;
+	private AccelStructHandle mBottomLevel = .Invalid;
+	private AccelStructHandle mTopLevel = .Invalid;
 	private BufferHandle mScratchBuffer = .Invalid;
 	private BufferHandle mAabbBuffer = .Invalid;
 	private BufferHandle mInstanceBuffer = .Invalid;
 	private BufferHandle mShaderBindingTable = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IBindGroup mBindGroup = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private BindGroupHandle mBindGroup = .Invalid;
 	private TextureHandle mOutputTexture = .Invalid;
 	private TextureViewHandle mOutputTextureView = .Invalid;
 	private ResourceState mOutputTextureState = .Undefined;
@@ -244,7 +244,7 @@ class ProceduralRTSample : SampleApp
 
 			instance[51] = 0xFF;
 			instance[55] = 0x04;
-			*(uint64*)(instance + 56) = mBottomLevel.DeviceAddress;
+			*(uint64*)(instance + 56) = mDevice.DeviceAddress(mBottomLevel);
 		}
 		mDevice.Unmap(mInstanceBuffer);
 	}
@@ -288,7 +288,7 @@ class ProceduralRTSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		pipelineLayoutDesc.Label = "ProcRTPL";
@@ -424,7 +424,7 @@ class ProceduralRTSample : SampleApp
 		if (mFence != null)
 			mFence.Wait(mFenceValue);
 
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
 		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
 		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
 
@@ -436,18 +436,18 @@ class ProceduralRTSample : SampleApp
 	protected override void OnShutdown()
 	{
 		if (mShaderBindingTable.IsValid) mDevice.DestroyBuffer(ref mShaderBindingTable);
-		if (mPipeline != null) mDevice.DestroyRayTracingPipeline(ref mPipeline);
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRayTracingPipeline(ref mPipeline);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mOutputTextureView.IsValid) mDevice.DestroyTextureView(ref mOutputTextureView);
 		if (mOutputTexture.IsValid) mDevice.DestroyTexture(ref mOutputTexture);
-		if (mTopLevel != null) mDevice.DestroyAccelStruct(ref mTopLevel);
-		if (mBottomLevel != null) mDevice.DestroyAccelStruct(ref mBottomLevel);
+		if (mTopLevel.IsValid) mDevice.DestroyAccelStruct(ref mTopLevel);
+		if (mBottomLevel.IsValid) mDevice.DestroyAccelStruct(ref mBottomLevel);
 		if (mInstanceBuffer.IsValid) mDevice.DestroyBuffer(ref mInstanceBuffer);
 		if (mScratchBuffer.IsValid) mDevice.DestroyBuffer(ref mScratchBuffer);
 		if (mAabbBuffer.IsValid) mDevice.DestroyBuffer(ref mAabbBuffer);
-		if (mShaderLibrary != null) mDevice.DestroyShaderModule(ref mShaderLibrary);
+		if (mShaderLibrary.IsValid) mDevice.DestroyShaderModule(ref mShaderLibrary);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
 	}

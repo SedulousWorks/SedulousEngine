@@ -25,19 +25,19 @@ class DebugDrawPass
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight;
 
-	private IPipelineLayout mGeomLayout = null;
+	private PipelineLayoutHandle mGeomLayout = .Invalid;
 	/// The shader grid's push block, read by both stages.
-	private IPipelineLayout mGridLayout = null;
-	private IPipelineLayout mScreenLayout = null;
-	private IBindGroupLayout mScreenBindGroupLayout = null;
+	private PipelineLayoutHandle mGridLayout = .Invalid;
+	private PipelineLayoutHandle mScreenLayout = .Invalid;
+	private BindGroupLayoutHandle mScreenBindGroupLayout = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
 
 	private TextureHandle mFontTexture = .Invalid;
 	private TextureViewHandle mFontView = .Invalid;
-	private IBindGroup mFontBindGroup = null;
+	private BindGroupHandle mFontBindGroup = .Invalid;
 
 	private DebugGeomPipelines[cMaxGeomFormats] mGeomPipelines = .();
-	private IRenderPipeline mScreenPipeline = null;
+	private RenderPipelineHandle mScreenPipeline = .Invalid;
 	private TextureFormat mScreenFormat = .Undefined;
 	private uint64 mScreenShaderVersion = 0;
 
@@ -111,7 +111,7 @@ class DebugDrawPass
 			return .Err;
 		mScreenBindGroupLayout = screenBgLayout;
 
-		var screenLayouts = IBindGroupLayout[1](mScreenBindGroupLayout);
+		var screenLayouts = BindGroupLayoutHandle[1](mScreenBindGroupLayout);
 		var screenPush = PushConstantRange();
 		screenPush.Stages = .Vertex;
 		screenPush.Offset = 0;
@@ -193,7 +193,7 @@ class DebugDrawPass
 		let triangleCount = (uint32)(overlayTriangleStart - triangleStart);
 		let overlayTriangleCount = (uint32)(total - overlayTriangleStart);
 		let entry = mGeomPipelines[pipelines];
-		let drawGrid = gridDesc.HasValue && (entry.Grid != null);
+		let drawGrid = gridDesc.HasValue && (entry.Grid.IsValid);
 		var gridPush = GridPush();
 		if (drawGrid)
 		{
@@ -232,7 +232,7 @@ class DebugDrawPass
 						// The pipeline is bound before the push, a push needing a bound layout.
 						// All four share the one layout, so pushing the matrix again per
 						// stream costs nothing.
-						void Draw(IRenderPipeline pipeline, uint32 count, uint32 first)
+						void Draw(RenderPipelineHandle pipeline, uint32 count, uint32 first)
 						{
 							var geom = DebugGeomPush();
 							geom.ViewProj = viewProj;
@@ -274,7 +274,7 @@ class DebugDrawPass
 			return;
 
 		let pipeline = EnsureScreenPipeline(colorFormat);
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return;
 
 		let count = (uint32)mScreenScratch.Count;
@@ -487,7 +487,7 @@ class DebugDrawPass
 		var index = -1;
 		for (int i < cMaxGeomFormats)
 		{
-			if ((mGeomPipelines[i].LineDepth != null)
+			if ((mGeomPipelines[i].LineDepth.IsValid)
 				&& (mGeomPipelines[i].ColorFormat == colorFormat)
 				&& (mGeomPipelines[i].DepthFormat == depthFormat))
 			{
@@ -503,7 +503,7 @@ class DebugDrawPass
 		{
 			for (int i < cMaxGeomFormats)
 			{
-				if (mGeomPipelines[i].LineDepth == null)
+				if (!mGeomPipelines[i].LineDepth.IsValid)
 				{
 					index = i;
 					break;
@@ -526,9 +526,9 @@ class DebugDrawPass
 		mGeomPipelines[index].TriangleOverlay = MakeGeomPipeline(colorFormat, depthFormat,
 			.TriangleList, .Always);
 
-		if ((mGeomPipelines[index].LineDepth == null) || (mGeomPipelines[index].LineOverlay == null)
-			|| (mGeomPipelines[index].TriangleDepth == null)
-			|| (mGeomPipelines[index].TriangleOverlay == null))
+		if ((!mGeomPipelines[index].LineDepth.IsValid) || (!mGeomPipelines[index].LineOverlay.IsValid)
+			|| (!mGeomPipelines[index].TriangleDepth.IsValid)
+			|| (!mGeomPipelines[index].TriangleOverlay.IsValid))
 		{
 			DestroyGeomPipelines(ref mGeomPipelines[index]);
 			return -1;
@@ -546,12 +546,12 @@ class DebugDrawPass
 
 	/// The shader grid's pipeline: no vertex buffer, both faces, blended, depth tested but not
 	/// written, so the scene hides it as it does the lines.
-	private IRenderPipeline MakeGridPipeline(TextureFormat colorFormat, TextureFormat depthFormat)
+	private RenderPipelineHandle MakeGridPipeline(TextureFormat colorFormat, TextureFormat depthFormat)
 	{
 		let vertex = mShaders.GetVariant("debug_grid", .Vertex, .None);
 		let fragment = mShaders.GetVariant("debug_grid", .Fragment, .None);
-		if ((vertex == null) || (fragment == null) || (mGridLayout == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid) || (!mGridLayout.IsValid))
+			return .Invalid;
 
 		var color = ColorTargetState();
 		color.Format = colorFormat;
@@ -576,17 +576,17 @@ class DebugDrawPass
 		desc.Label = "debug.grid";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 
-	private IRenderPipeline MakeGeomPipeline(TextureFormat colorFormat, TextureFormat depthFormat,
+	private RenderPipelineHandle MakeGeomPipeline(TextureFormat colorFormat, TextureFormat depthFormat,
 		PrimitiveTopology topology, CompareFunction compare)
 	{
 		let vertex = mShaders.GetVariant("debug_geom", .Vertex, .None);
 		let fragment = mShaders.GetVariant("debug_geom", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var attributes = VertexAttribute[2](
 			.(.Float32x3, 0, 0),
@@ -621,24 +621,24 @@ class DebugDrawPass
 		desc.Label = "debug.geom";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 
-	private IRenderPipeline EnsureScreenPipeline(TextureFormat colorFormat)
+	private RenderPipelineHandle EnsureScreenPipeline(TextureFormat colorFormat)
 	{
 		let shaderVersion = mShaders.Version("debug_screen");
-		if ((mScreenPipeline != null) && (mScreenFormat == colorFormat)
+		if ((mScreenPipeline.IsValid) && (mScreenFormat == colorFormat)
 			&& (mScreenShaderVersion == shaderVersion))
 			return mScreenPipeline;
 
-		if (mScreenPipeline != null)
+		if (mScreenPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mScreenPipeline);
 
 		let vertex = mShaders.GetVariant("debug_screen", .Vertex, .None);
 		let fragment = mShaders.GetVariant("debug_screen", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var attributes = VertexAttribute[3](
 			.(.Float32x3, 0, 0),
@@ -668,7 +668,7 @@ class DebugDrawPass
 		desc.Label = "debug.screen";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mScreenPipeline = pipeline;
 		mScreenFormat = colorFormat;
@@ -737,15 +737,15 @@ class DebugDrawPass
 
 	private void DestroyGeomPipelines(ref DebugGeomPipelines entry)
 	{
-		if (entry.LineDepth != null)
+		if (entry.LineDepth.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.LineDepth);
-		if (entry.LineOverlay != null)
+		if (entry.LineOverlay.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.LineOverlay);
-		if (entry.TriangleDepth != null)
+		if (entry.TriangleDepth.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.TriangleDepth);
-		if (entry.TriangleOverlay != null)
+		if (entry.TriangleOverlay.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.TriangleOverlay);
-		if (entry.Grid != null)
+		if (entry.Grid.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Grid);
 
 		entry.ColorFormat = .Undefined;
@@ -768,9 +768,9 @@ class DebugDrawPass
 		for (int i < cMaxGeomFormats)
 			DestroyGeomPipelines(ref mGeomPipelines[i]);
 
-		if (mScreenPipeline != null)
+		if (mScreenPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mScreenPipeline);
-		if (mFontBindGroup != null)
+		if (mFontBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mFontBindGroup);
 		if (mFontView.IsValid)
 			mDevice.DestroyTextureView(ref mFontView);
@@ -778,13 +778,13 @@ class DebugDrawPass
 			mDevice.DestroyTexture(ref mFontTexture);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mGeomLayout != null)
+		if (mGeomLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mGeomLayout);
-		if (mGridLayout != null)
+		if (mGridLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mGridLayout);
-		if (mScreenLayout != null)
+		if (mScreenLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mScreenLayout);
-		if (mScreenBindGroupLayout != null)
+		if (mScreenBindGroupLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mScreenBindGroupLayout);
 	}
 }

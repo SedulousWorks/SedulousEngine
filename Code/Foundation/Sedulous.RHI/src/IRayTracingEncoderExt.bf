@@ -12,19 +12,19 @@ interface IRayTracingEncoderExt
 {
 	/// Builds a bottom level structure. Triangles and boxes may both be given: a structure
 	/// can hold several geometries.
-	void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	void BuildBottomLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs);
 
 	/// Builds a top level structure from a buffer of instances, each naming a bottom level
 	/// by device address.
-	void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	void BuildTopLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount);
 
-	void SetRayTracingPipeline(IRayTracingPipeline pipeline);
+	void SetRayTracingPipeline(RayTracingPipelineHandle pipeline);
 
-	void SetBindGroup(uint32 index, IBindGroup group,
+	void SetBindGroup(uint32 index, BindGroupHandle group,
 		Span<uint32> dynamicOffsets = default);
 
 	void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size,

@@ -18,6 +18,8 @@ class VulkanBindGroup : IBindGroup
 	private BindingShifts mShifts;
 
 	public IBindGroupLayout Layout => mLayout;
+	/// The layout it was made against, by handle (the device's LayoutOf).
+	public BindGroupLayoutHandle LayoutHandle;
 	public VkDescriptorSet Handle => mSet;
 
 	public Result<void> Initialize(VkDevice device, VulkanDescriptorPoolManager pools,
@@ -25,7 +27,8 @@ class VulkanBindGroup : IBindGroup
 	{
 		mDevice = device;
 		mShifts = shifts;
-		mLayout = desc.Layout as VulkanBindGroupLayout;
+		LayoutHandle = desc.Layout;
+		mLayout = VulkanTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 
@@ -152,7 +155,7 @@ class VulkanBindGroup : IBindGroup
 				imageCount++;
 
 			case .AccelerationStructure:
-				let accelStruct = entry.AccelStruct as VulkanAccelStruct;
+				let accelStruct = VulkanTables.LookUp(Tables, entry.AccelStruct);
 				if (accelStruct == null)
 					continue;
 				accelHandles[accelCount] = accelStruct.Handle;

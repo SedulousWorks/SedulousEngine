@@ -24,12 +24,12 @@ class VGSandboxApp : SampleApp
 	private NativeFileSystem mDataMount = null ~ delete _;
 	private ShaderSystemHost mShaderHost = null ~ delete _;
 	/// BORROWED from the shader host, which owns and frees the modules.
-	private IShaderModule mVertexShader;
-	private IShaderModule mFragmentShader;
-	private IShaderModule mDistanceFieldFragmentShader;
-	private IShaderModule mRadialGradientFragmentShader;
-	private IShaderModule mConicGradientFragmentShader;
-	private IShaderModule mBoxShadowFragmentShader;
+	private ShaderModuleHandle mVertexShader;
+	private ShaderModuleHandle mFragmentShader;
+	private ShaderModuleHandle mDistanceFieldFragmentShader;
+	private ShaderModuleHandle mRadialGradientFragmentShader;
+	private ShaderModuleHandle mConicGradientFragmentShader;
+	private ShaderModuleHandle mBoxShadowFragmentShader;
 
 	private TextureHandle mMultisampleColor = .Invalid;
 	private TextureViewHandle mMultisampleColorView = .Invalid;
@@ -77,9 +77,9 @@ class VGSandboxApp : SampleApp
 		mRadialGradientFragmentShader = mShaderHost.GetVariant("vg_grad_radial", .Fragment, .None);
 		mConicGradientFragmentShader = mShaderHost.GetVariant("vg_grad_conic", .Fragment, .None);
 		mBoxShadowFragmentShader = mShaderHost.GetVariant("vg_shadow", .Fragment, .None);
-		if ((mVertexShader == null) || (mFragmentShader == null)
-			|| (mDistanceFieldFragmentShader == null) || (mRadialGradientFragmentShader == null)
-			|| (mConicGradientFragmentShader == null) || (mBoxShadowFragmentShader == null))
+		if ((!mVertexShader.IsValid) || (!mFragmentShader.IsValid)
+			|| (!mDistanceFieldFragmentShader.IsValid) || (!mRadialGradientFragmentShader.IsValid)
+			|| (!mConicGradientFragmentShader.IsValid) || (!mBoxShadowFragmentShader.IsValid))
 		{
 			Console.Error.WriteLine("VGSandbox: a VG shader variant did not resolve");
 			return .Err;

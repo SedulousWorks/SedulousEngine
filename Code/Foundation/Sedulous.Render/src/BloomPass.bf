@@ -19,17 +19,17 @@ class BloomPass
 
 	private struct Entry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint64 Generation;
 	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mDownPipeline = null;
-	private IRenderPipeline mUpPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mDownPipeline = .Invalid;
+	private RenderPipelineHandle mUpPipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 	private SamplerHandle mSampler = .Invalid;
 
@@ -63,7 +63,7 @@ class BloomPass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -89,7 +89,7 @@ class BloomPass
 
 		mDownPipeline = MakePipeline("bloom_ds", false);
 		mUpPipeline = MakePipeline("bloom_us", true);
-		if ((mDownPipeline == null) || (mUpPipeline == null))
+		if ((!mDownPipeline.IsValid) || (!mUpPipeline.IsValid))
 			return .Err;
 
 		return .Ok;
@@ -110,9 +110,9 @@ class BloomPass
 		let shaderVersion = mShaders.Version("bloom_ds") + mShaders.Version("bloom_us");
 		if (shaderVersion != mPipelineShaderVersion)
 		{
-			if (mDownPipeline != null)
+			if (mDownPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mDownPipeline);
-			if (mUpPipeline != null)
+			if (mUpPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mUpPipeline);
 
 			mDownPipeline = MakePipeline("bloom_ds", false);
@@ -120,7 +120,7 @@ class BloomPass
 			mPipelineShaderVersion = shaderVersion;
 		}
 
-		if ((mDownPipeline == null) || (mUpPipeline == null))
+		if ((!mDownPipeline.IsValid) || (!mUpPipeline.IsValid))
 			return .Invalid;
 
 		// Halved until the levels get too small to say anything, capped by the pass and by the
@@ -215,11 +215,11 @@ class BloomPass
 	}
 
 	private void Draw(IRenderPassEncoder encoder, RenderGraph graph, RGHandle source,
-		IRenderPipeline pipeline, BloomPush push)
+		RenderPipelineHandle pipeline, BloomPush push)
 	{
 		let bindGroup = EnsureBindGroup(graph.GetTextureView(source),
 			graph.GetTextureGeneration(source));
-		if (bindGroup == null)
+		if (!bindGroup.IsValid)
 			return;
 
 		encoder.SetPipeline(pipeline);
@@ -230,12 +230,12 @@ class BloomPass
 		encoder.Draw(3, 1, 0, 0);
 	}
 
-	private IRenderPipeline MakePipeline(StringView name, bool additive)
+	private RenderPipelineHandle MakePipeline(StringView name, bool additive)
 	{
 		let vertex = mShaders.GetVariant(name, .Vertex, .None);
 		let fragment = mShaders.GetVariant(name, .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var color = ColorTargetState();
 		color.Format = BloomFormat;
@@ -255,23 +255,23 @@ class BloomPass
 		desc.Label = name;
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(TextureViewHandle view, uint64 generation)
+	private BindGroupHandle EnsureBindGroup(TextureViewHandle view, uint64 generation)
 	{
 		if (!view.IsValid)
-			return null;
+			return .Invalid;
 
 		let key = view;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
-			if ((existing.Generation == generation) && (existing.BindGroup != null))
+			if ((existing.Generation == generation) && (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
-			if (existing.BindGroup != null)
+			if (existing.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref existing.BindGroup);
 		}
 
@@ -284,7 +284,7 @@ class BloomPass
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mBindGroups[key] = .() { BindGroup = bindGroup, Generation = generation };
 		return bindGroup;
@@ -297,20 +297,20 @@ class BloomPass
 
 		for (var entry in ref mBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mBindGroups.Clear();
 
-		if (mDownPipeline != null)
+		if (mDownPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mDownPipeline);
-		if (mUpPipeline != null)
+		if (mUpPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mUpPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

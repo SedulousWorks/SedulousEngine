@@ -29,11 +29,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public IRenderPassEncoder Inner => mInner;
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		if (Ended("SetPipeline"))
 			return;
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 		{
 			ValidationLog.Error("RenderPass.SetPipeline: pipeline is null");
 			return;
@@ -42,11 +42,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.SetPipeline(pipeline);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		if (Ended("SetBindGroup"))
 			return;
-		if (group == null)
+		if (!group.IsValid)
 		{
 			ValidationLog.Error("RenderPass.SetBindGroup: group is null");
 			return;
@@ -204,11 +204,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.ExecuteBundles(bundles);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
 		if (Ended("WriteTimestamp"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("RenderPass.WriteTimestamp: querySet is null");
 			return;
@@ -216,11 +216,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.WriteTimestamp(querySet, index);
 	}
 
-	public void BeginOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
 		if (Ended("BeginOcclusionQuery"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("RenderPass.BeginOcclusionQuery: querySet is null");
 			return;
@@ -228,11 +228,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		mInner.BeginOcclusionQuery(querySet, index);
 	}
 
-	public void EndOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void EndOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
 		if (Ended("EndOcclusionQuery"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("RenderPass.EndOcclusionQuery: querySet is null");
 			return;
@@ -255,11 +255,11 @@ class ValidatedRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	// ---- IMeshShaderPassExt ----
 
-	public void SetMeshPipeline(IMeshPipeline pipeline)
+	public void SetMeshPipeline(MeshPipelineHandle pipeline)
 	{
 		if (Ended("SetMeshPipeline"))
 			return;
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 		{
 			ValidationLog.Error("RenderPass.SetMeshPipeline: pipeline is null");
 			return;

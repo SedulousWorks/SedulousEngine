@@ -34,7 +34,7 @@ class ExposurePass
 
 	private struct Entry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public TextureViewHandle Hdr;
 		public TextureViewHandle Previous;
 		public uint64 Generation;
@@ -44,9 +44,9 @@ class ExposurePass
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 	private SamplerHandle mSampler = .Invalid;
 
@@ -81,7 +81,7 @@ class ExposurePass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -132,7 +132,7 @@ class ExposurePass
 		var result = ExposureResult();
 
 		let pipeline = EnsurePipeline();
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return result;
 
 		let view = viewIndex;
@@ -188,7 +188,7 @@ class ExposurePass
 					{
 						let bindGroup = EnsureBindGroup(view, frameIndex, graph.GetTextureView(hdr),
 							previousView, graph.GetTextureGeneration(hdr));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(pipeline);
@@ -263,18 +263,18 @@ class ExposurePass
 		state.Valid = false;
 	}
 
-	private IRenderPipeline EnsurePipeline()
+	private RenderPipelineHandle EnsurePipeline()
 	{
 		let shaderVersion = mShaders.Version("exposure_measure");
-		if ((mPipeline != null) && (mPipelineShaderVersion == shaderVersion))
+		if ((mPipeline.IsValid) && (mPipelineShaderVersion == shaderVersion))
 			return mPipeline;
 
 		let vertex = mShaders.GetVariant("exposure_measure", .Vertex, .None);
 		let fragment = mShaders.GetVariant("exposure_measure", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 
 		var color = ColorTargetState();
@@ -293,26 +293,26 @@ class ExposurePass
 		desc.Label = "exposure.measure";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mPipeline = pipeline;
 		mPipelineShaderVersion = shaderVersion;
 		return mPipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(uint32 view, uint32 frameIndex, TextureViewHandle hdr, TextureViewHandle previous,
+	private BindGroupHandle EnsureBindGroup(uint32 view, uint32 frameIndex, TextureViewHandle hdr, TextureViewHandle previous,
 		uint64 generation)
 	{
 		if ((!hdr.IsValid) || (!previous.IsValid))
-			return null;
+			return .Invalid;
 		ref Entry slot = ref mBindGroups.At(view, frameIndex);
 
-		if ((slot.BindGroup != null) && (slot.Hdr == hdr)
+		if ((slot.BindGroup.IsValid) && (slot.Hdr == hdr)
 			&& (slot.Previous == previous)
 			&& (slot.Generation == generation))
 			return slot.BindGroup;
 
-		if (slot.BindGroup != null)
+		if (slot.BindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref slot.BindGroup);
 
 		var entries = BindGroupEntry[3](
@@ -325,7 +325,7 @@ class ExposurePass
 		desc.Entries = .(&entries[0], 3);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		slot.BindGroup = bindGroup;
 		slot.Hdr = hdr;
@@ -341,7 +341,7 @@ class ExposurePass
 
 		for (var slot in ref mBindGroups.All)
 		{
-			if (slot.BindGroup != null)
+			if (slot.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
 		}
 
@@ -349,13 +349,13 @@ class ExposurePass
 			DestroyState(ref state);
 		mViews.Clear();
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

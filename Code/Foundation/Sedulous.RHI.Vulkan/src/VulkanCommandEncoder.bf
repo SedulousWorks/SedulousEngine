@@ -609,42 +609,42 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	}
 
 	/// Queries must be RESET before they are written, and only a command can do it.
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count)
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(mTables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdResetQueryPool(mCommandBuffer, query.Handle, first, count);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(mTables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdWriteTimestamp(mCommandBuffer, .VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 			query.Handle, index);
 	}
 
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let query = querySet as VulkanQuerySet)
+		if (let query = VulkanTables.LookUp(mTables, querySet))
 			VulkanNative.vkCmdBeginQuery(mCommandBuffer, query.Handle, index, 0);
 	}
 
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let query = querySet as VulkanQuerySet)
+		if (let query = VulkanTables.LookUp(mTables, querySet))
 			VulkanNative.vkCmdEndQuery(mCommandBuffer, query.Handle, index);
 	}
 
 	/// Copies results into a buffer, WAITING for them: without that the destination holds
 	/// whatever was there when the copy ran. One result per query, as wide as its kind
 	/// (IDevice.QueryResultSize): a statistics query carries all six of its counters.
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(mTables, querySet);
 		let destination = VulkanTables.LookUp(mTables, dst);
 		if ((query == null) || (destination == null))
 			return;
@@ -734,11 +734,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return result;
 	}
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildBottomLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
-		let accelStruct = dst as VulkanAccelStruct;
+		let accelStruct = VulkanTables.LookUp(mTables, dst);
 		let scratch = VulkanTables.LookUp(mTables, scratchBuffer);
 		if ((accelStruct == null) || (scratch == null))
 			return;
@@ -836,11 +836,11 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			&rangePointer);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildTopLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount)
 	{
-		let accelStruct = dst as VulkanAccelStruct;
+		let accelStruct = VulkanTables.LookUp(mTables, dst);
 		let scratch = VulkanTables.LookUp(mTables, scratchBuffer);
 		let instances = VulkanTables.LookUp(mTables, instanceBuffer);
 		if ((accelStruct == null) || (scratch == null) || (instances == null))
@@ -871,10 +871,10 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			&rangePointer);
 	}
 
-	public void SetRayTracingPipeline(IRayTracingPipeline pipeline)
+	public void SetRayTracingPipeline(RayTracingPipelineHandle pipeline)
 	{
 		mCounters?.PipelineBinds();
-		mRayTracingPipeline = pipeline as VulkanRayTracingPipeline;
+		mRayTracingPipeline = VulkanTables.LookUp(mTables, pipeline);
 		if (mRayTracingPipeline != null)
 		{
 			VulkanNative.vkCmdBindPipeline(mCommandBuffer,
@@ -882,13 +882,13 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		}
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		mCounters?.BindGroupBinds();
-		let bindGroup = group as VulkanBindGroup;
+		let bindGroup = VulkanTables.LookUp(mTables, group);
 		if ((bindGroup == null) || (mRayTracingPipeline == null))
 			return;
-		let layout = mRayTracingPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mRayTracingPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 
@@ -902,7 +902,7 @@ class VulkanCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	{
 		if (mRayTracingPipeline == null)
 			return;
-		let layout = mRayTracingPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mRayTracingPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 		VulkanNative.vkCmdPushConstants(mCommandBuffer, layout.Handle,

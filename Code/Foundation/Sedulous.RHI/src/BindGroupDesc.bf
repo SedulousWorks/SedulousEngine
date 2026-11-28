@@ -4,7 +4,7 @@ namespace Sedulous.RHI;
 
 struct BindGroupDesc
 {
-	public IBindGroupLayout Layout = null;
+	public BindGroupLayoutHandle Layout = .Invalid;
 	public Span<BindGroupEntry> Entries = default;
 	public StringView Label = default;
 

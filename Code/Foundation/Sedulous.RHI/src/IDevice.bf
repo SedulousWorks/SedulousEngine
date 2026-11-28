@@ -68,16 +68,16 @@ interface IDevice
 	Result<TextureHandle> CreateTexture(TextureDesc desc);
 	Result<TextureViewHandle> CreateTextureView(TextureHandle texture, TextureViewDesc desc);
 	Result<SamplerHandle> CreateSampler(SamplerDesc desc);
-	Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc);
-	Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc);
-	Result<IBindGroup> CreateBindGroup(BindGroupDesc desc);
-	Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc);
-	Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc);
-	Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc);
-	Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc);
+	Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc);
+	Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc);
+	Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc);
+	Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc);
+	Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc);
+	Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc);
+	Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc);
 	Result<ICommandPool> CreateCommandPool(QueueType queueType);
 	Result<IFence> CreateFence(uint64 initialValue);
-	Result<IQuerySet> CreateQuerySet(QuerySetDesc desc);
+	Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc);
 	Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc);
 
 	// ---- buffers ----
@@ -111,6 +111,25 @@ interface IDevice
 	/// What the sampler was created with; null for a stale handle.
 	SamplerDesc* Describe(SamplerHandle sampler);
 
+	// ---- shaders, bindings, pipelines and queries ----
+
+	/// The entry point the module was compiled for (ShaderModuleDesc.EntryPoint); empty for a
+	/// module whose stages name their entries, or a stale handle.
+	StringView EntryPointOf(ShaderModuleHandle module);
+	/// The entries the layout was created with; empty for a stale handle.
+	Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout);
+	/// The layout a bind group was created against; invalid for a stale handle.
+	BindGroupLayoutHandle LayoutOf(BindGroupHandle group);
+	/// Updates individual entries of a bindless bind group. Does nothing for a stale handle.
+	void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries);
+	/// The bytes the cache's data takes; 0 for a stale handle.
+	uint32 PipelineCacheDataSize(PipelineCacheHandle cache);
+	Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData);
+	/// What the query set was created with; null for a stale handle.
+	QuerySetDesc* Describe(QuerySetHandle querySet);
+	/// The acceleration structure's GPU address; 0 for a stale handle.
+	uint64 DeviceAddress(AccelStructHandle accelStruct);
+
 	// ---- destruction ----
 
 	/// The handle (and every copy of it) is stale at once; the buffer is freed when the GPU can
@@ -122,16 +141,16 @@ interface IDevice
 	void DestroyTexture(ref TextureHandle texture);
 	void DestroyTextureView(ref TextureViewHandle view);
 	void DestroySampler(ref SamplerHandle sampler);
-	void DestroyShaderModule(ref IShaderModule module);
-	void DestroyBindGroupLayout(ref IBindGroupLayout layout);
-	void DestroyBindGroup(ref IBindGroup group);
-	void DestroyPipelineLayout(ref IPipelineLayout layout);
-	void DestroyPipelineCache(ref IPipelineCache cache);
-	void DestroyRenderPipeline(ref IRenderPipeline pipeline);
-	void DestroyComputePipeline(ref IComputePipeline pipeline);
+	void DestroyShaderModule(ref ShaderModuleHandle module);
+	void DestroyBindGroupLayout(ref BindGroupLayoutHandle layout);
+	void DestroyBindGroup(ref BindGroupHandle group);
+	void DestroyPipelineLayout(ref PipelineLayoutHandle layout);
+	void DestroyPipelineCache(ref PipelineCacheHandle cache);
+	void DestroyRenderPipeline(ref RenderPipelineHandle pipeline);
+	void DestroyComputePipeline(ref ComputePipelineHandle pipeline);
 	void DestroyCommandPool(ref ICommandPool pool);
 	void DestroyFence(ref IFence fence);
-	void DestroyQuerySet(ref IQuerySet querySet);
+	void DestroyQuerySet(ref QuerySetHandle querySet);
 	void DestroySwapChain(ref ISwapChain swapChain);
 	void DestroySurface(ref ISurface surface);
 
@@ -141,8 +160,8 @@ interface IDevice
 	// device; only the per encoder recording is reached through a cross query. Every backend
 	// answers, a backend without mesh shaders by refusing.
 
-	Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc);
-	void DestroyMeshPipeline(ref IMeshPipeline pipeline);
+	Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc);
+	void DestroyMeshPipeline(ref MeshPipelineHandle pipeline);
 
 	// ---- ray tracing ----
 
@@ -153,14 +172,14 @@ interface IDevice
 	uint32 ShaderGroupHandleAlignment { get; }
 	uint32 ShaderGroupBaseAlignment { get; }
 
-	Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc);
-	void DestroyAccelStruct(ref IAccelStruct accelStruct);
+	Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc);
+	void DestroyAccelStruct(ref AccelStructHandle accelStruct);
 
-	Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc);
-	void DestroyRayTracingPipeline(ref IRayTracingPipeline pipeline);
+	Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc);
+	void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline);
 
 	/// Copies out the group handles a shader binding table is built from.
-	Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline,
+	Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline,
 		uint32 firstGroup, uint32 groupCount, Span<uint8> outData);
 
 	// ---- lifecycle ----

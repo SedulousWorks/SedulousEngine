@@ -7,7 +7,7 @@ namespace Sedulous.Render;
 /// into the final image, both within a single frame.
 struct SpritePipelineEntry
 {
-	public IRenderPipeline Pipeline = null;
+	public RenderPipelineHandle Pipeline = .Invalid;
 	public TextureFormat Format = .Undefined;
 	public bool Additive = false;
 	/// What the shader's version was when this was built, so a hot reload rebuilds it.

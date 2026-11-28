@@ -25,9 +25,9 @@ interface IRenderPassEncoder : IRenderCommandEncoder
 	/// with RenderPassContents.SecondaryCommandBuffers.
 	void ExecuteBundles(Span<IRenderBundle> bundles);
 
-	void WriteTimestamp(IQuerySet querySet, uint32 index);
-	void BeginOcclusionQuery(IQuerySet querySet, uint32 index);
-	void EndOcclusionQuery(IQuerySet querySet, uint32 index);
+	void WriteTimestamp(QuerySetHandle querySet, uint32 index);
+	void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index);
+	void EndOcclusionQuery(QuerySetHandle querySet, uint32 index);
 
 	void End();
 }

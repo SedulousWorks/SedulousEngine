@@ -29,19 +29,19 @@ class PipelineStateCache
 	{
 		public String ShaderName = new .() ~ delete _;
 		public PipelineConfig Config;
-		public IPipelineLayout Layout;
+		public PipelineLayoutHandle Layout;
 		public TextureFormat ColorOverride;
 		/// Null when the build failed for this version of the shader.
-		public IRenderPipeline Pipeline;
+		public RenderPipelineHandle Pipeline;
 		public uint64 BuiltVersion;
 
-		public bool Matches(PipelineConfig config, IPipelineLayout layout, TextureFormat colorOverride) =>
+		public bool Matches(PipelineConfig config, PipelineLayoutHandle layout, TextureFormat colorOverride) =>
 			(Layout === layout) && (ColorOverride == colorOverride) && (Config == config);
 	}
 
 	private struct Retired
 	{
-		public IRenderPipeline Pipeline;
+		public RenderPipelineHandle Pipeline;
 		public uint32 FramesLeft;
 	}
 
@@ -84,7 +84,7 @@ class PipelineStateCache
 	/// `layout` is the assembled pipeline layout, which the caller owns. It takes part in
 	/// the key by identity: two layouts describing the same thing are still two layouts as
 	/// far as a pipeline is concerned.
-	public IRenderPipeline GetPipeline(PipelineConfig config, IPipelineLayout layout,
+	public RenderPipelineHandle GetPipeline(PipelineConfig config, PipelineLayoutHandle layout,
 		TextureFormat colorOverride = .Undefined)
 	{
 		let hash = KeyOf(config, layout, colorOverride);
@@ -103,7 +103,7 @@ class PipelineStateCache
 
 				// The shader was reloaded since this was built. The stale pipeline is retired
 				// rather than destroyed: frames in flight are still drawing with it.
-				if (entry.Pipeline != null)
+				if (entry.Pipeline.IsValid)
 					mRetired.Add(.() { Pipeline = entry.Pipeline, FramesLeft = mFramesInFlight });
 				entry.Pipeline = Build(config, layout, colorOverride);
 				entry.BuiltVersion = version;
@@ -138,7 +138,7 @@ class PipelineStateCache
 			if (mRetired[i].FramesLeft <= 1)
 			{
 				var pipeline = mRetired[i].Pipeline;
-				if (pipeline != null)
+				if (pipeline.IsValid)
 					mDevice.DestroyRenderPipeline(ref pipeline);
 				mRetired.RemoveAtFast(i);
 			}
@@ -156,7 +156,7 @@ class PipelineStateCache
 		for (let retired in mRetired)
 		{
 			var pipeline = retired.Pipeline;
-			if (pipeline != null)
+			if (pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref pipeline);
 		}
 		mRetired.Clear();
@@ -171,7 +171,7 @@ class PipelineStateCache
 			for (let entry in bucket.value)
 			{
 				var pipeline = entry.Pipeline;
-				if (pipeline != null)
+				if (pipeline.IsValid)
 					mDevice.DestroyRenderPipeline(ref pipeline);
 			}
 			DeleteContainerAndItems!(bucket.value);
@@ -180,24 +180,24 @@ class PipelineStateCache
 		mCount = 0;
 	}
 
-	private static uint64 KeyOf(PipelineConfig config, IPipelineLayout layout,
+	private static uint64 KeyOf(PipelineConfig config, PipelineLayoutHandle layout,
 		TextureFormat colorOverride)
 	{
 		// &* and &+, because this folds content and MUST be allowed to wrap.
 		var hash = config.HashCode;
-		hash = (hash &* 31) &+ (uint64)(int)(void*)Internal.UnsafeCastToPtr(layout);
+		hash = (hash &* 31) &+ (uint64)layout.GetHashCode();
 		hash = (hash &* 31) &+ (uint64)colorOverride;
 		return hash;
 	}
 
-	private IRenderPipeline Build(PipelineConfig config, IPipelineLayout layout,
+	private RenderPipelineHandle Build(PipelineConfig config, PipelineLayoutHandle layout,
 		TextureFormat colorOverride)
 	{
 		mBuilds++;
 		let vertexModule = mShaders.GetVariant(config.ShaderName,
 			Sedulous.Shaders.ShaderStage.Vertex, config.ShaderFlags);
-		if (vertexModule == null)
-			return null;
+		if (!vertexModule.IsValid)
+			return .Invalid;
 
 		var desc = RenderPipelineDesc();
 		desc.Layout = layout;
@@ -228,8 +228,8 @@ class PipelineStateCache
 		{
 			let fragmentModule = mShaders.GetVariant(config.ShaderName,
 				Sedulous.Shaders.ShaderStage.Fragment, config.ShaderFlags);
-			if (fragmentModule == null)
-				return null;
+			if (!fragmentModule.IsValid)
+				return .Invalid;
 
 			// The target count is honoured EXACTLY, zero included: a masked shadow pass has
 			// a fragment stage that discards and writes no colour at all. Falling back to
@@ -287,7 +287,7 @@ class PipelineStateCache
 		desc.Multisample.Count = config.SampleCount;
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 

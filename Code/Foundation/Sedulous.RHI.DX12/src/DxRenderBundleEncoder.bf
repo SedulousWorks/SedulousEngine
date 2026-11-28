@@ -35,13 +35,13 @@ class DxRenderBundleEncoder : IRenderBundleEncoder
 		mRec.Begin(.());
 	}
 
-	public void SetPipeline(IRenderPipeline p)
+	public void SetPipeline(RenderPipelineHandle p)
 	{
 		mRecorded.PipelineBinds++;
 		mRec.SetPipeline(p);
 	}
 
-	public void SetBindGroup(uint32 i, IBindGroup g, Span<uint32> d = default)
+	public void SetBindGroup(uint32 i, BindGroupHandle g, Span<uint32> d = default)
 	{
 		mRecorded.BindGroupBinds++;
 		mRec.SetBindGroup(i, g, d);

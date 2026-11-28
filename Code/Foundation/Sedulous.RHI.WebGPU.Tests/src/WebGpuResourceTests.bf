@@ -116,7 +116,7 @@ class WebGpuResourceTests
 		var desc = ShaderModuleDesc();
 		desc.Code = .((uint8*)wgsl.Ptr, wgsl.Length);
 		var module = device.CreateShaderModule(desc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		device.DestroyShaderModule(ref module);
 		device.Destroy();

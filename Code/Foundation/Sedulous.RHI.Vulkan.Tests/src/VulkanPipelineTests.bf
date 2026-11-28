@@ -41,14 +41,14 @@ class VulkanPipelineTests
 		return true;
 	}
 
-	private static IShaderModule MakeModule(uint32* words, int wordCount)
+	private static ShaderModuleHandle MakeModule(uint32* words, int wordCount)
 	{
 		var desc = ShaderModuleDesc();
 		desc.Label = "VulkanPipelineTests.MakeModule";
 		desc.Code = TestShaders.AsBytes(words, wordCount);
 		if (sDevice.CreateShaderModule(desc) case .Ok(let module))
 			return module;
-		return null;
+		return .Invalid;
 	}
 
 	/// A full graphics pipeline: vertex and fragment stages, a vertex layout, blending,
@@ -60,8 +60,8 @@ class VulkanPipelineTests
 
 		var vertex = MakeModule(&TestShaders.Vertex[0], TestShaders.Vertex.Count);
 		var fragment = MakeModule(&TestShaders.Fragment[0], TestShaders.Fragment.Count);
-		Test.Assert(vertex != null, "the vertex SPIR-V was accepted");
-		Test.Assert(fragment != null);
+		Test.Assert(vertex.IsValid, "the vertex SPIR-V was accepted");
+		Test.Assert(fragment.IsValid);
 
 		Test.Assert(sDevice.CreatePipelineLayout(.() { Label = "VulkanPipelineTests.AGraphicsPipelineCompiles" }) case .Ok(var layout));
 
@@ -94,7 +94,6 @@ class VulkanPipelineTests
 
 		Test.Assert(sDevice.CreateRenderPipeline(desc) case .Ok(var pipeline),
 			"the driver compiled it, so every piece agreed");
-		Test.Assert(pipeline.Layout === layout);
 
 		sDevice.DestroyRenderPipeline(ref pipeline);
 		sDevice.DestroyPipelineLayout(ref layout);
@@ -158,7 +157,7 @@ class VulkanPipelineTests
 		if (!Ready()) { Console.WriteLine("SKIP: no Vulkan"); return; }
 
 		var compute = MakeModule(&TestShaders.Compute[0], TestShaders.Compute.Count);
-		Test.Assert(compute != null);
+		Test.Assert(compute.IsValid);
 
 		// The shader declares binding 200, which is exactly u0 after the standard shift.
 		let entries = scope BindGroupLayoutEntry[1](
@@ -168,7 +167,7 @@ class VulkanPipelineTests
 		layoutDesc.Entries = entries;
 		Test.Assert(sDevice.CreateBindGroupLayout(layoutDesc) case .Ok(var setLayout));
 
-		let setLayouts = scope IBindGroupLayout[1](setLayout);
+		let setLayouts = scope BindGroupLayoutHandle[1](setLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.Label = "VulkanPipelineTests.AComputePipelineCompilesAgainstItsLayout";
 		pipelineLayoutDesc.BindGroupLayouts = setLayouts;
@@ -195,7 +194,7 @@ class VulkanPipelineTests
 		if (!Ready()) { Console.WriteLine("SKIP: no Vulkan"); return; }
 
 		Test.Assert(sDevice.CreatePipelineCache(.() { Label = "VulkanPipelineTests.APipelineCacheFillsAndRoundTrips" }) case .Ok(var cache));
-		let emptySize = cache.GetDataSize();
+		let emptySize = sDevice.PipelineCacheDataSize(cache);
 
 		var compute = MakeModule(&TestShaders.Compute[0], TestShaders.Compute.Count);
 		let entries = scope BindGroupLayoutEntry[1](
@@ -204,7 +203,7 @@ class VulkanPipelineTests
 		layoutDesc.Label = "VulkanPipelineTests.APipelineCacheFillsAndRoundTrips";
 		layoutDesc.Entries = entries;
 		Test.Assert(sDevice.CreateBindGroupLayout(layoutDesc) case .Ok(var setLayout));
-		let setLayouts = scope IBindGroupLayout[1](setLayout);
+		let setLayouts = scope BindGroupLayoutHandle[1](setLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.Label = "VulkanPipelineTests.APipelineCacheFillsAndRoundTrips";
 		pipelineLayoutDesc.BindGroupLayouts = setLayouts;
@@ -217,14 +216,14 @@ class VulkanPipelineTests
 		desc.Cache = cache;
 		Test.Assert(sDevice.CreateComputePipeline(desc) case .Ok(var pipeline));
 
-		let filledSize = cache.GetDataSize();
+		let filledSize = sDevice.PipelineCacheDataSize(cache);
 		Test.Assert(filledSize >= emptySize, "compiling through the cache does not shrink it");
 
 		// The blob reads back, and feeding it to a new cache is accepted.
 		if (filledSize > 0)
 		{
 			let blob = scope uint8[filledSize];
-			Test.Assert(cache.GetData(blob) case .Ok);
+			Test.Assert(sDevice.PipelineCacheData(cache, blob) case .Ok);
 
 			var seeded = PipelineCacheDesc();
 			seeded.Label = "VulkanPipelineTests.APipelineCacheFillsAndRoundTrips";

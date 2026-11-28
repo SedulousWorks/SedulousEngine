@@ -35,16 +35,16 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	private VulkanPipelineLayout CurrentLayout()
 	{
 		if (mPipeline != null)
-			return mPipeline.Layout as VulkanPipelineLayout;
+			return (mPipeline.Layout as VulkanPipelineLayout);
 		if (mMeshPipeline != null)
-			return mMeshPipeline.Layout as VulkanPipelineLayout;
+			return (mMeshPipeline.Layout as VulkanPipelineLayout);
 		return null;
 	}
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		Counters?.PipelineBinds();
-		mPipeline = pipeline as VulkanRenderPipeline;
+		mPipeline = VulkanTables.LookUp(Tables, pipeline);
 		mMeshPipeline = null;
 		if (mPipeline != null)
 		{
@@ -53,10 +53,10 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		}
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		Counters?.BindGroupBinds();
-		let bindGroup = group as VulkanBindGroup;
+		let bindGroup = VulkanTables.LookUp(Tables, group);
 		let layout = CurrentLayout();
 		if ((bindGroup == null) || (layout == null))
 			return;
@@ -195,26 +195,26 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		VulkanNative.vkCmdExecuteCommands(mCommandBuffer, (uint32)count, &secondaries[0]);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(Tables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdWriteTimestamp(mCommandBuffer, .VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 			query.Handle, index);
 	}
 
-	public void BeginOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(Tables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdBeginQuery(mCommandBuffer, query.Handle, index, default);
 	}
 
-	public void EndOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void EndOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(Tables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdEndQuery(mCommandBuffer, query.Handle, index);
@@ -229,10 +229,10 @@ class VulkanRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	// ---- IMeshShaderPassExt ----
 
-	public void SetMeshPipeline(IMeshPipeline pipeline)
+	public void SetMeshPipeline(MeshPipelineHandle pipeline)
 	{
 		Counters?.PipelineBinds();
-		mMeshPipeline = pipeline as VulkanMeshPipeline;
+		mMeshPipeline = VulkanTables.LookUp(Tables, pipeline);
 		mPipeline = null;
 		if (mMeshPipeline != null)
 		{

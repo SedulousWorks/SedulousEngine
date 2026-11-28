@@ -48,7 +48,7 @@ class VulkanDevice : IDevice
 
 	public this()
 	{
-		mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler);
+		mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler, => FreeOther);
 	}
 
 	private static void FreeTexture(void* context, Object held)
@@ -66,6 +66,36 @@ class VulkanDevice : IDevice
 		let view = (VulkanTextureView)held;
 		view.Cleanup(device.mDevice);
 		delete view;
+	}
+
+	/// Every kind past the first four, known by its type.
+	private static void FreeOther(void* context, Object held)
+	{
+		let device = (VulkanDevice)Internal.UnsafeCastToObject(context);
+		let vkDevice = device.mDevice;
+		if (let x = held as VulkanShaderModule)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanBindGroupLayout)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanBindGroup)
+			x.Cleanup(device.mPoolManager);
+		else if (let x = held as VulkanPipelineLayout)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanPipelineCache)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanRenderPipeline)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanComputePipeline)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanMeshPipeline)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanQuerySet)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanAccelStruct)
+			x.Cleanup(vkDevice);
+		else if (let x = held as VulkanRayTracingPipeline)
+			x.Cleanup(vkDevice);
+		delete held;
 	}
 
 	private static void FreeSampler(void* context, Object held)
@@ -547,14 +577,15 @@ class VulkanDevice : IDevice
 			return;
 		mDestroyed = true;
 
-		if (mPoolManager != null)
-			mPoolManager.Destroy();
-
-		// Freed while the VkDevice still lives: the device is idle and going.
+		// Freed while the VkDevice and the descriptor pools still live: the device is idle and
+		// going.
 		if (mDevice != .Null)
 			VulkanNative.vkDeviceWaitIdle(mDevice);
 		mTables.FreeAll();
 		mTracker.FreeAll();
+
+		if (mPoolManager != null)
+			mPoolManager.Destroy();
 
 		ClearAndDeleteItems!(mGraphicsQueues);
 		ClearAndDeleteItems!(mComputeQueues);
@@ -703,6 +734,52 @@ class VulkanDevice : IDevice
 		return .Ok(handle);
 	}
 
+	// ---- IDevice: shaders, bindings, pipelines and queries ----
+
+	public StringView EntryPointOf(ShaderModuleHandle module)
+	{
+		let held = mTables.ShaderModules.Get(module);
+		return (held != null) ? held.EntryPoint : default;
+	}
+
+	public Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout)
+	{
+		let held = mTables.BindGroupLayouts.Get(layout);
+		return (held != null) ? held.Entries : default;
+	}
+
+	public BindGroupLayoutHandle LayoutOf(BindGroupHandle group)
+	{
+		let held = mTables.BindGroups.Get(group);
+		return (held != null) ? held.LayoutHandle : .Invalid;
+	}
+
+	public void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries) => mTables.BindGroups.Get(group)?.UpdateBindless(entries);
+
+	public uint32 PipelineCacheDataSize(PipelineCacheHandle cache)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetDataSize() : 0;
+	}
+
+	public Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetData(outData) : .Err;
+	}
+
+	public QuerySetDesc* Describe(QuerySetHandle querySet)
+	{
+		let held = mTables.QuerySets.Get(querySet);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public uint64 DeviceAddress(AccelStructHandle accelStruct)
+	{
+		let held = mTables.AccelStructs.Get(accelStruct);
+		return (held != null) ? held.DeviceAddress : 0;
+	}
+
 	// ---- IDevice: textures, views and samplers ----
 
 	public TextureDesc* Describe(TextureHandle texture)
@@ -729,7 +806,7 @@ class VulkanDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
+	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
 	{
 		let module = new VulkanShaderModule();
 		if (module.Initialize(mDevice, desc) case .Err)
@@ -737,9 +814,9 @@ class VulkanDevice : IDevice
 			delete module;
 			return .Err;
 		}
-		return .Ok(module);
+		return mTables.ShaderModules.AddOrFree(module);
 	}
-	public Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc)
+	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
 	{
 		let layout = new VulkanBindGroupLayout();
 		if (layout.Initialize(mDevice, desc, mBindingShifts) case .Err)
@@ -747,10 +824,10 @@ class VulkanDevice : IDevice
 			delete layout;
 			return .Err;
 		}
-		return .Ok(layout);
+		return mTables.BindGroupLayouts.AddOrFree(layout);
 	}
 
-	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
+	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
 	{
 		let group = new VulkanBindGroup();
 		group.Tables = mTables;
@@ -759,20 +836,21 @@ class VulkanDevice : IDevice
 			delete group;
 			return .Err;
 		}
-		return .Ok(group);
+		return mTables.BindGroups.AddOrFree(group);
 	}
 
-	public Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc)
+	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
 	{
 		let layout = new VulkanPipelineLayout();
+		layout.Tables = mTables;
 		if (layout.Initialize(mDevice, desc) case .Err)
 		{
 			delete layout;
 			return .Err;
 		}
-		return .Ok(layout);
+		return mTables.PipelineLayouts.AddOrFree(layout);
 	}
-	public Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc)
+	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
 		let cache = new VulkanPipelineCache();
 		if (cache.Initialize(mDevice, desc) case .Err)
@@ -780,29 +858,31 @@ class VulkanDevice : IDevice
 			delete cache;
 			return .Err;
 		}
-		return .Ok(cache);
+		return mTables.PipelineCaches.AddOrFree(cache);
 	}
 
-	public Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc)
+	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
 	{
 		let pipeline = new VulkanRenderPipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
-		return .Ok(pipeline);
+		return mTables.RenderPipelines.AddOrFree(pipeline);
 	}
 
-	public Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc)
+	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		let pipeline = new VulkanComputePipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
-		return .Ok(pipeline);
+		return mTables.ComputePipelines.AddOrFree(pipeline);
 	}
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
 	{
@@ -825,7 +905,7 @@ class VulkanDevice : IDevice
 		return .Ok(fence);
 	}
 
-	public Result<IQuerySet> CreateQuerySet(QuerySetDesc desc)
+	public Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc)
 	{
 		let querySet = new VulkanQuerySet();
 		if (querySet.Initialize(mDevice, desc) case .Err)
@@ -833,7 +913,7 @@ class VulkanDevice : IDevice
 			delete querySet;
 			return .Err;
 		}
-		return .Ok(querySet);
+		return mTables.QuerySets.AddOrFree(querySet);
 	}
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
 	{
@@ -875,68 +955,40 @@ class VulkanDevice : IDevice
 		if (mTables.Samplers.Retire(ref x))
 			CollectRetired();
 	}
-	public void DestroyShaderModule(ref IShaderModule x)
+	public void DestroyShaderModule(ref ShaderModuleHandle x)
 	{
-		if (let resource = x as VulkanShaderModule)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.ShaderModules.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyBindGroupLayout(ref IBindGroupLayout x)
+	public void DestroyBindGroupLayout(ref BindGroupLayoutHandle x)
 	{
-		if (let layout = x as VulkanBindGroupLayout)
-		{
-			layout.Cleanup(mDevice);
-			delete layout;
-		}
-		x = null;
+		if (mTables.BindGroupLayouts.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyBindGroup(ref IBindGroup x)
+	public void DestroyBindGroup(ref BindGroupHandle x)
 	{
-		if (let group = x as VulkanBindGroup)
-		{
-			group.Cleanup(mPoolManager);
-			delete group;
-		}
-		x = null;
+		if (mTables.BindGroups.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyPipelineLayout(ref IPipelineLayout x)
+	public void DestroyPipelineLayout(ref PipelineLayoutHandle x)
 	{
-		if (let layout = x as VulkanPipelineLayout)
-		{
-			layout.Cleanup(mDevice);
-			delete layout;
-		}
-		x = null;
+		if (mTables.PipelineLayouts.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyPipelineCache(ref IPipelineCache x)
+	public void DestroyPipelineCache(ref PipelineCacheHandle x)
 	{
-		if (let resource = x as VulkanPipelineCache)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.PipelineCaches.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyRenderPipeline(ref IRenderPipeline x)
+	public void DestroyRenderPipeline(ref RenderPipelineHandle x)
 	{
-		if (let resource = x as VulkanRenderPipeline)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.RenderPipelines.Retire(ref x))
+			CollectRetired();
 	}
-	public void DestroyComputePipeline(ref IComputePipeline x)
+	public void DestroyComputePipeline(ref ComputePipelineHandle x)
 	{
-		if (let resource = x as VulkanComputePipeline)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.ComputePipelines.Retire(ref x))
+			CollectRetired();
 	}
 	public void DestroyCommandPool(ref ICommandPool x)
 	{
@@ -956,14 +1008,10 @@ class VulkanDevice : IDevice
 		}
 		x = null;
 	}
-	public void DestroyQuerySet(ref IQuerySet x)
+	public void DestroyQuerySet(ref QuerySetHandle x)
 	{
-		if (let resource = x as VulkanQuerySet)
-		{
-			resource.Cleanup(mDevice);
-			delete resource;
-		}
-		x = null;
+		if (mTables.QuerySets.Retire(ref x))
+			CollectRetired();
 	}
 	public void DestroySwapChain(ref ISwapChain x)
 	{
@@ -984,7 +1032,7 @@ class VulkanDevice : IDevice
 
 	/// Sized from a build estimate rather than by the caller: how much room a structure
 	/// needs depends on the geometry AND the driver, so Vulkan is asked.
-	public Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc)
+	public Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc)
 	{
 		if (!mRayTracingEnabled)
 		{
@@ -1011,20 +1059,16 @@ class VulkanDevice : IDevice
 			delete accelStruct;
 			return .Err;
 		}
-		return .Ok(accelStruct);
+		return mTables.AccelStructs.AddOrFree(accelStruct);
 	}
 
-	public void DestroyAccelStruct(ref IAccelStruct accelStruct)
+	public void DestroyAccelStruct(ref AccelStructHandle accelStruct)
 	{
-		if (let impl = accelStruct as VulkanAccelStruct)
-		{
-			impl.Cleanup(mDevice);
-			delete impl;
-		}
-		accelStruct = null;
+		if (mTables.AccelStructs.Retire(ref accelStruct))
+			CollectRetired();
 	}
 
-	public Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc)
+	public Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc)
 	{
 		if (!mMeshEnabled)
 		{
@@ -1032,25 +1076,22 @@ class VulkanDevice : IDevice
 			return .Err;
 		}
 		let pipeline = new VulkanMeshPipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
-		return .Ok(pipeline);
+		return mTables.MeshPipelines.AddOrFree(pipeline);
 	}
 
-	public void DestroyMeshPipeline(ref IMeshPipeline pipeline)
+	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline)
 	{
-		if (let impl = pipeline as VulkanMeshPipeline)
-		{
-			impl.Cleanup(mDevice);
-			delete impl;
-		}
-		pipeline = null;
+		if (mTables.MeshPipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
-	public Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
+	public Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
 	{
 		if (!mRayTracingEnabled)
 		{
@@ -1058,32 +1099,29 @@ class VulkanDevice : IDevice
 			return .Err;
 		}
 		let pipeline = new VulkanRayTracingPipeline();
+		pipeline.Tables = mTables;
 		if (pipeline.Initialize(mDevice, desc) case .Err)
 		{
 			delete pipeline;
 			return .Err;
 		}
-		return .Ok(pipeline);
+		return mTables.RayTracingPipelines.AddOrFree(pipeline);
 	}
 
-	public void DestroyRayTracingPipeline(ref IRayTracingPipeline pipeline)
+	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline)
 	{
-		if (let impl = pipeline as VulkanRayTracingPipeline)
-		{
-			impl.Cleanup(mDevice);
-			delete impl;
-		}
-		pipeline = null;
+		if (mTables.RayTracingPipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
 	/// Copies out the group handles a shader binding table is built from.
 	///
 	/// The caller sizes its buffer from ShaderGroupHandleSize times the group count, and
 	/// aligns the table entries by ShaderGroupHandleAlignment.
-	public Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline, uint32 firstGroup,
+	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup,
 		uint32 groupCount, Span<uint8> outData)
 	{
-		let impl = pipeline as VulkanRayTracingPipeline;
+		let impl = mTables.RayTracingPipelines.Get(pipeline);
 		if ((impl == null) || outData.IsEmpty)
 			return .Err;
 

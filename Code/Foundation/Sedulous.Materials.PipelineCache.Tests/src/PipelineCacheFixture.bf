@@ -19,7 +19,7 @@ class PipelineCacheFixture
 	public IDevice Device;
 	public CookedShaderPack Pack = new .() ~ delete _;
 	public ShaderSystem Shaders ~ delete _;
-	public IPipelineLayout Layout;
+	public PipelineLayoutHandle Layout;
 	public PipelineStateCache Cache ~ delete _;
 
 	public this()
@@ -43,7 +43,7 @@ class PipelineCacheFixture
 		delete Shaders;
 		Shaders = null;
 
-		if (Layout != null)
+		if (Layout.IsValid)
 			Device.DestroyPipelineLayout(ref Layout);
 		if (Device != null)
 			Device.Destroy();

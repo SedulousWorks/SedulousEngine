@@ -42,13 +42,13 @@ class BlendingSample : SampleApp
 		8, 9, 10, 8, 10, 11,
 		12, 13, 14, 12, 14, 15);
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mOpaquePipeline = null;
-	private IRenderPipeline mBlendPipeline = null;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mOpaquePipeline = .Invalid;
+	private RenderPipelineHandle mBlendPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -208,13 +208,13 @@ class BlendingSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mBlendPipeline != null) mDevice.DestroyRenderPipeline(ref mBlendPipeline);
-		if (mOpaquePipeline != null) mDevice.DestroyRenderPipeline(ref mOpaquePipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mBlendPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mBlendPipeline);
+		if (mOpaquePipeline.IsValid) mDevice.DestroyRenderPipeline(ref mOpaquePipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

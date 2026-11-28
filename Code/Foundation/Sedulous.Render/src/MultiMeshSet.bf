@@ -17,9 +17,9 @@ class MultiMeshSet
 	public const int cMaxFramesInFlight = 4;
 
 	public BufferHandle InstanceBuffer = .Invalid;
-	public IBindGroup[cMaxFramesInFlight] InstanceBindGroups;
+	public BindGroupHandle[cMaxFramesInFlight] InstanceBindGroups;
 	/// This frame's region's group.
-	public IBindGroup ActiveInstanceBindGroup = null;
+	public BindGroupHandle ActiveInstanceBindGroup = .Invalid;
 	/// Its InstanceSet block (the fade window, the instance count, the pick id), one view
 	/// slot per region, rewritten each frame the set draws.
 	public BufferHandle SetBuffer = .Invalid;

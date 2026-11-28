@@ -102,7 +102,7 @@ class DescriptorTests
 		Test.Assert(buffer.BufferSize == 256);
 		Test.Assert(!buffer.TextureView.IsValid);
 		Test.Assert(!buffer.Sampler.IsValid);
-		Test.Assert(buffer.AccelStruct == null);
+		Test.Assert(!buffer.AccelStruct.IsValid);
 
 		let texture = BindGroupEntry.TextureEntry(.Invalid);
 		Test.Assert(texture.BufferSize == 0, "a texture entry leaves the buffer fields alone");
@@ -161,7 +161,7 @@ class DescriptorTests
 
 		let stage = ProgrammableStage();
 		Test.Assert(stage.EntryPoint.IsEmpty, "empty: the module's own entry point");
-		Test.Assert(stage.ResolvedEntryPoint.IsEmpty, "no module, so no entry at all");
+		Test.Assert(stage.ResolvedEntryPoint(StringView()).IsEmpty, "no module, so no entry at all");
 		Test.Assert(stage.Stage == .None);
 	}
 

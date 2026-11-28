@@ -51,7 +51,7 @@ class DxDescriptorLimitTests
 
 		const int cGroups = 4097;
 		let views = scope List<TextureViewHandle>();
-		let groups = scope List<IBindGroup>();
+		let groups = scope List<BindGroupHandle>();
 		bool allMade = true;
 		for (int i < cGroups)
 		{

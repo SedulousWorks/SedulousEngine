@@ -25,10 +25,10 @@ class VulkanComputePassEncoder : IComputePassEncoder
 		mPipeline = null;
 	}
 
-	public void SetPipeline(IComputePipeline pipeline)
+	public void SetPipeline(ComputePipelineHandle pipeline)
 	{
 		Counters?.PipelineBinds();
-		mPipeline = pipeline as VulkanComputePipeline;
+		mPipeline = VulkanTables.LookUp(Tables, pipeline);
 		if (mPipeline != null)
 		{
 			VulkanNative.vkCmdBindPipeline(mCommandBuffer, .VK_PIPELINE_BIND_POINT_COMPUTE,
@@ -36,13 +36,13 @@ class VulkanComputePassEncoder : IComputePassEncoder
 		}
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		Counters?.BindGroupBinds();
-		let bindGroup = group as VulkanBindGroup;
+		let bindGroup = VulkanTables.LookUp(Tables, group);
 		if ((bindGroup == null) || (mPipeline == null))
 			return;
-		let layout = mPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 
@@ -56,7 +56,7 @@ class VulkanComputePassEncoder : IComputePassEncoder
 	{
 		if (mPipeline == null)
 			return;
-		let layout = mPipeline.Layout as VulkanPipelineLayout;
+		let layout = (mPipeline.Layout as VulkanPipelineLayout);
 		if (layout == null)
 			return;
 		VulkanNative.vkCmdPushConstants(mCommandBuffer, layout.Handle,
@@ -100,9 +100,9 @@ class VulkanComputePassEncoder : IComputePassEncoder
 		VulkanNative.vkCmdPipelineBarrier2(mCommandBuffer, &dependency);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		let query = querySet as VulkanQuerySet;
+		let query = VulkanTables.LookUp(Tables, querySet);
 		if (query == null)
 			return;
 		VulkanNative.vkCmdWriteTimestamp(mCommandBuffer, .VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,

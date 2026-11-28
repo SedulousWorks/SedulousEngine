@@ -1115,8 +1115,8 @@ class RenderFrame
 		// The static layer's pass loads the layer and clears each tile it redraws. Without the
 		// tile clear it must clear the whole layer, so a dirty tile redraws every static tile
 		// with it.
-		let staticTileClear = ((mShadows != null) && !mStaticRenderDraws.IsEmpty) ? mShadows.TileClearPipeline() : null;
-		if (!mStaticRenderDraws.IsEmpty && (staticTileClear == null))
+		let staticTileClear = ((mShadows != null) && !mStaticRenderDraws.IsEmpty) ? mShadows.TileClearPipeline() : RenderPipelineHandle.Invalid;
+		if (!mStaticRenderDraws.IsEmpty && (!staticTileClear.IsValid))
 		{
 			mStaticRenderDraws.Clear();
 			for (int k < sceneCount)
@@ -1259,7 +1259,7 @@ class RenderFrame
 	/// Declares every pass of the frame into the one graph.
 	private void DeclareFrame(int sceneCount, bool hasShadow, TextureViewHandle shadowMap,
 		TextureViewHandle atlasView, uint32 staticTileCount, bool renderStatic,
-		IRenderPipeline staticTileClear)
+		RenderPipelineHandle staticTileClear)
 	{
 		if (mViews.ActiveCount > 0)
 			mGraph.SetOutputSize(mViews.At(0).Width, mViews.At(0).Height);
@@ -1295,7 +1295,7 @@ class RenderFrame
 		if (atlasActive)
 		{
 			atlasHandle = mShadows.ImportAtlas(mGraph, mFrameIndex);
-			DeclareAtlasLayer(atlasHandle, 0, mRealtimeAtlasDraws, null);
+			DeclareAtlasLayer(atlasHandle, 0, mRealtimeAtlasDraws, .Invalid);
 			if (renderStatic)
 				DeclareAtlasLayer(atlasHandle, 1, mStaticRenderDraws, staticTileClear);
 		}
@@ -1507,7 +1507,7 @@ class RenderFrame
 	/// draw records ITS OWN scene's casters. With `tileClear` the pass loads the layer and
 	/// clears each tile it draws to the far depth first; without it the pass clears the layer.
 	private void DeclareAtlasLayer(RGHandle atlasHandle, uint32 layer, List<AtlasDraw> draws,
-		IRenderPipeline tileClear)
+		RenderPipelineHandle tileClear)
 	{
 		if (draws.IsEmpty)
 			return;
@@ -1516,7 +1516,7 @@ class RenderFrame
 
 		mGraph.AddRenderPass("shadow.atlas", scope (builder) =>
 			{
-				builder.SetDepthTarget(atlasHandle, (tileClear != null) ? LoadOp.Load : LoadOp.Clear, .Store,
+				builder.SetDepthTarget(atlasHandle, (tileClear.IsValid) ? LoadOp.Load : LoadOp.Clear, .Store,
 					Depth.ClearValue, .(0, 0, layer, 1));
 				// The pass's default; each tile sets its own below.
 				builder.SetViewport(0, 0, atlasResolution, atlasResolution);
@@ -1529,7 +1529,7 @@ class RenderFrame
 							encoder.SetViewport(tile.X, tile.Y, tile.Width, tile.Height);
 							encoder.SetScissor((int32)tile.X, (int32)tile.Y, tile.Width,
 								tile.Height);
-							if (tileClear != null)
+							if (tileClear.IsValid)
 							{
 								// This tile to the far depth.
 								encoder.SetPipeline(tileClear);

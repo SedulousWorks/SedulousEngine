@@ -20,6 +20,9 @@ sealed class WebGpuQuerySet : IQuerySet
 	public QueryType Type => mType;
 	public uint32 Count => mCount;
 	public WGPUQuerySet Handle => mHandle;
+	/// What it was made with; the device's Describe answers this.
+	private QuerySetDesc mDesc;
+	public QuerySetDesc* DescPtr => &mDesc;
 
 	public ~this()
 	{
@@ -32,6 +35,7 @@ sealed class WebGpuQuerySet : IQuerySet
 
 	public Result<void> Initialize(WGPUDevice device, QuerySetDesc desc)
 	{
+		mDesc = desc;
 		mType = desc.Type;
 		mCount = desc.Count;
 

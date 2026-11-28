@@ -39,26 +39,26 @@ class DecalPass
 
 	private struct Retired
 	{
-		public IBindGroup BindGroup;
-		public IRenderPipeline Pipeline;
+		public BindGroupHandle BindGroup;
+		public RenderPipelineHandle Pipeline;
 		public uint32 FramesLeft;
 	}
 
 	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
 	private DynamicUniformRing mDecalRing ~ delete _;
 
-	private IBindGroupLayout mDepthLayout = null;
-	private IBindGroupLayout mUboLayout = null;
-	private IBindGroupLayout mTexLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mDepthLayout = .Invalid;
+	private BindGroupLayoutHandle mUboLayout = .Invalid;
+	private BindGroupLayoutHandle mTexLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	/// What the scene pass's sample count was when the cached pipeline was built.
 	private uint32 mPipelineSampleCount = 1;
 	private uint64 mPipelineShaderVersion = 0;
@@ -66,9 +66,9 @@ class DecalPass
 	private SamplerHandle mDepthSampler = .Invalid;
 	private SamplerHandle mTexSampler = .Invalid;
 
-	private IBindGroup mUboBindGroup = null;
+	private BindGroupHandle mUboBindGroup = .Invalid;
 	private uint32 mUboBindGroupGeneration = 0xFFFFFFFF;
-	private IBindGroup mDepthBindGroup = null;
+	private BindGroupHandle mDepthBindGroup = .Invalid;
 	private TextureViewHandle mDepthView = .Invalid;
 	private uint64 mDepthGeneration = 0;
 
@@ -134,7 +134,7 @@ class DecalPass
 			return .Err;
 		mTexLayout = texLayout;
 
-		var layouts = IBindGroupLayout[3](mDepthLayout, mUboLayout, mTexLayout);
+		var layouts = BindGroupLayoutHandle[3](mDepthLayout, mUboLayout, mTexLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 3);
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -148,7 +148,7 @@ class DecalPass
 
 		// Single sampled to begin with, and rebuilt for multisampling when a view asks.
 		mPipeline = MakePipeline(1);
-		if (mPipeline == null)
+		if (!mPipeline.IsValid)
 			return .Err;
 
 		return .Ok;
@@ -188,7 +188,7 @@ class DecalPass
 		let shaderVersion = mShaders.Version("decal");
 		if ((shaderVersion != mPipelineShaderVersion) || (sampleCount != mPipelineSampleCount))
 		{
-			if (mPipeline != null)
+			if (mPipeline.IsValid)
 			{
 				// A rare rebuild, but the old pipeline may still be referenced by a command
 				// buffer in flight, so retire it rather than idling the device here.
@@ -199,7 +199,7 @@ class DecalPass
 			mPipelineSampleCount = sampleCount;
 		}
 
-		if (mPipeline == null)
+		if (!mPipeline.IsValid)
 			return;
 
 		let invViewProj = Inverse(viewProj);
@@ -251,7 +251,7 @@ class DecalPass
 					{
 						let depthBindGroup = EnsureDepthBindGroup(graph.GetTextureView(depth),
 							graph.GetTextureGeneration(depth));
-						if ((depthBindGroup == null) || (uboBindGroup == null))
+						if ((!depthBindGroup.IsValid) || (!uboBindGroup.IsValid))
 							return;
 
 						encoder.SetPipeline(mPipeline);
@@ -260,7 +260,7 @@ class DecalPass
 						for (int i = first; i < first + count; i++)
 						{
 							let texBindGroup = EnsureTextureBindGroup(mDraws[i].Texture);
-							if (texBindGroup == null)
+							if (!texBindGroup.IsValid)
 								continue;
 
 							var offset = mDraws[i].Offset;
@@ -293,12 +293,12 @@ class DecalPass
 		return sampler;
 	}
 
-	private IRenderPipeline MakePipeline(uint32 samples)
+	private RenderPipelineHandle MakePipeline(uint32 samples)
 	{
 		let vertex = mShaders.GetVariant("decal", .Vertex, .None);
 		let fragment = mShaders.GetVariant("decal", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var color = ColorTargetState();
 		color.Format = cHdrFormat;
@@ -319,24 +319,24 @@ class DecalPass
 		desc.Label = "decal";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 
 	/// One group over the whole ring, the decal chosen by a dynamic offset. It is only rebuilt
 	/// when the ring itself is reallocated, which drains the device first, so it can never
 	/// free a set still in flight.
-	private IBindGroup EnsureUboBindGroup()
+	private BindGroupHandle EnsureUboBindGroup()
 	{
 		let generation = mDecalRing.Generation;
-		if ((mUboBindGroup != null) && (mUboBindGroupGeneration == generation))
+		if ((mUboBindGroup.IsValid) && (mUboBindGroupGeneration == generation))
 			return mUboBindGroup;
 
-		if (mUboBindGroup != null)
+		if (mUboBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mUboBindGroup);
 
 		if (!mDecalRing.Buffer.IsValid)
-			return null;
+			return .Invalid;
 
 		var entry = BindGroupEntry.BufferEntry(mDecalRing.Buffer, 0, mDecalRing.SlotSize);
 
@@ -345,7 +345,7 @@ class DecalPass
 		desc.Entries = .(&entry, 1);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mUboBindGroup = bindGroup;
 		mUboBindGroupGeneration = generation;
@@ -355,18 +355,18 @@ class DecalPass
 	/// Keyed by the view AND its generation, with a deferred free: the depth transient is
 	/// aliased and recreated, so a cache keyed on the address alone would free a set a frame
 	/// in flight is still reading.
-	private IBindGroup EnsureDepthBindGroup(TextureViewHandle depth, uint64 generation)
+	private BindGroupHandle EnsureDepthBindGroup(TextureViewHandle depth, uint64 generation)
 	{
 		if (!depth.IsValid)
-			return null;
+			return .Invalid;
 
-		if ((mDepthBindGroup != null) && (mDepthView == depth) && (mDepthGeneration == generation))
+		if ((mDepthBindGroup.IsValid) && (mDepthView == depth) && (mDepthGeneration == generation))
 			return mDepthBindGroup;
 
-		if (mDepthBindGroup != null)
+		if (mDepthBindGroup.IsValid)
 		{
 			mRetired.Add(.() { BindGroup = mDepthBindGroup, FramesLeft = cRetireFrames });
-			mDepthBindGroup = null;
+			mDepthBindGroup = .Invalid;
 		}
 
 		var entries = BindGroupEntry[2](
@@ -378,7 +378,7 @@ class DecalPass
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mDepthBindGroup = bindGroup;
 		mDepthView = depth;
@@ -386,10 +386,10 @@ class DecalPass
 		return mDepthBindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
+	private BindGroupHandle EnsureTextureBindGroup(TextureViewHandle texture)
 	{
 		if (!texture.IsValid)
-			return null;
+			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let existing))
 			return existing.BindGroup;
@@ -403,7 +403,7 @@ class DecalPass
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
@@ -420,9 +420,9 @@ class DecalPass
 			var retired = mRetired[i];
 			if (retired.FramesLeft <= 1)
 			{
-				if (retired.BindGroup != null)
+				if (retired.BindGroup.IsValid)
 					mDevice.DestroyBindGroup(ref retired.BindGroup);
-				if (retired.Pipeline != null)
+				if (retired.Pipeline.IsValid)
 					mDevice.DestroyRenderPipeline(ref retired.Pipeline);
 				mRetired.RemoveAt(i);
 				continue;
@@ -440,37 +440,37 @@ class DecalPass
 
 		for (var entry in ref mTexBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mTexBindGroups.Clear();
 
 		for (var retired in ref mRetired)
 		{
-			if (retired.BindGroup != null)
+			if (retired.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref retired.BindGroup);
-			if (retired.Pipeline != null)
+			if (retired.Pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref retired.Pipeline);
 		}
 		mRetired.Clear();
 
-		if (mDepthBindGroup != null)
+		if (mDepthBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mDepthBindGroup);
-		if (mUboBindGroup != null)
+		if (mUboBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mUboBindGroup);
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mTexSampler.IsValid)
 			mDevice.DestroySampler(ref mTexSampler);
 		if (mDepthSampler.IsValid)
 			mDevice.DestroySampler(ref mDepthSampler);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mTexLayout != null)
+		if (mTexLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mTexLayout);
-		if (mUboLayout != null)
+		if (mUboLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mUboLayout);
-		if (mDepthLayout != null)
+		if (mDepthLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mDepthLayout);
 	}
 }

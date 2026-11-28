@@ -105,10 +105,12 @@ class RenderResourceTests
 		let harness = scope Harness();
 		let queue = scope GpuRetireQueue();
 		queue.Initialize(harness.Device, 2);
-		var group = harness.Device.CreateBindGroup(.()).Value;
+		var layout = harness.Device.CreateBindGroupLayout(.()).Value;
+		defer harness.Device.DestroyBindGroupLayout(ref layout);
+		var group = harness.Device.CreateBindGroup(.() { Layout = layout }).Value;
 
 		BindGroups.Retire(harness.Device, queue, ref group);
-		Test.Assert(group == null);
+		Test.Assert(!group.IsValid);
 		Test.Assert(queue.PendingCount == 1);
 		queue.Tick();
 		queue.Tick();
@@ -122,9 +124,11 @@ class RenderResourceTests
 	public static void WithNoQueueAReplacedBindGroupIsDestroyed()
 	{
 		let harness = scope Harness();
-		var group = harness.Device.CreateBindGroup(.()).Value;
+		var layout = harness.Device.CreateBindGroupLayout(.()).Value;
+		defer harness.Device.DestroyBindGroupLayout(ref layout);
+		var group = harness.Device.CreateBindGroup(.() { Layout = layout }).Value;
 		BindGroups.Retire(harness.Device, null, ref group);
-		Test.Assert(group == null);
+		Test.Assert(!group.IsValid);
 	}
 
 	/// Nothing is not something to retire, which is what lets a caller retire an optional
@@ -138,7 +142,7 @@ class RenderResourceTests
 		queue.Retire(BufferHandle.Invalid);
 		queue.Retire(TextureHandle.Invalid);
 		queue.Retire(TextureViewHandle.Invalid);
-		queue.Retire((IBindGroup)null);
+		queue.Retire(BindGroupHandle.Invalid);
 		Test.Assert(queue.PendingCount == 0);
 	}
 

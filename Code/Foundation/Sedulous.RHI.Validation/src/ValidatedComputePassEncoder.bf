@@ -20,11 +20,11 @@ class ValidatedComputePassEncoder : IComputePassEncoder
 
 	public IComputePassEncoder Inner => mInner;
 
-	public void SetPipeline(IComputePipeline pipeline)
+	public void SetPipeline(ComputePipelineHandle pipeline)
 	{
 		if (Ended("SetPipeline"))
 			return;
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 		{
 			ValidationLog.Error("ComputePass.SetPipeline: pipeline is null");
 			return;
@@ -33,11 +33,11 @@ class ValidatedComputePassEncoder : IComputePassEncoder
 		mInner.SetPipeline(pipeline);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		if (Ended("SetBindGroup"))
 			return;
-		if (group == null)
+		if (!group.IsValid)
 		{
 			ValidationLog.Error("ComputePass.SetBindGroup: group is null");
 			return;
@@ -111,11 +111,11 @@ class ValidatedComputePassEncoder : IComputePassEncoder
 		mInner.ComputeBarrier();
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
 		if (Ended("WriteTimestamp"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("ComputePass.WriteTimestamp: querySet is null");
 			return;

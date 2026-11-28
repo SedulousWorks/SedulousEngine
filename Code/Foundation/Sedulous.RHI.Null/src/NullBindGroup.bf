@@ -14,8 +14,12 @@ class NullBindGroup : IBindGroup
 	/// The entries the group was created with, so a test can see what a caller bound.
 	public Span<BindGroupEntry> Entries => mEntries;
 
-	public void Initialize(Span<BindGroupEntry> entries)
+	/// The layout it was made against, by handle.
+	public BindGroupLayoutHandle LayoutHandle;
+
+	public void Initialize(Span<BindGroupEntry> entries, BindGroupLayoutHandle layout = .Invalid)
 	{
+		LayoutHandle = layout;
 		mEntries.AddRange(entries);
 	}
 }

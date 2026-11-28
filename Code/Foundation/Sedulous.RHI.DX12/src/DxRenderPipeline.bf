@@ -21,6 +21,8 @@ namespace Sedulous.RHI.DX12;
 /// in the pipeline, so the encoder has to ask the pipeline for them.
 class DxRenderPipeline : IRenderPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public DxTables Tables;
 	private ID3D12PipelineState* mPipelineState = null; // owned, released in Cleanup
 	private DxPipelineLayout mLayout = null; // NOT owned
 	private D3D_PRIMITIVE_TOPOLOGY mTopology = .D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -37,14 +39,14 @@ class DxRenderPipeline : IRenderPipeline
 
 	public Result<void> Initialize(ID3D12Device* device, RenderPipelineDesc d)
 	{
-		mLayout = d.Layout as DxPipelineLayout;
+		mLayout = DxTables.LookUp(Tables, d.Layout);
 		if (mLayout == null)
 			return .Err;
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = .();
 		pso.pRootSignature = mLayout.Handle;
 
-		let vsMod = d.Vertex.Shader.Module as DxShaderModule;
+		let vsMod = DxTables.LookUp(Tables, d.Vertex.Shader.Module);
 		if (vsMod == null)
 			return .Err;
 		let vsCode = vsMod.Bytecode;
@@ -53,7 +55,7 @@ class DxRenderPipeline : IRenderPipeline
 
 		if (d.Fragment.HasValue)
 		{
-			if (let psMod = d.Fragment.Value.Shader.Module as DxShaderModule)
+			if (let psMod = DxTables.LookUp(Tables, d.Fragment.Value.Shader.Module))
 			{
 				let ps = psMod.Bytecode;
 				pso.PS.pShaderBytecode = ps.Ptr;

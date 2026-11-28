@@ -76,7 +76,7 @@ class WebGpuSkyDrawTests
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cSkyWgsl.Ptr, cSkyWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		var pipelineLayout = device.CreatePipelineLayout(.()).GetValueOrDefault();
 
@@ -100,7 +100,7 @@ class WebGpuSkyDrawTests
 		pipelineDesc.Fragment = fragment;
 		pipelineDesc.DepthStencil = depthState;
 		var pipeline = device.CreateRenderPipeline(pipelineDesc).GetValueOrDefault();
-		Test.Assert(pipeline != null);
+		Test.Assert(pipeline.IsValid);
 
 		var pool = device.CreateCommandPool(.Graphics).GetValueOrDefault();
 		var encoder = pool.CreateEncoder().GetValueOrDefault();

@@ -47,7 +47,7 @@ class ShaderSystem
 	/// from the text kept here, since a registered source cannot be fetched again.
 	private List<String> mIncludingRegistered = new .() ~ DeleteContainerAndItems!(_);
 	/// Variant to the GPU module it owns.
-	private Dictionary<ShaderVariantKey, Sedulous.RHI.IShaderModule> mCache = new .() ~ delete _;
+	private Dictionary<ShaderVariantKey, Sedulous.RHI.ShaderModuleHandle> mCache = new .() ~ delete _;
 	private Dictionary<uint64, uint64> mVersions = new Dictionary<uint64, uint64>() ~ delete _;
 	/// BORROWED from whoever set it, usually the file provider.
 	private IShaderIncludeResolver mIncludeResolver = null;
@@ -276,7 +276,7 @@ class ShaderSystem
 	/// until its source changes (RegisterSource, InvalidateShader, a reload), so a broken shader
 	/// is compiled and reported once, not every frame the renderer asks for it; fixing it and
 	/// saving still works.
-	public Sedulous.RHI.IShaderModule GetVariant(StringView name, ShaderStage stage, ShaderFlags flags)
+	public Sedulous.RHI.ShaderModuleHandle GetVariant(StringView name, ShaderStage stage, ShaderFlags flags)
 	{
 		if (mPack == null)
 			return GetCompiledVariant(name, stage, flags);
@@ -330,7 +330,7 @@ class ShaderSystem
 		{
 			if (pair.key.NameHash != nameHash)
 				continue;
-			if (pair.value != null)
+			if (pair.value.IsValid)
 			{
 				var module = pair.value;
 				mDevice.DestroyShaderModule(ref module);
@@ -378,14 +378,14 @@ class ShaderSystem
 	/// A provider fetched source is canonicalized against its declared mask EXACTLY as the
 	/// cooked path does. That is what makes development and a shipped build agree, and it
 	/// dedupes variants: a pixel shader that ignores SKINNED stops recompiling per skin.
-	private Sedulous.RHI.IShaderModule GetCompiledVariant(StringView name, ShaderStage stage,
+	private Sedulous.RHI.ShaderModuleHandle GetCompiledVariant(StringView name, ShaderStage stage,
 		ShaderFlags flags)
 	{
 		let sourceKey = SourceKey(name, stage);
 		if (!mSources.ContainsKey(sourceKey))
 		{
 			if (!FetchFromProvider(name, stage, sourceKey))
-				return null;
+				return .Invalid;
 		}
 
 		var canonical = flags;
@@ -399,13 +399,13 @@ class ShaderSystem
 		// A variant that failed waits for its source to change: compiled and reported once, not
 		// every frame the renderer asks for it.
 		if (mFailedVariants.Contains(key))
-			return null;
+			return .Invalid;
 		let source = mSources[sourceKey];
 		let module = Compile(source.Hlsl, source.EntryPoint, stage, canonical);
-		if (module == null)
+		if (!module.IsValid)
 		{
 			mFailedVariants.Add(key);
-			return null;
+			return .Invalid;
 		}
 
 		mCache[key] = module;
@@ -436,7 +436,7 @@ class ShaderSystem
 	///
 	/// Cached under the CANONICAL key, so requests differing only in ignored flags share one
 	/// module.
-	private Sedulous.RHI.IShaderModule GetCookedVariant(StringView name, ShaderStage stage, ShaderFlags flags)
+	private Sedulous.RHI.ShaderModuleHandle GetCookedVariant(StringView name, ShaderStage stage, ShaderFlags flags)
 	{
 		let nameHash = ShaderFlagNames.ShaderNameHash(name);
 		let canonical = ShaderVariants.CanonicalizeFlags(flags,
@@ -450,7 +450,7 @@ class ShaderSystem
 		if (!(mPack.Find(nameHash, stage, canonical, format) case .Ok(let blob)))
 		{
 			ReportCookMiss(name, nameHash, stage, flags, canonical, format);
-			return null;
+			return .Invalid;
 		}
 
 		// The entry the cook compiled this stage for; a pack without one predates entry names
@@ -460,25 +460,25 @@ class ShaderSystem
 		if (entryPoint.IsEmpty)
 		{
 			Console.Error.WriteLine(scope $"Sedulous.Shaders: cooked shader '{name}' stage {stage} has no entry point in the pack");
-			return null;
+			return .Invalid;
 		}
 
 		var desc = Sedulous.RHI.ShaderModuleDesc();
 		desc.Code = blob;
 		desc.EntryPoint = entryPoint;
 		if (!(mDevice.CreateShaderModule(desc) case .Ok(let module)))
-			return null;
+			return .Invalid;
 
 		mCache[key] = module;
 		return module;
 	}
 
-	private Sedulous.RHI.IShaderModule Compile(StringView source, StringView entryPoint, ShaderStage stage,
+	private Sedulous.RHI.ShaderModuleHandle Compile(StringView source, StringView entryPoint, ShaderStage stage,
 		ShaderFlags flags)
 	{
 		// Compiler free pack mode: on demand compilation is simply unavailable.
 		if (mCompiler == null)
-			return null;
+			return .Invalid;
 
 		let isDX12 = mDevice.Type == .DX12;
 		let target = isDX12 ? ShaderTarget.DXIL : ShaderTarget.SPIRV;
@@ -514,7 +514,7 @@ class ShaderSystem
 		{
 			if (!compiled.Messages.IsEmpty)
 				Console.Error.WriteLine(scope $"Sedulous.Shaders: variant compile failed: {compiled.Messages}");
-			return null;
+			return .Invalid;
 		}
 
 		var desc = Sedulous.RHI.ShaderModuleDesc();
@@ -522,7 +522,7 @@ class ShaderSystem
 		desc.EntryPoint = entryPoint;
 		if (mDevice.CreateShaderModule(desc) case .Ok(let module))
 			return module;
-		return null;
+		return .Invalid;
 	}
 
 	/// Loud, but ONCE per variant: a pipeline layer retries every frame, and a full pack
@@ -550,7 +550,7 @@ class ShaderSystem
 	{
 		for (let pair in mCache)
 		{
-			if (pair.value != null)
+			if (pair.value.IsValid)
 			{
 				var module = pair.value;
 				mDevice.DestroyShaderModule(ref module);

@@ -58,11 +58,11 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	public void GenerateMipmaps(TextureHandle texture) {}
 	public void ResolveTexture(TextureHandle src, TextureHandle dst) {}
 
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count) {}
-	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count) {}
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index) {}
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset) {}
 
 	public void BeginDebugLabel(StringView label, float r, float g, float b, float a) {}
@@ -77,14 +77,14 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	}
 
 	// IRayTracingEncoderExt
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildBottomLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs) {}
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildTopLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount) {}
-	public void SetRayTracingPipeline(IRayTracingPipeline pipeline) => mCounters?.PipelineBinds();
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets) => mCounters?.BindGroupBinds();
+	public void SetRayTracingPipeline(RayTracingPipelineHandle pipeline) => mCounters?.PipelineBinds();
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets) => mCounters?.BindGroupBinds();
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
 	public void TraceRays(BufferHandle raygenSBT, uint64 raygenOffset, uint64 raygenStride,
 		BufferHandle missSBT, uint64 missOffset, uint64 missStride,

@@ -18,11 +18,11 @@ class TriangleSample : SampleApp
 		-0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f);
 
 	private BufferHandle mVertexBuffer = .Invalid;
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -86,7 +86,7 @@ class TriangleSample : SampleApp
 			return .Err;
 		mBindGroupLayout = bindGroupLayout;
 
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		pipelineLayoutDesc.Label = "TrianglePL";
@@ -179,15 +179,15 @@ class TriangleSample : SampleApp
 			mDevice.DestroyFence(ref mFence);
 		if (mPool != null)
 			mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroupLayout != null)
+		if (mBindGroupLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
-		if (mPixelShader != null)
+		if (mPixelShader.IsValid)
 			mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null)
+		if (mVertexShader.IsValid)
 			mDevice.DestroyShaderModule(ref mVertexShader);
 		if (mVertexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mVertexBuffer);

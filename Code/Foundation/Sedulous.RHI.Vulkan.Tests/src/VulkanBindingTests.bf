@@ -56,14 +56,14 @@ class VulkanBindingTests
 		desc.Entries = entries;
 
 		Test.Assert(sDevice.CreateBindGroupLayout(desc) case .Ok(var layout));
-		Test.Assert(layout.Entries.Length == 3, "the layout remembers what it was built from");
-		Test.Assert(layout.Entries[0].Type == .UniformBuffer);
+		Test.Assert(sDevice.LayoutEntries(layout).Length == 3, "the layout remembers what it was built from");
+		Test.Assert(sDevice.LayoutEntries(layout)[0].Type == .UniformBuffer);
 
-		let asVulkan = layout as VulkanBindGroupLayout;
+		let asVulkan = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, layout);
 		Test.Assert(!asVulkan.HasBindless, "nothing here asked for an unbounded array");
 
 		sDevice.DestroyBindGroupLayout(ref layout);
-		Test.Assert(layout == null);
+		Test.Assert(!layout.IsValid);
 	}
 
 	/// The three HLSL register classes all bind at zero, and would collide in Vulkan's
@@ -105,7 +105,7 @@ class VulkanBindingTests
 		layoutDesc.Entries = entries;
 		Test.Assert(sDevice.CreateBindGroupLayout(layoutDesc) case .Ok(var setLayout));
 
-		let setLayouts = scope IBindGroupLayout[1](setLayout);
+		let setLayouts = scope BindGroupLayoutHandle[1](setLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Vertex | .Fragment;
 		pushRange.Size = 64;
@@ -133,7 +133,7 @@ class VulkanBindingTests
 	{
 		if (!Ready()) { Console.WriteLine("SKIP: no Vulkan"); return; }
 
-		let setLayouts = scope IBindGroupLayout[1](null);
+		let setLayouts = scope BindGroupLayoutHandle[1](.Invalid);
 		var desc = PipelineLayoutDesc();
 		desc.Label = "VulkanBindingTests.APipelineLayoutRefusesANullSetLayout";
 		desc.BindGroupLayouts = setLayouts;
@@ -181,7 +181,7 @@ class VulkanBindingTests
 
 		Test.Assert(sDevice.CreateBindGroup(groupDesc) case .Ok(var group),
 			"the set allocates and the descriptors are written");
-		Test.Assert(group.Layout === layout);
+		Test.Assert(sDevice.LayoutOf(group) === layout);
 
 		sDevice.DestroyBindGroup(ref group);
 		sDevice.DestroySampler(ref sampler);
@@ -223,7 +223,7 @@ class VulkanBindingTests
 		layoutDesc.Entries = entries;
 
 		Test.Assert(sDevice.CreateBindGroupLayout(layoutDesc) case .Ok(var layout));
-		let asVulkan = layout as VulkanBindGroupLayout;
+		let asVulkan = VulkanTables.LookUp(((VulkanDevice)sDevice).Tables, layout);
 		Test.Assert(asVulkan.HasBindless, "the unbounded count was recognised");
 		Test.Assert(asVulkan.BindlessCount == VulkanBindGroupLayout.BindlessCapacity,
 			"and sized to the fixed capacity Vulkan needs");
@@ -246,14 +246,14 @@ class VulkanBindingTests
 		update.ArrayIndex = 7;
 		update.TextureView = view;
 		let updates = scope BindlessUpdateEntry[1](update);
-		group.UpdateBindless(updates);
+		sDevice.UpdateBindless(group, updates);
 
 		// And an out of range layout index is skipped rather than writing past the array.
 		var bad = BindlessUpdateEntry();
 		bad.LayoutIndex = 99;
 		bad.TextureView = view;
 		let badUpdates = scope BindlessUpdateEntry[1](bad);
-		group.UpdateBindless(badUpdates);
+		sDevice.UpdateBindless(group, badUpdates);
 
 		sDevice.DestroyTextureView(ref view);
 		sDevice.DestroyTexture(ref texture);
@@ -289,7 +289,7 @@ class VulkanBindingTests
 		groupDesc.Entries = groupEntries;
 
 		// A pool holds 256 sets, so 300 forces a second one.
-		let groups = scope IBindGroup[300];
+		let groups = scope BindGroupHandle[300];
 		for (int i < 300)
 		{
 			Test.Assert(sDevice.CreateBindGroup(groupDesc) case .Ok(let group),
@@ -321,15 +321,13 @@ class VulkanBindingTests
 		var desc = AccelStructDesc();
 		desc.Type = .BottomLevel;
 		Test.Assert(sDevice.CreateAccelStruct(desc) case .Ok(var bottomLevel));
-		Test.Assert(bottomLevel.Type == .BottomLevel);
-		Test.Assert(bottomLevel.DeviceAddress != 0,
+		Test.Assert(sDevice.DeviceAddress(bottomLevel) != 0,
 			"a real structure has an address a build can name");
 
 		var topDesc = AccelStructDesc();
 		topDesc.Type = .TopLevel;
 		Test.Assert(sDevice.CreateAccelStruct(topDesc) case .Ok(var topLevel));
-		Test.Assert(topLevel.Type == .TopLevel);
-		Test.Assert(topLevel.DeviceAddress != bottomLevel.DeviceAddress);
+		Test.Assert(sDevice.DeviceAddress(topLevel) != sDevice.DeviceAddress(bottomLevel));
 
 		// The shader binding table alignments come from the device once ray tracing is on.
 		Test.Assert(sDevice.ShaderGroupHandleSize > 0);

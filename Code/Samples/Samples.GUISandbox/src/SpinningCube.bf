@@ -48,20 +48,20 @@ class SpinningCube
 
 	/// BORROWED: the graphics device outlives this.
 	private IDevice mDevice = null;
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 
 	/// ONE PER FRAME IN FLIGHT. Frame N plus one's write would otherwise clobber what frame N
 	/// is still reading on the GPU.
 	private List<BufferHandle> mUniforms = new .() ~ delete _;
-	private List<IBindGroup> mBindGroups = new .() ~ delete _;
+	private List<BindGroupHandle> mBindGroups = new .() ~ delete _;
 
-	public bool IsReady => mPipeline != null;
+	public bool IsReady => mPipeline.IsValid;
 
 	/// The formats come from the VIEWPORT, which owns the targets, so the pipeline and the
 	/// attachments cannot disagree.
@@ -141,7 +141,7 @@ class SpinningCube
 
 		mBindGroupLayout = bindGroupLayout;
 
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -219,7 +219,7 @@ class SpinningCube
 	public void Render(ICommandEncoder encoder, TextureViewHandle colorView, TextureViewHandle depthView,
 		uint32 width, uint32 height, ClearColor clear, Float4x4 mvp, int32 frameIndex)
 	{
-		if ((mPipeline == null) || (frameIndex < 0) || (frameIndex >= mUniforms.Count))
+		if ((!mPipeline.IsValid) || (frameIndex < 0) || (frameIndex >= mUniforms.Count))
 			return;
 
 		var matrix = mvp;
@@ -266,7 +266,7 @@ class SpinningCube
 		if (mDevice == null)
 			return;
 
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
 
 		for (var bindGroup in ref mBindGroups)
 			mDevice.DestroyBindGroup(ref bindGroup);
@@ -278,12 +278,12 @@ class SpinningCube
 
 		mUniforms.Clear();
 
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 
 		mDevice = null;
 	}

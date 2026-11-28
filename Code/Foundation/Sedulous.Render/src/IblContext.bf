@@ -38,13 +38,13 @@ class IblContext
 	/// The nine spherical harmonic coefficients of the diffuse irradiance.
 	public BufferHandle ShBuffer = .Invalid;
 
-	public IBindGroup EnvBindGroup = null;
-	public IBindGroup[IBLSystem.cEnvMips] EnvMipBindGroups;
-	public IBindGroup ShBindGroup = null;
+	public BindGroupHandle EnvBindGroup = .Invalid;
+	public BindGroupHandle[IBLSystem.cEnvMips] EnvMipBindGroups;
+	public BindGroupHandle ShBindGroup = .Invalid;
 
 	/// Groups over the scene's OWN sky texture, which the context does not own.
-	public IBindGroup ExternalEquirectBindGroup = null;
-	public IBindGroup ExternalCubeBindGroup = null;
+	public BindGroupHandle ExternalEquirectBindGroup = .Invalid;
+	public BindGroupHandle ExternalCubeBindGroup = .Invalid;
 	public uint64 ExternalUid = 0;
 
 	public ResourceState EnvState = .Undefined;

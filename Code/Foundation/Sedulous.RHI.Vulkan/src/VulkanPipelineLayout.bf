@@ -8,6 +8,8 @@ namespace Sedulous.RHI.Vulkan;
 /// A pipeline layout: the set layouts a pipeline binds, and its push constant ranges.
 class VulkanPipelineLayout : IPipelineLayout
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public VulkanTables Tables;
 	private VkPipelineLayout mLayout;
 
 	public VkPipelineLayout Handle => mLayout;
@@ -19,7 +21,7 @@ class VulkanPipelineLayout : IPipelineLayout
 
 		for (int i < layoutCount)
 		{
-			let layout = desc.BindGroupLayouts[i] as VulkanBindGroupLayout;
+			let layout = VulkanTables.LookUp(Tables, desc.BindGroupLayouts[i]);
 			// A null or foreign layout would leave a null handle in the array, which the
 			// driver dereferences: refused here instead.
 			if (layout == null)

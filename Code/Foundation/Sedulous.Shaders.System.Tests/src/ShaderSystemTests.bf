@@ -78,16 +78,16 @@ class ShaderSystemTests
 			shaders.RegisterSource("one", .Fragment, oneFile, "PSMain");
 			let vs = shaders.GetVariant("one", .Vertex, .None);
 			let ps = shaders.GetVariant("one", .Fragment, .None);
-			Test.Assert((vs != null) && (ps != null));
-			Test.Assert(vs.EntryPoint == "VSMain");
-			Test.Assert(ps.EntryPoint == "PSMain");
+			Test.Assert(vs.IsValid && ps.IsValid);
+			Test.Assert(device.EntryPointOf(vs) == "VSMain");
+			Test.Assert(device.EntryPointOf(ps) == "PSMain");
 			// A stage that names none runs its module's own; one that names one runs that.
-			Test.Assert(ProgrammableStage(vs, .Vertex).ResolvedEntryPoint == "VSMain");
-			Test.Assert(ProgrammableStage(vs, "Other", .Vertex).ResolvedEntryPoint == "Other");
+			Test.Assert(ProgrammableStage(vs, .Vertex).ResolvedEntryPoint(device) == "VSMain");
+			Test.Assert(ProgrammableStage(vs, "Other", .Vertex).ResolvedEntryPoint(device) == "Other");
 
 			// A wrong entry name is a compile failure, not a module named something it lacks.
 			shaders.RegisterSource("wrong", .Vertex, oneFile, "NoSuchFunction");
-			Test.Assert(shaders.GetVariant("wrong", .Vertex, .None) == null);
+			Test.Assert(!shaders.GetVariant("wrong", .Vertex, .None).IsValid);
 		}
 		{
 			// Compiler free: the cooked pack supplies the entry the cook compiled the stage for.
@@ -98,11 +98,11 @@ class ShaderSystemTests
 			let shaders = scope Sedulous.Shaders.ShaderSystem(device);
 			shaders.SetCookedPack(pack);
 			let module = shaders.GetVariant("cooked", .Fragment, .None);
-			Test.Assert((module != null) && (module.EntryPoint == "PSMain"));
+			Test.Assert(module.IsValid && (device.EntryPointOf(module) == "PSMain"));
 
 			// A pack stage with no entry recorded is refused, not run as `main`.
 			pack.Add("unnamed", .Fragment, .None, .SpirV, blob);
-			Test.Assert(shaders.GetVariant("unnamed", .Fragment, .None) == null);
+			Test.Assert(!shaders.GetVariant("unnamed", .Fragment, .None).IsValid);
 		}
 	}
 
@@ -133,22 +133,22 @@ class ShaderSystemTests
 
 		let plain = shaders.GetVariant("flagged", .Fragment, .None);
 		let skinned = shaders.GetVariant("flagged", .Fragment, .Skinned);
-		Test.Assert(plain != null, "the unflagged variant compiled");
-		Test.Assert(skinned != null, "and so did the flagged one");
+		Test.Assert(plain.IsValid, "the unflagged variant compiled");
+		Test.Assert(skinned.IsValid, "and so did the flagged one");
 		Test.Assert(plain != skinned, "they are separate modules, so the define took effect");
 
 		// A source that cannot compile yields null, and is not compiled again until it changes.
 		shaders.RegisterSource("broken", .Fragment, "this is not valid hlsl @#$", "main");
-		Test.Assert(shaders.GetVariant("broken", .Fragment, .None) == null);
+		Test.Assert(!shaders.GetVariant("broken", .Fragment, .None).IsValid);
 		Test.Assert(shaders.FailedVariantCount == 1, "remembered, so not compiled again");
-		Test.Assert(shaders.GetVariant("broken", .Fragment, .None) == null);
+		Test.Assert(!shaders.GetVariant("broken", .Fragment, .None).IsValid);
 		shaders.InvalidateShader("broken");
 		Test.Assert(shaders.FailedVariantCount == 0, "invalidating forgets it");
-		Test.Assert(shaders.GetVariant("broken", .Fragment, .None) == null);
+		Test.Assert(!shaders.GetVariant("broken", .Fragment, .None).IsValid);
 
 		shaders.RegisterSource("broken", .Fragment,
 			"float4 main() : SV_Target0 { return 0; }", "main");
-		Test.Assert(shaders.GetVariant("broken", .Fragment, .None) != null,
+		Test.Assert(shaders.GetVariant("broken", .Fragment, .None).IsValid,
 			"the fixed source compiles: registering forgot the failure");
 		Test.Assert(shaders.FailedVariantCount == 0);
 	}
@@ -175,7 +175,7 @@ class ShaderSystemTests
 		shaders.OptimizationLevel = 0;
 		shaders.RegisterSource("masked", .Fragment, cFlaggedPixelShader, "main", ShaderFlags.Skinned);
 		let skinned = shaders.GetVariant("masked", .Fragment, .Skinned);
-		Test.Assert(skinned != null);
+		Test.Assert(skinned.IsValid);
 		Test.Assert(shaders.GetVariant("masked", .Fragment, .Skinned | .GBuffer) == skinned, "GBUFFER is not declared: stripped");
 		Test.Assert(shaders.GetVariant("masked", .Fragment, .GBuffer) == shaders.GetVariant("masked", .Fragment, .None));
 
@@ -222,7 +222,7 @@ class ShaderSystemTests
 		shaders.SetCookedPack(pack);
 
 		let plain = shaders.GetVariant("lit", .Fragment, .None);
-		Test.Assert(plain != null, "a cooked variant resolves with no compiler at all");
+		Test.Assert(plain.IsValid, "a cooked variant resolves with no compiler at all");
 
 		// GBUFFER is not declared, so it is stripped and this must land on the None variant
 		// that was cooked, not miss.
@@ -231,11 +231,11 @@ class ShaderSystemTests
 
 		// SKINNED is declared, so it is a different variant.
 		let skinned = shaders.GetVariant("lit", .Fragment, .Skinned);
-		Test.Assert(skinned != null);
+		Test.Assert(skinned.IsValid);
 		Test.Assert(skinned !== plain, "a declared flag resolves to its own variant");
 
 		// Nothing was cooked for this name, which is a coverage bug and returns null.
-		Test.Assert(shaders.GetVariant("absent", .Fragment, .None) == null);
+		Test.Assert(!shaders.GetVariant("absent", .Fragment, .None).IsValid);
 	}
 
 	/// Distinct variants cache separately, and invalidating drops them and bumps the version
@@ -276,7 +276,7 @@ class ShaderSystemTests
 		Test.Assert(shaders.Version("cached") == 1, "and the version moved");
 
 		let rebuilt = shaders.GetVariant("cached", .Fragment, .None);
-		Test.Assert(rebuilt != null, "the next request recompiles");
+		Test.Assert(rebuilt.IsValid, "the next request recompiles");
 	}
 
 	/// An explicitly registered source BEATS the pack. The engine pack covers the engine
@@ -311,12 +311,12 @@ class ShaderSystemTests
 		shaders.SetCookedPack(pack);
 
 		// Before registering, the pack answers.
-		Test.Assert(shaders.GetVariant("overridden", .Fragment, .None) != null);
+		Test.Assert(shaders.GetVariant("overridden", .Fragment, .None).IsValid);
 
 		shaders.RegisterSource("overridden", .Fragment,
 			"float4 main() : SV_Target0 { return float4(1, 1, 1, 1); }", "main");
 		// Registering must not be shadowed by the pack entry of the same name.
-		Test.Assert(shaders.GetVariant("overridden", .Fragment, .None) != null,
+		Test.Assert(shaders.GetVariant("overridden", .Fragment, .None).IsValid,
 			"the registered source still resolves in pack mode");
 	}
 
@@ -345,9 +345,9 @@ class ShaderSystemTests
 		shaders.RegisterSource("uncooked", .Fragment,
 			"float4 main() : SV_Target0 { return 0; }", "main");
 
-		Test.Assert(shaders.GetVariant("uncooked", .Fragment, .None) == null,
+		Test.Assert(!shaders.GetVariant("uncooked", .Fragment, .None).IsValid,
 			"a source needs a compiler, and there is none");
-		Test.Assert(shaders.GetVariant("cooked", .Fragment, .None) != null,
+		Test.Assert(shaders.GetVariant("cooked", .Fragment, .None).IsValid,
 			"while the cooked one still resolves");
 	}
 
@@ -377,10 +377,10 @@ class ShaderSystemTests
 		shaders.SetCookedPack(pack);
 		shaders.RegisterSource("toon", .Fragment, "", "PSMain", ShaderFlags.GBuffer);
 		let plain = shaders.GetVariant("toon", .Fragment, .None);
-		Test.Assert((plain != null) && (plain.EntryPoint == "PSMain"));
+		Test.Assert(plain.IsValid && (device.EntryPointOf(plain) == "PSMain"));
 		Test.Assert(shaders.GetVariant("toon", .Fragment, .Skinned) == plain, "a flag the stage never declared reduces to the cooked variant");
-		Test.Assert(shaders.GetVariant("toon", .Fragment, .GBuffer) != null);
-		Test.Assert(shaders.GetVariant("toon", .Vertex, .None) == null, "a stage the pack never cooked is a miss");
+		Test.Assert(shaders.GetVariant("toon", .Fragment, .GBuffer).IsValid);
+		Test.Assert(!shaders.GetVariant("toon", .Vertex, .None).IsValid, "a stage the pack never cooked is a miss");
 	}
 
 	/// A dist's player can carry a compiler (a dev build exported as a host template does), but the
@@ -412,7 +412,7 @@ class ShaderSystemTests
 		shaders.SetCookedPack(pack);
 		shaders.RegisterSource("toon", .Fragment, "", "PSMain");
 		let module = shaders.GetVariant("toon", .Fragment, .None);
-		Test.Assert((module != null) && (module.EntryPoint == "PSMain"));
+		Test.Assert(module.IsValid && (device.EntryPointOf(module) == "PSMain"));
 		Test.Assert(shaders.FailedVariantCount == 0, "nothing was compiled");
 	}
 
@@ -440,13 +440,13 @@ class ShaderSystemTests
 		shaders.OptimizationLevel = 0;
 		shaders.RegisterSource("temporary", .Fragment,
 			"float4 main() : SV_Target0 { return 0; }", "main");
-		Test.Assert(shaders.GetVariant("temporary", .Fragment, .None) != null);
+		Test.Assert(shaders.GetVariant("temporary", .Fragment, .None).IsValid);
 
 		shaders.RemoveSource("temporary");
 		// The cached module is still there until the shader is invalidated, so both are
 		// done, which is what PumpReloads does.
 		shaders.InvalidateShader("temporary");
-		Test.Assert(shaders.GetVariant("temporary", .Fragment, .None) == null,
+		Test.Assert(!shaders.GetVariant("temporary", .Fragment, .None).IsValid,
 			"with no source and no provider there is nothing to compile");
 	}
 

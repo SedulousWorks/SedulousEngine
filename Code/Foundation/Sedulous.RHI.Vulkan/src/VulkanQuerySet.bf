@@ -29,10 +29,14 @@ class VulkanQuerySet : IQuerySet
 
 	public QueryType Type => mType;
 	public uint32 Count => mCount;
+	/// What it was made with; the device's Describe answers this.
+	private QuerySetDesc mDesc;
+	public QuerySetDesc* DescPtr => &mDesc;
 	public VkQueryPool Handle => mPool;
 
 	public Result<void> Initialize(VkDevice device, QuerySetDesc desc)
 	{
+		mDesc = desc;
 		mType = desc.Type;
 		mCount = desc.Count;
 

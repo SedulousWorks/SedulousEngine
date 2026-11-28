@@ -160,31 +160,32 @@ class NullBackendTests
 		device.DestroyShaderModule(ref module);
 
 		Test.Assert(device.CreateBindGroupLayout(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var layout));
-		Test.Assert(layout.Entries.IsEmpty);
-		device.DestroyBindGroupLayout(ref layout);
+		Test.Assert(device.LayoutEntries(layout).IsEmpty);
 
-		Test.Assert(device.CreateBindGroup(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var group));
+		Test.Assert(device.CreateBindGroup(.() { Layout = layout, Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var group));
+		Test.Assert(device.LayoutOf(group) == layout);
 		device.DestroyBindGroup(ref group);
+		device.DestroyBindGroupLayout(ref layout);
 
 		Test.Assert(device.CreatePipelineLayout(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var pipelineLayout));
 
 		Test.Assert(device.CreatePipelineCache(.() { Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips" }) case .Ok(var cache));
-		Test.Assert(cache.GetDataSize() == 0);
-		Test.Assert(cache.GetData(.()) case .Ok, "writing nothing matches the zero size");
+		Test.Assert(device.PipelineCacheDataSize(cache) == 0);
+		Test.Assert(device.PipelineCacheData(cache, .()) case .Ok, "writing nothing matches the zero size");
 		device.DestroyPipelineCache(ref cache);
 
 		var renderDesc = RenderPipelineDesc();
 		renderDesc.Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips";
 		renderDesc.Layout = pipelineLayout;
 		Test.Assert(device.CreateRenderPipeline(renderDesc) case .Ok(var renderPipeline));
-		Test.Assert(renderPipeline.Layout === pipelineLayout, "the pipeline keeps its layout");
+		Test.Assert(renderPipeline.IsValid);
 		device.DestroyRenderPipeline(ref renderPipeline);
 
 		var computeDesc = ComputePipelineDesc();
 		computeDesc.Label = "NullBackendTests.TheRestOfTheCreationSurfaceRoundTrips";
 		computeDesc.Layout = pipelineLayout;
 		Test.Assert(device.CreateComputePipeline(computeDesc) case .Ok(var computePipeline));
-		Test.Assert(computePipeline.Layout === pipelineLayout);
+		Test.Assert(computePipeline.IsValid);
 		device.DestroyComputePipeline(ref computePipeline);
 
 		device.DestroyPipelineLayout(ref pipelineLayout);
@@ -194,8 +195,8 @@ class NullBackendTests
 		querySetDesc.Type = .Occlusion;
 		querySetDesc.Count = 16;
 		Test.Assert(device.CreateQuerySet(querySetDesc) case .Ok(var querySet));
-		Test.Assert(querySet.Type == .Occlusion);
-		Test.Assert(querySet.Count == 16);
+		Test.Assert(device.Describe(querySet).Type == .Occlusion);
+		Test.Assert(device.Describe(querySet).Count == 16);
 		device.DestroyQuerySet(ref querySet);
 
 		device.WaitIdle();

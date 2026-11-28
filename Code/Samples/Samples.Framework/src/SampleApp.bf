@@ -113,7 +113,7 @@ abstract class SampleApp
 	/// One entry point of the sample's shader file (relative to Data/Samples/RHI, as
 	/// "Sample001_Triangle/Shader.hlsl"), compiled as the sample starts or, where there is no
 	/// shader compiler (Android), read from the pack cooked from the same files.
-	protected Result<IShaderModule> LoadShader(StringView file,
+	protected Result<ShaderModuleHandle> LoadShader(StringView file,
 		// QUALIFIED: Sedulous.RHI has its own ShaderStage, a set of stages.
 		Sedulous.Shaders.ShaderStage stage, StringView entryPoint, StringView label,
 		StringView shaderModel = "6_0")

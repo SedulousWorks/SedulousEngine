@@ -119,7 +119,7 @@ class MeshRenderer : Renderer
 
 	private struct RetiredBindGroup
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public uint32 FramesLeft;
 	}
 
@@ -132,7 +132,7 @@ class MeshRenderer : Renderer
 	/// One view's set nought group and everything it was built against.
 	private struct ViewBindGroupSlot
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public uint32 ViewGeneration;
 		public uint32 LightGeneration;
 		public uint32 LocalGeneration;
@@ -184,19 +184,19 @@ class MeshRenderer : Renderer
 	/// Borrowed. Null means draining the device on a grow instead.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mViewLayout = null;
-	private IBindGroupLayout mObjectLayout = null;
-	private IBindGroupLayout mInstanceLayout = null;
-	private IBindGroupLayout mClusterLayout = null;
-	private IBindGroupLayout mShadowViewLayout = null;
+	private BindGroupLayoutHandle mViewLayout = .Invalid;
+	private BindGroupLayoutHandle mObjectLayout = .Invalid;
+	private BindGroupLayoutHandle mInstanceLayout = .Invalid;
+	private BindGroupLayoutHandle mClusterLayout = .Invalid;
+	private BindGroupLayoutHandle mShadowViewLayout = .Invalid;
 
-	private IPipelineLayout mShadowPipelineLayoutSingle = null;
-	private IPipelineLayout mShadowPipelineLayoutInstanced = null;
+	private PipelineLayoutHandle mShadowPipelineLayoutSingle = .Invalid;
+	private PipelineLayoutHandle mShadowPipelineLayoutInstanced = .Invalid;
 
 	/// Built on demand per material set layout, so each material's own layout drives its
 	/// pipeline and a custom shader needs no change here at all.
-	private Dictionary<uint64, IPipelineLayout> mPipelineLayouts = new .() ~ delete _;
-	private Dictionary<uint64, IPipelineLayout> mShadowMaskedLayouts = new .() ~ delete _;
+	private Dictionary<uint64, PipelineLayoutHandle> mPipelineLayouts = new .() ~ delete _;
+	private Dictionary<uint64, PipelineLayoutHandle> mShadowMaskedLayouts = new .() ~ delete _;
 
 	/// A standard material, used by any draw that carries none. It flows through the same
 	/// data driven path as any other, so there is nothing special about the case.
@@ -286,13 +286,13 @@ class MeshRenderer : Renderer
 	/// One slot per view: views of different scenes bind different environments in one frame.
 	private List<ViewBindGroupSlot> mViewBindGroups = new .() ~ delete _;
 	/// The CURRENT view's, borrowed from its slot.
-	private IBindGroup mViewBindGroup = null;
+	private BindGroupHandle mViewBindGroup = .Invalid;
 
-	private IBindGroup mShadowViewBindGroup = null;
+	private BindGroupHandle mShadowViewBindGroup = .Invalid;
 	private uint32 mShadowViewBindGroupGeneration = 0;
 	private uint32 mShadowViewBindGroupBoneGeneration = 0;
-	private IBindGroup mObjectBindGroup = null;
-	private IBindGroup mInstanceBindGroup = null;
+	private BindGroupHandle mObjectBindGroup = .Invalid;
+	private BindGroupHandle mInstanceBindGroup = .Invalid;
 	/// The InstanceSet a per frame instanced batch binds: no fade, each instance its own id.
 	private BufferHandle mNoFadeSetBuffer = .Invalid;
 	private uint32 mObjectBindGroupGeneration = 0;
@@ -354,11 +354,11 @@ class MeshRenderer : Renderer
 
 	private BufferHandle mDummyClusterOffsets = .Invalid;
 	private BufferHandle mDummyClusterIndices = .Invalid;
-	private IBindGroup mDummyClusterBindGroup = null;
+	private BindGroupHandle mDummyClusterBindGroup = .Invalid;
 	/// A view's set three group for one frame in flight, and what it was built over.
 	private struct ClusterSlot
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public BufferHandle Offsets;
 		public uint32 Version;
 	}
@@ -462,7 +462,7 @@ class MeshRenderer : Renderer
 		var objectEntry = BindGroupLayoutEntry.UniformBuffer(0, .Vertex);
 		objectEntry.HasDynamicOffset = true;
 		mObjectLayout = MakeLayout(objectEntry);
-		if (mObjectLayout == null)
+		if (!mObjectLayout.IsValid)
 			return .Err;
 
 		// Set one, the instanced form: the per instance structured buffer and the draw's
@@ -531,7 +531,7 @@ class MeshRenderer : Renderer
 
 		mShadowPipelineLayoutSingle = MakePipelineLayout2(mShadowViewLayout, mObjectLayout);
 		mShadowPipelineLayoutInstanced = MakePipelineLayout2(mShadowViewLayout, mInstanceLayout);
-		if ((mShadowPipelineLayoutSingle == null) || (mShadowPipelineLayoutInstanced == null))
+		if ((!mShadowPipelineLayoutSingle.IsValid) || (!mShadowPipelineLayoutInstanced.IsValid))
 			return .Err;
 
 		mDefaultMaterial = MaterialPresets.CreatePbr("__default_pbr");
@@ -1085,16 +1085,16 @@ class MeshRenderer : Renderer
 	{
 		for (int r < MultiMeshSet.cMaxFramesInFlight)
 		{
-			if (set.InstanceBindGroups[r] == null)
+			if (!set.InstanceBindGroups[r].IsValid)
 				continue;
 
 			if (mRetire != null)
 				mRetire.Retire(set.InstanceBindGroups[r]);
 			else
 				mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
-			set.InstanceBindGroups[r] = null;
+			set.InstanceBindGroups[r] = .Invalid;
 		}
-		set.ActiveInstanceBindGroup = null;
+		set.ActiveInstanceBindGroup = .Invalid;
 
 		if (set.InstanceBuffer.IsValid)
 		{
@@ -1233,19 +1233,19 @@ class MeshRenderer : Renderer
 			// A frame in flight may still reference the old buffer and groups: retire them
 			// when a queue is wired, else drain the device once for the whole replacement.
 			if ((mRetire == null)
-				&& ((set.InstanceBuffer.IsValid) || (set.InstanceBindGroups[0] != null)))
+				&& ((set.InstanceBuffer.IsValid) || (set.InstanceBindGroups[0].IsValid)))
 				mDevice.WaitIdle();
 
 			for (int r < MultiMeshSet.cMaxFramesInFlight)
 			{
-				if (set.InstanceBindGroups[r] == null)
+				if (!set.InstanceBindGroups[r].IsValid)
 					continue;
 
 				if (mRetire != null)
 					mRetire.Retire(set.InstanceBindGroups[r]);
 				else
 					mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
-				set.InstanceBindGroups[r] = null;
+				set.InstanceBindGroups[r] = .Invalid;
 			}
 
 			if (set.InstanceBuffer.IsValid)
@@ -1317,7 +1317,7 @@ class MeshRenderer : Renderer
 			{
 				for (int r < MultiMeshSet.cMaxFramesInFlight)
 				{
-					if (set.InstanceBindGroups[r] != null)
+					if (set.InstanceBindGroups[r].IsValid)
 						mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
 				}
 				mDevice.DestroyBuffer(ref set.InstanceBuffer);
@@ -1791,7 +1791,7 @@ class MeshRenderer : Renderer
 
 	/// The per object path: one draw, its transform in a block at a dynamic offset.
 	private void ResolveSingle(RenderRecordContext context, uint32 viewOffset,
-		IBindGroup clusterBindGroup, MeshRenderData md, GpuMesh mesh, List<ResolvedDraw> outDraws)
+		BindGroupHandle clusterBindGroup, MeshRenderData md, GpuMesh mesh, List<ResolvedDraw> outDraws)
 	{
 		let material = (md.Material != null) ? md.Material : mDefaultMaterial;
 		var config = ConfigFor(md, context, false);
@@ -1859,7 +1859,7 @@ class MeshRenderer : Renderer
 
 	/// The instanced path: one draw for a run sharing a mesh and material.
 	private void ResolveInstanced(RenderRecordContext context, uint32 viewOffset,
-		IBindGroup clusterBindGroup, Span<DrawItem> items, int first, uint32 count,
+		BindGroupHandle clusterBindGroup, Span<DrawItem> items, int first, uint32 count,
 		MeshRenderData head, GpuMesh mesh, List<ResolvedDraw> outDraws)
 	{
 		let material = (head.Material != null) ? head.Material : mDefaultMaterial;
@@ -1966,12 +1966,12 @@ class MeshRenderer : Renderer
 			let use = (candidate != null) ? candidate : fallback;
 			let set2 = mMaterials.GetOrCreateLayout(use);
 			let layout = GetOrCreatePipelineLayout(set2, instanced);
-			if (layout == null)
+			if (!layout.IsValid)
 				return;
 
 			let own = SlotConfigFor(md, config, candidate, context, instanced);
 			let pipeline = mPsoCache.GetPipeline(own, layout, context.ColorFormat);
-			if (pipeline == null)
+			if (!pipeline.IsValid)
 				return;
 
 			var draw = template;
@@ -2270,31 +2270,31 @@ class MeshRenderer : Renderer
 		usesDepthStream = ChooseDepthLikeStream(ref config, skinned, depthStream, pick);
 		let plain = instanced ? mShadowPipelineLayoutInstanced : mShadowPipelineLayoutSingle;
 		var layout = plain;
-		IBindGroup materialSet = null;
+		BindGroupHandle materialSet = .Invalid;
 		if (choice.MaterialSet && (material != null))
 		{
 			let set2 = mMaterials.GetOrCreateLayout(material);
 			layout = GetOrCreateShadowMaskedLayout(set2, instanced);
 			materialSet = mMaterials.PrepareInstance(InstanceFor(material), set2);
-			if (layout == null)
+			if (!layout.IsValid)
 			{
 				// No layout over the material's set: the built-in program, without it.
 				layout = plain;
-				materialSet = null;
+				materialSet = .Invalid;
 				config = pick ? PickConfigFor(context, instanced, false) : ShadowConfigFor(context, instanced, false);
 				config.CullMode = material.Pipeline.CullMode; // still the material's faces
 				usesDepthStream = ChooseDepthLikeStream(ref config, skinned, depthStream, pick);
 			}
 		}
 		let pipeline = mPsoCache.GetPipeline(config, layout, pick ? context.ColorFormat : .Undefined);
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return false;
 		draw.Pso = pipeline;
 		draw.MaterialSet = materialSet; // set two: the material (a cut-out, wind, or its own program)
 		// A built in program cuts out at the material's own threshold, as its forward draw does;
 		// a material's own program reads its cutoff itself.
 		draw.AlphaThreshold = -1.0f;
-		if ((materialSet != null) && config.ShaderFlags.HasFlag(.AlphaTest)
+		if ((materialSet.IsValid) && config.ShaderFlags.HasFlag(.AlphaTest)
 			&& ((config.ShaderName == "shadow_depth") || (config.ShaderName == "pick_ids")))
 			draw.AlphaThreshold = CutoutThreshold(InstanceFor(material));
 		return true;
@@ -2371,12 +2371,12 @@ class MeshRenderer : Renderer
 	/// shared ramp, one instanced draw per submesh material. NO fill loop, the buffer already
 	/// holding what it needs, and the shader path identical to the ordinary instanced one.
 	private void ResolveMultiMesh(RenderRecordContext context, uint32 viewOffset,
-		IBindGroup clusterBindGroup, MultiMeshRenderData multiMesh, GpuMesh mesh,
+		BindGroupHandle clusterBindGroup, MultiMeshRenderData multiMesh, GpuMesh mesh,
 		List<ResolvedDraw> outDraws)
 	{
 		if (!mMultiMeshSets.TryGetValue(multiMesh.Key, let set))
 			return;
-		if ((set.ActiveInstanceBindGroup == null) || (set.Count == 0))
+		if ((!set.ActiveInstanceBindGroup.IsValid) || (set.Count == 0))
 			return;
 
 		// A skinned crowd takes its per instance bone bases from the set's own offsets buffer;
@@ -2429,7 +2429,7 @@ class MeshRenderer : Renderer
 	{
 		if (!mMultiMeshSets.TryGetValue(multiMesh.Key, let set))
 			return;
-		if ((set.ActiveInstanceBindGroup == null) || (set.Count == 0))
+		if ((!set.ActiveInstanceBindGroup.IsValid) || (set.Count == 0))
 			return;
 
 		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid)
@@ -2683,49 +2683,49 @@ class MeshRenderer : Renderer
 
 	// ==================== Layouts, groups and resources ====================
 
-	private IBindGroupLayout MakeLayout(BindGroupLayoutEntry entry)
+	private BindGroupLayoutHandle MakeLayout(BindGroupLayoutEntry entry)
 	{
 		var e = entry;
 		var desc = BindGroupLayoutDesc();
 		desc.Entries = .(&e, 1);
 
 		if (!(mDevice.CreateBindGroupLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
-	private IPipelineLayout MakePipelineLayout2(IBindGroupLayout set0, IBindGroupLayout set1)
+	private PipelineLayoutHandle MakePipelineLayout2(BindGroupLayoutHandle set0, BindGroupLayoutHandle set1)
 	{
-		var layouts = IBindGroupLayout[2](set0, set1);
+		var layouts = BindGroupLayoutHandle[2](set0, set1);
 		var desc = PipelineLayoutDesc();
 		desc.BindGroupLayouts = .(&layouts[0], 2);
 
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
-	private IPipelineLayout MakePipelineLayout4(IBindGroupLayout set0, IBindGroupLayout set1,
-		IBindGroupLayout set2, IBindGroupLayout set3)
+	private PipelineLayoutHandle MakePipelineLayout4(BindGroupLayoutHandle set0, BindGroupLayoutHandle set1,
+		BindGroupLayoutHandle set2, BindGroupLayoutHandle set3)
 	{
-		var layouts = IBindGroupLayout[4](set0, set1, set2, set3);
+		var layouts = BindGroupLayoutHandle[4](set0, set1, set2, set3);
 		var desc = PipelineLayoutDesc();
 		desc.BindGroupLayouts = .(&layouts[0], 4);
 
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
 	/// Keyed by the material's set layout and whether the draw is instanced.
-	private static uint64 LayoutKey(IBindGroupLayout set2, bool instanced)
+	private static uint64 LayoutKey(BindGroupLayoutHandle set2, bool instanced)
 	{
-		return ((uint64)(int)(void*)Internal.UnsafeCastToPtr(set2) * 2) + (instanced ? 1 : 0);
+		return ((uint64)set2.GetHashCode() * 2) + (instanced ? 1 : 0);
 	}
 
 	/// The forward layout for a material's set layout: the view, the object or instances, the
 	/// material, then the clusters.
-	private IPipelineLayout GetOrCreatePipelineLayout(IBindGroupLayout set2, bool instanced)
+	private PipelineLayoutHandle GetOrCreatePipelineLayout(BindGroupLayoutHandle set2, bool instanced)
 	{
 		let key = LayoutKey(set2, instanced);
 		if (mPipelineLayouts.TryGetValue(key, let cached))
@@ -2733,8 +2733,8 @@ class MeshRenderer : Renderer
 
 		let set1 = instanced ? mInstanceLayout : mObjectLayout;
 		let layout = MakePipelineLayout4(mViewLayout, set1, set2, mClusterLayout);
-		if (layout == null)
-			return null;
+		if (!layout.IsValid)
+			return .Invalid;
 
 		mPipelineLayouts[key] = layout;
 		return layout;
@@ -2742,7 +2742,7 @@ class MeshRenderer : Renderer
 
 	/// The masked caster's layout: the light's view, the object or instances, and the material
 	/// the alpha test samples.
-	private IPipelineLayout GetOrCreateShadowMaskedLayout(IBindGroupLayout set2, bool instanced)
+	private PipelineLayoutHandle GetOrCreateShadowMaskedLayout(BindGroupLayoutHandle set2, bool instanced)
 	{
 		let key = LayoutKey(set2, instanced);
 		if (mShadowMaskedLayouts.TryGetValue(key, let cached))
@@ -2751,7 +2751,7 @@ class MeshRenderer : Renderer
 		let set1 = instanced ? mInstanceLayout : mObjectLayout;
 		// The built in programs' cut-out threshold (GpuCutoutPush) is the fragment's push block;
 		// a material's own program ignores it.
-		var layouts = IBindGroupLayout[3](mShadowViewLayout, set1, set2);
+		var layouts = BindGroupLayoutHandle[3](mShadowViewLayout, set1, set2);
 		var cutout = PushConstantRange();
 		cutout.Stages = .Fragment;
 		cutout.Offset = 0;
@@ -2760,7 +2760,7 @@ class MeshRenderer : Renderer
 		desc.BindGroupLayouts = .(&layouts[0], 3);
 		desc.PushConstantRanges = .(&cutout, 1);
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 
 		mShadowMaskedLayouts[key] = layout;
 		return layout;
@@ -2911,9 +2911,9 @@ class MeshRenderer : Renderer
 		}
 	}
 
-	private void RetireBindGroup(IBindGroup group)
+	private void RetireBindGroup(BindGroupHandle group)
 	{
-		if (group != null)
+		if (group.IsValid)
 			mRetiredBindGroups.Add(.() { Group = group, FramesLeft = mFramesInFlight });
 	}
 
@@ -2965,16 +2965,16 @@ class MeshRenderer : Renderer
 	/// entire buffer, for an indexed read; otherwise a window of one slot, for a dynamic offset.
 	/// `secondUniform`, when given, is bound whole as binding one (the instanced set's
 	/// InstanceSet).
-	private bool EnsureRingBindGroup(DynamicUniformRing ring, IBindGroupLayout layout,
-		uint64 bindSize, ref IBindGroup group, ref uint32 generation, bool whole,
+	private bool EnsureRingBindGroup(DynamicUniformRing ring, BindGroupLayoutHandle layout,
+		uint64 bindSize, ref BindGroupHandle group, ref uint32 generation, bool whole,
 		BufferHandle secondUniform = .Invalid)
 	{
-		if ((group != null) && (generation == ring.Generation))
+		if ((group.IsValid) && (generation == ring.Generation))
 			return true;
 
 		// The old one may still be referenced by a frame in flight.
 		RetireBindGroup(group);
-		group = null;
+		group = .Invalid;
 
 		let buffer = ring.Buffer;
 		if (!buffer.IsValid)
@@ -3023,7 +3023,7 @@ class MeshRenderer : Renderer
 		while (mViewBindGroups.Count <= index)
 			mViewBindGroups.Add(.());
 
-		if ((mViewBindGroups[index].Group != null)
+		if ((mViewBindGroups[index].Group.IsValid)
 			&& (mViewBindGroups[index].ViewGeneration == mViewRing.Generation)
 			&& (mViewBindGroups[index].LightGeneration == mLightRing.Generation)
 			&& (mViewBindGroups[index].Shadow == mActiveShadowView)
@@ -3042,8 +3042,8 @@ class MeshRenderer : Renderer
 		}
 
 		RetireBindGroup(mViewBindGroups[index].Group);
-		mViewBindGroups[index].Group = null;
-		mViewBindGroup = null;
+		mViewBindGroups[index].Group = .Invalid;
+		mViewBindGroup = .Invalid;
 
 		let viewBuffer = mViewRing.Buffer;
 		let lightBuffer = mLightRing.Buffer;
@@ -3102,13 +3102,13 @@ class MeshRenderer : Renderer
 
 	private bool EnsureShadowViewBindGroup()
 	{
-		if ((mShadowViewBindGroup != null)
+		if ((mShadowViewBindGroup.IsValid)
 			&& (mShadowViewBindGroupGeneration == mShadowViewRing.Generation)
 			&& (mShadowViewBindGroupBoneGeneration == mBoneDeviceGeneration))
 			return true;
 
 		RetireBindGroup(mShadowViewBindGroup);
-		mShadowViewBindGroup = null;
+		mShadowViewBindGroup = .Invalid;
 
 		let buffer = mShadowViewRing.Buffer;
 		let boneBuffer = mBoneDevice;
@@ -3353,18 +3353,18 @@ class MeshRenderer : Renderer
 	/// It is rebuilt when the buffers' VERSION changes rather than when their addresses do: a
 	/// freed buffer's address is reused by the new allocation, so a cache keyed on the address
 	/// would keep pointing at a destroyed one.
-	private IBindGroup EnsureClusterBindGroup(uint32 viewIndex, uint32 frameIndex, BufferHandle offsets, BufferHandle indices,
+	private BindGroupHandle EnsureClusterBindGroup(uint32 viewIndex, uint32 frameIndex, BufferHandle offsets, BufferHandle indices,
 		uint32 version)
 	{
 		if ((!offsets.IsValid) || (!indices.IsValid))
 			return mDummyClusterBindGroup;
 		ref ClusterSlot slot = ref mClusterSlots.At(viewIndex, frameIndex);
 
-		if ((slot.Group != null) && (slot.Offsets == offsets)
+		if ((slot.Group.IsValid) && (slot.Offsets == offsets)
 			&& (slot.Version == version))
 			return slot.Group;
 
-		if (slot.Group != null)
+		if (slot.Group.IsValid)
 			mDevice.DestroyBindGroup(ref slot.Group);
 
 		var entries = BindGroupEntry[2](
@@ -3487,7 +3487,7 @@ class MeshRenderer : Renderer
 
 		for (var retired in ref mRetiredBindGroups)
 		{
-			if (retired.Group != null)
+			if (retired.Group.IsValid)
 				mDevice.DestroyBindGroup(ref retired.Group);
 		}
 		mRetiredBindGroups.Clear();
@@ -3501,18 +3501,18 @@ class MeshRenderer : Renderer
 
 		for (var slot in ref mViewBindGroups)
 		{
-			if (slot.Group != null)
+			if (slot.Group.IsValid)
 				mDevice.DestroyBindGroup(ref slot.Group);
 		}
 		mViewBindGroups.Clear();
 		// Borrowed from a slot, and already destroyed above.
-		mViewBindGroup = null;
+		mViewBindGroup = .Invalid;
 
-		if (mShadowViewBindGroup != null)
+		if (mShadowViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mShadowViewBindGroup);
-		if (mObjectBindGroup != null)
+		if (mObjectBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mObjectBindGroup);
-		if (mInstanceBindGroup != null)
+		if (mInstanceBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
 		if (mNoFadeSetBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mNoFadeSetBuffer);
@@ -3558,7 +3558,7 @@ class MeshRenderer : Renderer
 			let set = pair.value;
 			for (int r < MultiMeshSet.cMaxFramesInFlight)
 			{
-				if (set.InstanceBindGroups[r] != null)
+				if (set.InstanceBindGroups[r].IsValid)
 					mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
 			}
 			if (set.InstanceBuffer.IsValid)
@@ -3583,10 +3583,10 @@ class MeshRenderer : Renderer
 
 		for (var slot in ref mClusterSlots.All)
 		{
-			if (slot.Group != null)
+			if (slot.Group.IsValid)
 				mDevice.DestroyBindGroup(ref slot.Group);
 		}
-		if (mDummyClusterBindGroup != null)
+		if (mDummyClusterBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mDummyClusterBindGroup);
 		if (mDummyClusterOffsets.IsValid)
 			mDevice.DestroyBuffer(ref mDummyClusterOffsets);
@@ -3596,7 +3596,7 @@ class MeshRenderer : Renderer
 		for (let pair in mPipelineLayouts)
 		{
 			var layout = pair.value;
-			if (layout != null)
+			if (layout.IsValid)
 				mDevice.DestroyPipelineLayout(ref layout);
 		}
 		mPipelineLayouts.Clear();
@@ -3604,25 +3604,25 @@ class MeshRenderer : Renderer
 		for (let pair in mShadowMaskedLayouts)
 		{
 			var layout = pair.value;
-			if (layout != null)
+			if (layout.IsValid)
 				mDevice.DestroyPipelineLayout(ref layout);
 		}
 		mShadowMaskedLayouts.Clear();
 
-		if (mShadowPipelineLayoutSingle != null)
+		if (mShadowPipelineLayoutSingle.IsValid)
 			mDevice.DestroyPipelineLayout(ref mShadowPipelineLayoutSingle);
-		if (mShadowPipelineLayoutInstanced != null)
+		if (mShadowPipelineLayoutInstanced.IsValid)
 			mDevice.DestroyPipelineLayout(ref mShadowPipelineLayoutInstanced);
 
-		if (mViewLayout != null)
+		if (mViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
-		if (mObjectLayout != null)
+		if (mObjectLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mObjectLayout);
-		if (mInstanceLayout != null)
+		if (mInstanceLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mInstanceLayout);
-		if (mClusterLayout != null)
+		if (mClusterLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mClusterLayout);
-		if (mShadowViewLayout != null)
+		if (mShadowViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mShadowViewLayout);
 
 		// The rings free their own buffers, the device still being valid past this point.

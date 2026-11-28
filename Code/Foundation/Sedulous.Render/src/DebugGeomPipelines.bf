@@ -11,12 +11,12 @@ struct DebugGeomPipelines
 {
 	public TextureFormat ColorFormat = .Undefined;
 	public TextureFormat DepthFormat = .Undefined;
-	public IRenderPipeline LineDepth = null;
-	public IRenderPipeline LineOverlay = null;
-	public IRenderPipeline TriangleDepth = null;
-	public IRenderPipeline TriangleOverlay = null;
+	public RenderPipelineHandle LineDepth = .Invalid;
+	public RenderPipelineHandle LineOverlay = .Invalid;
+	public RenderPipelineHandle TriangleDepth = .Invalid;
+	public RenderPipelineHandle TriangleOverlay = .Invalid;
 	/// The shader grid; null when it did not build, and then the grid is skipped.
-	public IRenderPipeline Grid = null;
+	public RenderPipelineHandle Grid = .Invalid;
 	/// What the shader's version was when these were built, so a hot reload rebuilds them.
 	public uint64 ShaderVersion = 0;
 

@@ -142,7 +142,7 @@ class Program
 		ReportFeatures(device);
 		CheckShaderCompiler();
 
-		if (querySet != null)
+		if (querySet.IsValid)
 			device.DestroyQuerySet(ref querySet);
 		if (fence != null)
 			device.DestroyFence(ref fence);
@@ -224,13 +224,13 @@ class Program
 			Console.Error.WriteLine("createBindGroupLayout failed");
 			return;
 		}
-		Console.WriteLine(scope $"bind group layout: {bindGroupLayout.Entries.Length} entries");
+		Console.WriteLine(scope $"bind group layout: {device.LayoutEntries(bindGroupLayout).Length} entries");
 
-		var sets = IBindGroupLayout[1](bindGroupLayout);
+		var sets = BindGroupLayoutHandle[1](bindGroupLayout);
 		var plDesc = PipelineLayoutDesc();
 		plDesc.BindGroupLayouts = sets;
 		plDesc.Label = "smoketest_pl";
-		IPipelineLayout pipelineLayout = null;
+		PipelineLayoutHandle pipelineLayout = .Invalid;
 		if (device.CreatePipelineLayout(plDesc) case .Ok(let created))
 		{
 			pipelineLayout = created;
@@ -243,20 +243,20 @@ class Program
 
 		var pcDesc = PipelineCacheDesc();
 		pcDesc.Label = "smoketest_pc";
-		IPipelineCache pipelineCache = null;
+		PipelineCacheHandle pipelineCache = .Invalid;
 		if (device.CreatePipelineCache(pcDesc) case .Ok(let cache))
 		{
 			pipelineCache = cache;
-			Console.WriteLine(scope $"pipeline cache created (size={cache.GetDataSize()})");
+			Console.WriteLine(scope $"pipeline cache created (size={device.PipelineCacheDataSize(cache)})");
 		}
 		else
 		{
 			Console.Error.WriteLine("createPipelineCache failed");
 		}
 
-		if (pipelineCache != null)
+		if (pipelineCache.IsValid)
 			device.DestroyPipelineCache(ref pipelineCache);
-		if (pipelineLayout != null)
+		if (pipelineLayout.IsValid)
 			device.DestroyPipelineLayout(ref pipelineLayout);
 		device.DestroyBindGroupLayout(ref bindGroupLayout);
 	}
@@ -283,7 +283,7 @@ class Program
 		return fence;
 	}
 
-	private static IQuerySet CheckQuerySet(IDevice device)
+	private static QuerySetHandle CheckQuerySet(IDevice device)
 	{
 		var desc = QuerySetDesc();
 		desc.Type = .Timestamp;
@@ -292,9 +292,9 @@ class Program
 		if (!(device.CreateQuerySet(desc) case .Ok(let querySet)))
 		{
 			Console.Error.WriteLine("createQuerySet failed");
-			return null;
+			return .Invalid;
 		}
-		Console.WriteLine(scope $"query set created (type={(uint32)querySet.Type} count={querySet.Count})");
+		Console.WriteLine(scope $"query set created (type={(uint32)device.Describe(querySet).Type} count={device.Describe(querySet).Count})");
 		return querySet;
 	}
 
@@ -506,7 +506,7 @@ class Program
 		moduleDesc.Code = .((uint8*)wgsl.Ptr, wgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
 		Console.WriteLine(scope $"WebGPU WGSL shader module: {Ok(module)}");
-		if (module != null)
+		if (module.IsValid)
 			device.DestroyShaderModule(ref module);
 
 		// The fence has no WebGPU object behind it, so an EMPTY submission carrying a

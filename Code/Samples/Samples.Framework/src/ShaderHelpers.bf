@@ -16,7 +16,7 @@ static class ShaderHelpers
 	///
 	/// The TARGET follows the device: DXIL for DX12, SPIR-V everywhere else. A sample never
 	/// states which, so the same source runs on either backend.
-	public static Result<IShaderModule> CompileToModule(ShaderCompiler compiler, IDevice device,
+	public static Result<ShaderModuleHandle> CompileToModule(ShaderCompiler compiler, IDevice device,
 		// QUALIFIED: Sedulous.RHI has its own ShaderStage, a bit field naming a SET of
 		// stages, and a compile targets exactly one.
 		StringView hlsl, Sedulous.Shaders.ShaderStage stage, StringView entryPoint,

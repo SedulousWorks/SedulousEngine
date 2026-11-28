@@ -19,6 +19,8 @@ namespace Sedulous.RHI.DX12;
 /// D3D12 is called, so there is one conversion in one place; see Widen.
 class DxRayTracingPipeline : IRayTracingPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public DxTables Tables;
 	private ID3D12StateObject* mStateObject = null; // owned, released in Cleanup
 	private ID3D12StateObjectProperties* mProperties = null; // owned, released in Cleanup
 	private DxPipelineLayout mLayout = null; // NOT owned
@@ -45,7 +47,7 @@ class DxRayTracingPipeline : IRayTracingPipeline
 
 	public Result<void> Initialize(ID3D12Device* device, RayTracingPipelineDesc desc)
 	{
-		mLayout = desc.Layout as DxPipelineLayout;
+		mLayout = DxTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 		{
 			GlobalLog(.Error, "DxRayTracingPipeline: the pipeline layout is null");
@@ -71,10 +73,11 @@ class DxRayTracingPipeline : IRayTracingPipeline
 		// One entry per stage that has a module, in stage order.
 		for (let stage in desc.Stages)
 		{
-			if ((stage.Module as DxShaderModule) == null)
+			let module = DxTables.LookUp(Tables, stage.Module);
+			if (module == null)
 				continue;
 			let w = new List<char16>();
-			Widen(stage.ResolvedEntryPoint, w);
+			Widen(stage.ResolvedEntryPoint(module.EntryPoint), w);
 			wideNames.Add(w);
 		}
 
@@ -92,7 +95,7 @@ class DxRayTracingPipeline : IRayTracingPipeline
 		int exportIdx = 0;
 		for (let stage in desc.Stages)
 		{
-			let dxMod = stage.Module as DxShaderModule;
+			let dxMod = DxTables.LookUp(Tables, stage.Module);
 			if (dxMod == null)
 				continue;
 
@@ -149,8 +152,9 @@ class DxRayTracingPipeline : IRayTracingPipeline
 				if ((group.GeneralShaderIndex != RayTracingShaderGroup.UnusedShader) &&
 					((int)group.GeneralShaderIndex < desc.Stages.Length))
 				{
-					mGroupExportNames.Add(new String(
-						desc.Stages[(int)group.GeneralShaderIndex].ResolvedEntryPoint));
+					let stage = desc.Stages[(int)group.GeneralShaderIndex];
+					let module = DxTables.LookUp(Tables, stage.Module);
+					mGroupExportNames.Add(new String(stage.ResolvedEntryPoint((module != null) ? module.EntryPoint : default)));
 				}
 				else
 				{

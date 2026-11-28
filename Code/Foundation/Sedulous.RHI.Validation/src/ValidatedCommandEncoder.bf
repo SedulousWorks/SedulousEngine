@@ -18,12 +18,16 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	private int mOpenDebugLabels = 0;
 	private bool mRayTracingPipelineBound = false;
 	/// The open pipeline statistics query, if any.
-	private IQuerySet mStatisticsQuery = null;
+	private QuerySetHandle mStatisticsQuery = .Invalid;
 	private uint32 mStatisticsIndex = 0;
 
-	public this(ICommandEncoder inner)
+	/// The device under the layer, BORROWED: what a handle names is asked of it.
+	private IDevice mDevice;
+
+	public this(ICommandEncoder inner, IDevice device)
 	{
 		mInner = inner;
+		mDevice = device;
 		mInnerRayTracing = inner as IRayTracingEncoderExt;
 	}
 
@@ -202,11 +206,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.ResolveTexture(src, dst);
 	}
 
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count)
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count)
 	{
 		if (NotRecording("ResetQuerySet"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.ResetQuerySet: querySet is null");
 			return;
@@ -214,11 +218,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.ResetQuerySet(querySet, first, count);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
 		if (NotRecording("WriteTimestamp"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.WriteTimestamp: querySet is null");
 			return;
@@ -227,16 +231,16 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	}
 
 	/// Statistics queries do not nest, and are counted outside any pass.
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
 		if (NotRecording("BeginPipelineStatisticsQuery"))
 			return;
-		if ((querySet == null) || (querySet.Type != .PipelineStatistics))
+		if ((!querySet.IsValid) || (mDevice.Describe(querySet) == null) || (mDevice.Describe(querySet).Type != .PipelineStatistics))
 		{
 			ValidationLog.Error("CommandEncoder.BeginPipelineStatisticsQuery: needs a PipelineStatistics query set");
 			return;
 		}
-		if (mStatisticsQuery != null)
+		if (mStatisticsQuery.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.BeginPipelineStatisticsQuery: one is already open (they do not nest)");
 			return;
@@ -246,25 +250,25 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInner.BeginPipelineStatisticsQuery(querySet, index);
 	}
 
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
 		if (NotRecording("EndPipelineStatisticsQuery"))
 			return;
-		if ((querySet == null) || (querySet != mStatisticsQuery) || (index != mStatisticsIndex))
+		if ((!querySet.IsValid) || (querySet != mStatisticsQuery) || (index != mStatisticsIndex))
 		{
 			ValidationLog.Error("CommandEncoder.EndPipelineStatisticsQuery: does not match the open query");
 			return;
 		}
-		mStatisticsQuery = null;
+		mStatisticsQuery = .Invalid;
 		mInner.EndPipelineStatisticsQuery(querySet, index);
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
 		if (NotRecording("ResolveQuerySet"))
 			return;
-		if (querySet == null)
+		if (!querySet.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.ResolveQuerySet: querySet is null");
 			return;
@@ -328,7 +332,7 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		}
 		if (mOpenDebugLabels > 0)
 			ValidationLog.Warn(scope $"CommandEncoder.Finish: {mOpenDebugLabels} debug label(s) were not closed");
-		if (mStatisticsQuery != null)
+		if (mStatisticsQuery.IsValid)
 			ValidationLog.Error("CommandEncoder.Finish: a pipeline statistics query is still open");
 
 		mState = .Finished;
@@ -337,13 +341,13 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 	// ---- IRayTracingEncoderExt ----
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildBottomLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
 		if (NotRecording("BuildBottomLevelAccelStruct"))
 			return;
-		if (dst == null)
+		if (!dst.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.BuildBottomLevelAccelStruct: dst is null");
 			return;
@@ -359,13 +363,13 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			triangles, aabbs);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildTopLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset,
 		uint32 instanceCount)
 	{
 		if (NotRecording("BuildTopLevelAccelStruct"))
 			return;
-		if ((dst == null) || (!scratchBuffer.IsValid) || (!instanceBuffer.IsValid))
+		if ((!dst.IsValid) || (!scratchBuffer.IsValid) || (!instanceBuffer.IsValid))
 		{
 			ValidationLog.Error("CommandEncoder.BuildTopLevelAccelStruct: a required argument is null");
 			return;
@@ -376,11 +380,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			instanceBuffer, instanceOffset, instanceCount);
 	}
 
-	public void SetRayTracingPipeline(IRayTracingPipeline pipeline)
+	public void SetRayTracingPipeline(RayTracingPipelineHandle pipeline)
 	{
 		if (NotRecording("SetRayTracingPipeline"))
 			return;
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.SetRayTracingPipeline: pipeline is null");
 			return;
@@ -391,11 +395,11 @@ class ValidatedCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mInnerRayTracing.SetRayTracingPipeline(pipeline);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		if (Finished("SetBindGroup"))
 			return;
-		if (group == null)
+		if (!group.IsValid)
 		{
 			ValidationLog.Error("CommandEncoder.SetBindGroup: group is null");
 			return;

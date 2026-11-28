@@ -4,15 +4,15 @@ namespace Sedulous.RHI.Null;
 
 class NullQuerySet : IQuerySet
 {
-	private QueryType mType = .Timestamp;
-	private uint32 mCount = 0;
+	private QuerySetDesc mDesc;
 
-	public QueryType Type => mType;
-	public uint32 Count => mCount;
+	public QueryType Type => mDesc.Type;
+	public uint32 Count => mDesc.Count;
+	/// The device's Describe answers this.
+	public QuerySetDesc* DescPtr => &mDesc;
 
 	public void Initialize(QuerySetDesc desc)
 	{
-		mType = desc.Type;
-		mCount = desc.Count;
+		mDesc = desc;
 	}
 }

@@ -938,6 +938,21 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 	/// Collects a scene, seen from its primary camera or from the override, into the frame.
 	/// Between the brackets.
+	/// A view's history key: the viewport's key, a render texture's view (invalid for the
+	/// window's target), the scene and the viewport's corner. Never nought.
+	public static uint64 HistoryKeyFor(void* viewportKey, TextureViewHandle targetView, uint64 sceneSerial,
+		int32 x, int32 y)
+	{
+		var hash = FnvOffsetBasis;
+		void Mix(uint64 value) { hash = (hash ^ value) &* FnvPrime; }
+		Mix((uint64)(int)viewportKey);
+		// The handle's own value: the same view the same key every frame.
+		Mix(targetView.IsValid ? (uint64)targetView.GetHashCode() : 0);
+		Mix(sceneSerial);
+		Mix(((uint64)(uint32)x << 32) | (uint32)y);
+		return (hash != 0) ? hash : 1;
+	}
+
 	public void RenderScene(Scene scene, TextureViewHandle target, TextureFormat targetFormat,
 		uint32 width, uint32 height, ViewportRect viewport = .(),
 		CameraOverride* cameraOverride = null, TargetState targetState = .(),
@@ -1063,15 +1078,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		// viewport's key (an editor page, the Game tab), or a render texture's own view (target
 		// cameras), with the scene and the viewport's corner (split screen). Not the window's
 		// target: its view changes with the swapchain image.
-		{
-			var hash = FnvOffsetBasis;
-			void Mix(uint64 value) { hash = (hash ^ value) &* FnvPrime; }
-			Mix((uint64)(int)viewportKey);
-			Mix(mRenderingTargets ? (uint64)(int)Internal.UnsafeCastToPtr(target) : 0);
-			Mix(scene.Serial);
-			Mix(((uint64)(uint32)viewport.X << 32) | (uint32)viewport.Y);
-			settings.HistoryKey = (hash != 0) ? hash : 1;
-		}
+		settings.HistoryKey = HistoryKeyFor(viewportKey, mRenderingTargets ? target : .Invalid, scene.Serial,
+			viewport.X, viewport.Y);
 		// The camera entity the view is drawn from: when the scene's pick moves to another (a
 		// switch in a game, a cut in a sequence), the view's history starts fresh.
 		settings.CameraKey = cameraEntity.IsAssigned ? ((((uint64)cameraEntity.Generation << 32) | cameraEntity.Index) + 1) : 0;

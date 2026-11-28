@@ -18,6 +18,8 @@ namespace Sedulous.RHI.WebGPU;
 /// the group before each draw.
 sealed class WebGpuPipelineLayout : IPipelineLayout
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public WebGpuTables Tables;
 	private WGPUPipelineLayout mHandle;
 
 	private WGPUBindGroupLayout mEmulatedLayout = null;
@@ -61,7 +63,7 @@ sealed class WebGpuPipelineLayout : IPipelineLayout
 
 		for (let layout in desc.BindGroupLayouts)
 		{
-			let wgpuLayout = layout as WebGpuBindGroupLayout;
+			let wgpuLayout = WebGpuTables.LookUp(Tables, layout);
 			if (wgpuLayout == null)
 				return .Err;
 

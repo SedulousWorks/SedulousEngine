@@ -13,6 +13,8 @@ namespace Sedulous.RHI.Vulkan;
 /// VkRenderPass in between.
 class VulkanRenderPipeline : IRenderPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public VulkanTables Tables;
 	private VkPipeline mPipeline;
 	private VulkanPipelineLayout mLayout;
 
@@ -21,17 +23,17 @@ class VulkanRenderPipeline : IRenderPipeline
 
 	public Result<void> Initialize(VkDevice device, RenderPipelineDesc desc)
 	{
-		mLayout = desc.Layout as VulkanPipelineLayout;
+		mLayout = VulkanTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 
-		let vertexModule = desc.Vertex.Shader.Module as VulkanShaderModule;
+		let vertexModule = VulkanTables.LookUp(Tables, desc.Vertex.Shader.Module);
 		if (vertexModule == null)
 			return .Err;
 
 		// The entry point names must OUTLIVE the create call, since the structures only
 		// hold pointers into them.
-		let vertexEntry = scope String(desc.Vertex.Shader.ResolvedEntryPoint);
+		let vertexEntry = scope String(desc.Vertex.Shader.ResolvedEntryPoint(vertexModule.EntryPoint));
 		if (vertexEntry.IsEmpty)
 			return .Err; // no entry point named by the stage or its module
 		let fragmentEntry = scope String();
@@ -47,9 +49,9 @@ class VulkanRenderPipeline : IRenderPipeline
 		if (desc.Fragment.HasValue)
 		{
 			let fragment = desc.Fragment.Value;
-			if (let fragmentModule = fragment.Shader.Module as VulkanShaderModule)
+			if (let fragmentModule = VulkanTables.LookUp(Tables, fragment.Shader.Module))
 			{
-				fragmentEntry.Set(fragment.Shader.ResolvedEntryPoint);
+				fragmentEntry.Set(fragment.Shader.ResolvedEntryPoint(fragmentModule.EntryPoint));
 				if (fragmentEntry.IsEmpty)
 					return .Err;
 				VkPipelineShaderStageCreateInfo fragmentStage = .();
@@ -249,7 +251,7 @@ class VulkanRenderPipeline : IRenderPipeline
 		createInfo.layout = mLayout.Handle;
 
 		VkPipelineCache cache = .Null;
-		if (let pipelineCache = desc.Cache as VulkanPipelineCache)
+		if (let pipelineCache = VulkanTables.LookUp(Tables, desc.Cache))
 			cache = pipelineCache.Handle;
 
 		if (VulkanNative.vkCreateGraphicsPipelines(device, cache, 1, &createInfo, null, &mPipeline)

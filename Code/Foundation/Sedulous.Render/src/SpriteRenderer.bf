@@ -26,7 +26,7 @@ class SpriteRenderer : Renderer
 	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 	}
 
 	private static uint16[1] sCategories = .(RenderCategories.Transparent);
@@ -38,13 +38,13 @@ class SpriteRenderer : Renderer
 	/// BORROWED. Null idles the device before freeing a replaced view group.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mViewLayout = null;
-	private IBindGroupLayout mTexLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
+	private BindGroupLayoutHandle mViewLayout = .Invalid;
+	private BindGroupLayoutHandle mTexLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 
-	private IBindGroup mViewBindGroup = null;
+	private BindGroupHandle mViewBindGroup = .Invalid;
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
 
 	private List<SpritePipelineEntry> mPipelines = new .() ~ delete _;
@@ -88,7 +88,7 @@ class SpriteRenderer : Renderer
 			return .Err;
 		mTexLayout = texLayout;
 
-		var layouts = IBindGroupLayout[2](mViewLayout, mTexLayout);
+		var layouts = BindGroupLayoutHandle[2](mViewLayout, mTexLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 2);
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -148,7 +148,7 @@ class SpriteRenderer : Renderer
 		mDepthFormat = context.DepthFormat;
 
 		let viewBindGroup = EnsureViewBindGroup();
-		if (viewBindGroup == null)
+		if (!viewBindGroup.IsValid)
 			return;
 
 		// Once a frame per view, however many runs it resolves: a slot per run spent the ring
@@ -197,7 +197,7 @@ class SpriteRenderer : Renderer
 
 				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive);
 				let texBindGroup = EnsureTextureBindGroup(head.Texture);
-				if ((pipeline != null) && (texBindGroup != null))
+				if ((pipeline.IsValid) && (texBindGroup.IsValid))
 				{
 					var draw = ResolvedDraw();
 					draw.Pso = pipeline;
@@ -239,17 +239,17 @@ class SpriteRenderer : Renderer
 
 	/// One group over the whole view ring, the view chosen by a dynamic offset. Rebuilt when
 	/// the ring grows; the old one is retired, since a frame in flight may still use it.
-	private IBindGroup EnsureViewBindGroup()
+	private BindGroupHandle EnsureViewBindGroup()
 	{
 		let generation = mViewRing.Generation;
-		if ((mViewBindGroup != null) && (mViewBindGroupGeneration == generation))
+		if ((mViewBindGroup.IsValid) && (mViewBindGroupGeneration == generation))
 			return mViewBindGroup;
 
-		if (mViewBindGroup != null)
+		if (mViewBindGroup.IsValid)
 			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
 
 		if (!mViewRing.Buffer.IsValid)
-			return null;
+			return .Invalid;
 
 		var entry = BindGroupEntry.BufferEntry(mViewRing.Buffer, 0, cViewSlotSize);
 
@@ -258,17 +258,17 @@ class SpriteRenderer : Renderer
 		desc.Entries = .(&entry, 1);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mViewBindGroup = bindGroup;
 		mViewBindGroupGeneration = generation;
 		return mViewBindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
+	private BindGroupHandle EnsureTextureBindGroup(TextureViewHandle texture)
 	{
 		if (!texture.IsValid)
-			return null;
+			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let existing))
 			return existing.BindGroup;
@@ -282,13 +282,13 @@ class SpriteRenderer : Renderer
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
 	}
 
-	private IRenderPipeline EnsurePipeline(TextureFormat colorFormat, bool additive)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, bool additive)
 	{
 		let shaderVersion = mShaders.Version("sprite");
 
@@ -311,21 +311,21 @@ class SpriteRenderer : Renderer
 			index = mPipelines.Count - 1;
 		}
 
-		if ((mPipelines[index].Pipeline != null)
+		if ((mPipelines[index].Pipeline.IsValid)
 			&& (mPipelines[index].ShaderVersion == shaderVersion))
 			return mPipelines[index].Pipeline;
 
-		if (mPipelines[index].Pipeline != null)
+		if (mPipelines[index].Pipeline.IsValid)
 		{
 			var stale = mPipelines[index].Pipeline;
 			mDevice.DestroyRenderPipeline(ref stale);
-			mPipelines[index].Pipeline = null;
+			mPipelines[index].Pipeline = .Invalid;
 		}
 
 		let vertex = mShaders.GetVariant("sprite", .Vertex, .None);
 		let fragment = mShaders.GetVariant("sprite", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		// Six float4s, each carrying SpriteInstance's named fields at its tested offsets.
 		var attributes = VertexAttribute[6](
@@ -371,7 +371,7 @@ class SpriteRenderer : Renderer
 		desc.Label = additive ? "sprite.additive" : "sprite.alpha";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mPipelines[index].Pipeline = pipeline;
 		mPipelines[index].ShaderVersion = shaderVersion;
@@ -385,17 +385,17 @@ class SpriteRenderer : Renderer
 
 		for (var entry in ref mTexBindGroups.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mTexBindGroups.Clear();
 
-		if (mViewBindGroup != null)
+		if (mViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mViewBindGroup);
 
 		for (var entry in ref mPipelines)
 		{
-			if (entry.Pipeline != null)
+			if (entry.Pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref entry.Pipeline);
 		}
 		mPipelines.Clear();
@@ -404,11 +404,11 @@ class SpriteRenderer : Renderer
 			mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mTexLayout != null)
+		if (mTexLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mTexLayout);
-		if (mViewLayout != null)
+		if (mViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
 	}
 }

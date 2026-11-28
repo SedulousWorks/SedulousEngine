@@ -22,9 +22,9 @@ sealed class WebGpuComputePassEncoder : IComputePassEncoder
 		mPushConstants.Begin(device);
 	}
 
-	public void SetPipeline(IComputePipeline pipeline)
+	public void SetPipeline(ComputePipelineHandle pipeline)
 	{
-		let wgpuPipeline = pipeline as WebGpuComputePipeline;
+		let wgpuPipeline = WebGpuTables.LookUp(Tables, pipeline);
 		if (wgpuPipeline == null)
 			return;
 
@@ -33,9 +33,9 @@ sealed class WebGpuComputePassEncoder : IComputePassEncoder
 		Counters?.PipelineBinds();
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
-		let wgpuGroup = group as WebGpuBindGroup;
+		let wgpuGroup = WebGpuTables.LookUp(Tables, group);
 		if (wgpuGroup == null)
 			return;
 
@@ -78,7 +78,7 @@ sealed class WebGpuComputePassEncoder : IComputePassEncoder
 
 	/// Nothing to do: a timestamp INSIDE a pass has no WebGPU shape, which only has
 	/// begin and end of pass writes.
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
 	}
 

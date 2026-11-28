@@ -23,19 +23,19 @@ class MRTSample : SampleApp
 		 0.2f,  0.5f, 0.0f,   0.2f, 0.8f, 1.0f, 1.0f);
 	private static uint16[6] sIndices = .(0, 1, 2, 3, 4, 5);
 
-	private IShaderModule mGBufferVertexShader = null;
-	private IShaderModule mGBufferPixelShader = null;
-	private IShaderModule mCompositeVertexShader = null;
-	private IShaderModule mCompositePixelShader = null;
+	private ShaderModuleHandle mGBufferVertexShader = .Invalid;
+	private ShaderModuleHandle mGBufferPixelShader = .Invalid;
+	private ShaderModuleHandle mCompositeVertexShader = .Invalid;
+	private ShaderModuleHandle mCompositePixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
-	private IPipelineLayout mGBufferPipelineLayout = null;
-	private IPipelineLayout mCompositePipelineLayout = null;
-	private IRenderPipeline mGBufferPipeline = null;
-	private IRenderPipeline mCompositePipeline = null;
-	private IBindGroupLayout mCompositeLayout = null;
-	private IBindGroup mCompositeBindGroup = null;
+	private PipelineLayoutHandle mGBufferPipelineLayout = .Invalid;
+	private PipelineLayoutHandle mCompositePipelineLayout = .Invalid;
+	private RenderPipelineHandle mGBufferPipeline = .Invalid;
+	private RenderPipelineHandle mCompositePipeline = .Invalid;
+	private BindGroupLayoutHandle mCompositeLayout = .Invalid;
+	private BindGroupHandle mCompositeBindGroup = .Invalid;
 	private TextureHandle mColorTarget = .Invalid;
 	private TextureHandle mBrightnessTarget = .Invalid;
 	private TextureViewHandle mColorTargetView = .Invalid;
@@ -57,7 +57,7 @@ class MRTSample : SampleApp
 	/// replaced the textures without it would leave it pointing at freed ones.
 	private void CreateRenderTargets()
 	{
-		if (mCompositeBindGroup != null) mDevice.DestroyBindGroup(ref mCompositeBindGroup);
+		if (mCompositeBindGroup.IsValid) mDevice.DestroyBindGroup(ref mCompositeBindGroup);
 		if (mColorTargetView.IsValid) mDevice.DestroyTextureView(ref mColorTargetView);
 		if (mColorTarget.IsValid) mDevice.DestroyTexture(ref mColorTarget);
 		if (mBrightnessTargetView.IsValid) mDevice.DestroyTextureView(ref mBrightnessTargetView);
@@ -222,7 +222,7 @@ class MRTSample : SampleApp
 			return .Err;
 		mCompositeLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mCompositeLayout);
+		var layouts = BindGroupLayoutHandle[1](mCompositeLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -336,23 +336,23 @@ class MRTSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mCompositeBindGroup != null) mDevice.DestroyBindGroup(ref mCompositeBindGroup);
+		if (mCompositeBindGroup.IsValid) mDevice.DestroyBindGroup(ref mCompositeBindGroup);
 		if (mColorTargetView.IsValid) mDevice.DestroyTextureView(ref mColorTargetView);
 		if (mColorTarget.IsValid) mDevice.DestroyTexture(ref mColorTarget);
 		if (mBrightnessTargetView.IsValid) mDevice.DestroyTextureView(ref mBrightnessTargetView);
 		if (mBrightnessTarget.IsValid) mDevice.DestroyTexture(ref mBrightnessTarget);
-		if (mCompositePipeline != null) mDevice.DestroyRenderPipeline(ref mCompositePipeline);
-		if (mGBufferPipeline != null) mDevice.DestroyRenderPipeline(ref mGBufferPipeline);
-		if (mCompositeLayout != null) mDevice.DestroyBindGroupLayout(ref mCompositeLayout);
-		if (mCompositePipelineLayout != null) mDevice.DestroyPipelineLayout(ref mCompositePipelineLayout);
-		if (mGBufferPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mGBufferPipelineLayout);
+		if (mCompositePipeline.IsValid) mDevice.DestroyRenderPipeline(ref mCompositePipeline);
+		if (mGBufferPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mGBufferPipeline);
+		if (mCompositeLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mCompositeLayout);
+		if (mCompositePipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mCompositePipelineLayout);
+		if (mGBufferPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mGBufferPipelineLayout);
 		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mCompositePixelShader != null) mDevice.DestroyShaderModule(ref mCompositePixelShader);
-		if (mCompositeVertexShader != null) mDevice.DestroyShaderModule(ref mCompositeVertexShader);
-		if (mGBufferPixelShader != null) mDevice.DestroyShaderModule(ref mGBufferPixelShader);
-		if (mGBufferVertexShader != null) mDevice.DestroyShaderModule(ref mGBufferVertexShader);
+		if (mCompositePixelShader.IsValid) mDevice.DestroyShaderModule(ref mCompositePixelShader);
+		if (mCompositeVertexShader.IsValid) mDevice.DestroyShaderModule(ref mCompositeVertexShader);
+		if (mGBufferPixelShader.IsValid) mDevice.DestroyShaderModule(ref mGBufferPixelShader);
+		if (mGBufferVertexShader.IsValid) mDevice.DestroyShaderModule(ref mGBufferVertexShader);
 	}
 }
 

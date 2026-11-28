@@ -22,9 +22,9 @@ class MsaaResolvePass
 	/// BORROWED. Null: the GPU is idled before a replaced bind group is destroyed.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private TextureFormat mPipelineDepthFormat = .Undefined;
 	private uint64 mPipelineShaderVersion = 0;
 
@@ -74,7 +74,7 @@ class MsaaResolvePass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -97,10 +97,10 @@ class MsaaResolvePass
 			return outputs;
 
 		let shaderVersion = mShaders.Version("msaa_resolve");
-		if ((mPipeline == null) || (shaderVersion != mPipelineShaderVersion)
+		if ((!mPipeline.IsValid) || (shaderVersion != mPipelineShaderVersion)
 			|| (depthFormat != mPipelineDepthFormat))
 		{
-			if (mPipeline != null)
+			if (mPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPipeline);
 
 			mPipeline = MakePipeline(depthFormat);
@@ -108,7 +108,7 @@ class MsaaResolvePass
 			mPipelineDepthFormat = depthFormat;
 		}
 
-		if (mPipeline == null)
+		if (!mPipeline.IsValid)
 			return outputs;
 
 		outputs.Normal = graph.CreateTransient("msaa.resolvedNormal",
@@ -150,7 +150,7 @@ class MsaaResolvePass
 						inputs.Set(3, graph.GetTextureView(msaaDepth), graph.GetTextureGeneration(msaaDepth));
 						inputs.Set(4, graph.GetTextureView(msaaAlbedo), graph.GetTextureGeneration(msaaAlbedo));
 						let bindGroup = EnsureBindGroup(inputs);
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mPipeline);
@@ -162,12 +162,12 @@ class MsaaResolvePass
 		return outputs;
 	}
 
-	private IRenderPipeline MakePipeline(TextureFormat depthFormat)
+	private RenderPipelineHandle MakePipeline(TextureFormat depthFormat)
 	{
 		let vertex = mShaders.GetVariant("msaa_resolve", .Vertex, .None);
 		let fragment = mShaders.GetVariant("msaa_resolve", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		var targets = ColorTargetState[4](.(), .(), .(), .());
 		targets[0].Format = RenderFormats.GNormal;
@@ -200,18 +200,19 @@ class MsaaResolvePass
 		desc.Label = "msaa_resolve";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(BindGroupInputs<5> inputs)
+	private BindGroupHandle EnsureBindGroup(BindGroupInputs<5> inputs)
 	{
 		if (!inputs.Complete)
-			return null;
+			return .Invalid;
 
 		let depth = inputs.Views[3];
-		if (let cached = mBindGroups.Find(depth, inputs, var stale))
+		let cached = mBindGroups.Find(depth, inputs, var stale);
+		if (cached.IsValid)
 			return cached;
 		BindGroups.Retire(mDevice, mRetire, ref stale); // a frame in flight may still use it
 
@@ -227,7 +228,7 @@ class MsaaResolvePass
 		desc.Entries = .(&entries[0], 5);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mBindGroups.Store(depth, inputs, bindGroup);
 		return bindGroup;
@@ -240,11 +241,11 @@ class MsaaResolvePass
 
 		mBindGroups.Release(scope (bindGroup) => { var group = bindGroup; mDevice.DestroyBindGroup(ref group); });
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

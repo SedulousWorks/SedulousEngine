@@ -68,19 +68,19 @@ class ReflectionProbeSystem
 	// The captured into prefiltered blit, which corrects the horizontal mirror the face
 	// cameras leave. Per face two dimensional views, so the filtering stays within a face and
 	// a smooth gradient like the sky shows no seam across one.
-	private IBindGroupLayout mBlitLayout = null;
-	private IPipelineLayout mBlitPipelineLayout = null;
-	private IRenderPipeline mBlitPipeline = null;
+	private BindGroupLayoutHandle mBlitLayout = .Invalid;
+	private PipelineLayoutHandle mBlitPipelineLayout = .Invalid;
+	private RenderPipelineHandle mBlitPipeline = .Invalid;
 	private TextureViewHandle[cMaxProbes * 6] mCapturedFaceViews;
-	private IBindGroup[cMaxProbes * 6] mBlitFaceBindGroups;
+	private BindGroupHandle[cMaxProbes * 6] mBlitFaceBindGroups;
 
 	// The roughness convolution, from the corrected first level into the rest.
-	private IBindGroupLayout mPrefilterLayout = null;
-	private IPipelineLayout mPrefilterPipelineLayout = null;
-	private IRenderPipeline mPrefilterPipeline = null;
+	private BindGroupLayoutHandle mPrefilterLayout = .Invalid;
+	private PipelineLayoutHandle mPrefilterPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPrefilterPipeline = .Invalid;
 	private uint64 mPipelineShaderVersion = 0;
 	private TextureViewHandle[cMaxProbes] mPrefilterSourceViews;
-	private IBindGroup[cMaxProbes] mPrefilterSourceBindGroups;
+	private BindGroupHandle[cMaxProbes] mPrefilterSourceBindGroups;
 
 	private TextureHandle mCapturedCube = .Invalid;
 	private TextureViewHandle mCapturedArrayView = .Invalid;
@@ -163,9 +163,9 @@ class ReflectionProbeSystem
 		if (shaderVersion != mPipelineShaderVersion)
 		{
 			// The layouts and the cached groups survive a reload; only the pipelines rebuild.
-			if (mBlitPipeline != null)
+			if (mBlitPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mBlitPipeline);
-			if (mPrefilterPipeline != null)
+			if (mPrefilterPipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPrefilterPipeline);
 
 			CreateBlitPipeline();
@@ -343,13 +343,13 @@ class ReflectionProbeSystem
 		uint32 slot)
 	{
 		// A shader broken mid reload: skip until it compiles again.
-		if (mBlitPipeline == null)
+		if (!mBlitPipeline.IsValid)
 			return;
 
 		for (uint32 face = 0; face < 6; face++)
 		{
 			let faceBindGroup = EnsureFaceBlit(slot, face);
-			if (faceBindGroup == null)
+			if (!faceBindGroup.IsValid)
 				continue;
 
 			graph.AddRenderPass("probes.blit", scope (builder) =>
@@ -374,11 +374,11 @@ class ReflectionProbeSystem
 	/// the blit, which wrote that level, through the handle they share.
 	public void DeclarePrefilter(RenderGraph graph, RGHandle prefiltered, uint32 slot)
 	{
-		if (mPrefilterPipeline == null)
+		if (!mPrefilterPipeline.IsValid)
 			return;
 
 		let sourceBindGroup = EnsurePrefilterSource(slot);
-		if (sourceBindGroup == null)
+		if (!sourceBindGroup.IsValid)
 			return;
 
 		for (uint32 mip = 1; mip < cPrefilterMips; mip++)
@@ -594,15 +594,15 @@ class ReflectionProbeSystem
 		mArraysResolution = 0;
 	}
 
-	private void DropGroup(ref IBindGroup group)
+	private void DropGroup(ref BindGroupHandle group)
 	{
-		if (group == null)
+		if (!group.IsValid)
 			return;
 		if (mRetire != null)
 			mRetire.Retire(group);
 		else
 			mDevice.DestroyBindGroup(ref group);
-		group = null;
+		group = .Invalid;
 	}
 
 	private void DropView(ref TextureViewHandle view)
@@ -631,11 +631,11 @@ class ReflectionProbeSystem
 	{
 		let vertex = mShaders.GetVariant("probe_blit_vs", .Vertex, .None);
 		let fragment = mShaders.GetVariant("probe_blit_ps", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
+		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return false;
 
 		// The layouts survive a shader reload.
-		if (mBlitLayout == null)
+		if (!mBlitLayout.IsValid)
 		{
 			// An ARRAY view, not a plain two dimensional one: the source is ONE LAYER of the
 			// captured array, and a plain two dimensional view cannot address a layer other
@@ -651,7 +651,7 @@ class ReflectionProbeSystem
 				return false;
 			mBlitLayout = layout;
 
-			var layouts = IBindGroupLayout[1](mBlitLayout);
+			var layouts = BindGroupLayoutHandle[1](mBlitLayout);
 			var pipelineLayoutDesc = PipelineLayoutDesc();
 			pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 			if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -661,15 +661,15 @@ class ReflectionProbeSystem
 
 		mBlitPipeline = MakeFullscreenPipeline(vertex, fragment, mBlitPipelineLayout,
 			"probes.blit");
-		return mBlitPipeline != null;
+		return mBlitPipeline.IsValid;
 	}
 
 	/// The single face view and its group, built the first time a slot's face is blitted.
 	/// Sampling the one layer keeps the filtering inside the face, so there are no seams.
-	private IBindGroup EnsureFaceBlit(uint32 slot, uint32 face)
+	private BindGroupHandle EnsureFaceBlit(uint32 slot, uint32 face)
 	{
 		let index = (int)(slot * 6 + face);
-		if (mBlitFaceBindGroups[index] != null)
+		if (mBlitFaceBindGroups[index].IsValid)
 			return mBlitFaceBindGroups[index];
 
 		var viewDesc = TextureViewDesc();
@@ -679,7 +679,7 @@ class ReflectionProbeSystem
 		viewDesc.ArrayLayerCount = 1;
 		viewDesc.MipLevelCount = 1;
 		if (!(mDevice.CreateTextureView(mCapturedCube, viewDesc) case .Ok(let view)))
-			return null;
+			return .Invalid;
 		mCapturedFaceViews[index] = view;
 
 		mBlitFaceBindGroups[index] = MakeSourceBindGroup(mBlitLayout, view);
@@ -690,10 +690,10 @@ class ReflectionProbeSystem
 	{
 		let vertex = mShaders.GetVariant("probe_blit_vs", .Vertex, .None);
 		let fragment = mShaders.GetVariant("probe_prefilter_ps", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
+		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return false;
 
-		if (mPrefilterLayout == null)
+		if (!mPrefilterLayout.IsValid)
 		{
 			// An ARRAY view for the same reason as the blit's: the source is ONE CUBE of the
 			// array, and a plain cube view cannot address a first face other than nought.
@@ -707,7 +707,7 @@ class ReflectionProbeSystem
 				return false;
 			mPrefilterLayout = layout;
 
-			var layouts = IBindGroupLayout[1](mPrefilterLayout);
+			var layouts = BindGroupLayoutHandle[1](mPrefilterLayout);
 			var pushRange = PushConstantRange();
 			pushRange.Stages = .Fragment;
 			pushRange.Offset = 0;
@@ -723,13 +723,13 @@ class ReflectionProbeSystem
 
 		mPrefilterPipeline = MakeFullscreenPipeline(vertex, fragment, mPrefilterPipelineLayout,
 			"probes.prefilter");
-		return mPrefilterPipeline != null;
+		return mPrefilterPipeline.IsValid;
 	}
 
 	/// The slot's own cube view of the first level, which is the convolution's source.
-	private IBindGroup EnsurePrefilterSource(uint32 slot)
+	private BindGroupHandle EnsurePrefilterSource(uint32 slot)
 	{
-		if (mPrefilterSourceBindGroups[slot] != null)
+		if (mPrefilterSourceBindGroups[slot].IsValid)
 			return mPrefilterSourceBindGroups[slot];
 
 		var viewDesc = TextureViewDesc();
@@ -740,14 +740,14 @@ class ReflectionProbeSystem
 		viewDesc.BaseArrayLayer = slot * 6;
 		viewDesc.ArrayLayerCount = 6;
 		if (!(mDevice.CreateTextureView(mPrefilterCube, viewDesc) case .Ok(let view)))
-			return null;
+			return .Invalid;
 		mPrefilterSourceViews[slot] = view;
 
 		mPrefilterSourceBindGroups[slot] = MakeSourceBindGroup(mPrefilterLayout, view);
 		return mPrefilterSourceBindGroups[slot];
 	}
 
-	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, TextureViewHandle view)
+	private BindGroupHandle MakeSourceBindGroup(BindGroupLayoutHandle layout, TextureViewHandle view)
 	{
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(view),
@@ -758,12 +758,12 @@ class ReflectionProbeSystem
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		return bindGroup;
 	}
 
-	private IRenderPipeline MakeFullscreenPipeline(IShaderModule vertex, IShaderModule fragment,
-		IPipelineLayout layout, StringView label)
+	private RenderPipelineHandle MakeFullscreenPipeline(ShaderModuleHandle vertex, ShaderModuleHandle fragment,
+		PipelineLayoutHandle layout, StringView label)
 	{
 		var color = ColorTargetState();
 		color.Format = cCubeFormat;
@@ -781,7 +781,7 @@ class ReflectionProbeSystem
 		desc.Label = label;
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 
@@ -792,7 +792,7 @@ class ReflectionProbeSystem
 
 		for (int i < cMaxProbes * 6)
 		{
-			if (mBlitFaceBindGroups[i] != null)
+			if (mBlitFaceBindGroups[i].IsValid)
 				mDevice.DestroyBindGroup(ref mBlitFaceBindGroups[i]);
 			if (mCapturedFaceViews[i].IsValid)
 				mDevice.DestroyTextureView(ref mCapturedFaceViews[i]);
@@ -800,24 +800,24 @@ class ReflectionProbeSystem
 
 		for (int i < cMaxProbes)
 		{
-			if (mPrefilterSourceBindGroups[i] != null)
+			if (mPrefilterSourceBindGroups[i].IsValid)
 				mDevice.DestroyBindGroup(ref mPrefilterSourceBindGroups[i]);
 			if (mPrefilterSourceViews[i].IsValid)
 				mDevice.DestroyTextureView(ref mPrefilterSourceViews[i]);
 		}
 
-		if (mPrefilterPipeline != null)
+		if (mPrefilterPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPrefilterPipeline);
-		if (mPrefilterPipelineLayout != null)
+		if (mPrefilterPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPrefilterPipelineLayout);
-		if (mPrefilterLayout != null)
+		if (mPrefilterLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mPrefilterLayout);
 
-		if (mBlitPipeline != null)
+		if (mBlitPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mBlitPipeline);
-		if (mBlitPipelineLayout != null)
+		if (mBlitPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mBlitPipelineLayout);
-		if (mBlitLayout != null)
+		if (mBlitLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mBlitLayout);
 
 		if (mPrefilterArrayView.IsValid)

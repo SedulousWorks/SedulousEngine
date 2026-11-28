@@ -130,8 +130,8 @@ class ShaderFactoryTests
 
 		// The variants come from the SHARED system, which the factory registered the
 		// sources with. Nothing was registered by hand here.
-		Test.Assert(shader.GetVariant(.Vertex, .None) != null);
-		Test.Assert(shader.GetVariant(.Fragment, .None) != null);
+		Test.Assert(shader.GetVariant(.Vertex, .None).IsValid);
+		Test.Assert(shader.GetVariant(.Fragment, .None).IsValid);
 
 		// The flag reaches the compile, so it is a different module.
 		let plain = shader.GetVariant(.Fragment, .None);
@@ -161,7 +161,7 @@ class ShaderFactoryTests
 		Test.Assert(afterBuild >= 1, "the build bumped the version");
 
 		let before = shader.GetVariant(.Fragment, .None);
-		Test.Assert(before != null);
+		Test.Assert(before.IsValid);
 
 		// A second build, as a reload would do.
 		fixture.Shaders.RegisterSource("reloaded", .Fragment,
@@ -170,7 +170,7 @@ class ShaderFactoryTests
 
 		Test.Assert(shader.Version > afterBuild, "the version moved again");
 		let after = shader.GetVariant(.Fragment, .None);
-		Test.Assert(after != null, "and the shader still resolves");
+		Test.Assert(after.IsValid, "and the shader still resolves");
 	}
 
 	/// A handle with no system behind it answers rather than crashing, which is the shape a
@@ -181,7 +181,7 @@ class ShaderFactoryTests
 		let shader = scope ShaderResource();
 		Test.Assert(shader.Name.IsEmpty);
 		Test.Assert(shader.Version == 0);
-		Test.Assert(shader.GetVariant(.Fragment, .None) == null);
+		Test.Assert(!shader.GetVariant(.Fragment, .None).IsValid);
 	}
 
 	/// A record with no name builds nothing: the name is the key every variant is stored
@@ -243,8 +243,8 @@ class ShaderFactoryTests
 
 		let shader = fixture.Manager.Bind<ShaderResource>(instance.Id).Get;
 		Test.Assert(shader != null);
-		Test.Assert(fixture.Shaders.GetVariant("waves.depth", .Vertex, .None) != null);
-		Test.Assert(fixture.Shaders.GetVariant("waves.pick", .Vertex, .None) != null);
+		Test.Assert(fixture.Shaders.GetVariant("waves.depth", .Vertex, .None).IsValid);
+		Test.Assert(fixture.Shaders.GetVariant("waves.pick", .Vertex, .None).IsValid);
 		// Not always: only a masked material uses them.
 		Test.Assert(shader.DepthProgram(false).IsEmpty);
 		Test.Assert(shader.DepthProgram(true) == "waves.depth");

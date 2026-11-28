@@ -26,8 +26,8 @@ class MipmapSample : SampleApp
 	/// 256 halves down to 1 in nine levels.
 	private const uint32 cMipCount = 9;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mUniformBuffer = .Invalid;
@@ -35,12 +35,12 @@ class MipmapSample : SampleApp
 	private TextureHandle mTexture = .Invalid;
 	private TextureViewHandle mTextureView = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
-	private IBindGroupLayout mTextureLayout = null;
-	private IBindGroupLayout mUniformLayout = null;
-	private IBindGroup mTextureBindGroup = null;
-	private IBindGroup mUniformBindGroup = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mTextureLayout = .Invalid;
+	private BindGroupLayoutHandle mUniformLayout = .Invalid;
+	private BindGroupHandle mTextureBindGroup = .Invalid;
+	private BindGroupHandle mUniformBindGroup = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -258,7 +258,7 @@ class MipmapSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[2](mTextureLayout, mUniformLayout);
+		var layouts = BindGroupLayoutHandle[2](mTextureLayout, mUniformLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -362,20 +362,20 @@ class MipmapSample : SampleApp
 		mDepthBuffer.Destroy(mDevice);
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mUniformBindGroup != null) mDevice.DestroyBindGroup(ref mUniformBindGroup);
-		if (mTextureBindGroup != null) mDevice.DestroyBindGroup(ref mTextureBindGroup);
-		if (mUniformLayout != null) mDevice.DestroyBindGroupLayout(ref mUniformLayout);
-		if (mTextureLayout != null) mDevice.DestroyBindGroupLayout(ref mTextureLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mUniformBindGroup.IsValid) mDevice.DestroyBindGroup(ref mUniformBindGroup);
+		if (mTextureBindGroup.IsValid) mDevice.DestroyBindGroup(ref mTextureBindGroup);
+		if (mUniformLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mUniformLayout);
+		if (mTextureLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mTextureLayout);
 		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
 		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mUniformBuffer.IsValid) mDevice.DestroyBuffer(ref mUniformBuffer);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

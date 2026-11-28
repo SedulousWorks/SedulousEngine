@@ -14,6 +14,8 @@ namespace Sedulous.RHI.WebGPU;
 /// backend. Depth bias rides the depth stencil state, which is where WebGPU puts it.
 sealed class WebGpuRenderPipeline : IRenderPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public WebGpuTables Tables;
 	private WGPURenderPipeline mHandle;
 	private WebGpuPipelineLayout mLayout;
 	/// Snapshotted off the layout so a pass encoder can resolve it on SetPipeline.
@@ -34,8 +36,8 @@ sealed class WebGpuRenderPipeline : IRenderPipeline
 
 	public Result<void> Initialize(WGPUDevice device, RenderPipelineDesc desc)
 	{
-		mLayout = desc.Layout as WebGpuPipelineLayout;
-		if ((mLayout == null) || (desc.Vertex.Shader.Module == null))
+		mLayout = WebGpuTables.LookUp(Tables, desc.Layout);
+		if ((mLayout == null) || (!desc.Vertex.Shader.Module.IsValid))
 			return .Err;
 
 		if (desc.Primitive.FillMode == .Wireframe)
@@ -48,11 +50,11 @@ sealed class WebGpuRenderPipeline : IRenderPipeline
 		wgpu.layout = mLayout.Handle;
 
 		// ---- the vertex stage and its buffers ----
-		let vertexModule = desc.Vertex.Shader.Module as WebGpuShaderModule;
+		let vertexModule = WebGpuTables.LookUp(Tables, desc.Vertex.Shader.Module);
 		if (vertexModule == null)
 			return .Err;
 
-		let vertexEntry = desc.Vertex.Shader.ResolvedEntryPoint;
+		let vertexEntry = desc.Vertex.Shader.ResolvedEntryPoint(vertexModule.EntryPoint);
 		if (vertexEntry.IsEmpty)
 			return .Err; // no entry point named by the stage or its module
 		wgpu.vertex.module = vertexModule.Handle;
@@ -167,11 +169,11 @@ sealed class WebGpuRenderPipeline : IRenderPipeline
 		if (desc.Fragment.HasValue)
 		{
 			let fs = desc.Fragment.Value;
-			let fragmentModule = fs.Shader.Module as WebGpuShaderModule;
+			let fragmentModule = WebGpuTables.LookUp(Tables, fs.Shader.Module);
 			if (fragmentModule == null)
 				return .Err;
 
-			let fragmentEntry = fs.Shader.ResolvedEntryPoint;
+			let fragmentEntry = fs.Shader.ResolvedEntryPoint(fragmentModule.EntryPoint);
 			if (fragmentEntry.IsEmpty)
 				return .Err;
 			fragment.module = fragmentModule.Handle;

@@ -20,7 +20,7 @@ class GpuRetireQueue
 	{
 		public TextureHandle Texture;
 		public TextureViewHandle View;
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public BufferHandle Buffer;
 		public int32 FramesLeft;
 	}
@@ -55,9 +55,9 @@ class GpuRetireQueue
 			mEntries.Add(.() { View = view, FramesLeft = mAge });
 	}
 
-	public void Retire(IBindGroup bindGroup)
+	public void Retire(BindGroupHandle bindGroup)
 	{
-		if (bindGroup != null)
+		if (bindGroup.IsValid)
 			mEntries.Add(.() { BindGroup = bindGroup, FramesLeft = mAge });
 	}
 
@@ -108,7 +108,7 @@ class GpuRetireQueue
 			mDevice.DestroyTextureView(ref entry.View);
 		if (entry.Texture.IsValid)
 			mDevice.DestroyTexture(ref entry.Texture);
-		if (entry.BindGroup != null)
+		if (entry.BindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref entry.BindGroup);
 		if (entry.Buffer.IsValid)
 			mDevice.DestroyBuffer(ref entry.Buffer);

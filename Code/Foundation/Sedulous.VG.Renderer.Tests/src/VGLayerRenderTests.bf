@@ -30,7 +30,7 @@ class VGLayerRenderTests
 
 	/// Three frames over two slots, so the slots' targets are reused; returns the last frame's
 	/// layer stats and the target's.
-	private static void Run(RendererFixture fixture, IShaderModule layerShader, VGBatch batch,
+	private static void Run(RendererFixture fixture, ShaderModuleHandle layerShader, VGBatch batch,
 		out VGRenderStats layers, out VGRenderStats onTarget)
 	{
 		layers = .();
@@ -41,7 +41,7 @@ class VGLayerRenderTests
 		config.DepthStencilFormat = VGRenderer.PickStencilCapableFormat(fixture.Device, 4);
 		let renderer = scope VGRenderer();
 		Test.Assert(renderer.Initialize(fixture.Device, fixture.VertexShader, fixture.FragmentShader,
-			.BGRA8UnormSrgb, 2, null, null, null, config, null, null, null, layerShader) case .Ok);
+			.BGRA8UnormSrgb, 2, .Invalid, .Invalid, .Invalid, config, .Invalid, .Invalid, .Invalid, layerShader) case .Ok);
 		defer renderer.Dispose();
 
 		Test.Assert(fixture.Device.CreateCommandPool(.Graphics) case .Ok(var pool));
@@ -88,14 +88,14 @@ class VGLayerRenderTests
 		Test.Assert(onTarget.Drawn == 2);
 		Test.Assert(onTarget.Skipped == 1);
 
-		Run(fixture, null, batch, out layers, out onTarget);
+		Run(fixture, .Invalid, batch, out layers, out onTarget);
 		Test.Assert(layers.Layers == 0);
 		Test.Assert(onTarget.Drawn == 1);
 		Test.Assert(onTarget.Skipped == 2);
 	}
 
 	/// The render passes one RenderLayers records for a single layer blurred by a sigma of 3.
-	private static uint64 LayerPasses(RendererFixture fixture, IShaderModule blurVertex, IShaderModule blurFragment)
+	private static uint64 LayerPasses(RendererFixture fixture, ShaderModuleHandle blurVertex, ShaderModuleHandle blurFragment)
 	{
 		let context = scope VGContext();
 		context.SetLayers(true);
@@ -110,7 +110,7 @@ class VGLayerRenderTests
 		config.DepthStencilFormat = VGRenderer.PickStencilCapableFormat(fixture.Device, 4);
 		let renderer = scope VGRenderer();
 		Test.Assert(renderer.Initialize(fixture.Device, fixture.VertexShader, fixture.FragmentShader,
-			.BGRA8UnormSrgb, 1, null, null, null, config, null, null, null, fixture.LayerFragmentShader,
+			.BGRA8UnormSrgb, 1, .Invalid, .Invalid, .Invalid, config, .Invalid, .Invalid, .Invalid, fixture.LayerFragmentShader,
 			blurVertex, blurFragment) case .Ok);
 		defer renderer.Dispose();
 		renderer.BeginFrame(0);
@@ -135,16 +135,16 @@ class VGLayerRenderTests
 		let fixture = scope RendererFixture(false, true);
 		Test.Assert(LayerPasses(fixture, fixture.BlurVertexShader, fixture.BlurFragmentShader) == 3,
 			"the content, across, down");
-		Test.Assert(LayerPasses(fixture, null, null) == 1, "the content alone");
+		Test.Assert(LayerPasses(fixture, .Invalid, .Invalid) == 1, "the content alone");
 	}
 
 	/// What one frame draws on the target for a fill and a premultiplied image, with or without
 	/// the composite shader.
-	private static VGRenderStats DrawPremultiplied(RendererFixture fixture, IShaderModule layerShader, VGBatch batch)
+	private static VGRenderStats DrawPremultiplied(RendererFixture fixture, ShaderModuleHandle layerShader, VGBatch batch)
 	{
 		let renderer = scope VGRenderer();
 		Test.Assert(renderer.Initialize(fixture.Device, fixture.VertexShader, fixture.FragmentShader,
-			.BGRA8UnormSrgb, 2, null, null, null, .(), null, null, null, layerShader) case .Ok);
+			.BGRA8UnormSrgb, 2, .Invalid, .Invalid, .Invalid, .(), .Invalid, .Invalid, .Invalid, layerShader) case .Ok);
 		defer renderer.Dispose();
 		renderer.BeginFrame(0);
 		let slice = renderer.Prepare(batch, 0, 64, 64);
@@ -179,7 +179,7 @@ class VGLayerRenderTests
 		let with = DrawPremultiplied(fixture, fixture.LayerFragmentShader, batch);
 		Test.Assert(with.Drawn == 2, "the fill and the picture");
 		Test.Assert(with.Skipped == 0);
-		let without = DrawPremultiplied(fixture, null, batch);
+		let without = DrawPremultiplied(fixture, .Invalid, batch);
 		Test.Assert(without.Drawn == 1);
 		Test.Assert(without.Skipped == 1);
 	}

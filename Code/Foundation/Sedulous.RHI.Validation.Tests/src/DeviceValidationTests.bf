@@ -267,6 +267,48 @@ class DeviceValidationTests
 		Test.Assert(fixture.Messages.HasError("stale or foreign texture handle"));
 	}
 
+	/// A destroyed shader, bind group or pipeline asked about, or destroyed again, is reported
+	/// with its kind.
+	[Test]
+	public static void DestroyedShadersGroupsAndPipelinesUsedAgainAreReported()
+	{
+		let fixture = scope ValidationFixture();
+		Test.Assert(fixture.Device.CreateShaderModule(
+			.() { Code = scope uint8[4](1, 2, 3, 4), EntryPoint = "main", Label = "stale.probe.module" }) case .Ok(var module));
+		Test.Assert(fixture.Device.CreateBindGroupLayout(.() { Label = "stale.probe.layout" }) case .Ok(var layout));
+		Test.Assert(fixture.Device.CreateBindGroup(.() { Layout = layout, Label = "stale.probe.group" }) case .Ok(var group));
+		Test.Assert(fixture.Device.CreatePipelineLayout(.() { Label = "stale.probe.pipelineLayout" }) case .Ok(var pipelineLayout));
+		var render = RenderPipelineDesc();
+		render.Label = "stale.probe.pipeline";
+		render.Layout = pipelineLayout;
+		render.Vertex.Shader = .(module, .Vertex);
+		Test.Assert(fixture.Device.CreateRenderPipeline(render) case .Ok(var pipeline));
+
+		let keptModule = module;
+		let keptGroup = group;
+		let keptPipeline = pipeline;
+		fixture.Device.DestroyRenderPipeline(ref pipeline);
+		fixture.Device.DestroyPipelineLayout(ref pipelineLayout);
+		fixture.Device.DestroyBindGroup(ref group);
+		fixture.Device.DestroyBindGroupLayout(ref layout);
+		fixture.Device.DestroyShaderModule(ref module);
+		Test.Assert(!pipeline.IsValid && !group.IsValid && !module.IsValid);
+
+		fixture.Messages.Clear();
+		Test.Assert(fixture.Device.EntryPointOf(keptModule).IsEmpty);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.module'"));
+		Test.Assert(!fixture.Device.LayoutOf(keptGroup).IsValid);
+		Test.Assert(fixture.Messages.HasError("'stale.probe.group'"));
+
+		fixture.Messages.Clear();
+		var again = keptPipeline;
+		fixture.Device.DestroyRenderPipeline(ref again);
+		Test.Assert(fixture.Messages.HasError("stale or foreign render pipeline handle"));
+		var groupAgain = keptGroup;
+		fixture.Device.DestroyBindGroup(ref groupAgain);
+		Test.Assert(fixture.Messages.HasError("stale or foreign bind group handle"));
+	}
+
 	[Test]
 	public static void ADestroyedBuffersHandleUsedAgainIsReportedWithItsCreationLabel()
 	{

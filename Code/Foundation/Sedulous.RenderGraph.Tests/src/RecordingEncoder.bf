@@ -56,11 +56,11 @@ class RecordingEncoder : ICommandEncoder
 	public void GenerateMipmaps(TextureHandle texture) {}
 	public void ResolveTexture(TextureHandle src, TextureHandle dst) {}
 
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count) {}
-	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count) {}
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index) {}
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset) {}
 
 	public void BeginDebugLabel(StringView label, float r, float g, float b, float a) {}

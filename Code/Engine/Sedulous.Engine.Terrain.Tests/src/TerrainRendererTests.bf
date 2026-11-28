@@ -413,8 +413,8 @@ class TerrainRendererTests
 		Test.Assert(renderer.MaxChunksDrawn == 4);
 
 		// No shadow system here: the one depth pipeline built is the camera prepass's.
-		let color = renderer.[Friend]mColorPso.Pso as NullRenderPipeline;
-		let prepass = renderer.[Friend]mDepthPso[0].Pso as NullRenderPipeline;
+		let color = ((NullDevice)fixture.Device).RenderPipelineOf(renderer.[Friend]mColorPso.Pso);
+		let prepass = ((NullDevice)fixture.Device).RenderPipelineOf(renderer.[Friend]mDepthPso[0].Pso);
 		Test.Assert((color != null) && (color.Multisample.Count == 4), "the colour pipeline");
 		Test.Assert((prepass != null) && (prepass.Multisample.Count == 4), "the prepass pipeline");
 

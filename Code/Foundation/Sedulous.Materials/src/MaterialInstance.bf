@@ -45,7 +45,7 @@ class MaterialInstance
 	/// The values per effect group this instance draws with (its overrides over the material's).
 	private List<List<uint8>> mEffectData = new .() ~ DeleteContainerAndItems!(_);
 
-	private IBindGroupLayout mBindGroupLayout;
+	private BindGroupLayoutHandle mBindGroupLayout;
 
 	// Both start dirty: an instance that has never been prepared has nothing on the GPU,
 	// which is exactly what dirty means.
@@ -218,8 +218,8 @@ class MaterialInstance
 	public void SetSink(IMaterialInstanceSink sink) => mSink = sink;
 
 	/// The layout the system inferred, which pipeline creation needs.
-	public IBindGroupLayout BindGroupLayout => mBindGroupLayout;
-	public void SetBindGroupLayout(IBindGroupLayout layout) => mBindGroupLayout = layout;
+	public BindGroupLayoutHandle BindGroupLayout => mBindGroupLayout;
+	public void SetBindGroupLayout(BindGroupLayoutHandle layout) => mBindGroupLayout = layout;
 
 	private void WriteUniform<T>(StringView name, T value) where T : struct
 	{

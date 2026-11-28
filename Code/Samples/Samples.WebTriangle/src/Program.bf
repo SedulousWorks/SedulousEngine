@@ -28,10 +28,10 @@ class Program
 	private static ISwapChain sSwapChain;
 	private static ICommandPool sPool;
 	private static uint32 sFrame;
-	private static IShaderModule sShader;
-	private static IBindGroupLayout sBindGroupLayout;
-	private static IPipelineLayout sPipelineLayout;
-	private static IRenderPipeline sPipeline;
+	private static ShaderModuleHandle sShader;
+	private static BindGroupLayoutHandle sBindGroupLayout;
+	private static PipelineLayoutHandle sPipelineLayout;
+	private static RenderPipelineHandle sPipeline;
 
 	/// Browsers ingest WGSL directly and there is no runtime HLSL compiler on the web, so the
 	/// source is the shader: nothing here is cooked.
@@ -151,7 +151,7 @@ class Program
 			return .Err;
 		sBindGroupLayout = bgl;
 
-		var layouts = IBindGroupLayout[1](sBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](sBindGroupLayout);
 		var plDesc = PipelineLayoutDesc();
 		plDesc.BindGroupLayouts = layouts;
 		plDesc.Label = "TrianglePL";
@@ -214,7 +214,7 @@ class Program
 		passDesc.ColorAttachments.Add(colorAttachment);
 
 		let pass = encoder.BeginRenderPass(passDesc);
-		if (sPipeline != null)
+		if (sPipeline.IsValid)
 		{
 			pass.SetPipeline(sPipeline);
 			pass.SetViewport(0, 0, sSwapChain.Width, sSwapChain.Height);

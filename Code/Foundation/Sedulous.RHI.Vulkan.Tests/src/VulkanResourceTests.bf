@@ -290,8 +290,8 @@ class VulkanResourceTests
 			desc.Count = 8;
 			Test.Assert(sDevice.CreateQuerySet(desc) case .Ok(var querySet),
 				scope $"a {type} pool is created");
-			Test.Assert(querySet.Type == type);
-			Test.Assert(querySet.Count == 8);
+			Test.Assert(sDevice.Describe(querySet).Type == type);
+			Test.Assert(sDevice.Describe(querySet).Count == 8);
 			sDevice.DestroyQuerySet(ref querySet);
 		}
 	}

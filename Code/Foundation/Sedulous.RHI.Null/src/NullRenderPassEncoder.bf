@@ -11,8 +11,8 @@ class NullRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 	/// The device's counts, BORROWED, set by the command encoder; null counts nothing.
 	public DeviceCounterBlock Counters;
 
-	public void SetPipeline(IRenderPipeline pipeline) => Counters?.PipelineBinds();
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets) => Counters?.BindGroupBinds();
+	public void SetPipeline(RenderPipelineHandle pipeline) => Counters?.PipelineBinds();
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets) => Counters?.BindGroupBinds();
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset) {}
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset) {}
@@ -40,13 +40,13 @@ class NullRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 				recorded.Counts.AddTo(Counters);
 		}
 	}
-	public void WriteTimestamp(IQuerySet querySet, uint32 index) {}
-	public void BeginOcclusionQuery(IQuerySet querySet, uint32 index) {}
-	public void EndOcclusionQuery(IQuerySet querySet, uint32 index) {}
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index) {}
+	public void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index) {}
+	public void EndOcclusionQuery(QuerySetHandle querySet, uint32 index) {}
 	public void End() {}
 
 	// IMeshShaderPassExt
-	public void SetMeshPipeline(IMeshPipeline pipeline) => Counters?.PipelineBinds();
+	public void SetMeshPipeline(MeshPipelineHandle pipeline) => Counters?.PipelineBinds();
 	public void DrawMeshTasks(uint32 groupCountX, uint32 groupCountY, uint32 groupCountZ) => Counters?.Draws();
 	public void DrawMeshTasksIndirect(BufferHandle buffer, uint64 offset, uint32 drawCount,
 		uint32 stride) => Counters?.Draws(drawCount);

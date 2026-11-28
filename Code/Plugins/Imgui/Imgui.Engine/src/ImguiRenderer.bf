@@ -23,9 +23,9 @@ class ImguiRenderer
 	private ShaderSystem mShaders = null;
 	private uint32 mFramesInFlight = 2;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private TextureFormat mPipelineFormat = .Undefined;
 	private TextureFormat mPipelineDepthStencil = .Undefined;
 
@@ -50,7 +50,7 @@ class ImguiRenderer
 	/// destroy them only at shutdown; the library asks for its texture on a frame here
 	/// instead, which means rebinding while the previous frame's command buffer is still
 	/// recorded against the old set.
-	private List<(IBindGroup Group, uint32 FramesLeft)> mRetired = new .() ~ delete _;
+	private List<(BindGroupHandle Group, uint32 FramesLeft)> mRetired = new .() ~ delete _;
 
 	/// What Prepare readied for the next Draw, one of mFrames.
 	private ImguiFrameSlot mPrepared = null;
@@ -81,7 +81,7 @@ class ImguiRenderer
 		if (!(mDevice.CreateBindGroupLayout(layoutDesc) case .Ok(out mLayout)))
 			return .Err;
 
-		let layouts = scope IBindGroupLayout[](mLayout);
+		let layouts = scope BindGroupLayoutHandle[](mLayout);
 		PipelineLayoutDesc pipelineLayoutDesc = .();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(out mPipelineLayout)))
@@ -172,13 +172,13 @@ class ImguiRenderer
 		TickRetired();
 		ServiceTextures(encoder, drawData);
 		let pipeline = EnsurePipeline(targetFormat, depthStencilFormat);
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return false;
 		if ((drawData.TotalVtxCount <= 0) || (drawData.CmdListsCount <= 0))
 			return false;
 
 		let slot = mFrames[frameIndex % mFramesInFlight];
-		if (slot.Bindings == null)
+		if (!slot.Bindings.IsValid)
 			return false; // no atlas yet, so there is nothing the draws could sample
 		if (UploadGeometry(slot, drawData) case .Err)
 			return false;
@@ -396,7 +396,7 @@ class ImguiRenderer
 			let slot = mFrames[i];
 			if (!slot.Projection.IsValid)
 				continue;
-			if (slot.Bindings != null)
+			if (slot.Bindings.IsValid)
 				Retire(ref slot.Bindings);
 
 			let bindings = scope BindGroupEntry[](
@@ -416,12 +416,12 @@ class ImguiRenderer
 	///
 	/// One more than the frames in flight, so the slot that recorded against it has come round
 	/// and been re-recorded before the set goes.
-	private void Retire(ref IBindGroup group)
+	private void Retire(ref BindGroupHandle group)
 	{
-		if (group == null)
+		if (!group.IsValid)
 			return;
 		mRetired.Add((group, mFramesInFlight + 1));
-		group = null;
+		group = .Invalid;
 	}
 
 	private void TickRetired()
@@ -539,17 +539,17 @@ class ImguiRenderer
 	/// format after a device loss gets a pipeline that matches it. `depthStencilFormat` is the
 	/// pass's depth attachment (Undefined for none: a pass of its own), which the interface
 	/// neither tests nor writes.
-	private IRenderPipeline EnsurePipeline(TextureFormat format, TextureFormat depthStencilFormat)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat format, TextureFormat depthStencilFormat)
 	{
-		if ((mPipeline != null) && (mPipelineFormat == format) && (mPipelineDepthStencil == depthStencilFormat))
+		if ((mPipeline.IsValid) && (mPipelineFormat == format) && (mPipelineDepthStencil == depthStencilFormat))
 			return mPipeline;
 
 		let vertexShader = mShaders.GetVariant("imgui", .Vertex, .None);
 		let fragmentShader = mShaders.GetVariant("imgui", .Fragment, .None);
-		if ((vertexShader == null) || (fragmentShader == null))
-			return null;
+		if ((!vertexShader.IsValid) || (!fragmentShader.IsValid))
+			return .Invalid;
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 
 		// The vertex is two floats of position, two of texture coordinate and a packed colour,
@@ -594,8 +594,8 @@ class ImguiRenderer
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(out mPipeline)))
 		{
-			mPipeline = null;
-			return null;
+			mPipeline = .Invalid;
+			return .Invalid;
 		}
 		mPipelineFormat = format;
 		mPipelineDepthStencil = depthStencilFormat;
@@ -610,7 +610,7 @@ class ImguiRenderer
 		FlushRetired();
 		for (let slot in mFrames)
 		{
-			if (slot.Bindings != null)
+			if (slot.Bindings.IsValid)
 				mDevice.DestroyBindGroup(ref slot.Bindings);
 			if (slot.Projection.IsValid)
 				mDevice.DestroyBuffer(ref slot.Projection);
@@ -620,14 +620,14 @@ class ImguiRenderer
 				mDevice.DestroyBuffer(ref slot.Indices);
 		}
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
 		DestroyFont();
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

@@ -13,5 +13,5 @@ class ImguiFrameSlot
 	public BufferHandle Indices = .Invalid;
 	public uint64 IndexCapacity = 0;
 	public BufferHandle Projection = .Invalid;
-	public IBindGroup Bindings = null;
+	public BindGroupHandle Bindings = .Invalid;
 }

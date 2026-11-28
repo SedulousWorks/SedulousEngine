@@ -41,11 +41,11 @@ namespace Sedulous.GUI;
 /// modules are borrowed.
 struct PictureBakerSetup
 {
-	public IShaderModule VertexShader = null;
-	public IShaderModule FragmentShader = null;
-	public IShaderModule GradientRadialShader = null;
-	public IShaderModule GradientConicShader = null;
-	public IShaderModule DistanceFieldShader = null;
+	public ShaderModuleHandle VertexShader = .Invalid;
+	public ShaderModuleHandle FragmentShader = .Invalid;
+	public ShaderModuleHandle GradientRadialShader = .Invalid;
+	public ShaderModuleHandle GradientConicShader = .Invalid;
+	public ShaderModuleHandle DistanceFieldShader = .Invalid;
 	public TextureFormat Format = .RGBA8UnormSrgb;
 	public VGBlendSpace BlendSpace = .Linear;
 	public int32 FrameCount = 2;
@@ -124,7 +124,7 @@ class GpuPictureBaker : IPictureBaker
 
 	public Result<void, ErrorCode> Initialize(PictureBakerSetup setup)
 	{
-		if ((setup.VertexShader == null) || (setup.FragmentShader == null))
+		if ((!setup.VertexShader.IsValid) || (!setup.FragmentShader.IsValid))
 			return .Err(.InvalidArgument);
 		mFormat = setup.Format;
 		var config = VGTargetConfig();
@@ -132,7 +132,7 @@ class GpuPictureBaker : IPictureBaker
 		if (mRenderer.Initialize(mDevice, setup.VertexShader, setup.FragmentShader, setup.Format, setup.FrameCount,
 			setup.DistanceFieldShader, setup.GradientRadialShader, setup.GradientConicShader, config) case .Err(let error))
 			return .Err(error);
-		mCanvas.SetPerPixelGradients((setup.GradientRadialShader != null) && (setup.GradientConicShader != null));
+		mCanvas.SetPerPixelGradients((setup.GradientRadialShader.IsValid) && (setup.GradientConicShader.IsValid));
 		return .Ok;
 	}
 

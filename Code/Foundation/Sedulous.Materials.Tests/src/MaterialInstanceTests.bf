@@ -43,14 +43,14 @@ class MaterialInstanceTests
 		defer delete material;
 
 		let instance = scope MaterialInstance(material);
-		Test.Assert(fixture.System.PrepareInstance(instance) != null, "registers the sink");
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid, "registers the sink");
 
 		instance.SetFloat("roughness", 0.9f);
 		Test.Assert(instance.IsUniformDirty);
 		instance.SetFloat("roughness", 0.8f);
 
 		// The next prepare (a draw's) writes it.
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 		Test.Assert(!instance.IsUniformDirty, "re-prepped");
 
 		// One float, rounded to sixteen.
@@ -70,11 +70,11 @@ class MaterialInstanceTests
 		fixture.System.PrepareInstance(instance);
 
 		instance.SetFloat("roughness", 0.9f);
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 		Test.Assert(FirstFloat(instance.UniformData) == 0.9f);
 
 		instance.ResetProperty("roughness");
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 		Test.Assert(FirstFloat(instance.UniformData) == 0.5f);
 		Test.Assert(!instance.IsOverridden(0), "and the override is gone, not merely equal");
 	}
@@ -176,7 +176,7 @@ class MaterialInstanceTests
 
 		{
 			let instance = scope MaterialInstance(material);
-			Test.Assert(fixture.System.PrepareInstance(instance) != null);
+			Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 			// Dirty when it dies.
 			instance.SetFloat("roughness", 0.1f);
 			Test.Assert(instance.IsUniformDirty);

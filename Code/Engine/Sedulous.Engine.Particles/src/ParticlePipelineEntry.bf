@@ -8,7 +8,7 @@ namespace Sedulous.Engine.Particles;
 /// hot reload each invalidate a pipeline, and neither is visible from the pipeline itself.
 struct ParticlePipelineEntry
 {
-	public IRenderPipeline Pso = null;
+	public RenderPipelineHandle Pso = .Invalid;
 	public TextureFormat Format = .Undefined;
 	public uint64 ShaderVersion = 0;
 

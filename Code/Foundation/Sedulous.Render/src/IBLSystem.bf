@@ -61,10 +61,10 @@ class IBLSystem
 	private TextureViewHandle mEquirectView = .Invalid;
 	private BufferHandle mEquirectStaging = .Invalid;
 	private SamplerHandle mEquirectSampler = .Invalid;
-	private IBindGroupLayout mEquirectLayout = null;
-	private IPipelineLayout mEquirectPipelineLayout = null;
-	private IRenderPipeline mEquirectPipeline = null;
-	private IBindGroup mEquirectBindGroup = null;
+	private BindGroupLayoutHandle mEquirectLayout = .Invalid;
+	private PipelineLayoutHandle mEquirectPipelineLayout = .Invalid;
+	private RenderPipelineHandle mEquirectPipeline = .Invalid;
+	private BindGroupHandle mEquirectBindGroup = .Invalid;
 	private uint32 mEquirectWidth = 0;
 	private uint32 mEquirectHeight = 0;
 	private bool mEquirectPending = false;
@@ -73,8 +73,8 @@ class IBLSystem
 	private TextureHandle mSourceCube = .Invalid;
 	private TextureViewHandle mSourceCubeView = .Invalid;
 	private BufferHandle mCubemapStaging = .Invalid;
-	private IRenderPipeline mCubemapPipeline = null;
-	private IBindGroup mCubemapBindGroup = null;
+	private RenderPipelineHandle mCubemapPipeline = .Invalid;
+	private BindGroupHandle mCubemapBindGroup = .Invalid;
 	private uint32 mCubemapFaceSize = 0;
 	private bool mCubemapPending = false;
 
@@ -83,25 +83,25 @@ class IBLSystem
 	private TextureViewHandle mBrdfView = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
 
-	private IBindGroupLayout mEnvLayout = null;
+	private BindGroupLayoutHandle mEnvLayout = .Invalid;
 	/// A single pixel cube bound where a pipeline's layout declares the environment group but
 	/// the mode has no environment source. Every declared group must be bound.
 	private TextureHandle mDummyEnvCube = .Invalid;
 	private TextureViewHandle mDummyEnvView = .Invalid;
-	private IBindGroup mDummyEnvBindGroup = null;
+	private BindGroupHandle mDummyEnvBindGroup = .Invalid;
 
-	private IBindGroupLayout mShLayout = null;
-	private IPipelineLayout mEnvOnlyLayout = null;
-	private IPipelineLayout mPrefilterLayout = null;
-	private IPipelineLayout mBrdfPipelineLayout = null;
-	private IPipelineLayout mShPipelineLayout = null;
+	private BindGroupLayoutHandle mShLayout = .Invalid;
+	private PipelineLayoutHandle mEnvOnlyLayout = .Invalid;
+	private PipelineLayoutHandle mPrefilterLayout = .Invalid;
+	private PipelineLayoutHandle mBrdfPipelineLayout = .Invalid;
+	private PipelineLayoutHandle mShPipelineLayout = .Invalid;
 
-	private IRenderPipeline mEnvPipeline = null;
-	private IRenderPipeline mAnalyticPipeline = null;
-	private IRenderPipeline mDownsamplePipeline = null;
-	private IRenderPipeline mPrefilterPipeline = null;
-	private IRenderPipeline mBrdfPipeline = null;
-	private IComputePipeline mShPipeline = null;
+	private RenderPipelineHandle mEnvPipeline = .Invalid;
+	private RenderPipelineHandle mAnalyticPipeline = .Invalid;
+	private RenderPipelineHandle mDownsamplePipeline = .Invalid;
+	private RenderPipelineHandle mPrefilterPipeline = .Invalid;
+	private RenderPipelineHandle mBrdfPipeline = .Invalid;
+	private ComputePipelineHandle mShPipeline = .Invalid;
 
 	private ResourceState mBrdfState = .Undefined;
 	private RGHandle mBrdfHandle = .Invalid;
@@ -166,7 +166,7 @@ class IBLSystem
 		{
 			mPipelineShaderVersion = shaderVersion;
 			// Only once the layouts are live, which is to say once initialised.
-			if (mEnvOnlyLayout != null)
+			if (mEnvOnlyLayout.IsValid)
 			{
 				mReady = RebuildPipelinesForReload();
 				if (mReady)
@@ -367,7 +367,7 @@ class IBLSystem
 		}
 
 		mEquirectBindGroup = MakeSourceBindGroup(mEquirectLayout, mEquirectView, mEquirectSampler);
-		if (mEquirectBindGroup == null)
+		if (!mEquirectBindGroup.IsValid)
 		{
 			DestroyEquirect();
 			return;
@@ -440,7 +440,7 @@ class IBLSystem
 		}
 
 		mCubemapBindGroup = MakeSourceBindGroup(mEnvLayout, mSourceCubeView, mSampler);
-		if (mCubemapBindGroup == null)
+		if (!mCubemapBindGroup.IsValid)
 		{
 			DestroyCubemap();
 			return;
@@ -525,15 +525,15 @@ class IBLSystem
 		// The source into the environment's six faces. The scene's OWN texture wins over the
 		// programmatic one when both are present.
 		let envHandle = context.EnvHandle;
-		let equirectBindGroup = (context.ExternalEquirectBindGroup != null)
+		let equirectBindGroup = (context.ExternalEquirectBindGroup.IsValid)
 			? context.ExternalEquirectBindGroup
 			: mEquirectBindGroup;
-		let cubemapBindGroup = (context.ExternalCubeBindGroup != null)
+		let cubemapBindGroup = (context.ExternalCubeBindGroup.IsValid)
 			? context.ExternalCubeBindGroup
 			: mCubemapBindGroup;
 
-		let useEquirect = (context.Sky.Mode == .HDREquirect) && (equirectBindGroup != null);
-		let useCubemap = (context.Sky.Mode == .Cubemap) && (cubemapBindGroup != null);
+		let useEquirect = (context.Sky.Mode == .HDREquirect) && (equirectBindGroup.IsValid);
+		let useCubemap = (context.Sky.Mode == .Cubemap) && (cubemapBindGroup.IsValid);
 		let useAnalytic = (context.Sky.Mode == .Analytic);
 
 		let envPipeline = useEquirect ? mEquirectPipeline
@@ -559,7 +559,7 @@ class IBLSystem
 					builder.SetExecute(new (encoder) =>
 						{
 							encoder.SetPipeline(envPipeline);
-							if (envBindGroup != null)
+							if (envBindGroup.IsValid)
 								encoder.SetBindGroup(0, envBindGroup);
 
 							var constants = push;
@@ -617,7 +617,7 @@ class IBLSystem
 
 				builder.SetComputeExecute(new (encoder) =>
 					{
-						if (shBindGroup == null)
+						if (!shBindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(mShPipeline);
@@ -721,7 +721,7 @@ class IBLSystem
 			});
 	}
 
-	private IBindGroup MakeSourceBindGroup(IBindGroupLayout layout, TextureViewHandle view,
+	private BindGroupHandle MakeSourceBindGroup(BindGroupLayoutHandle layout, TextureViewHandle view,
 		SamplerHandle sampler)
 	{
 		var entries = BindGroupEntry[2](
@@ -733,7 +733,7 @@ class IBLSystem
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 		return bindGroup;
 	}
 
@@ -825,14 +825,14 @@ class IBLSystem
 
 		// The whole chain, which the prefilter samples, and then each level as a source.
 		context.EnvBindGroup = MakeSourceBindGroup(mEnvLayout, context.EnvView, mSampler);
-		if (context.EnvBindGroup == null)
+		if (!context.EnvBindGroup.IsValid)
 			return false;
 
 		for (int mip < cEnvMips)
 		{
 			context.EnvMipBindGroups[mip] = MakeSourceBindGroup(mEnvLayout,
 				context.EnvMipViews[mip], mSampler);
-			if (context.EnvMipBindGroups[mip] == null)
+			if (!context.EnvMipBindGroups[mip].IsValid)
 				return false;
 		}
 
@@ -904,9 +904,9 @@ class IBLSystem
 
 	private void DestroyExternalBindGroups(IblContext context)
 	{
-		if (context.ExternalEquirectBindGroup != null)
+		if (context.ExternalEquirectBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref context.ExternalEquirectBindGroup);
-		if (context.ExternalCubeBindGroup != null)
+		if (context.ExternalCubeBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref context.ExternalCubeBindGroup);
 	}
 
@@ -914,14 +914,14 @@ class IBLSystem
 	{
 		DestroyExternalBindGroups(context);
 
-		if (context.ShBindGroup != null)
+		if (context.ShBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref context.ShBindGroup);
-		if (context.EnvBindGroup != null)
+		if (context.EnvBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref context.EnvBindGroup);
 
 		for (int mip < cEnvMips)
 		{
-			if (context.EnvMipBindGroups[mip] != null)
+			if (context.EnvMipBindGroups[mip].IsValid)
 				mDevice.DestroyBindGroup(ref context.EnvMipBindGroups[mip]);
 		}
 
@@ -947,7 +947,7 @@ class IBLSystem
 	private bool CreatePipelines()
 	{
 		let vertex = mShaders.GetVariant("ibl_fs", .Vertex, .None);
-		if (vertex == null)
+		if (!vertex.IsValid)
 			return false;
 
 		var dummyDesc = TextureDesc();
@@ -981,17 +981,17 @@ class IBLSystem
 		mEnvLayout = envLayout;
 
 		mDummyEnvBindGroup = MakeSourceBindGroup(mEnvLayout, mDummyEnvView, mSampler);
-		if (mDummyEnvBindGroup == null)
+		if (!mDummyEnvBindGroup.IsValid)
 			return false;
 
 		// The gradient sky has no source, but its layout still declares the group, so its push
 		// constants land in the same place as every other stage's.
 		mEnvOnlyLayout = MakePipelineLayout(mEnvLayout);
-		if (mEnvOnlyLayout == null)
+		if (!mEnvOnlyLayout.IsValid)
 			return false;
 
 		mPrefilterLayout = MakePipelineLayout(mEnvLayout);
-		if (mPrefilterLayout == null)
+		if (!mPrefilterLayout.IsValid)
 			return false;
 
 		// The lookup table takes no inputs at all.
@@ -1010,13 +1010,13 @@ class IBLSystem
 		mBrdfPipeline = MakeFullscreenPipeline(vertex, "ibl_brdf", mBrdfPipelineLayout,
 			cBrdfFormat);
 
-		if ((mEnvPipeline == null) || (mAnalyticPipeline == null) || (mDownsamplePipeline == null)
-			|| (mPrefilterPipeline == null) || (mBrdfPipeline == null))
+		if ((!mEnvPipeline.IsValid) || (!mAnalyticPipeline.IsValid) || (!mDownsamplePipeline.IsValid)
+			|| (!mPrefilterPipeline.IsValid) || (!mBrdfPipeline.IsValid))
 			return false;
 
 		// The projection is a compute, its groups being per context.
 		let compute = mShaders.GetVariant("ibl_sh", .Compute, .None);
-		if (compute == null)
+		if (!compute.IsValid)
 			return false;
 
 		var shEntries = BindGroupLayoutEntry[3](
@@ -1030,7 +1030,7 @@ class IBLSystem
 			return false;
 		mShLayout = shLayout;
 
-		var shLayouts = IBindGroupLayout[1](mShLayout);
+		var shLayouts = BindGroupLayoutHandle[1](mShLayout);
 		var shPipelineLayoutDesc = PipelineLayoutDesc();
 		shPipelineLayoutDesc.BindGroupLayouts = .(&shLayouts[0], 1);
 		if (!(mDevice.CreatePipelineLayout(shPipelineLayoutDesc) case .Ok(let shPipelineLayout)))
@@ -1055,24 +1055,24 @@ class IBLSystem
 	{
 		let vertex = mShaders.GetVariant("ibl_fs", .Vertex, .None);
 		let compute = mShaders.GetVariant("ibl_sh", .Compute, .None);
-		if ((vertex == null) || (compute == null))
+		if ((!vertex.IsValid) || (!compute.IsValid))
 			return false;
 
-		if (mEnvPipeline != null)
+		if (mEnvPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mEnvPipeline);
-		if (mAnalyticPipeline != null)
+		if (mAnalyticPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mAnalyticPipeline);
-		if (mDownsamplePipeline != null)
+		if (mDownsamplePipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mDownsamplePipeline);
-		if (mPrefilterPipeline != null)
+		if (mPrefilterPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPrefilterPipeline);
-		if (mBrdfPipeline != null)
+		if (mBrdfPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mBrdfPipeline);
-		if (mEquirectPipeline != null)
+		if (mEquirectPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mEquirectPipeline);
-		if (mCubemapPipeline != null)
+		if (mCubemapPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mCubemapPipeline);
-		if (mShPipeline != null)
+		if (mShPipeline.IsValid)
 			mDevice.DestroyComputePipeline(ref mShPipeline);
 
 		mEnvPipeline = MakeFullscreenPipeline(vertex, "ibl_procenv", mEnvOnlyLayout, cCubeFormat);
@@ -1093,14 +1093,14 @@ class IBLSystem
 			mShPipeline = shPipeline;
 
 		// The image and cubemap pipelines rebuild lazily on their next use.
-		return (mEnvPipeline != null) && (mAnalyticPipeline != null)
-			&& (mDownsamplePipeline != null) && (mPrefilterPipeline != null)
-			&& (mBrdfPipeline != null) && (mShPipeline != null);
+		return (mEnvPipeline.IsValid) && (mAnalyticPipeline.IsValid)
+			&& (mDownsamplePipeline.IsValid) && (mPrefilterPipeline.IsValid)
+			&& (mBrdfPipeline.IsValid) && (mShPipeline.IsValid);
 	}
 
-	private IPipelineLayout MakePipelineLayout(IBindGroupLayout bindGroupLayout)
+	private PipelineLayoutHandle MakePipelineLayout(BindGroupLayoutHandle bindGroupLayout)
 	{
-		var layouts = IBindGroupLayout[1](bindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](bindGroupLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -1111,16 +1111,16 @@ class IBLSystem
 		desc.PushConstantRanges = .(&pushRange, 1);
 
 		if (!(mDevice.CreatePipelineLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 		return layout;
 	}
 
-	private IRenderPipeline MakeFullscreenPipeline(IShaderModule vertex, StringView fragmentName,
-		IPipelineLayout layout, TextureFormat format)
+	private RenderPipelineHandle MakeFullscreenPipeline(ShaderModuleHandle vertex, StringView fragmentName,
+		PipelineLayoutHandle layout, TextureFormat format)
 	{
 		let fragment = mShaders.GetVariant(fragmentName, .Fragment, .None);
-		if (fragment == null)
-			return null;
+		if (!fragment.IsValid)
+			return .Invalid;
 
 		var color = ColorTargetState();
 		color.Format = format;
@@ -1138,7 +1138,7 @@ class IBLSystem
 		desc.Label = fragmentName;
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 		return pipeline;
 	}
 
@@ -1146,15 +1146,15 @@ class IBLSystem
 	/// procedural.
 	private bool EnsureEquirectPipeline()
 	{
-		if (mEquirectPipeline != null)
+		if (mEquirectPipeline.IsValid)
 			return true;
 
 		let vertex = mShaders.GetVariant("ibl_fs", .Vertex, .None);
-		if (vertex == null)
+		if (!vertex.IsValid)
 			return false;
 
 		// The layouts survive a shader reload.
-		if (mEquirectLayout == null)
+		if (!mEquirectLayout.IsValid)
 		{
 			var entries = BindGroupLayoutEntry[2](
 				BindGroupLayoutEntry.SampledTexture(0, .Fragment, .Texture2D),
@@ -1167,13 +1167,13 @@ class IBLSystem
 			mEquirectLayout = layout;
 
 			mEquirectPipelineLayout = MakePipelineLayout(mEquirectLayout);
-			if (mEquirectPipelineLayout == null)
+			if (!mEquirectPipelineLayout.IsValid)
 				return false;
 		}
 
 		mEquirectPipeline = MakeFullscreenPipeline(vertex, "ibl_equirect",
 			mEquirectPipelineLayout, cCubeFormat);
-		if (mEquirectPipeline == null)
+		if (!mEquirectPipeline.IsValid)
 			return false;
 
 		if (!mEquirectSampler.IsValid)
@@ -1198,23 +1198,23 @@ class IBLSystem
 	/// The cubemap source reuses the prefilter's layout, both sampling a cube through a push.
 	private bool EnsureCubemapPipeline()
 	{
-		if (mCubemapPipeline != null)
+		if (mCubemapPipeline.IsValid)
 			return true;
-		if ((mPrefilterLayout == null) || (mEnvLayout == null))
+		if ((!mPrefilterLayout.IsValid) || (!mEnvLayout.IsValid))
 			return false;
 
 		let vertex = mShaders.GetVariant("ibl_fs", .Vertex, .None);
-		if (vertex == null)
+		if (!vertex.IsValid)
 			return false;
 
 		mCubemapPipeline = MakeFullscreenPipeline(vertex, "ibl_cubemap", mPrefilterLayout,
 			cCubeFormat);
-		return mCubemapPipeline != null;
+		return mCubemapPipeline.IsValid;
 	}
 
 	private void DestroyCubemap()
 	{
-		if (mCubemapBindGroup != null)
+		if (mCubemapBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mCubemapBindGroup);
 		if (mCubemapStaging.IsValid)
 			mDevice.DestroyBuffer(ref mCubemapStaging);
@@ -1229,7 +1229,7 @@ class IBLSystem
 	/// lazily once.
 	private void DestroyEquirect()
 	{
-		if (mEquirectBindGroup != null)
+		if (mEquirectBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mEquirectBindGroup);
 		if (mEquirectStaging.IsValid)
 			mDevice.DestroyBuffer(ref mEquirectStaging);
@@ -1249,51 +1249,51 @@ class IBLSystem
 			DestroyContext(context);
 
 		DestroyCubemap();
-		if (mCubemapPipeline != null)
+		if (mCubemapPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mCubemapPipeline);
 
 		DestroyEquirect();
-		if (mEquirectPipeline != null)
+		if (mEquirectPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mEquirectPipeline);
-		if (mEquirectPipelineLayout != null)
+		if (mEquirectPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mEquirectPipelineLayout);
-		if (mEquirectLayout != null)
+		if (mEquirectLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mEquirectLayout);
 		if (mEquirectSampler.IsValid)
 			mDevice.DestroySampler(ref mEquirectSampler);
 
-		if (mShPipeline != null)
+		if (mShPipeline.IsValid)
 			mDevice.DestroyComputePipeline(ref mShPipeline);
-		if (mDummyEnvBindGroup != null)
+		if (mDummyEnvBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mDummyEnvBindGroup);
 		if (mDummyEnvView.IsValid)
 			mDevice.DestroyTextureView(ref mDummyEnvView);
 		if (mDummyEnvCube.IsValid)
 			mDevice.DestroyTexture(ref mDummyEnvCube);
 
-		if (mEnvPipeline != null)
+		if (mEnvPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mEnvPipeline);
-		if (mAnalyticPipeline != null)
+		if (mAnalyticPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mAnalyticPipeline);
-		if (mDownsamplePipeline != null)
+		if (mDownsamplePipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mDownsamplePipeline);
-		if (mPrefilterPipeline != null)
+		if (mPrefilterPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPrefilterPipeline);
-		if (mBrdfPipeline != null)
+		if (mBrdfPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mBrdfPipeline);
 
-		if (mShPipelineLayout != null)
+		if (mShPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mShPipelineLayout);
-		if (mEnvOnlyLayout != null)
+		if (mEnvOnlyLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mEnvOnlyLayout);
-		if (mPrefilterLayout != null)
+		if (mPrefilterLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPrefilterLayout);
-		if (mBrdfPipelineLayout != null)
+		if (mBrdfPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mBrdfPipelineLayout);
 
-		if (mShLayout != null)
+		if (mShLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mShLayout);
-		if (mEnvLayout != null)
+		if (mEnvLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mEnvLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);

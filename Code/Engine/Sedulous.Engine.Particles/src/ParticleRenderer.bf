@@ -36,14 +36,14 @@ class ParticleRenderer : Renderer
 	/// Keyed by the view's handle, which never names another view once its own is destroyed.
 	private struct TexBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 	}
 
 	/// A scene depth group and the frame it was made on, so it outlives every frame that
 	/// could still be referencing it.
 	private struct PendingBindGroup
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint64 Frame;
 	}
 
@@ -59,11 +59,11 @@ class ParticleRenderer : Renderer
 	/// BORROWED. Null idles the device before freeing a replaced view group.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mViewLayout = null;
-	private IBindGroupLayout mTexLayout = null;
-	private IBindGroupLayout mDepthLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IPipelineLayout mTrailPipelineLayout = null;
+	private BindGroupLayoutHandle mViewLayout = .Invalid;
+	private BindGroupLayoutHandle mTexLayout = .Invalid;
+	private BindGroupLayoutHandle mDepthLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private PipelineLayoutHandle mTrailPipelineLayout = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private BufferHandle mTrailIndexBuffer = .Invalid;
@@ -73,7 +73,7 @@ class ParticleRenderer : Renderer
 	private TextureHandle mWhiteTexture = .Invalid;
 	private TextureViewHandle mWhiteView = .Invalid;
 
-	private IBindGroup mViewBindGroup = null;
+	private BindGroupHandle mViewBindGroup = .Invalid;
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
 
 	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
@@ -146,7 +146,7 @@ class ParticleRenderer : Renderer
 			return .Err;
 		mDepthLayout = depthLayout;
 
-		var layouts = IBindGroupLayout[3](mViewLayout, mTexLayout, mDepthLayout);
+		var layouts = BindGroupLayoutHandle[3](mViewLayout, mTexLayout, mDepthLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 3);
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -154,7 +154,7 @@ class ParticleRenderer : Renderer
 		mPipelineLayout = pipelineLayout;
 
 		// The ribbons carry no depth set, so they get their own two group layout.
-		var trailLayouts = IBindGroupLayout[2](mViewLayout, mTexLayout);
+		var trailLayouts = BindGroupLayoutHandle[2](mViewLayout, mTexLayout);
 		var trailLayoutDesc = PipelineLayoutDesc();
 		trailLayoutDesc.BindGroupLayouts = .(&trailLayouts[0], 2);
 		if (!(mDevice.CreatePipelineLayout(trailLayoutDesc) case .Ok(let trailPipelineLayout)))
@@ -226,7 +226,7 @@ class ParticleRenderer : Renderer
 		mDepthFormat = context.DepthFormat;
 
 		let viewBindGroup = EnsureViewBindGroup();
-		if (viewBindGroup == null)
+		if (!viewBindGroup.IsValid)
 			return;
 
 		let projection = (context.View != null) ? context.View.Camera.Projection : Float4x4.Identity();
@@ -249,7 +249,7 @@ class ParticleRenderer : Renderer
 		// still complete and the shader simply finds nothing to fade against.
 		let depthBindGroup = AcquireDepthBindGroup((context.SceneDepthView.IsValid)
 			? context.SceneDepthView : mWhiteView);
-		if (depthBindGroup == null)
+		if (!depthBindGroup.IsValid)
 			return;
 
 		// Room for this view's instances and trail vertices before the first write: the rings
@@ -339,8 +339,8 @@ class ParticleRenderer : Renderer
 	public uint32 ViewSlotsUsed => mViewRing.FrameSlots;
 
 	private void EmitBillboardDraw(RenderRecordContext context, Span<DrawItem> items, int first,
-		int last, uint32 total, ParticleBillboardRenderData head, IBindGroup viewBindGroup,
-		uint32 viewOffset, IBindGroup depthBindGroup, List<ResolvedDraw> outDraws)
+		int last, uint32 total, ParticleBillboardRenderData head, BindGroupHandle viewBindGroup,
+		uint32 viewOffset, BindGroupHandle depthBindGroup, List<ResolvedDraw> outDraws)
 	{
 		// The frame's SUM is what sizes the ring next frame.
 		mFrameInstances += total;
@@ -368,7 +368,7 @@ class ParticleRenderer : Renderer
 		let pso = EnsurePipeline(context.ColorFormat, head.Blend);
 		let texBindGroup = EnsureTextureBindGroup((head.Texture.IsValid) ? head.Texture
 			: mWhiteView);
-		if ((pso == null) || (texBindGroup == null))
+		if ((!pso.IsValid) || (!texBindGroup.IsValid))
 			return;
 
 		var draw = ResolvedDraw();
@@ -390,7 +390,7 @@ class ParticleRenderer : Renderer
 	/// One system's ribbon: upload its already oriented vertices and draw them as a triangle
 	/// list through the identity index buffer, a resolved draw always being indexed.
 	private void EmitTrailDraw(RenderRecordContext context, ParticleTrailRenderData batch,
-		IBindGroup viewBindGroup, uint32 viewOffset, List<ResolvedDraw> outDraws)
+		BindGroupHandle viewBindGroup, uint32 viewOffset, List<ResolvedDraw> outDraws)
 	{
 		if ((batch.VertexCount == 0) || (batch.Vertices == null))
 			return;
@@ -407,7 +407,7 @@ class ParticleRenderer : Renderer
 		let pso = EnsureTrailPipeline(context.ColorFormat, batch.Blend);
 		let texBindGroup = EnsureTextureBindGroup((batch.Texture.IsValid) ? batch.Texture
 			: mWhiteView);
-		if ((pso == null) || (texBindGroup == null))
+		if ((!pso.IsValid) || (!texBindGroup.IsValid))
 			return;
 
 		var draw = ResolvedDraw();
@@ -425,25 +425,25 @@ class ParticleRenderer : Renderer
 		outDraws.Add(draw);
 	}
 
-	private IBindGroup EnsureViewBindGroup()
+	private BindGroupHandle EnsureViewBindGroup()
 	{
 		let generation = mViewRing.Generation;
-		if ((mViewBindGroup != null) && (mViewBindGroupGeneration == generation))
+		if ((mViewBindGroup.IsValid) && (mViewBindGroupGeneration == generation))
 			return mViewBindGroup;
 
 		// The ring grew: a frame in flight may still use the old group.
-		if (mViewBindGroup != null)
+		if (mViewBindGroup.IsValid)
 			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
 
 		if (!mViewRing.Buffer.IsValid)
-			return null;
+			return .Invalid;
 
 		var entry = BindGroupEntry.BufferEntry(mViewRing.Buffer, 0, cViewSlotSize);
 		var desc = BindGroupDesc();
 		desc.Layout = mViewLayout;
 		desc.Entries = .(&entry, 1);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mViewBindGroup = bindGroup;
 		mViewBindGroupGeneration = generation;
@@ -452,26 +452,26 @@ class ParticleRenderer : Renderer
 
 	/// A FRESH group over the scene depth each resolve, tracked for deferred destruction so a
 	/// frame still in flight never references a freed set. One group a resolve is cheap.
-	private IBindGroup AcquireDepthBindGroup(TextureViewHandle depth)
+	private BindGroupHandle AcquireDepthBindGroup(TextureViewHandle depth)
 	{
 		if (!depth.IsValid)
-			return null;
+			return .Invalid;
 
 		var entry = BindGroupEntry.TextureEntry(depth);
 		var desc = BindGroupDesc();
 		desc.Layout = mDepthLayout;
 		desc.Entries = .(&entry, 1);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mDepthPending.Add(.() { BindGroup = bindGroup, Frame = mFrameCounter });
 		return bindGroup;
 	}
 
-	private IBindGroup EnsureTextureBindGroup(TextureViewHandle texture)
+	private BindGroupHandle EnsureTextureBindGroup(TextureViewHandle texture)
 	{
 		if (!texture.IsValid)
-			return null;
+			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let found))
 			return found.BindGroup;
@@ -482,7 +482,7 @@ class ParticleRenderer : Renderer
 		desc.Layout = mTexLayout;
 		desc.Entries = .(&entries[0], 2);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
 		return bindGroup;
@@ -516,22 +516,22 @@ class ParticleRenderer : Renderer
 		}
 	}
 
-	private IRenderPipeline EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
 		var entry = ref mBillboard[(int)mode];
 		// A reload bumps the version, which is what rebuilds a stale pipeline.
 		let shaderVersion = mShaders.Version("particle");
-		if ((entry.Pso != null) && (entry.Format == colorFormat)
+		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
-		if (entry.Pso != null)
+		if (entry.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant("particle", .Vertex, .None);
 		let ps = mShaders.GetVariant("particle", .Fragment, .None);
-		if ((vs == null) || (ps == null))
-			return null;
+		if ((!vs.IsValid) || (!ps.IsValid))
+			return .Invalid;
 
 		// Five float4s, each carrying four of ParticleBillboardInstance's named fields (its layout
 		// test); particle.vs.hlsl unpacks them by name.
@@ -548,8 +548,8 @@ class ParticleRenderer : Renderer
 		layout.Attributes = .(&attributes[0], 5);
 
 		let pso = CreatePipeline(mPipelineLayout, vs, ps, ref layout, colorFormat, mode);
-		if (pso == null)
-			return null;
+		if (!pso.IsValid)
+			return .Invalid;
 
 		entry.Pso = pso;
 		entry.Format = colorFormat;
@@ -557,21 +557,21 @@ class ParticleRenderer : Renderer
 		return pso;
 	}
 
-	private IRenderPipeline EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode)
+	private RenderPipelineHandle EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
 		var entry = ref mTrail[(int)mode];
 		let shaderVersion = mShaders.Version("particletrail");
-		if ((entry.Pso != null) && (entry.Format == colorFormat)
+		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
-		if (entry.Pso != null)
+		if (entry.Pso.IsValid)
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant("particletrail", .Vertex, .None);
 		let ps = mShaders.GetVariant("particletrail", .Fragment, .None);
-		if ((vs == null) || (ps == null))
-			return null;
+		if ((!vs.IsValid) || (!ps.IsValid))
+			return .Invalid;
 
 		var attributes = VertexAttribute[3](
 			.(.Float32x3, 0, 0),
@@ -584,8 +584,8 @@ class ParticleRenderer : Renderer
 		layout.Attributes = .(&attributes[0], 3);
 
 		let pso = CreatePipeline(mTrailPipelineLayout, vs, ps, ref layout, colorFormat, mode);
-		if (pso == null)
-			return null;
+		if (!pso.IsValid)
+			return .Invalid;
 
 		entry.Pso = pso;
 		entry.Format = colorFormat;
@@ -595,8 +595,8 @@ class ParticleRenderer : Renderer
 
 	/// What both pipelines share: blended, depth tested against the scene but never writing to
 	/// it, and never culled.
-	private IRenderPipeline CreatePipeline(IPipelineLayout pipelineLayout, IShaderModule vs,
-		IShaderModule ps, ref VertexBufferLayout vertexLayout, TextureFormat colorFormat,
+	private RenderPipelineHandle CreatePipeline(PipelineLayoutHandle pipelineLayout, ShaderModuleHandle vs,
+		ShaderModuleHandle ps, ref VertexBufferLayout vertexLayout, TextureFormat colorFormat,
 		ParticleBlendMode mode)
 	{
 		var target = ColorTargetState();
@@ -624,7 +624,7 @@ class ParticleRenderer : Renderer
 		desc.Label = BlendLabel(mode);
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pso)))
-			return null;
+			return .Invalid;
 		return pso;
 	}
 
@@ -737,7 +737,7 @@ class ParticleRenderer : Renderer
 		for (var pair in mTexBindGroups)
 		{
 			var bindGroup = pair.value.BindGroup;
-			if (bindGroup != null)
+			if (bindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref bindGroup);
 		}
 		mTexBindGroups.Clear();
@@ -746,17 +746,17 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyBindGroup(ref mDepthPending[i].BindGroup);
 		mDepthPending.Clear();
 
-		if (mViewBindGroup != null)
+		if (mViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mViewBindGroup);
 
 		for (int i = 0; i < mBillboard.Count; i++)
 		{
-			if (mBillboard[i].Pso != null)
+			if (mBillboard[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mBillboard[i].Pso);
 		}
 		for (int i = 0; i < mTrail.Count; i++)
 		{
-			if (mTrail[i].Pso != null)
+			if (mTrail[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mTrail[i].Pso);
 		}
 
@@ -764,9 +764,9 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyBuffer(ref mTrailIndexBuffer);
 		if (mIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mIndexBuffer);
-		if (mTrailPipelineLayout != null)
+		if (mTrailPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mTrailPipelineLayout);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mWhiteView.IsValid)
 			mDevice.DestroyTextureView(ref mWhiteView);
@@ -774,11 +774,11 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyTexture(ref mWhiteTexture);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mDepthLayout != null)
+		if (mDepthLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mDepthLayout);
-		if (mTexLayout != null)
+		if (mTexLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mTexLayout);
-		if (mViewLayout != null)
+		if (mViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
 	}
 }

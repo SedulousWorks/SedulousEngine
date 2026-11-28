@@ -21,6 +21,8 @@ namespace Sedulous.RHI.DX12;
 /// a group with no CBV/SRV/UAV bindings contributes no table and the indices stop matching.
 class DxPipelineLayout : IPipelineLayout
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public DxTables Tables;
 	private ID3D12RootSignature* mRootSig = null; // owned, released in Cleanup
 	private List<int32> mRootParamMap = new .() ~ delete _;
 	private List<DynamicRootEntry> mDynamicRootEntries = new .() ~ delete _;
@@ -49,7 +51,7 @@ class DxPipelineLayout : IPipelineLayout
 
 		for (int gi = 0; gi < d.BindGroupLayouts.Length; gi++)
 		{
-			let layout = d.BindGroupLayouts[gi] as DxBindGroupLayout;
+			let layout = DxTables.LookUp(Tables, d.BindGroupLayouts[gi]);
 			if (layout == null)
 				return .Err;
 

@@ -64,10 +64,10 @@ class ShaderResource
 	/// how an edit to a shader reaches a pipeline that was built from it.
 	public uint64 Version => (mSystem != null) ? mSystem.Version(mName) : 0;
 
-	public Sedulous.RHI.IShaderModule GetVariant(ShaderStage stage, ShaderFlags flags)
+	public Sedulous.RHI.ShaderModuleHandle GetVariant(ShaderStage stage, ShaderFlags flags)
 	{
 		if (mSystem == null)
-			return null;
+			return .Invalid;
 		return mSystem.GetVariant(mName, stage, flags);
 	}
 }

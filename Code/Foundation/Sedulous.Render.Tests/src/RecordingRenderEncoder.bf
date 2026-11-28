@@ -17,12 +17,12 @@ class RecordingRenderEncoder : IRenderCommandEncoder
 	public uint32 LastIndexCount = 0;
 	public uint32 LastInstanceCount = 0;
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
 		PipelineCount++;
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets)
 	{
 		BindGroupCount++;
 	}

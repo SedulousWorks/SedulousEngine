@@ -8,6 +8,8 @@ namespace Sedulous.RHI.Vulkan;
 /// A compiled compute pipeline.
 class VulkanComputePipeline : IComputePipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public VulkanTables Tables;
 	private VkPipeline mPipeline;
 	private VulkanPipelineLayout mLayout;
 
@@ -16,16 +18,16 @@ class VulkanComputePipeline : IComputePipeline
 
 	public Result<void> Initialize(VkDevice device, ComputePipelineDesc desc)
 	{
-		mLayout = desc.Layout as VulkanPipelineLayout;
+		mLayout = VulkanTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 
-		let module = desc.Compute.Module as VulkanShaderModule;
+		let module = VulkanTables.LookUp(Tables, desc.Compute.Module);
 		if (module == null)
 			return .Err;
 
 		// Outlives the create call, which only holds a pointer to it.
-		let entryPoint = scope String(desc.Compute.ResolvedEntryPoint);
+		let entryPoint = scope String(desc.Compute.ResolvedEntryPoint(module.EntryPoint));
 		if (entryPoint.IsEmpty)
 			return .Err; // no entry point named by the stage or its module
 
@@ -39,7 +41,7 @@ class VulkanComputePipeline : IComputePipeline
 		createInfo.layout = mLayout.Handle;
 
 		VkPipelineCache cache = .Null;
-		if (let pipelineCache = desc.Cache as VulkanPipelineCache)
+		if (let pipelineCache = VulkanTables.LookUp(Tables, desc.Cache))
 			cache = pipelineCache.Handle;
 
 		if (VulkanNative.vkCreateComputePipelines(device, cache, 1, &createInfo, null, &mPipeline)

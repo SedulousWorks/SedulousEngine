@@ -16,8 +16,8 @@ class BatchUploadSample : SampleApp
 	/// How deep the escape test goes, which is also what the colour ramp is scaled by.
 	private const int cMaxIterations = 64;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private BufferHandle mVertexBuffer = .Invalid;
 	private BufferHandle mIndexBuffer = .Invalid;
 	private TextureHandle mTexture = .Invalid;
@@ -25,10 +25,10 @@ class BatchUploadSample : SampleApp
 	private SamplerHandle mSampler = .Invalid;
 	private BufferHandle mTransformBuffer = .Invalid;
 	private void* mTransformMapped = null;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IBindGroup mBindGroup = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private BindGroupHandle mBindGroup = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFrameFence = null;
 	private uint64 mFrameFenceValue = 0;
@@ -151,7 +151,7 @@ class BatchUploadSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineLayoutDesc) case .Ok(let pipelineLayout)))
@@ -328,18 +328,18 @@ class BatchUploadSample : SampleApp
 		if (mUploadFence != null) mDevice.DestroyFence(ref mUploadFence);
 		if (mFrameFence != null) mDevice.DestroyFence(ref mFrameFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mTransformBuffer.IsValid) mDevice.DestroyBuffer(ref mTransformBuffer);
 		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		if (mTextureView.IsValid) mDevice.DestroyTextureView(ref mTextureView);
 		if (mTexture.IsValid) mDevice.DestroyTexture(ref mTexture);
 		if (mIndexBuffer.IsValid) mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mVertexBuffer.IsValid) mDevice.DestroyBuffer(ref mVertexBuffer);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

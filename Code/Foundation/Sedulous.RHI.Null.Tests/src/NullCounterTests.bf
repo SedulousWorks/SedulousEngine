@@ -23,16 +23,16 @@ class NullCounterTests
 
 		// A bundle of two draws and a bind, recorded once.
 		let bundleEncoder = encoder.CreateRenderBundleEncoder(.());
-		bundleEncoder.SetBindGroup(0, null, default);
+		bundleEncoder.SetBindGroup(0, .Invalid, default);
 		bundleEncoder.Draw(3, 1, 0, 0);
 		bundleEncoder.DrawIndexed(6, 1, 0, 0, 0);
 		let bundle = bundleEncoder.Finish();
 		Test.Assert(device.Counters().Draws == 0, "recording a bundle draws nothing yet");
 
 		let pass = encoder.BeginRenderPass(.());
-		pass.SetPipeline(null);
-		pass.SetBindGroup(0, null, default);
-		pass.SetBindGroup(1, null, default);
+		pass.SetPipeline(.Invalid);
+		pass.SetBindGroup(0, .Invalid, default);
+		pass.SetBindGroup(1, .Invalid, default);
 		pass.Draw(3, 1, 0, 0);
 		pass.DrawIndexed(36, 1, 0, 0, 0);
 		pass.DrawIndirect(.Invalid, 0, 4, 16);
@@ -40,7 +40,7 @@ class NullCounterTests
 		pass.ExecuteBundles(bundles); // the bundle runs twice
 		pass.End();
 		let compute = encoder.BeginComputePass("counts");
-		compute.SetPipeline(null);
+		compute.SetPipeline(.Invalid);
 		compute.Dispatch(8, 8, 1);
 		compute.DispatchIndirect(.Invalid, 0);
 		compute.End();

@@ -34,8 +34,8 @@ class ShadowSystem
 	private GpuRetireQueue mRetire = null;
 	/// BORROWED. The atlas tile clear's shaders; null means the static layer clears whole.
 	private ShaderSystem mShaders = null;
-	private IPipelineLayout mTileClearLayout = null;
-	private IRenderPipeline mTileClearPipeline = null;
+	private PipelineLayoutHandle mTileClearLayout = .Invalid;
+	private RenderPipelineHandle mTileClearPipeline = .Invalid;
 	/// The shader version the tile clear was built (or failed) at.
 	private uint64 mTileClearVersion = uint64.MaxValue;
 
@@ -88,30 +88,30 @@ class ShadowSystem
 	/// clears that tile, in a pass that loads the rest of the layer, which a partial clear of an
 	/// attachment cannot do on the web. Built on first use and again when its shader reloads; a
 	/// failed build is not retried until then. Null without a shader system or a build.
-	public IRenderPipeline TileClearPipeline()
+	public RenderPipelineHandle TileClearPipeline()
 	{
 		if (mShaders == null)
-			return null;
+			return .Invalid;
 
 		let version = mShaders.Version("shadow_tile_clear");
 		if (version == mTileClearVersion)
 			return mTileClearPipeline;
 
 		// A reload: the device is idle then, as for every engine pass's pipeline rebuild.
-		if (mTileClearPipeline != null)
+		if (mTileClearPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mTileClearPipeline);
 		mTileClearVersion = version;
 
-		if (mTileClearLayout == null)
+		if (!mTileClearLayout.IsValid)
 		{
 			if (!(mDevice.CreatePipelineLayout(PipelineLayoutDesc()) case .Ok(let layout)))
-				return null;
+				return .Invalid;
 			mTileClearLayout = layout;
 		}
 
 		let vertex = mShaders.GetVariant("shadow_tile_clear", .Vertex, .None);
-		if (vertex == null)
-			return null;
+		if (!vertex.IsValid)
+			return .Invalid;
 
 		var depthStencil = DepthStencilState();
 		depthStencil.Format = cShadowFormat;
@@ -363,9 +363,9 @@ class ShadowSystem
 		if (mDevice == null)
 			return;
 
-		if (mTileClearPipeline != null)
+		if (mTileClearPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mTileClearPipeline);
-		if (mTileClearLayout != null)
+		if (mTileClearLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mTileClearLayout);
 
 		for (int slot < cMaxFramesInFlight)

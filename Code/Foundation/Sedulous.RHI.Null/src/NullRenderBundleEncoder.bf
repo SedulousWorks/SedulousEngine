@@ -11,8 +11,8 @@ class NullRenderBundleEncoder : IRenderBundleEncoder
 	/// What this recording has recorded, which the bundle counts each time it runs.
 	private RecordedCounts mRecorded;
 
-	public void SetPipeline(IRenderPipeline pipeline) => mRecorded.PipelineBinds++;
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets) => mRecorded.BindGroupBinds++;
+	public void SetPipeline(RenderPipelineHandle pipeline) => mRecorded.PipelineBinds++;
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets) => mRecorded.BindGroupBinds++;
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset) {}
 	public void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint64 offset) {}

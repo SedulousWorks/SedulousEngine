@@ -5,9 +5,9 @@ namespace Sedulous.RHI;
 /// Records dispatches inside a compute pass.
 interface IComputePassEncoder
 {
-	void SetPipeline(IComputePipeline pipeline);
+	void SetPipeline(ComputePipelineHandle pipeline);
 
-	void SetBindGroup(uint32 index, IBindGroup group,
+	void SetBindGroup(uint32 index, BindGroupHandle group,
 		Span<uint32> dynamicOffsets = default);
 
 	void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size,
@@ -22,6 +22,6 @@ interface IComputePassEncoder
 	/// Orders one dispatch's writes before the next dispatch's reads, within the pass.
 	void ComputeBarrier();
 
-	void WriteTimestamp(IQuerySet querySet, uint32 index);
+	void WriteTimestamp(QuerySetHandle querySet, uint32 index);
 	void End();
 }

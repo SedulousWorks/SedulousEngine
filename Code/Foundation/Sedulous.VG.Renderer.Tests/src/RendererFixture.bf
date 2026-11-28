@@ -15,17 +15,17 @@ class RendererFixture
 {
 	public IBackend Backend;
 	public IDevice Device;
-	public IShaderModule VertexShader;
-	public IShaderModule FragmentShader;
-	public IShaderModule DistanceFieldShader;
-	public IShaderModule GradRadialShader;
-	public IShaderModule GradConicShader;
-	public IShaderModule BoxShadowShader;
-	public IShaderModule BoxVertexShader;
-	public IShaderModule BoxFragmentShader;
-	public IShaderModule LayerFragmentShader;
-	public IShaderModule BlurVertexShader;
-	public IShaderModule BlurFragmentShader;
+	public ShaderModuleHandle VertexShader;
+	public ShaderModuleHandle FragmentShader;
+	public ShaderModuleHandle DistanceFieldShader;
+	public ShaderModuleHandle GradRadialShader;
+	public ShaderModuleHandle GradConicShader;
+	public ShaderModuleHandle BoxShadowShader;
+	public ShaderModuleHandle BoxVertexShader;
+	public ShaderModuleHandle BoxFragmentShader;
+	public ShaderModuleHandle LayerFragmentShader;
+	public ShaderModuleHandle BlurVertexShader;
+	public ShaderModuleHandle BlurFragmentShader;
 	public VGRenderer Renderer = new .() ~ delete _;
 
 	public const int32 FrameCount = 2;
@@ -60,7 +60,7 @@ class RendererFixture
 			BoxShadowShader, BoxVertexShader, BoxFragmentShader) case .Ok);
 	}
 
-	private IShaderModule CreateModule()
+	private ShaderModuleHandle CreateModule()
 	{
 		uint8[4] code = .(1, 2, 3, 4);
 		var desc = ShaderModuleDesc();
@@ -97,10 +97,10 @@ class RendererFixture
 		}
 	}
 
-	private void DestroyModule(ref IShaderModule module)
+	private void DestroyModule(ref ShaderModuleHandle module)
 	{
-		if (module != null)
+		if (module.IsValid)
 			Device.DestroyShaderModule(ref module);
-		module = null;
+		module = .Invalid;
 	}
 }

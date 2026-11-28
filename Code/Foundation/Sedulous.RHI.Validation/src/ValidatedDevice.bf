@@ -27,27 +27,40 @@ class ValidatedDevice : IDevice
 	private TrackedHandles<TextureTag> mTextures = new .("Texture") ~ delete _;
 	private TrackedHandles<TextureViewTag> mTextureViews = new .("TextureView") ~ delete _;
 	private TrackedHandles<SamplerTag> mSamplers = new .("Sampler") ~ delete _;
-	private TrackedResources mShaderModules;
-	private TrackedResources mBindGroupLayouts, mBindGroups, mPipelineLayouts, mPipelineCaches;
-	private TrackedResources mRenderPipelines, mComputePipelines, mQuerySets;
-	private TrackedResources mMeshPipelines, mAccelStructs, mRayTracingPipelines;
+	private TrackedHandles<ShaderModuleTag> mShaderModules = new .("ShaderModule") ~ delete _;
+	private TrackedHandles<BindGroupLayoutTag> mBindGroupLayouts = new .("BindGroupLayout") ~ delete _;
+	private TrackedHandles<BindGroupTag> mBindGroups = new .("BindGroup") ~ delete _;
+	private TrackedHandles<PipelineLayoutTag> mPipelineLayouts = new .("PipelineLayout") ~ delete _;
+	private TrackedHandles<PipelineCacheTag> mPipelineCaches = new .("PipelineCache") ~ delete _;
+	private TrackedHandles<RenderPipelineTag> mRenderPipelines = new .("RenderPipeline") ~ delete _;
+	private TrackedHandles<ComputePipelineTag> mComputePipelines = new .("ComputePipeline") ~ delete _;
+	private TrackedHandles<QuerySetTag> mQuerySets = new .("QuerySet") ~ delete _;
+	private TrackedHandles<MeshPipelineTag> mMeshPipelines = new .("MeshPipeline") ~ delete _;
+	private TrackedHandles<AccelStructTag> mAccelStructs = new .("AccelStruct") ~ delete _;
+	private TrackedHandles<RayTracingPipelineTag> mRayTracingPipelines = new .("RayTracingPipeline") ~ delete _;
+	/// Every kind tracked by handle, for the leak report and LiveCount.
+	private List<ITrackedHandles> mHandleKinds = new .() ~ delete _;
 	private TrackedResources mCommandPools, mLiveFences, mLiveSwapChains;
 
 	public this(IDevice inner)
 	{
 		mInner = inner;
+		mHandleKinds.Add(mBuffers);
+		mHandleKinds.Add(mTextures);
+		mHandleKinds.Add(mTextureViews);
+		mHandleKinds.Add(mSamplers);
+		mHandleKinds.Add(mShaderModules);
+		mHandleKinds.Add(mBindGroupLayouts);
+		mHandleKinds.Add(mBindGroups);
+		mHandleKinds.Add(mPipelineLayouts);
+		mHandleKinds.Add(mPipelineCaches);
+		mHandleKinds.Add(mRenderPipelines);
+		mHandleKinds.Add(mComputePipelines);
+		mHandleKinds.Add(mQuerySets);
+		mHandleKinds.Add(mMeshPipelines);
+		mHandleKinds.Add(mAccelStructs);
+		mHandleKinds.Add(mRayTracingPipelines);
 
-		mShaderModules = Track("ShaderModule");
-		mBindGroupLayouts = Track("BindGroupLayout");
-		mBindGroups = Track("BindGroup");
-		mPipelineLayouts = Track("PipelineLayout");
-		mPipelineCaches = Track("PipelineCache");
-		mRenderPipelines = Track("RenderPipeline");
-		mComputePipelines = Track("ComputePipeline");
-		mQuerySets = Track("QuerySet");
-		mMeshPipelines = Track("MeshPipeline");
-		mAccelStructs = Track("AccelStruct");
-		mRayTracingPipelines = Track("RayTracingPipeline");
 		mCommandPools = Track("CommandPool");
 		mLiveFences = Track("Fence");
 		mLiveSwapChains = Track("SwapChain");
@@ -291,6 +304,68 @@ class ValidatedDevice : IDevice
 		return desc;
 	}
 
+	// ---- shaders, bindings, pipelines and queries ----
+
+	public StringView EntryPointOf(ShaderModuleHandle module)
+	{
+		if (module.IsValid && !mShaderModules.Contains(module))
+			ReportStale("EntryPointOf", "shader module", mShaderModules, module);
+		return mInner.EntryPointOf(module);
+	}
+
+	public Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout)
+	{
+		if (layout.IsValid && !mBindGroupLayouts.Contains(layout))
+			ReportStale("LayoutEntries", "bind group layout", mBindGroupLayouts, layout);
+		return mInner.LayoutEntries(layout);
+	}
+
+	public BindGroupLayoutHandle LayoutOf(BindGroupHandle group)
+	{
+		if (group.IsValid && !mBindGroups.Contains(group))
+			ReportStale("LayoutOf", "bind group", mBindGroups, group);
+		return mInner.LayoutOf(group);
+	}
+
+	public void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries)
+	{
+		if (!group.IsValid || !mBindGroups.Contains(group))
+		{
+			ReportStale("UpdateBindless", "bind group", mBindGroups, group);
+			return;
+		}
+		mInner.UpdateBindless(group, entries);
+	}
+
+	public uint32 PipelineCacheDataSize(PipelineCacheHandle cache)
+	{
+		if (cache.IsValid && !mPipelineCaches.Contains(cache))
+			ReportStale("PipelineCacheDataSize", "pipeline cache", mPipelineCaches, cache);
+		return mInner.PipelineCacheDataSize(cache);
+	}
+
+	public Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData)
+	{
+		if (cache.IsValid && !mPipelineCaches.Contains(cache))
+			ReportStale("PipelineCacheData", "pipeline cache", mPipelineCaches, cache);
+		return mInner.PipelineCacheData(cache, outData);
+	}
+
+	public QuerySetDesc* Describe(QuerySetHandle querySet)
+	{
+		let desc = mInner.Describe(querySet);
+		if ((desc == null) && querySet.IsValid)
+			ReportStale("Describe", "query set", mQuerySets, querySet);
+		return desc;
+	}
+
+	public uint64 DeviceAddress(AccelStructHandle accelStruct)
+	{
+		if (accelStruct.IsValid && !mAccelStructs.Contains(accelStruct))
+			ReportStale("DeviceAddress", "acceleration structure", mAccelStructs, accelStruct);
+		return mInner.DeviceAddress(accelStruct);
+	}
+
 	/// A stale handle of any kind, named by the label its resource was created with.
 	private void ReportStale<TTag>(StringView method, StringView kind, TrackedHandles<TTag> tracked, Handle<TTag> handle)
 	{
@@ -298,7 +373,7 @@ class ValidatedDevice : IDevice
 		ValidationLog.Error(scope $"Device.{method}: stale {kind} handle (slot {handle.Index}, count {handle.Count}), last created as '{label}'");
 	}
 
-	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
+	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
 	{
 		if (Destroyed("CreateShaderModule"))
 			return .Err;
@@ -307,29 +382,29 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.CreateShaderModule: code is empty");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateShaderModule(desc), mShaderModules);
+		return TrackHandle(mInner.CreateShaderModule(desc), mShaderModules, desc.Label);
 	}
 
-	public Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc)
+	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
 	{
 		if (Destroyed("CreateBindGroupLayout"))
 			return .Err;
-		return TrackCreated(mInner.CreateBindGroupLayout(desc), mBindGroupLayouts);
+		return TrackHandle(mInner.CreateBindGroupLayout(desc), mBindGroupLayouts, desc.Label);
 	}
 
 	/// The entries are POSITIONAL against the layout's non bindless slots, so a count
 	/// mismatch silently binds every resource one slot out.
-	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
+	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
 	{
 		if (Destroyed("CreateBindGroup"))
 			return .Err;
-		if (desc.Layout == null)
+		if (!desc.Layout.IsValid)
 		{
 			ValidationLog.Error("Device.CreateBindGroup: layout is null");
 			return .Err;
 		}
 
-		let layoutEntries = desc.Layout.Entries;
+		let layoutEntries = mInner.LayoutEntries(desc.Layout);
 		int regularCount = 0;
 		for (let entry in layoutEntries)
 		{
@@ -363,76 +438,76 @@ class ValidatedDevice : IDevice
 				if (!entry.Sampler.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup: entry [{entryIndex}] expects a sampler but it is null");
 			case .AccelerationStructure:
-				if (entry.AccelStruct == null)
+				if (!entry.AccelStruct.IsValid)
 					ValidationLog.Error(scope $"Device.CreateBindGroup: entry [{entryIndex}] expects an acceleration structure but it is null");
 			default:
 			}
 			entryIndex++;
 		}
 
-		return TrackCreated(mInner.CreateBindGroup(desc), mBindGroups);
+		return TrackHandle(mInner.CreateBindGroup(desc), mBindGroups, desc.Label);
 	}
 
-	public Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc)
+	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
 	{
 		if (Destroyed("CreatePipelineLayout"))
 			return .Err;
-		return TrackCreated(mInner.CreatePipelineLayout(desc), mPipelineLayouts);
+		return TrackHandle(mInner.CreatePipelineLayout(desc), mPipelineLayouts, desc.Label);
 	}
 
-	public Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc)
+	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
 		if (Destroyed("CreatePipelineCache"))
 			return .Err;
-		return TrackCreated(mInner.CreatePipelineCache(desc), mPipelineCaches);
+		return TrackHandle(mInner.CreatePipelineCache(desc), mPipelineCaches, desc.Label);
 	}
 
-	public Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc)
+	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
 	{
 		if (Destroyed("CreateRenderPipeline"))
 			return .Err;
-		if (desc.Layout == null)
+		if (!desc.Layout.IsValid)
 		{
 			ValidationLog.Error("Device.CreateRenderPipeline: layout is null");
 			return .Err;
 		}
-		if (desc.Vertex.Shader.Module == null)
+		if (!desc.Vertex.Shader.Module.IsValid)
 		{
 			ValidationLog.Error("Device.CreateRenderPipeline: the vertex shader module is null");
 			return .Err;
 		}
-		if (desc.Vertex.Shader.ResolvedEntryPoint.IsEmpty || (desc.Fragment.HasValue
-			&& (desc.Fragment.Value.Shader.Module != null) && desc.Fragment.Value.Shader.ResolvedEntryPoint.IsEmpty))
+		if (desc.Vertex.Shader.ResolvedEntryPoint(mInner).IsEmpty || (desc.Fragment.HasValue
+			&& desc.Fragment.Value.Shader.Module.IsValid && desc.Fragment.Value.Shader.ResolvedEntryPoint(mInner).IsEmpty))
 		{
 			ValidationLog.Error("Device.CreateRenderPipeline: a stage names no entry point and its module declares none");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateRenderPipeline(desc), mRenderPipelines);
+		return TrackHandle(mInner.CreateRenderPipeline(desc), mRenderPipelines, desc.Label);
 	}
 
-	public Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc)
+	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		if (Destroyed("CreateComputePipeline"))
 			return .Err;
-		if (desc.Layout == null)
+		if (!desc.Layout.IsValid)
 		{
 			ValidationLog.Error("Device.CreateComputePipeline: layout is null");
 			return .Err;
 		}
-		if (desc.Compute.Module == null)
+		if (!desc.Compute.Module.IsValid)
 		{
 			ValidationLog.Error("Device.CreateComputePipeline: the compute shader module is null");
 			return .Err;
 		}
-		if (desc.Compute.ResolvedEntryPoint.IsEmpty)
+		if (desc.Compute.ResolvedEntryPoint(mInner).IsEmpty)
 		{
 			ValidationLog.Error("Device.CreateComputePipeline: the stage names no entry point and its module declares none");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateComputePipeline(desc), mComputePipelines);
+		return TrackHandle(mInner.CreateComputePipeline(desc), mComputePipelines, desc.Label);
 	}
 
-	public Result<IQuerySet> CreateQuerySet(QuerySetDesc desc)
+	public Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc)
 	{
 		if (Destroyed("CreateQuerySet"))
 			return .Err;
@@ -441,7 +516,7 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.CreateQuerySet: count is zero");
 			return .Err;
 		}
-		return TrackCreated(mInner.CreateQuerySet(desc), mQuerySets);
+		return TrackHandle(mInner.CreateQuerySet(desc), mQuerySets, desc.Label);
 	}
 
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
@@ -450,7 +525,7 @@ class ValidatedDevice : IDevice
 			return .Err;
 		if (mInner.CreateCommandPool(queueType) case .Ok(let inner))
 		{
-			let wrapper = new ValidatedCommandPool(inner);
+			let wrapper = new ValidatedCommandPool(inner, mInner);
 			mPools.Add(wrapper);
 			mCommandPools.Add(wrapper);
 			return .Ok(wrapper);
@@ -534,53 +609,77 @@ class ValidatedDevice : IDevice
 		mInner.DestroySampler(ref x);
 		x = .Invalid;
 	}
-	public void DestroyShaderModule(ref IShaderModule x)
+	public void DestroyShaderModule(ref ShaderModuleHandle x)
 	{
-		if (Untrack(mShaderModules, x, "DestroyShaderModule"))
-			mInner.DestroyShaderModule(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mShaderModules.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyShaderModule: stale or foreign shader module handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyShaderModule(ref x);
+		x = .Invalid;
 	}
-	public void DestroyBindGroupLayout(ref IBindGroupLayout x)
+	public void DestroyBindGroupLayout(ref BindGroupLayoutHandle x)
 	{
-		if (Untrack(mBindGroupLayouts, x, "DestroyBindGroupLayout"))
-			mInner.DestroyBindGroupLayout(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mBindGroupLayouts.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyBindGroupLayout: stale or foreign bind group layout handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyBindGroupLayout(ref x);
+		x = .Invalid;
 	}
-	public void DestroyBindGroup(ref IBindGroup x)
+	public void DestroyBindGroup(ref BindGroupHandle x)
 	{
-		if (Untrack(mBindGroups, x, "DestroyBindGroup"))
-			mInner.DestroyBindGroup(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mBindGroups.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyBindGroup: stale or foreign bind group handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyBindGroup(ref x);
+		x = .Invalid;
 	}
-	public void DestroyPipelineLayout(ref IPipelineLayout x)
+	public void DestroyPipelineLayout(ref PipelineLayoutHandle x)
 	{
-		if (Untrack(mPipelineLayouts, x, "DestroyPipelineLayout"))
-			mInner.DestroyPipelineLayout(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mPipelineLayouts.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyPipelineLayout: stale or foreign pipeline layout handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyPipelineLayout(ref x);
+		x = .Invalid;
 	}
-	public void DestroyPipelineCache(ref IPipelineCache x)
+	public void DestroyPipelineCache(ref PipelineCacheHandle x)
 	{
-		if (Untrack(mPipelineCaches, x, "DestroyPipelineCache"))
-			mInner.DestroyPipelineCache(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mPipelineCaches.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyPipelineCache: stale or foreign pipeline cache handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyPipelineCache(ref x);
+		x = .Invalid;
 	}
-	public void DestroyRenderPipeline(ref IRenderPipeline x)
+	public void DestroyRenderPipeline(ref RenderPipelineHandle x)
 	{
-		if (Untrack(mRenderPipelines, x, "DestroyRenderPipeline"))
-			mInner.DestroyRenderPipeline(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mRenderPipelines.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyRenderPipeline: stale or foreign render pipeline handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyRenderPipeline(ref x);
+		x = .Invalid;
 	}
-	public void DestroyComputePipeline(ref IComputePipeline x)
+	public void DestroyComputePipeline(ref ComputePipelineHandle x)
 	{
-		if (Untrack(mComputePipelines, x, "DestroyComputePipeline"))
-			mInner.DestroyComputePipeline(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mComputePipelines.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyComputePipeline: stale or foreign compute pipeline handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyComputePipeline(ref x);
+		x = .Invalid;
 	}
-	public void DestroyQuerySet(ref IQuerySet x)
+	public void DestroyQuerySet(ref QuerySetHandle x)
 	{
-		if (Untrack(mQuerySets, x, "DestroyQuerySet"))
-			mInner.DestroyQuerySet(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mQuerySets.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyQuerySet: stale or foreign query set handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyQuerySet(ref x);
+		x = .Invalid;
 	}
 	public void DestroySurface(ref ISurface x) => mInner.DestroySurface(ref x);
 
@@ -640,49 +739,58 @@ class ValidatedDevice : IDevice
 
 	// ---- extensions ----
 
-	public Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc)
+	public Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc)
 	{
 		if (Destroyed("CreateMeshPipeline"))
 			return .Err;
-		return TrackCreated(mInner.CreateMeshPipeline(desc), mMeshPipelines);
+		return TrackHandle(mInner.CreateMeshPipeline(desc), mMeshPipelines, desc.Label);
 	}
 
-	public void DestroyMeshPipeline(ref IMeshPipeline x)
+	public void DestroyMeshPipeline(ref MeshPipelineHandle x)
 	{
-		if (Untrack(mMeshPipelines, x, "DestroyMeshPipeline"))
-			mInner.DestroyMeshPipeline(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mMeshPipelines.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyMeshPipeline: stale or foreign mesh pipeline handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyMeshPipeline(ref x);
+		x = .Invalid;
 	}
 
-	public Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc)
+	public Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc)
 	{
 		if (Destroyed("CreateAccelStruct"))
 			return .Err;
-		return TrackCreated(mInner.CreateAccelStruct(desc), mAccelStructs);
+		return TrackHandle(mInner.CreateAccelStruct(desc), mAccelStructs, desc.Label);
 	}
 
-	public void DestroyAccelStruct(ref IAccelStruct x)
+	public void DestroyAccelStruct(ref AccelStructHandle x)
 	{
-		if (Untrack(mAccelStructs, x, "DestroyAccelStruct"))
-			mInner.DestroyAccelStruct(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mAccelStructs.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyAccelStruct: stale or foreign acceleration structure handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyAccelStruct(ref x);
+		x = .Invalid;
 	}
 
-	public Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
+	public Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
 	{
 		if (Destroyed("CreateRayTracingPipeline"))
 			return .Err;
-		return TrackCreated(mInner.CreateRayTracingPipeline(desc), mRayTracingPipelines);
+		return TrackHandle(mInner.CreateRayTracingPipeline(desc), mRayTracingPipelines, desc.Label);
 	}
 
-	public void DestroyRayTracingPipeline(ref IRayTracingPipeline x)
+	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle x)
 	{
-		if (Untrack(mRayTracingPipelines, x, "DestroyRayTracingPipeline"))
-			mInner.DestroyRayTracingPipeline(ref x);
-		x = null;
+		if (!x.IsValid)
+			return;
+		if (!mRayTracingPipelines.Remove(x))
+			ValidationLog.Error(scope $"Device.DestroyRayTracingPipeline: stale or foreign ray tracing pipeline handle (slot {x.Index}, count {x.Count})");
+		mInner.DestroyRayTracingPipeline(ref x);
+		x = .Invalid;
 	}
 
-	public Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline, uint32 firstGroup,
+	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup,
 		uint32 groupCount, Span<uint8> outData)
 		=> mInner.GetShaderGroupHandles(pipeline, firstGroup, groupCount, outData);
 
@@ -701,7 +809,7 @@ class ValidatedDevice : IDevice
 			ValidationLog.Error("Device.Destroy: already destroyed");
 			return;
 		}
-		for (let handles in ITrackedHandles[4](mBuffers, mTextures, mTextureViews, mSamplers))
+		for (let handles in mHandleKinds)
 		{
 			if (handles.Count == 0)
 				continue;
@@ -724,7 +832,7 @@ class ValidatedDevice : IDevice
 
 	public int LiveCount(StringView kind)
 	{
-		for (let handles in ITrackedHandles[4](mBuffers, mTextures, mTextureViews, mSamplers))
+		for (let handles in mHandleKinds)
 		{
 			if (handles.Name == kind)
 				return handles.Count;
@@ -749,6 +857,13 @@ class ValidatedDevice : IDevice
 		default:
 			return false;
 		}
+	}
+
+	private Result<Handle<TTag>> TrackHandle<TTag>(Result<Handle<TTag>> result, TrackedHandles<TTag> tracked, StringView label)
+	{
+		if (result case .Ok(let handle))
+			tracked.Add(handle, label);
+		return result;
 	}
 
 	private Result<T> TrackCreated<T>(Result<T> result, TrackedResources tracker,

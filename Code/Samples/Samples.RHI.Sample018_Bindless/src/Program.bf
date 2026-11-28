@@ -18,17 +18,17 @@ class BindlessSample : SampleApp
 	/// An unbounded array, which is what the backend turns into its bindless capacity.
 	private const uint32 cUnboundedCount = 0xFFFFFFFF;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private TextureHandle[cTextureCount] mTextures = .(.Invalid, .Invalid, .Invalid, .Invalid);
 	private TextureViewHandle[cTextureCount] mTextureViews = .(.Invalid, .Invalid, .Invalid, .Invalid);
 	private SamplerHandle mSampler = .Invalid;
-	private IBindGroupLayout mBindlessLayout = null;
-	private IBindGroup mBindlessBindGroup = null;
-	private IBindGroupLayout mSamplerLayout = null;
-	private IBindGroup mSamplerBindGroup = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mBindlessLayout = .Invalid;
+	private BindGroupHandle mBindlessBindGroup = .Invalid;
+	private BindGroupLayoutHandle mSamplerLayout = .Invalid;
+	private BindGroupHandle mSamplerBindGroup = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -213,7 +213,7 @@ class BindlessSample : SampleApp
 			updates[(int)i].ArrayIndex = i;
 			updates[(int)i].TextureView = mTextureViews[i];
 		}
-		mBindlessBindGroup.UpdateBindless(updates);
+		mDevice.UpdateBindless(mBindlessBindGroup, updates);
 
 		// The sampler is an ORDINARY binding in its own group: it is shared by every
 		// texture, so there is nothing bindless about it.
@@ -239,7 +239,7 @@ class BindlessSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[2](mBindlessLayout, mSamplerLayout);
+		var layouts = BindGroupLayoutHandle[2](mBindlessLayout, mSamplerLayout);
 		var pushConstants = PushConstantRange[1](
 			.() { Stages = .Vertex | .Fragment, Offset = 0, Size = 16 });
 		var pipelineLayoutDesc = PipelineLayoutDesc();
@@ -334,20 +334,20 @@ class BindlessSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mSamplerBindGroup != null) mDevice.DestroyBindGroup(ref mSamplerBindGroup);
-		if (mBindlessBindGroup != null) mDevice.DestroyBindGroup(ref mBindlessBindGroup);
-		if (mSamplerLayout != null) mDevice.DestroyBindGroupLayout(ref mSamplerLayout);
-		if (mBindlessLayout != null) mDevice.DestroyBindGroupLayout(ref mBindlessLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mSamplerBindGroup.IsValid) mDevice.DestroyBindGroup(ref mSamplerBindGroup);
+		if (mBindlessBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindlessBindGroup);
+		if (mSamplerLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mSamplerLayout);
+		if (mBindlessLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindlessLayout);
 		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		for (uint32 i < cTextureCount)
 		{
 			if (mTextureViews[i].IsValid) mDevice.DestroyTextureView(ref mTextureViews[i]);
 			if (mTextures[i].IsValid) mDevice.DestroyTexture(ref mTextures[i]);
 		}
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 

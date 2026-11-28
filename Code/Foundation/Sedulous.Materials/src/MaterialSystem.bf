@@ -23,7 +23,7 @@ class MaterialSystem : IMaterialInstanceSink
 
 	private struct RetiredBindGroup
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public uint32 FramesLeft;
 	}
 
@@ -42,7 +42,7 @@ class MaterialSystem : IMaterialInstanceSink
 	private TextureHandle mWhiteCubeTexture;
 	private TextureViewHandle mWhiteCubeView;
 
-	private Dictionary<uint64, IBindGroupLayout> mLayoutCache = new .() ~ delete _;
+	private Dictionary<uint64, BindGroupLayoutHandle> mLayoutCache = new .() ~ delete _;
 	private Dictionary<uint64, SamplerHandle> mSamplerCache = new .() ~ delete _;
 	private Dictionary<MaterialInstance, BufferHandle> mUniformBuffers = new .() ~ delete _;
 	/// Each instance's effect group buffers, by group index (null for a group without uniforms).
@@ -50,7 +50,7 @@ class MaterialSystem : IMaterialInstanceSink
 	/// The binding the first effect group's buffer takes in the material's set (b1:
 	/// ShaderProperties.cEffectRegister).
 	private const uint32 cFirstEffectBinding = 1;
-	private Dictionary<MaterialInstance, IBindGroup> mBindGroups = new .() ~ delete _;
+	private Dictionary<MaterialInstance, BindGroupHandle> mBindGroups = new .() ~ delete _;
 	private List<RetiredBindGroup> mRetiredBindGroups = new .() ~ delete _;
 
 	public ~this()
@@ -107,7 +107,7 @@ class MaterialSystem : IMaterialInstanceSink
 
 	/// The layout inferred from the material's properties, cached by content so two
 	/// materials with the same property shape share one.
-	public IBindGroupLayout GetOrCreateLayout(Material material)
+	public BindGroupLayoutHandle GetOrCreateLayout(Material material)
 	{
 		let hash = ComputeLayoutHash(material);
 		if (mLayoutCache.TryGetValue(hash, let cached))
@@ -162,12 +162,12 @@ class MaterialSystem : IMaterialInstanceSink
 		// A material declaring nothing at all has no layout to make, which is not a
 		// failure: it simply binds nothing.
 		if (entries.IsEmpty)
-			return null;
+			return .Invalid;
 
 		var desc = BindGroupLayoutDesc();
 		desc.Entries = entries;
 		if (!(mDevice.CreateBindGroupLayout(desc) case .Ok(let layout)))
-			return null;
+			return .Invalid;
 
 		mLayoutCache[hash] = layout;
 		return layout;
@@ -176,22 +176,22 @@ class MaterialSystem : IMaterialInstanceSink
 	/// Rebuilds whatever is dirty and hands back the instance's bind group, ready to bind.
 	///
 	/// `layout` lets a renderer impose its own; without one the inferred layout is used.
-	public IBindGroup PrepareInstance(MaterialInstance instance, IBindGroupLayout layout = null)
+	public BindGroupHandle PrepareInstance(MaterialInstance instance, BindGroupLayoutHandle layout = .Invalid)
 	{
 		let material = instance.Material;
 		if (material == null)
-			return null;
+			return .Invalid;
 
 		instance.SetSink(this);
 
-		let bindGroupLayout = (layout != null) ? layout : GetOrCreateLayout(material);
-		if (bindGroupLayout == null)
-			return null;
+		let bindGroupLayout = (layout.IsValid) ? layout : GetOrCreateLayout(material);
+		if (!bindGroupLayout.IsValid)
+			return .Invalid;
 
 		if (instance.IsUniformDirty && HasUniformBuffers(material))
 		{
 			if (!UpdateUniformBuffer(instance))
-				return null;
+				return .Invalid;
 			instance.ClearUniformDirty();
 		}
 
@@ -200,20 +200,20 @@ class MaterialSystem : IMaterialInstanceSink
 		if (instance.IsBindGroupDirty)
 		{
 			if (!UpdateBindGroup(instance, bindGroupLayout))
-				return null;
+				return .Invalid;
 			instance.ClearBindGroupDirty();
 		}
 
 		if (mBindGroups.TryGetValue(instance, let group))
 			return group;
-		return null;
+		return .Invalid;
 	}
 
-	public IBindGroup GetBindGroup(MaterialInstance instance)
+	public BindGroupHandle GetBindGroup(MaterialInstance instance)
 	{
 		if (mBindGroups.TryGetValue(instance, let group))
 			return group;
-		return null;
+		return .Invalid;
 	}
 
 	/// Frees retired bind groups once the frame ring has cycled past them. Called once a
@@ -302,12 +302,12 @@ class MaterialSystem : IMaterialInstanceSink
 		return buffer;
 	}
 
-	public IBindGroup DetachBindGroup(MaterialInstance instance)
+	public BindGroupHandle DetachBindGroup(MaterialInstance instance)
 	{
 		if (instance == null)
-			return null;
+			return .Invalid;
 		if (!mBindGroups.TryGetValue(instance, let group))
-			return null;
+			return .Invalid;
 
 		mBindGroups.Remove(instance);
 		return group;
@@ -517,7 +517,7 @@ class MaterialSystem : IMaterialInstanceSink
 		return true;
 	}
 
-	private bool UpdateBindGroup(MaterialInstance instance, IBindGroupLayout layout)
+	private bool UpdateBindGroup(MaterialInstance instance, BindGroupLayoutHandle layout)
 	{
 		let material = instance.Material;
 		let entries = scope List<BindGroupEntry>();

@@ -9,7 +9,7 @@ namespace Sedulous.RHI;
 /// has no mesh shaders, rather than by making a call that quietly does nothing.
 interface IMeshShaderPassExt
 {
-	void SetMeshPipeline(IMeshPipeline pipeline);
+	void SetMeshPipeline(MeshPipelineHandle pipeline);
 
 	/// Dispatches a grid of mesh WORKGROUPS. The analogue of a draw, except the shader
 	/// produces the primitives.

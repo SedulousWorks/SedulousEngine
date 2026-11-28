@@ -16,8 +16,8 @@ class ViewportBed
 {
 	public NullShell Shell;
 	public GraphicsDevice Device;
-	public IShaderModule Vs;
-	public IShaderModule Fs;
+	public ShaderModuleHandle Vs;
+	public ShaderModuleHandle Fs;
 	public RenderWindow Main;
 	public GuiHost Host;
 	public SceneRoot Root;
@@ -66,7 +66,7 @@ class ViewportBed
 	}
 
 	/// A module of four dummy bytes (the Null backend compiles nothing), the caller destroys.
-	public static IShaderModule MakeModule(IDevice device)
+	public static ShaderModuleHandle MakeModule(IDevice device)
 	{
 		uint8[4] code = .(0, 0, 0, 0);
 		var desc = ShaderModuleDesc();
@@ -74,7 +74,7 @@ class ViewportBed
 		desc.EntryPoint = "main";
 		if (device.CreateShaderModule(desc) case .Ok(let module))
 			return module;
-		return null;
+		return .Invalid;
 	}
 
 	/// One frame of the windows: the host's update, then each rendered, then the device's turn.

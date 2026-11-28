@@ -107,11 +107,11 @@ class EncoderValidationTests
 		let fixture = scope ValidationFixture();
 		let pass = fixture.BeginPass(var pool, var encoder);
 
-		pass.SetPipeline(null);
+		pass.SetPipeline(.Invalid);
 		Test.Assert(fixture.Messages.HasError("SetPipeline: pipeline is null"));
 
 		fixture.Messages.Clear();
-		pass.SetBindGroup(0, null);
+		pass.SetBindGroup(0, .Invalid);
 		Test.Assert(fixture.Messages.HasError("SetBindGroup: group is null"));
 
 		fixture.Messages.Clear();
@@ -123,11 +123,11 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasError("SetIndexBuffer: buffer is null"));
 
 		fixture.Messages.Clear();
-		pass.WriteTimestamp(null, 0);
+		pass.WriteTimestamp(.Invalid, 0);
 		Test.Assert(fixture.Messages.HasError("WriteTimestamp: querySet is null"));
 
 		fixture.Messages.Clear();
-		pass.BeginOcclusionQuery(null, 0);
+		pass.BeginOcclusionQuery(.Invalid, 0);
 		Test.Assert(fixture.Messages.HasError("BeginOcclusionQuery: querySet is null"));
 	}
 
@@ -276,7 +276,7 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasError("ResolveTexture: src or dst is null"));
 
 		fixture.Messages.Clear();
-		encoder.ResolveQuerySet(null, 0, 1, buffer, 0);
+		encoder.ResolveQuerySet(.Invalid, 0, 1, buffer, 0);
 		Test.Assert(fixture.Messages.HasError("ResolveQuerySet: querySet is null"));
 	}
 
@@ -290,7 +290,7 @@ class EncoderValidationTests
 		let compute = encoder.BeginComputePass();
 		fixture.Messages.Clear();
 
-		compute.SetPipeline(null);
+		compute.SetPipeline(.Invalid);
 		Test.Assert(fixture.Messages.HasError("SetPipeline: pipeline is null"));
 
 		fixture.Messages.Clear();
@@ -457,7 +457,7 @@ class EncoderValidationTests
 		Test.Assert(fixture.Messages.HasError("a compute pass is open"));
 
 		fixture.Messages.Clear();
-		encoder.WriteTimestamp(null, 0);
+		encoder.WriteTimestamp(.Invalid, 0);
 		Test.Assert(fixture.Messages.HasError("a compute pass is open"),
 			"the state is checked before the argument");
 

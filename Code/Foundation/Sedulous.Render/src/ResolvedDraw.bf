@@ -12,18 +12,18 @@ namespace Sedulous.Render;
 /// to: the view per frame, the object per draw, then the material, then the light lists.
 struct ResolvedDraw
 {
-	public IRenderPipeline Pso = null;
+	public RenderPipelineHandle Pso = .Invalid;
 
-	public IBindGroup ViewSet = null;
+	public BindGroupHandle ViewSet = .Invalid;
 	public uint32 ViewOffset = 0;
 	public bool ViewDynamic = false;
 
-	public IBindGroup DrawSet = null;
+	public BindGroupHandle DrawSet = .Invalid;
 	public uint32 DrawOffset = 0;
 	public bool DrawDynamic = false;
 
-	public IBindGroup MaterialSet = null;
-	public IBindGroup ClusterSet = null;
+	public BindGroupHandle MaterialSet = .Invalid;
+	public BindGroupHandle ClusterSet = .Invalid;
 	/// A built in depth like program's cut-out (GpuCutoutPush), pushed when nought or above.
 	public float AlphaThreshold = -1.0f;
 

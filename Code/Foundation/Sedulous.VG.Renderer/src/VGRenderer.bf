@@ -57,51 +57,51 @@ class VGRenderer
 
 	// Borrowed: the shader system owns these and outlives the renderer. Kept so a blend
 	// variant can be built lazily on first use.
-	private IShaderModule mVertexModule;
-	private IShaderModule mFragmentModule;
-	private IShaderModule mDistanceFieldModule;
-	private IShaderModule mGradRadialModule;
-	private IShaderModule mGradConicModule;
-	private IShaderModule mBoxShadowModule;
+	private ShaderModuleHandle mVertexModule;
+	private ShaderModuleHandle mFragmentModule;
+	private ShaderModuleHandle mDistanceFieldModule;
+	private ShaderModuleHandle mGradRadialModule;
+	private ShaderModuleHandle mGradConicModule;
+	private ShaderModuleHandle mBoxShadowModule;
 	/// Analytic boxes (VGDrawMode.Box): a vertex shader of their own as well.
-	private IShaderModule mBoxVertexModule;
-	private IShaderModule mBoxFragmentModule;
+	private ShaderModuleHandle mBoxVertexModule;
+	private ShaderModuleHandle mBoxFragmentModule;
 	/// Layer composites (VGDrawMode.Layer).
-	private IShaderModule mLayerFragmentModule;
+	private ShaderModuleHandle mLayerFragmentModule;
 
-	private IBindGroupLayout mBindGroupLayout;
-	private IPipelineLayout mPipelineLayout;
+	private BindGroupLayoutHandle mBindGroupLayout;
+	private PipelineLayoutHandle mPipelineLayout;
 
-	private IRenderPipeline mPipeline;
-	private IRenderPipeline mDistanceFieldPipeline;
-	private IRenderPipeline mGradRadialPipeline;
-	private IRenderPipeline mGradConicPipeline;
+	private RenderPipelineHandle mPipeline;
+	private RenderPipelineHandle mDistanceFieldPipeline;
+	private RenderPipelineHandle mGradRadialPipeline;
+	private RenderPipelineHandle mGradConicPipeline;
 	/// Nullable: a host that never supplies the shadow shader draws no box shadows at all,
 	/// rather than drawing the quadrant quads as flat colour.
-	private IRenderPipeline mBoxShadowPipeline;
+	private RenderPipelineHandle mBoxShadowPipeline;
 	/// Nullable likewise: box vertices are not VG vertices, so no other pipeline can draw them.
-	private IRenderPipeline mBoxPipeline;
+	private RenderPipelineHandle mBoxPipeline;
 	/// Nullable likewise: a layer target holds premultiplied colour, which the default shader
 	/// would multiply again.
-	private IRenderPipeline mLayerPipeline;
+	private RenderPipelineHandle mLayerPipeline;
 	/// The layer blur (vg_blur), nullable: without it a blurred layer composites sharp.
-	private IRenderPipeline mBlurPipeline;
-	private IRenderPipeline mStencilWriteNonZero;
-	private IRenderPipeline mStencilWriteEvenOdd;
-	private IRenderPipeline mCoverPipeline;
-	private IRenderPipeline mCoverGradRadialPipeline;
-	private IRenderPipeline mCoverGradConicPipeline;
-	private IRenderPipeline mClippedWriteNonZero;
-	private IRenderPipeline mClippedWriteEvenOdd;
-	private IRenderPipeline mClipApplyPipeline;
-	private IRenderPipeline mClipClearPipeline;
+	private RenderPipelineHandle mBlurPipeline;
+	private RenderPipelineHandle mStencilWriteNonZero;
+	private RenderPipelineHandle mStencilWriteEvenOdd;
+	private RenderPipelineHandle mCoverPipeline;
+	private RenderPipelineHandle mCoverGradRadialPipeline;
+	private RenderPipelineHandle mCoverGradConicPipeline;
+	private RenderPipelineHandle mClippedWriteNonZero;
+	private RenderPipelineHandle mClippedWriteEvenOdd;
+	private RenderPipelineHandle mClipApplyPipeline;
+	private RenderPipelineHandle mClipClearPipeline;
 
 	/// Indexed by blend mode minus one, then by kind: the Normal variants are the eagerly
 	/// built pipelines above.
-	private IRenderPipeline[cBlendVariantCount][PipelineKind.Count] mBlendPipelines;
+	private RenderPipelineHandle[cBlendVariantCount][PipelineKind.Count] mBlendPipelines;
 	/// Indexed by blend mode, then by kind. Normal IS a variant here, because clipping
 	/// changes the stencil state whatever the blend is.
-	private IRenderPipeline[cClippedBlendCount][PipelineKind.Count] mClippedPipelines;
+	private RenderPipelineHandle[cClippedBlendCount][PipelineKind.Count] mClippedPipelines;
 
 	/// Clamp, for images and padded gradients alike. Repeat would bleed the opposite edge
 	/// into the bilinear taps at zero and one.
@@ -144,7 +144,7 @@ class VGRenderer
 
 	/// Whether Initialize was given a stencil capable target. A host gates the context's
 	/// stencil fills on this.
-	public bool StencilFillsSupported => mCoverPipeline != null;
+	public bool StencilFillsSupported => mCoverPipeline.IsValid;
 
 	public int CachedTextureCount => mTextureCache.Count;
 	public int RetiredTextureCount => mRetiredTextures.Count;
@@ -182,13 +182,13 @@ class VGRenderer
 	/// The optional modules each unlock a pipeline family. Passing none of them leaves a
 	/// renderer that draws ordinary geometry and silently SKIPS the commands it has no
 	/// pipeline for, which is what keeps a stale batch from drawing winding fans as colour.
-	public Result<void, ErrorCode> Initialize(IDevice device, IShaderModule vertexShader,
-		IShaderModule fragmentShader, TextureFormat targetFormat, int32 frameCount,
-		IShaderModule distanceFieldFragmentShader = null, IShaderModule gradRadialFragmentShader = null,
-		IShaderModule gradConicFragmentShader = null, VGTargetConfig targetConfig = .(),
-		IShaderModule boxShadowFragmentShader = null, IShaderModule boxVertexShader = null,
-		IShaderModule boxFragmentShader = null, IShaderModule layerFragmentShader = null,
-		IShaderModule blurVertexShader = null, IShaderModule blurFragmentShader = null)
+	public Result<void, ErrorCode> Initialize(IDevice device, ShaderModuleHandle vertexShader,
+		ShaderModuleHandle fragmentShader, TextureFormat targetFormat, int32 frameCount,
+		ShaderModuleHandle distanceFieldFragmentShader = .Invalid, ShaderModuleHandle gradRadialFragmentShader = .Invalid,
+		ShaderModuleHandle gradConicFragmentShader = .Invalid, VGTargetConfig targetConfig = .(),
+		ShaderModuleHandle boxShadowFragmentShader = .Invalid, ShaderModuleHandle boxVertexShader = .Invalid,
+		ShaderModuleHandle boxFragmentShader = .Invalid, ShaderModuleHandle layerFragmentShader = .Invalid,
+		ShaderModuleHandle blurVertexShader = .Invalid, ShaderModuleHandle blurFragmentShader = .Invalid)
 	{
 		mDevice = device;
 		mQueue = device.GetQueue(.Graphics, 0);
@@ -214,46 +214,46 @@ class VGRenderer
 		if (!(CreatePipeline(vertexShader, fragmentShader, .None) case .Ok(out mPipeline)))
 			return .Err(.Unknown);
 
-		if (distanceFieldFragmentShader != null)
+		if (distanceFieldFragmentShader.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, distanceFieldFragmentShader, .None)
 				case .Ok(out mDistanceFieldPipeline)))
 				return .Err(.Unknown);
 		}
-		if (gradRadialFragmentShader != null)
+		if (gradRadialFragmentShader.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, gradRadialFragmentShader, .None)
 				case .Ok(out mGradRadialPipeline)))
 				return .Err(.Unknown);
 		}
-		if (gradConicFragmentShader != null)
+		if (gradConicFragmentShader.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, gradConicFragmentShader, .None)
 				case .Ok(out mGradConicPipeline)))
 				return .Err(.Unknown);
 		}
 		// The box shadow family, for the UI's blurred rounded rects. Direct fills only.
-		if (boxShadowFragmentShader != null)
+		if (boxShadowFragmentShader.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, boxShadowFragmentShader, .None)
 				case .Ok(out mBoxShadowPipeline)))
 				return .Err(.Unknown);
 		}
 		// The analytic box family (VGContext.DrawBox): its own vertex layout and shaders.
-		if ((boxVertexShader != null) && (boxFragmentShader != null))
+		if ((boxVertexShader.IsValid) && (boxFragmentShader.IsValid))
 		{
 			if (!(CreatePipeline(boxVertexShader, boxFragmentShader, .None, .Normal, false, true)
 				case .Ok(out mBoxPipeline)))
 				return .Err(.Unknown);
 		}
 		// The layer composite (VGContext.PushLayer): samples a premultiplied target.
-		if (layerFragmentShader != null)
+		if (layerFragmentShader.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, layerFragmentShader, .None) case .Ok(out mLayerPipeline)))
 				return .Err(.Unknown);
 		}
 		// The layer blur (a layer's Blur): one axis of a Gaussian over its target.
-		if ((blurVertexShader != null) && (blurFragmentShader != null))
+		if ((blurVertexShader.IsValid) && (blurFragmentShader.IsValid))
 		{
 			if (!(CreateBlurPipeline(blurVertexShader, blurFragmentShader) case .Ok(out mBlurPipeline)))
 				return .Err(.Unknown);
@@ -278,8 +278,8 @@ class VGRenderer
 		return .Ok;
 	}
 
-	private Result<void, ErrorCode> CreateStencilPipelines(IShaderModule vertexShader,
-		IShaderModule fragmentShader, IShaderModule gradRadial, IShaderModule gradConic)
+	private Result<void, ErrorCode> CreateStencilPipelines(ShaderModuleHandle vertexShader,
+		ShaderModuleHandle fragmentShader, ShaderModuleHandle gradRadial, ShaderModuleHandle gradConic)
 	{
 		if (!(CreatePipeline(vertexShader, fragmentShader, .WriteNonZero)
 			case .Ok(out mStencilWriteNonZero)))
@@ -292,13 +292,13 @@ class VGRenderer
 
 		// A cover per fragment variant, so a gradient fill covers with its own exact per
 		// pixel shader rather than an approximation.
-		if (gradRadial != null)
+		if (gradRadial.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, gradRadial, .Cover)
 				case .Ok(out mCoverGradRadialPipeline)))
 				return .Err(.Unknown);
 		}
-		if (gradConic != null)
+		if (gradConic.IsValid)
 		{
 			if (!(CreatePipeline(vertexShader, gradConic, .Cover)
 				case .Ok(out mCoverGradConicPipeline)))
@@ -433,8 +433,8 @@ class VGRenderer
 			layer.TargetHeight = RoundUpToBucket(layer.Height);
 			// A blur, in place or a backdrop's copy, takes two more slots, across then down;
 			// without its pipeline, none.
-			layer.Blur = (mBlurPipeline != null) ? source.Blur : 0.0f;
-			layer.BackdropBlur = (mBlurPipeline != null) ? source.BackdropBlur : 0.0f;
+			layer.Blur = (mBlurPipeline.IsValid) ? source.Blur : 0.0f;
+			layer.BackdropBlur = (mBlurPipeline.IsValid) ? source.BackdropBlur : 0.0f;
 			let blurs = (layer.Blur > 0.0f) || (layer.BackdropBlur > 0.0f);
 			let slots = blurs ? 3u : 1u;
 			let slotsRemaining = (nextUniformSlot + slots) <= (uint32)cMaxUniformSlots;
@@ -656,7 +656,7 @@ class VGRenderer
 	public void RenderLayers(ICommandEncoder encoder, int32 frameIndex, VGRenderSlice slice)
 	{
 		mLastLayerStats = .();
-		if (!slice.IsValid || (slice.LayerCount == 0) || (mLayerPipeline == null))
+		if (!slice.IsValid || (slice.LayerCount == 0) || (!mLayerPipeline.IsValid))
 			return;
 
 		// A parent draws its children's composites, so the deepest layers go first.
@@ -748,7 +748,7 @@ class VGRenderer
 		// The vertex buffer sits at the slice's boxes.
 		var boxesBound = false;
 
-		if (mCoverPipeline != null)
+		if (mCoverPipeline.IsValid)
 		{
 			renderPass.SetStencilReference(0);
 			currentStencilRef = 0;
@@ -763,13 +763,13 @@ class VGRenderer
 
 			// A layer's composite samples the target RenderLayers drew it into; none, no draw. A
 			// Layer mode draw with no layer samples its own texture (a premultiplied image).
-			IBindGroup compositeGroup = null;
+			BindGroupHandle compositeGroup = .Invalid;
 			if ((command.DrawMode == .Layer) && (command.CompositeLayer >= 0))
 			{
 				let known = (command.CompositeLayer >= 0) && (command.CompositeLayer < mLayers.Count);
 				let target = !known ? -1
 					: (command.Backdrop ? mLayers[command.CompositeLayer].BackdropTarget : mLayers[command.CompositeLayer].Target);
-				if ((target < 0) || (mLayerTargets[target].BindGroup == null))
+				if ((target < 0) || (!mLayerTargets[target].BindGroup.IsValid))
 				{
 					stats.Skipped++;
 					continue;
@@ -781,7 +781,7 @@ class VGRenderer
 			// should not emit one without stencil support, but a stale batch must not draw
 			// its winding fans as visible colour.
 			let pipeline = PipelineFor(command);
-			if (pipeline == null)
+			if (!pipeline.IsValid)
 			{
 				stats.Skipped++;
 				continue;
@@ -795,7 +795,7 @@ class VGRenderer
 				currentTextureIndex = -2;
 			}
 
-			if ((mCoverPipeline != null) || (mClipApplyPipeline != null))
+			if ((mCoverPipeline.IsValid) || (mClipApplyPipeline.IsValid))
 			{
 				// The clip bit whenever the mask is involved: a clipped draw tests against
 				// it, and the apply replaces with it. Zero otherwise, which is what an
@@ -810,7 +810,7 @@ class VGRenderer
 				}
 			}
 
-			if (compositeGroup != null)
+			if (compositeGroup.IsValid)
 			{
 				renderPass.SetBindGroup(0, compositeGroup, dynamicOffsets);
 				// The next texture draw binds its own again.
@@ -818,8 +818,8 @@ class VGRenderer
 			}
 			else if ((command.TextureIndex != currentTextureIndex) || (command.GradientSpread != currentSpread))
 			{
-				if (let bindGroup = GetBindGroupForTexture(command.TextureIndex, frameIndex,
-					command.GradientSpread))
+				let bindGroup = GetBindGroupForTexture(command.TextureIndex, frameIndex, command.GradientSpread);
+				if (bindGroup.IsValid)
 					renderPass.SetBindGroup(0, bindGroup, dynamicOffsets);
 				currentTextureIndex = command.TextureIndex;
 				currentSpread = command.GradientSpread;
@@ -895,12 +895,12 @@ class VGRenderer
 
 			for (int i = 0; i < cached.BindGroups.Count; i++)
 			{
-				if (cached.BindGroups[i] != null)
+				if (cached.BindGroups[i].IsValid)
 				{
 					var group = cached.BindGroups[i];
 					mDevice.DestroyBindGroup(ref group);
 				}
-				cached.BindGroups[i] = null;
+				cached.BindGroups[i] = .Invalid;
 			}
 
 			cached.View = view;
@@ -1081,7 +1081,7 @@ class VGRenderer
 			return;
 
 		let slot = (frameIndex * cSpreadCount) + (int)spread;
-		if (cached.BindGroups[slot] != null)
+		if (cached.BindGroups[slot].IsValid)
 			return;
 
 		let entries = scope BindGroupEntry[3](
@@ -1097,20 +1097,20 @@ class VGRenderer
 			cached.BindGroups[slot] = group;
 	}
 
-	private IBindGroup GetBindGroupForTexture(int32 textureIndex, int32 frameIndex,
+	private BindGroupHandle GetBindGroupForTexture(int32 textureIndex, int32 frameIndex,
 		VGGradientSpread spread)
 	{
 		if (mBatchTextures.IsEmpty)
-			return null;
+			return .Invalid;
 
 		// A solid draw names no texture and samples the white one at index zero.
 		int32 effectiveIndex = (textureIndex < 0) ? 0 : textureIndex;
 		if (effectiveIndex >= (int32)mBatchTextures.Count)
-			return null;
+			return .Invalid;
 
 		let texture = mBatchTextures[effectiveIndex];
 		if (texture == null)
-			return null;
+			return .Invalid;
 
 		// The padded groups were built during Prepare; the rarer repeat and mirror ones
 		// build on first use, which is a device call and legal while the pass records.
@@ -1122,18 +1122,18 @@ class VGRenderer
 			if (cached.Source == texture)
 				return cached.BindGroups[slot];
 		}
-		return null;
+		return .Invalid;
 	}
 
 	private void DisposeCachedTexture(CachedTexture cached)
 	{
 		for (int i = 0; i < cached.BindGroups.Count; i++)
 		{
-			if (cached.BindGroups[i] == null)
+			if (!cached.BindGroups[i].IsValid)
 				continue;
 			var group = cached.BindGroups[i];
 			mDevice.DestroyBindGroup(ref group);
-			cached.BindGroups[i] = null;
+			cached.BindGroups[i] = .Invalid;
 		}
 
 		// The view and the texture belong to the caller.
@@ -1157,7 +1157,7 @@ class VGRenderer
 	// === pipelines ===
 
 	/// The pipeline a command draws with, or null when it needs one that was never built.
-	private IRenderPipeline PipelineFor(VGCommand command)
+	private RenderPipelineHandle PipelineFor(VGCommand command)
 	{
 		let blended = command.BlendMode != .Normal;
 		let clipped = command.ClipMode == .Stencil;
@@ -1184,15 +1184,15 @@ class VGRenderer
 			return (command.FillRule == .EvenOdd) ? mStencilWriteEvenOdd : mStencilWriteNonZero;
 
 		case .StencilCover:
-			if (mCoverPipeline == null)
-				return null;
+			if (!mCoverPipeline.IsValid)
+				return .Invalid;
 
-			if ((command.DrawMode == .GradientRadial) && (mCoverGradRadialPipeline != null))
+			if ((command.DrawMode == .GradientRadial) && (mCoverGradRadialPipeline.IsValid))
 			{
 				return (blended || clipped) ? Variant(.CoverRadial, command.BlendMode, clipped)
 					: mCoverGradRadialPipeline;
 			}
-			if ((command.DrawMode == .GradientConic) && (mCoverGradConicPipeline != null))
+			if ((command.DrawMode == .GradientConic) && (mCoverGradConicPipeline.IsValid))
 			{
 				return (blended || clipped) ? Variant(.CoverConic, command.BlendMode, clipped)
 					: mCoverGradConicPipeline;
@@ -1207,29 +1207,29 @@ class VGRenderer
 		{
 			// Box vertices are not VG vertices: no other pipeline can read them. SKIP when the
 			// box shaders were not given (a context draws boxes analytically only when told).
-			if (mBoxPipeline == null)
-				return null;
+			if (!mBoxPipeline.IsValid)
+				return .Invalid;
 			return (blended || clipped) ? Variant(.Box, command.BlendMode, clipped) : mBoxPipeline;
 		}
 		if (command.DrawMode == .Layer)
 		{
 			// A layer target holds premultiplied colour; the default shader would multiply it
 			// again. SKIP when the composite shader was not given.
-			if (mLayerPipeline == null)
-				return null;
+			if (!mLayerPipeline.IsValid)
+				return .Invalid;
 			return (blended || clipped) ? Variant(.Layer, command.BlendMode, clipped) : mLayerPipeline;
 		}
-		if ((command.DrawMode == .DistanceField) && (mDistanceFieldPipeline != null))
+		if ((command.DrawMode == .DistanceField) && (mDistanceFieldPipeline.IsValid))
 		{
 			return (blended || clipped) ? Variant(.DistanceField, command.BlendMode, clipped)
 				: mDistanceFieldPipeline;
 		}
-		if ((command.DrawMode == .GradientRadial) && (mGradRadialPipeline != null))
+		if ((command.DrawMode == .GradientRadial) && (mGradRadialPipeline.IsValid))
 		{
 			return (blended || clipped) ? Variant(.GradRadial, command.BlendMode, clipped)
 				: mGradRadialPipeline;
 		}
-		if ((command.DrawMode == .GradientConic) && (mGradConicPipeline != null))
+		if ((command.DrawMode == .GradientConic) && (mGradConicPipeline.IsValid))
 		{
 			return (blended || clipped) ? Variant(.GradConic, command.BlendMode, clipped)
 				: mGradConicPipeline;
@@ -1238,8 +1238,8 @@ class VGRenderer
 		{
 			// No substitute exists: the default shader would paint the quadrant quads as flat
 			// colour over everything around the box, so SKIP when the shader was not given.
-			if (mBoxShadowPipeline == null)
-				return null;
+			if (!mBoxShadowPipeline.IsValid)
+				return .Invalid;
 			return (blended || clipped) ? Variant(.BoxShadow, command.BlendMode, clipped)
 				: mBoxShadowPipeline;
 		}
@@ -1254,15 +1254,15 @@ class VGRenderer
 	/// A failed BLEND variant falls back to the normal pipeline, because a draw with the
 	/// wrong blend beats no draw. A failed CLIPPED one returns null instead: drawing
 	/// unclipped would paint outside the clip, which is worse than not drawing.
-	private IRenderPipeline Variant(PipelineKind kind, VGBlendMode blendMode, bool clipped)
+	private RenderPipelineHandle Variant(PipelineKind kind, VGBlendMode blendMode, bool clipped)
 	{
 		let kindIndex = (int)kind;
 		let existing = clipped ? mClippedPipelines[(int)blendMode][kindIndex]
 			: mBlendPipelines[(int)blendMode - 1][kindIndex];
-		if (existing != null)
+		if (existing.IsValid)
 			return existing;
 
-		IShaderModule fragment = null;
+		ShaderModuleHandle fragment = .Invalid;
 		var role = StencilRole.None;
 
 		switch (kind)
@@ -1287,15 +1287,15 @@ class VGRenderer
 
 		let isBox = kind == .Box;
 		let vertex = isBox ? mBoxVertexModule : mVertexModule;
-		let cannotBuild = (vertex == null) || (fragment == null)
+		let cannotBuild = (!vertex.IsValid) || (!fragment.IsValid)
 			|| (clipped && (mTargetConfig.DepthStencilFormat == .Undefined));
 
-		IRenderPipeline built = null;
+		RenderPipelineHandle built = .Invalid;
 		if (!cannotBuild)
 		{
 			if (!(CreatePipeline(vertex, fragment, role, blendMode, clipped, isBox)
 				case .Ok(out built)))
-				built = null;
+				built = .Invalid;
 		}
 
 		if (clipped)
@@ -1303,7 +1303,7 @@ class VGRenderer
 		else
 			mBlendPipelines[(int)blendMode - 1][kindIndex] = built;
 
-		if (built != null)
+		if (built.IsValid)
 			return built;
 
 		// The default pipeline is a tolerable stand in for a distance field or gradient
@@ -1311,18 +1311,18 @@ class VGRenderer
 		// quadrant quads as flat colour over everything around the box), a box (its vertices are
 		// not VG vertices), nor a layer composite (it would multiply premultiplied colour again).
 		// Skip instead.
-		return (clipped || (kind == .BoxShadow) || isBox || (kind == .Layer)) ? null : mPipeline;
+		return (clipped || (kind == .BoxShadow) || isBox || (kind == .Layer)) ? RenderPipelineHandle.Invalid : mPipeline;
 	}
 
 	/// The clipped write pair, built lazily because it needs a stencil attachment.
-	private IRenderPipeline ClippedWrite(StencilRole role, ref IRenderPipeline slot)
+	private RenderPipelineHandle ClippedWrite(StencilRole role, ref RenderPipelineHandle slot)
 	{
-		if (slot != null)
+		if (slot.IsValid)
 			return slot;
 
-		if ((mVertexModule == null) || (mFragmentModule == null)
+		if ((!mVertexModule.IsValid) || (!mFragmentModule.IsValid)
 			|| (mTargetConfig.DepthStencilFormat == .Undefined))
-			return null;
+			return .Invalid;
 
 		if (CreatePipeline(mVertexModule, mFragmentModule, role, .Normal, true) case .Ok(let built))
 		{
@@ -1331,11 +1331,11 @@ class VGRenderer
 		}
 
 		// Skip the command rather than corrupt the mask.
-		return null;
+		return .Invalid;
 	}
 
-	private Result<IRenderPipeline> CreatePipeline(IShaderModule vertexShader,
-		IShaderModule fragmentShader, StencilRole role, VGBlendMode blendMode = .Normal,
+	private Result<RenderPipelineHandle> CreatePipeline(ShaderModuleHandle vertexShader,
+		ShaderModuleHandle fragmentShader, StencilRole role, VGBlendMode blendMode = .Normal,
 		bool clipped = false, bool isBox = false)
 	{
 		let attributes = scope VertexAttribute[5](
@@ -1588,7 +1588,7 @@ class VGRenderer
 		if (!(mDevice.CreateBindGroupLayout(layoutDesc) case .Ok(out mBindGroupLayout)))
 			return .Err(.Unknown);
 
-		let layouts = scope IBindGroupLayout[1](mBindGroupLayout);
+		let layouts = scope BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pipelineDesc = PipelineLayoutDesc();
 		pipelineDesc.BindGroupLayouts = layouts;
 		if (!(mDevice.CreatePipelineLayout(pipelineDesc) case .Ok(out mPipelineLayout)))
@@ -1756,7 +1756,7 @@ class VGRenderer
 
 	/// The blur pipeline: no vertex buffer (one triangle from the vertex index), single sampled,
 	/// no stencil, writing what it computes, since the target holds only the layer.
-	private Result<IRenderPipeline> CreateBlurPipeline(IShaderModule vertexShader, IShaderModule fragmentShader)
+	private Result<RenderPipelineHandle> CreateBlurPipeline(ShaderModuleHandle vertexShader, ShaderModuleHandle fragmentShader)
 	{
 		var colorTarget = ColorTargetState();
 		colorTarget.Format = mTargetFormat;
@@ -1871,7 +1871,7 @@ class VGRenderer
 
 	private void DisposeLayerTarget(LayerTarget target)
 	{
-		if (target.BindGroup != null)
+		if (target.BindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref target.BindGroup);
 		if (target.DepthStencilView.IsValid)
 			mDevice.DestroyTextureView(ref target.DepthStencilView);
@@ -1930,7 +1930,7 @@ class VGRenderer
 		/// When the renderer's pipelines carry one.
 		public TextureHandle DepthStencil;
 		public TextureViewHandle DepthStencilView;
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint32 Width;
 		public uint32 Height;
 		public int32 Frame;
@@ -1998,9 +1998,9 @@ class VGRenderer
 		DestroyPipeline(ref mCoverGradRadialPipeline);
 		DestroyPipeline(ref mCoverGradConicPipeline);
 
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroupLayout != null)
+		if (mBindGroupLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 
 		if (mSampler.IsValid)
@@ -2014,11 +2014,11 @@ class VGRenderer
 		mDevice = null;
 	}
 
-	private void DestroyPipeline(ref IRenderPipeline pipeline)
+	private void DestroyPipeline(ref RenderPipelineHandle pipeline)
 	{
-		if (pipeline != null)
+		if (pipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref pipeline);
-		pipeline = null;
+		pipeline = .Invalid;
 	}
 
 	private void DestroyBuffers(List<BufferHandle> buffers)

@@ -44,7 +44,7 @@ class WebGpuPipelineTests
 		var layoutDesc = BindGroupLayoutDesc();
 		layoutDesc.Entries = .(&entries[0], 3);
 		var layout = device.CreateBindGroupLayout(layoutDesc).GetValueOrDefault();
-		Test.Assert(layout != null);
+		Test.Assert(layout.IsValid);
 
 		// The resources the group binds.
 		var uboDesc = BufferDesc();
@@ -76,18 +76,18 @@ class WebGpuPipelineTests
 		groupDesc.Layout = layout;
 		groupDesc.Entries = .(&groupEntries[0], 3);
 		var group = device.CreateBindGroup(groupDesc).GetValueOrDefault();
-		Test.Assert(group != null);
+		Test.Assert(group.IsValid);
 
-		IBindGroupLayout[1] layouts = .(layout);
+		BindGroupLayoutHandle[1] layouts = .(layout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 		var pipelineLayout = device.CreatePipelineLayout(pipelineLayoutDesc).GetValueOrDefault();
-		Test.Assert(pipelineLayout != null);
+		Test.Assert(pipelineLayout.IsValid);
 
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cShiftedWgsl.Ptr, cShiftedWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		ColorTargetState target = .();
 		target.Format = .RGBA8Unorm;
@@ -103,7 +103,7 @@ class WebGpuPipelineTests
 		rpDesc.Fragment = fragment;
 
 		var renderPipeline = device.CreateRenderPipeline(rpDesc).GetValueOrDefault();
-		Test.Assert(renderPipeline != null,
+		Test.Assert(renderPipeline.IsValid,
 			"the shifted shader and the shifted layout agree");
 
 		// Wireframe has no WebGPU shape at all, polygon mode not being in the API.
@@ -139,16 +139,16 @@ class WebGpuPipelineTests
 		var moduleDesc = ShaderModuleDesc();
 		moduleDesc.Code = .((uint8*)cComputeWgsl.Ptr, cComputeWgsl.Length);
 		var module = device.CreateShaderModule(moduleDesc).GetValueOrDefault();
-		Test.Assert(module != null);
+		Test.Assert(module.IsValid);
 
 		var emptyLayout = device.CreatePipelineLayout(.()).GetValueOrDefault();
-		Test.Assert(emptyLayout != null, "a layout binding nothing is still a layout");
+		Test.Assert(emptyLayout.IsValid, "a layout binding nothing is still a layout");
 
 		var cpDesc = ComputePipelineDesc();
 		cpDesc.Layout = emptyLayout;
 		cpDesc.Compute = .(module, "computeMain", .Compute);
 		var pipeline = device.CreateComputePipeline(cpDesc).GetValueOrDefault();
-		Test.Assert(pipeline != null);
+		Test.Assert(pipeline.IsValid);
 
 		device.DestroyComputePipeline(ref pipeline);
 		device.DestroyPipelineLayout(ref emptyLayout);

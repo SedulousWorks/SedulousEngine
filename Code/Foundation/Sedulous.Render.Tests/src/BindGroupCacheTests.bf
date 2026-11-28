@@ -16,11 +16,9 @@ class BindGroupCacheTests
 	private static uint32 sNextStub = 0;
 	private static TextureViewHandle StubView() => .(sNextStub++, (1 << 24) | 1);
 
-	private class StubGroup : IBindGroup
-	{
-		public IBindGroupLayout Layout => null;
-		public void UpdateBindless(Span<BindlessUpdateEntry> entries) {}
-	}
+	/// A bind group stand-in: a distinct handle each time.
+	private static uint32 sNextGroup = 0;
+	private static BindGroupHandle StubGroup() => .(sNextGroup++, (1 << 24) | 1);
 
 
 	/// TAA's inputs: jittered colour, motion, depth.
@@ -43,35 +41,35 @@ class BindGroupCacheTests
 		let depth = StubView();
 		let historyA = StubView();
 		let historyB = StubView();
-		let group0 = scope StubGroup();
-		let group1 = scope StubGroup();
-		let group2 = scope StubGroup();
+		let group0 = StubGroup();
+		let group1 = StubGroup();
+		let group2 = StubGroup();
 		let cache = scope BindGroupCache<3>();
 
 		// Frame 0 reads history A: the colour, the first frame's motion, the depth.
 		let frame0 = Inputs(colour, 9, motionFirst, 3, depth, 1);
-		Test.Assert(cache.Find(historyA, frame0, var stale) == null);
-		Test.Assert(stale == null);
+		Test.Assert(!cache.Find(historyA, frame0, var stale).IsValid);
+		Test.Assert(!stale.IsValid);
 		cache.Store(historyA, frame0, group0);
 		// Frame 1 reads history B with this frame's motion texture: a group of its own.
 		let steady = Inputs(colour, 9, motion, 2, depth, 1);
-		Test.Assert(cache.Find(historyB, steady, out stale) == null);
+		Test.Assert(!cache.Find(historyB, steady, out stale).IsValid);
 		cache.Store(historyB, steady, group1);
 
 		// Frame 2 reads history A again: the same colour and depth, but this frame's motion. The
 		// frame 0 group binds the wrong motion vectors, so it is handed back, not returned.
-		Test.Assert(cache.Find(historyA, steady, out stale) == null);
+		Test.Assert(!cache.Find(historyA, steady, out stale).IsValid);
 		Test.Assert(stale == group0);
 		Test.Assert(cache.Count == 1);
 		cache.Store(historyA, steady, group2);
 
 		// Steady state: both history textures hit with this frame's inputs.
 		Test.Assert(cache.Find(historyA, steady, out stale) == group2);
-		Test.Assert(stale == null);
+		Test.Assert(!stale.IsValid);
 		Test.Assert(cache.Find(historyB, steady, out stale) == group1);
 
 		// The same view back over another texture (a new generation) is a different input.
-		Test.Assert(cache.Find(historyB, Inputs(colour, 9, motion, 2, depth, 2), out stale) == null);
+		Test.Assert(!cache.Find(historyB, Inputs(colour, 9, motion, 2, depth, 2), out stale).IsValid);
 		Test.Assert(stale == group1);
 		// History A is untouched by B's miss.
 		Test.Assert(cache.Find(historyA, steady, out stale) == group2);
@@ -96,7 +94,7 @@ class BindGroupCacheTests
 	{
 		let colour = StubView();
 		let history = StubView();
-		let group = scope StubGroup();
+		let group = StubGroup();
 		let cache = scope BindGroupCache<3>();
 		let inputs = Inputs(colour, 1, colour, 1, colour, 1);
 		cache.Store(history, inputs, group);
@@ -104,11 +102,11 @@ class BindGroupCacheTests
 
 		// The history key reborn in the same slot.
 		let rebornHistory = TextureViewHandle(history.Index, history.Generation + 1);
-		Test.Assert(cache.Find(rebornHistory, inputs, out stale) == null);
+		Test.Assert(!cache.Find(rebornHistory, inputs, out stale).IsValid);
 
 		// An input reborn in the same slot.
 		let rebornColour = TextureViewHandle(colour.Index, colour.Generation + 1);
-		Test.Assert(cache.Find(history, Inputs(rebornColour, 1, rebornColour, 1, rebornColour, 1), out stale) == null);
+		Test.Assert(!cache.Find(history, Inputs(rebornColour, 1, rebornColour, 1, rebornColour, 1), out stale).IsValid);
 		Test.Assert(stale == group);
 	}
 
@@ -124,8 +122,8 @@ class BindGroupCacheTests
 		// Two buffers' handles: plain values, no device needed.
 		let skyA = BufferHandle(0, (1 << 24) | 1);
 		let skyB = BufferHandle(1, (1 << 24) | 1);
-		let group0 = scope StubGroup();
-		let group1 = scope StubGroup();
+		let group0 = StubGroup();
+		let group1 = StubGroup();
 		let cache = scope BindGroupCache<3>();
 
 		var withA = Inputs(colour, 1, colour, 1, colour, 1);
@@ -136,14 +134,14 @@ class BindGroupCacheTests
 		// Another scene's sky.
 		var withB = withA;
 		withB.SetBuffer(skyB, 8);
-		Test.Assert(cache.Find(history, withB, out stale) == null);
+		Test.Assert(!cache.Find(history, withB, out stale).IsValid);
 		Test.Assert(stale == group0);
 
 		// The same buffer, rebuilt: a new context generation.
 		cache.Store(history, withB, group1);
 		var regenerated = withB;
 		regenerated.SetBuffer(skyB, 9);
-		Test.Assert(cache.Find(history, regenerated, out stale) == null);
+		Test.Assert(!cache.Find(history, regenerated, out stale).IsValid);
 		Test.Assert(stale == group1);
 	}
 

@@ -20,10 +20,10 @@ class DxComputePassEncoder : IComputePassEncoder
 
 	public void Begin() => mCurrentPipeline = null;
 
-	public void SetPipeline(IComputePipeline pipeline)
+	public void SetPipeline(ComputePipelineHandle pipeline)
 	{
 		mCtx.Counters?.PipelineBinds();
-		let dxPipeline = pipeline as DxComputePipeline;
+		let dxPipeline = DxTables.LookUp(mCtx.Tables, pipeline);
 		if (dxPipeline == null)
 			return;
 
@@ -32,10 +32,10 @@ class DxComputePassEncoder : IComputePassEncoder
 		mCtx.CmdList.SetComputeRootSignature(dxPipeline.PipelineLayout.Handle);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
 		mCtx.Counters?.BindGroupBinds();
-		let dxGroup = group as DxBindGroup;
+		let dxGroup = DxTables.LookUp(mCtx.Tables, group);
 		if ((dxGroup == null) || (mCurrentPipeline == null))
 			return;
 
@@ -44,7 +44,7 @@ class DxComputePassEncoder : IComputePassEncoder
 			return;
 
 		let cmdList = mCtx.CmdList;
-		let dxLayout = dxGroup.Layout as DxBindGroupLayout;
+		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.Layout);
 
 		// COPY ON BIND: the group's descriptors live in a CPU heap, so they are staged into
 		// the shader visible one and the table is bound at the staged offset.
@@ -146,9 +146,9 @@ class DxComputePassEncoder : IComputePassEncoder
 		mCtx.CmdList.ResourceBarrier(1, &barrier);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mCtx.Tables, querySet))
 			mCtx.CmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_TIMESTAMP, index);
 	}
 

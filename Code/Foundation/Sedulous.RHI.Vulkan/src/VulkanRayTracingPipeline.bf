@@ -9,6 +9,8 @@ namespace Sedulous.RHI.Vulkan;
 /// A compiled ray tracing pipeline: its shaders, and the groups that address them.
 class VulkanRayTracingPipeline : IRayTracingPipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public VulkanTables Tables;
 	private VkPipeline mPipeline;
 	private VulkanPipelineLayout mLayout;
 
@@ -17,7 +19,7 @@ class VulkanRayTracingPipeline : IRayTracingPipeline
 
 	public Result<void> Initialize(VkDevice device, RayTracingPipelineDesc desc)
 	{
-		mLayout = desc.Layout as VulkanPipelineLayout;
+		mLayout = VulkanTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 
@@ -33,11 +35,11 @@ class VulkanRayTracingPipeline : IRayTracingPipeline
 
 		for (int i < stageCount)
 		{
-			let module = desc.Stages[i].Module as VulkanShaderModule;
+			let module = VulkanTables.LookUp(Tables, desc.Stages[i].Module);
 			if (module == null)
 				return .Err;
 
-			let entry = new String(desc.Stages[i].ResolvedEntryPoint);
+			let entry = new String(desc.Stages[i].ResolvedEntryPoint(module.EntryPoint));
 			entryPoints.Add(entry);
 
 			stages[i] = .();
@@ -80,7 +82,7 @@ class VulkanRayTracingPipeline : IRayTracingPipeline
 		createInfo.layout = mLayout.Handle;
 
 		VkPipelineCache cache = .Null;
-		if (let pipelineCache = desc.Cache as VulkanPipelineCache)
+		if (let pipelineCache = VulkanTables.LookUp(Tables, desc.Cache))
 			cache = pipelineCache.Handle;
 
 		if (VulkanNative.vkCreateRayTracingPipelinesKHR(device, .Null, cache, 1, &createInfo,

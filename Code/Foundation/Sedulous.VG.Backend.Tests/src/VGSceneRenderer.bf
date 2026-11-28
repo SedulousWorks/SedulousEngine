@@ -33,7 +33,7 @@ static class VGSceneRenderer
 
 		let vertex = shaders.GetVariant("vg", .Vertex, .None);
 		let fragment = shaders.GetVariant("vg", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
+		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return null;
 
 		let distanceField = shaders.GetVariant("vg_df", .Fragment, .None);
@@ -47,8 +47,8 @@ static class VGSceneRenderer
 		let shadowFragment = shaders.GetVariant("vg_shadow", .Fragment, .None);
 		// Else boxes would quietly tessellate, layers be opacity pushes and blurred layers stay
 		// sharp, and their probes prove nothing.
-		if ((boxVertex == null) || (boxFragment == null) || (layerFragment == null) || (blurVertex == null)
-			|| (blurFragment == null) || (shadowFragment == null))
+		if ((!boxVertex.IsValid) || (!boxFragment.IsValid) || (!layerFragment.IsValid) || (!blurVertex.IsValid)
+			|| (!blurFragment.IsValid) || (!shadowFragment.IsValid))
 			return null;
 
 		var targetConfig = VGTargetConfig();
@@ -130,7 +130,7 @@ static class VGSceneRenderer
 
 		let context = scope VGContext();
 		context.SetStencilFills(true);
-		context.SetPerPixelGradients((gradRadial != null) && (gradConic != null));
+		context.SetPerPixelGradients((gradRadial.IsValid) && (gradConic.IsValid));
 		context.SetAnalyticBoxes(true);
 		context.SetLayers(true);
 		record(context);

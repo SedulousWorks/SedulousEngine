@@ -13,6 +13,8 @@ namespace Sedulous.RHI.DX12;
 /// pipeline built against it.
 class DxComputePipeline : IComputePipeline
 {
+	/// The device's tables, BORROWED: the handles a descriptor names are looked up here.
+	public DxTables Tables;
 	private ID3D12PipelineState* mPipelineState = null; // owned, released in Cleanup
 	private DxPipelineLayout mLayout = null; // NOT owned
 
@@ -22,11 +24,11 @@ class DxComputePipeline : IComputePipeline
 
 	public Result<void> Initialize(ID3D12Device* device, ComputePipelineDesc d)
 	{
-		mLayout = d.Layout as DxPipelineLayout;
+		mLayout = DxTables.LookUp(Tables, d.Layout);
 		if (mLayout == null)
 			return .Err;
 
-		let csMod = d.Compute.Module as DxShaderModule;
+		let csMod = DxTables.LookUp(Tables, d.Compute.Module);
 		if (csMod == null)
 			return .Err;
 

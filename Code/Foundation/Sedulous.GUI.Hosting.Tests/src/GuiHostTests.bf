@@ -17,8 +17,8 @@ class HostBed
 {
 	public NullShell Shell;
 	public GraphicsDevice Device;
-	public IShaderModule Vs;
-	public IShaderModule Fs;
+	public ShaderModuleHandle Vs;
+	public ShaderModuleHandle Fs;
 	public RenderWindow Main;
 	public GuiHost Host;
 

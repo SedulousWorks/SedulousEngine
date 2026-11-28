@@ -24,6 +24,17 @@ class NullDevice : IDevice
 	private ResourceTable<TextureTag, NullTexture> mTextures ~ delete _;
 	private ResourceTable<TextureViewTag, NullTextureView> mViews ~ delete _;
 	private ResourceTable<SamplerTag, NullSampler> mSamplers ~ delete _;
+	private ResourceTable<ShaderModuleTag, NullShaderModule> mShaderModules ~ delete _;
+	private ResourceTable<BindGroupLayoutTag, NullBindGroupLayout> mBindGroupLayouts ~ delete _;
+	private ResourceTable<BindGroupTag, NullBindGroup> mBindGroups ~ delete _;
+	private ResourceTable<PipelineLayoutTag, NullPipelineLayout> mPipelineLayouts ~ delete _;
+	private ResourceTable<PipelineCacheTag, NullPipelineCache> mPipelineCaches ~ delete _;
+	private ResourceTable<RenderPipelineTag, NullRenderPipeline> mRenderPipelines ~ delete _;
+	private ResourceTable<ComputePipelineTag, NullComputePipeline> mComputePipelines ~ delete _;
+	private ResourceTable<MeshPipelineTag, NullMeshPipeline> mMeshPipelines ~ delete _;
+	private ResourceTable<QuerySetTag, NullQuerySet> mQuerySets ~ delete _;
+	private ResourceTable<AccelStructTag, NullAccelStruct> mAccelStructs ~ delete _;
+	private ResourceTable<RayTracingPipelineTag, NullRayTracingPipeline> mRayTracingPipelines ~ delete _;
 
 	/// Its textures and views by handle; a swap chain's images join them while it holds them.
 	public ResourceTable<TextureTag, NullTexture> Textures => mTextures;
@@ -36,6 +47,17 @@ class NullDevice : IDevice
 		mTextures = new .(mTracker, => FreeTexture, context);
 		mViews = new .(mTracker, => FreeObject, context);
 		mSamplers = new .(mTracker, => FreeObject, context);
+		mShaderModules = new .(mTracker, => FreeObject, context);
+		mBindGroupLayouts = new .(mTracker, => FreeObject, context);
+		mBindGroups = new .(mTracker, => FreeObject, context);
+		mPipelineLayouts = new .(mTracker, => FreeObject, context);
+		mPipelineCaches = new .(mTracker, => FreeObject, context);
+		mRenderPipelines = new .(mTracker, => FreeObject, context);
+		mComputePipelines = new .(mTracker, => FreeObject, context);
+		mMeshPipelines = new .(mTracker, => FreeObject, context);
+		mQuerySets = new .(mTracker, => FreeObject, context);
+		mAccelStructs = new .(mTracker, => FreeObject, context);
+		mRayTracingPipelines = new .(mTracker, => FreeObject, context);
 		mGraphicsQueue.Track(this, mTracker, mTracker.AddQueue());
 		mComputeQueue.Track(this, mTracker, mTracker.AddQueue());
 		mTransferQueue.Track(this, mTracker, mTracker.AddQueue());
@@ -48,6 +70,17 @@ class NullDevice : IDevice
 	{
 		// Everything left is freed while the counters it reports to are still here; views before
 		// the textures they are of.
+		mRayTracingPipelines.FreeAll();
+		mAccelStructs.FreeAll();
+		mQuerySets.FreeAll();
+		mMeshPipelines.FreeAll();
+		mComputePipelines.FreeAll();
+		mRenderPipelines.FreeAll();
+		mPipelineCaches.FreeAll();
+		mPipelineLayouts.FreeAll();
+		mBindGroups.FreeAll();
+		mBindGroupLayouts.FreeAll();
+		mShaderModules.FreeAll();
 		mSamplers.FreeAll();
 		mViews.FreeAll();
 		mTextures.FreeAll();
@@ -210,6 +243,65 @@ class NullDevice : IDevice
 		return .Ok(handle);
 	}
 
+
+	/// Names `made` in `table`; frees it and fails when the table is full.
+	private static Result<Handle<TTag>> Name<TTag, TImpl>(ResourceTable<TTag, TImpl> table, TImpl made) where TImpl : class
+		=> table.AddOrFree(made);
+
+	/// The null backend's own bind group a handle names, or null: for tests that read what it was
+	/// made with.
+	public NullBindGroup BindGroupOf(BindGroupHandle group) => mBindGroups.Get(group);
+
+	/// The null backend's own render pipeline a handle names, or null: for tests that read what
+	/// it was made with.
+	public NullRenderPipeline RenderPipelineOf(RenderPipelineHandle pipeline) => mRenderPipelines.Get(pipeline);
+
+	// ---- shaders, bindings, pipelines and queries ----
+
+	public StringView EntryPointOf(ShaderModuleHandle module)
+	{
+		let held = mShaderModules.Get(module);
+		return (held != null) ? held.EntryPoint : default;
+	}
+
+	public Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout)
+	{
+		let held = mBindGroupLayouts.Get(layout);
+		return (held != null) ? held.Entries : default;
+	}
+
+	public BindGroupLayoutHandle LayoutOf(BindGroupHandle group)
+	{
+		let held = mBindGroups.Get(group);
+		return (held != null) ? held.LayoutHandle : .Invalid;
+	}
+
+	public void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries) => mBindGroups.Get(group)?.UpdateBindless(entries);
+
+	public uint32 PipelineCacheDataSize(PipelineCacheHandle cache)
+	{
+		let held = mPipelineCaches.Get(cache);
+		return (held != null) ? held.GetDataSize() : 0;
+	}
+
+	public Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData)
+	{
+		let held = mPipelineCaches.Get(cache);
+		return (held != null) ? held.GetData(outData) : .Err;
+	}
+
+	public QuerySetDesc* Describe(QuerySetHandle querySet)
+	{
+		let held = mQuerySets.Get(querySet);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public uint64 DeviceAddress(AccelStructHandle accelStruct)
+	{
+		let held = mAccelStructs.Get(accelStruct);
+		return (held != null) ? held.DeviceAddress : 0;
+	}
+
 	// ---- textures, views and samplers ----
 
 	public TextureDesc* Describe(TextureHandle texture)
@@ -236,43 +328,46 @@ class NullDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
-		=> .Ok(new NullShaderModule(desc.EntryPoint));
+	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
+		=> Name(mShaderModules, new NullShaderModule(desc.EntryPoint));
 
-	public Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc)
-		=> .Ok(new NullBindGroupLayout());
+	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
+		=> Name(mBindGroupLayouts, new NullBindGroupLayout(desc.Entries));
 
-	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
+	/// Refused against a layout that is not live.
+	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
 	{
+		if (mBindGroupLayouts.Get(desc.Layout) == null)
+			return .Err;
 		let group = new NullBindGroup();
-		group.Initialize(desc.Entries);
-		return .Ok(group);
+		group.Initialize(desc.Entries, desc.Layout);
+		return Name(mBindGroups, group);
 	}
 
-	public Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc)
-		=> .Ok(new NullPipelineLayout());
+	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
+		=> Name(mPipelineLayouts, new NullPipelineLayout());
 
-	public Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc)
-		=> .Ok(new NullPipelineCache());
+	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
+		=> Name(mPipelineCaches, new NullPipelineCache());
 
 	/// No MSAA: views clamp to single sample.
 	public uint32 MaxColorDepthSampleCount => 1;
 	public bool SupportsSampleCount(uint32 count) => count <= 1;
 
-	public Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc)
+	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
 	{
 		let pipeline = new NullRenderPipeline();
-		pipeline.Layout = desc.Layout;
+		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
 		pipeline.Primitive = desc.Primitive;
 		pipeline.Multisample = desc.Multisample;
-		return .Ok(pipeline);
+		return Name(mRenderPipelines, pipeline);
 	}
 
-	public Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc)
+	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		let pipeline = new NullComputePipeline();
-		pipeline.Layout = desc.Layout;
-		return .Ok(pipeline);
+		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
+		return Name(mComputePipelines, pipeline);
 	}
 
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
@@ -285,11 +380,11 @@ class NullDevice : IDevice
 		return .Ok(fence);
 	}
 
-	public Result<IQuerySet> CreateQuerySet(QuerySetDesc desc)
+	public Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc)
 	{
 		let querySet = new NullQuerySet();
 		querySet.Initialize(desc);
-		return .Ok(querySet);
+		return Name(mQuerySets, querySet);
 	}
 
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
@@ -327,16 +422,23 @@ class NullDevice : IDevice
 		if (mSamplers.Retire(ref sampler))
 			CollectRetired();
 	}
-	public void DestroyShaderModule(ref IShaderModule module) { delete module; module = null; }
-	public void DestroyBindGroupLayout(ref IBindGroupLayout layout) { delete layout; layout = null; }
-	public void DestroyBindGroup(ref IBindGroup group) { delete group; group = null; }
-	public void DestroyPipelineLayout(ref IPipelineLayout layout) { delete layout; layout = null; }
-	public void DestroyPipelineCache(ref IPipelineCache cache) { delete cache; cache = null; }
-	public void DestroyRenderPipeline(ref IRenderPipeline pipeline) { delete pipeline; pipeline = null; }
-	public void DestroyComputePipeline(ref IComputePipeline pipeline) { delete pipeline; pipeline = null; }
+	public void DestroyShaderModule(ref ShaderModuleHandle module) => Retire(mShaderModules, ref module);
+	public void DestroyBindGroupLayout(ref BindGroupLayoutHandle layout) => Retire(mBindGroupLayouts, ref layout);
+	public void DestroyBindGroup(ref BindGroupHandle group) => Retire(mBindGroups, ref group);
+	public void DestroyPipelineLayout(ref PipelineLayoutHandle layout) => Retire(mPipelineLayouts, ref layout);
+	public void DestroyPipelineCache(ref PipelineCacheHandle cache) => Retire(mPipelineCaches, ref cache);
+	public void DestroyRenderPipeline(ref RenderPipelineHandle pipeline) => Retire(mRenderPipelines, ref pipeline);
+	public void DestroyComputePipeline(ref ComputePipelineHandle pipeline) => Retire(mComputePipelines, ref pipeline);
 	public void DestroyCommandPool(ref ICommandPool pool) { delete pool; pool = null; }
 	public void DestroyFence(ref IFence fence) { delete fence; fence = null; }
-	public void DestroyQuerySet(ref IQuerySet querySet) { delete querySet; querySet = null; }
+	public void DestroyQuerySet(ref QuerySetHandle querySet) => Retire(mQuerySets, ref querySet);
+
+	/// Stale at once; freed as soon as no open recording began before it.
+	private void Retire<TTag, TImpl>(ResourceTable<TTag, TImpl> table, ref Handle<TTag> handle) where TImpl : class
+	{
+		if (table.Retire(ref handle))
+			CollectRetired();
+	}
 	public void DestroySwapChain(ref ISwapChain swapChain) { delete swapChain; swapChain = null; }
 	/// A NO-OP, as in Vulkan: the BACKEND owns its surfaces and frees them with itself, so
 	/// deleting one here leaves a stale pointer in its list to free a second time. It went
@@ -349,45 +451,37 @@ class NullDevice : IDevice
 	// exists so a mesh shader or ray tracing path can be exercised where no hardware does
 	// it, and refusing here would make that path untestable.
 
-	public Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc)
+	public Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc)
 	{
 		let pipeline = new NullMeshPipeline();
-		pipeline.Layout = desc.Layout;
-		return .Ok(pipeline);
+		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
+		return Name(mMeshPipelines, pipeline);
 	}
 
-	public void DestroyMeshPipeline(ref IMeshPipeline pipeline) { delete pipeline; pipeline = null; }
+	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline) => Retire(mMeshPipelines, ref pipeline);
 
-	public Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc)
+	public Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc)
 	{
 		let accelStruct = new NullAccelStruct();
 		accelStruct.Initialize(desc);
-		return .Ok(accelStruct);
+		return Name(mAccelStructs, accelStruct);
 	}
 
-	public void DestroyAccelStruct(ref IAccelStruct accelStruct)
-	{
-		delete accelStruct;
-		accelStruct = null;
-	}
+	public void DestroyAccelStruct(ref AccelStructHandle accelStruct) => Retire(mAccelStructs, ref accelStruct);
 
-	public Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
+	public Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
 	{
 		let pipeline = new NullRayTracingPipeline();
-		pipeline.Layout = desc.Layout;
-		return .Ok(pipeline);
+		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
+		return Name(mRayTracingPipelines, pipeline);
 	}
 
-	public void DestroyRayTracingPipeline(ref IRayTracingPipeline pipeline)
-	{
-		delete pipeline;
-		pipeline = null;
-	}
+	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline) => Retire(mRayTracingPipelines, ref pipeline);
 
 	/// Writes zeroes. A shader binding table built from these addresses nothing, which is
 	/// right for a backend that traces no rays, and the caller's sizing arithmetic is still
 	/// exercised.
-	public Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline, uint32 firstGroup,
+	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup,
 		uint32 groupCount, Span<uint8> outData)
 	{
 		if (!outData.IsEmpty)

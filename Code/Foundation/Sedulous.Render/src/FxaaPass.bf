@@ -21,15 +21,15 @@ class FxaaPass
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight = 2;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
 	private PipelineEntry[cMaxPipelineFormats] mPipelines = .();
 	private SamplerHandle mSampler = .Invalid;
 
 	/// A view's bind group for one frame in flight, and the source it was built over.
 	private struct Slot
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public TextureViewHandle View;
 		public uint64 Generation;
 	}
@@ -61,7 +61,7 @@ class FxaaPass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -96,7 +96,7 @@ class FxaaPass
 		Float2 texelSize, Float2 uvScale, Float2 uvOffset, float subpixelQuality = 0.75f)
 	{
 		let pipeline = EnsurePipeline(ldrFormat);
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return;
 
 
@@ -127,7 +127,7 @@ class FxaaPass
 					{
 						let bindGroup = EnsureBindGroup(viewIndex, frameIndex, graph.GetTextureView(source),
 							graph.GetTextureGeneration(source));
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(pipeline);
@@ -140,14 +140,14 @@ class FxaaPass
 			});
 	}
 
-	private IRenderPipeline EnsurePipeline(TextureFormat format)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat format)
 	{
 		let shaderVersion = mShaders.Version("fxaa");
 
 		var index = -1;
 		for (int i < cMaxPipelineFormats)
 		{
-			if ((mPipelines[i].Pipeline != null) && (mPipelines[i].Format == format))
+			if ((mPipelines[i].Pipeline.IsValid) && (mPipelines[i].Format == format))
 			{
 				index = i;
 				break;
@@ -159,14 +159,14 @@ class FxaaPass
 
 		let vertex = mShaders.GetVariant("fxaa", .Vertex, .None);
 		let fragment = mShaders.GetVariant("fxaa", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		if (index < 0)
 		{
 			for (int i < cMaxPipelineFormats)
 			{
-				if (mPipelines[i].Pipeline == null)
+				if (!mPipelines[i].Pipeline.IsValid)
 				{
 					index = i;
 					break;
@@ -176,7 +176,7 @@ class FxaaPass
 		if (index < 0)
 			index = 0;
 
-		if (mPipelines[index].Pipeline != null)
+		if (mPipelines[index].Pipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipelines[index].Pipeline);
 
 		var color = ColorTargetState();
@@ -195,7 +195,7 @@ class FxaaPass
 		desc.Label = "fxaa";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mPipelines[index].Pipeline = pipeline;
 		mPipelines[index].Format = format;
@@ -203,16 +203,16 @@ class FxaaPass
 		return pipeline;
 	}
 
-	private IBindGroup EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle sourceView, uint64 generation)
+	private BindGroupHandle EnsureBindGroup(uint32 viewIndex, uint32 frameIndex, TextureViewHandle sourceView, uint64 generation)
 	{
 		if (!sourceView.IsValid)
-			return null;
+			return .Invalid;
 
 		ref Slot slot = ref mSlots.At(viewIndex, frameIndex);
-		if ((slot.Group != null) && (slot.View == sourceView) && (slot.Generation == generation))
+		if ((slot.Group.IsValid) && (slot.View == sourceView) && (slot.Generation == generation))
 			return slot.Group;
 
-		if (slot.Group != null)
+		if (slot.Group.IsValid)
 			mDevice.DestroyBindGroup(ref slot.Group);
 
 		var entries = BindGroupEntry[2](
@@ -224,7 +224,7 @@ class FxaaPass
 		desc.Entries = .(&entries[0], 2);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		slot.Group = bindGroup;
 		slot.View = sourceView;
@@ -239,21 +239,21 @@ class FxaaPass
 
 		for (var slot in ref mSlots.All)
 		{
-			if (slot.Group != null)
+			if (slot.Group.IsValid)
 				mDevice.DestroyBindGroup(ref slot.Group);
 		}
 
 		for (int i < cMaxPipelineFormats)
 		{
-			if (mPipelines[i].Pipeline != null)
+			if (mPipelines[i].Pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPipelines[i].Pipeline);
 		}
 
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

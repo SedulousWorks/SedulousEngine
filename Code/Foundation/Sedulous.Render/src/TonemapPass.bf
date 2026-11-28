@@ -23,8 +23,8 @@ class TonemapPass
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight = 2;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
 	private PipelineEntry[cMaxPipelineFormats] mPipelines = .();
 
 	/// Linear and clamped, for the bloom composite.
@@ -33,7 +33,7 @@ class TonemapPass
 	/// A view's bind group for one frame in flight, and what it was built from.
 	private struct Slot
 	{
-		public IBindGroup Group;
+		public BindGroupHandle Group;
 		public BindGroupInputs<5> Inputs;
 	}
 	/// Per (view and use, frame in flight), however many views a frame has. Two uses per view a
@@ -73,7 +73,7 @@ class TonemapPass
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pushRange = PushConstantRange();
 		pushRange.Stages = .Fragment;
 		pushRange.Offset = 0;
@@ -115,7 +115,7 @@ class TonemapPass
 		ContentRotation turn = .None, Float4 fade = .(0, 0, 0, 0))
 	{
 		let pipeline = EnsurePipeline(ldrFormat);
-		if (pipeline == null)
+		if (!pipeline.IsValid)
 			return;
 
 		// The present copy has slots of its own: the tone map's group for this view is still
@@ -183,7 +183,7 @@ class TonemapPass
 						inputs.Set(3, (autoView.IsValid) ? autoView : hdrView, (autoView.IsValid) ? autoGeneration : hdrGeneration);
 						inputs.Set(4, (lutView.IsValid) ? lutView : hdrView, (lutView.IsValid) ? lutUid : hdrGeneration);
 						let bindGroup = EnsureBindGroup(viewUse, frameIndex, inputs);
-						if (bindGroup == null)
+						if (!bindGroup.IsValid)
 							return;
 
 						encoder.SetPipeline(pipeline);
@@ -206,14 +206,14 @@ class TonemapPass
 	///
 	/// NEVER destroyed on a format mismatch: a frame can hold views with different formats,
 	/// and an earlier view's commands still refer to their pipeline.
-	private IRenderPipeline EnsurePipeline(TextureFormat format)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat format)
 	{
 		let shaderVersion = mShaders.Version("tonemap");
 
 		var index = -1;
 		for (int i < cMaxPipelineFormats)
 		{
-			if ((mPipelines[i].Pipeline != null) && (mPipelines[i].Format == format))
+			if ((mPipelines[i].Pipeline.IsValid) && (mPipelines[i].Format == format))
 			{
 				index = i;
 				break;
@@ -225,14 +225,14 @@ class TonemapPass
 
 		let vertex = mShaders.GetVariant("tonemap", .Vertex, .None);
 		let fragment = mShaders.GetVariant("tonemap", .Fragment, .None);
-		if ((vertex == null) || (fragment == null))
-			return null;
+		if ((!vertex.IsValid) || (!fragment.IsValid))
+			return .Invalid;
 
 		if (index < 0)
 		{
 			for (int i < cMaxPipelineFormats)
 			{
-				if (mPipelines[i].Pipeline == null)
+				if (!mPipelines[i].Pipeline.IsValid)
 				{
 					index = i;
 					break;
@@ -244,7 +244,7 @@ class TonemapPass
 		if (index < 0)
 			index = 0;
 
-		if (mPipelines[index].Pipeline != null)
+		if (mPipelines[index].Pipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipelines[index].Pipeline);
 
 		var color = ColorTargetState();
@@ -263,7 +263,7 @@ class TonemapPass
 		desc.Label = "tonemap";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
-			return null;
+			return .Invalid;
 
 		mPipelines[index].Pipeline = pipeline;
 		mPipelines[index].Format = format;
@@ -277,16 +277,16 @@ class TonemapPass
 	/// exposure's two ping pong textures, folded in with the transients', could land on last
 	/// frame's value, and the group kept the other exposure texture, so every other frame showed
 	/// a stale exposure.
-	private IBindGroup EnsureBindGroup(uint32 viewUse, uint32 frameIndex, BindGroupInputs<5> inputs)
+	private BindGroupHandle EnsureBindGroup(uint32 viewUse, uint32 frameIndex, BindGroupInputs<5> inputs)
 	{
 		if (!inputs.Complete)
-			return null;
+			return .Invalid;
 
 		ref Slot slot = ref mSlots.At(viewUse, frameIndex);
-		if ((slot.Group != null) && slot.Inputs.Matches(inputs))
+		if ((slot.Group.IsValid) && slot.Inputs.Matches(inputs))
 			return slot.Group;
 
-		if (slot.Group != null)
+		if (slot.Group.IsValid)
 			mDevice.DestroyBindGroup(ref slot.Group);
 
 		var entries = BindGroupEntry[6](
@@ -302,7 +302,7 @@ class TonemapPass
 		desc.Entries = .(&entries[0], 6);
 
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
-			return null;
+			return .Invalid;
 
 		slot.Group = bindGroup;
 		slot.Inputs = inputs;
@@ -316,21 +316,21 @@ class TonemapPass
 
 		for (var slot in ref mSlots.All)
 		{
-			if (slot.Group != null)
+			if (slot.Group.IsValid)
 				mDevice.DestroyBindGroup(ref slot.Group);
 		}
 
 		for (int i < cMaxPipelineFormats)
 		{
-			if (mPipelines[i].Pipeline != null)
+			if (mPipelines[i].Pipeline.IsValid)
 				mDevice.DestroyRenderPipeline(ref mPipelines[i].Pipeline);
 		}
 
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

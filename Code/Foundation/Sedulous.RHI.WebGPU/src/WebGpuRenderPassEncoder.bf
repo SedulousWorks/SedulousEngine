@@ -47,9 +47,9 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 		mPushConstants.Begin(device);
 	}
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
-		let wgpuPipeline = pipeline as WebGpuRenderPipeline;
+		let wgpuPipeline = WebGpuTables.LookUp(Tables, pipeline);
 		if (wgpuPipeline == null)
 			return;
 
@@ -58,9 +58,9 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 		Counters?.PipelineBinds();
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
-		let wgpuGroup = group as WebGpuBindGroup;
+		let wgpuGroup = WebGpuTables.LookUp(Tables, group);
 		if (wgpuGroup == null)
 			return;
 
@@ -228,17 +228,17 @@ sealed class WebGpuRenderPassEncoder : IRenderPassEncoder
 
 	/// Nothing to do: a timestamp INSIDE a pass has no WebGPU shape. Begin and end of
 	/// pass writes ride the pass descriptor instead.
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
 	}
 
 	/// The SET was declared when the pass began, so WebGPU only takes the index here.
-	public void BeginOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void BeginOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
 		wgpuRenderPassEncoderBeginOcclusionQuery(mEncoder, index);
 	}
 
-	public void EndOcclusionQuery(IQuerySet querySet, uint32 index)
+	public void EndOcclusionQuery(QuerySetHandle querySet, uint32 index)
 	{
 		wgpuRenderPassEncoderEndOcclusionQuery(mEncoder);
 	}

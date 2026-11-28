@@ -14,12 +14,12 @@ static class DrawEmitter
 	/// path is indexed only.
 	public static void EmitDraw(IRenderCommandEncoder encoder, ResolvedDraw draw)
 	{
-		if ((draw.Pso == null) || (!draw.IndexBuffer.IsValid))
+		if ((!draw.Pso.IsValid) || (!draw.IndexBuffer.IsValid))
 			return;
 
 		encoder.SetPipeline(draw.Pso);
 
-		if (draw.ViewSet != null)
+		if (draw.ViewSet.IsValid)
 		{
 			if (draw.ViewDynamic)
 			{
@@ -32,7 +32,7 @@ static class DrawEmitter
 			}
 		}
 
-		if (draw.DrawSet != null)
+		if (draw.DrawSet.IsValid)
 		{
 			if (draw.DrawDynamic)
 			{
@@ -45,9 +45,9 @@ static class DrawEmitter
 			}
 		}
 
-		if (draw.MaterialSet != null)
+		if (draw.MaterialSet.IsValid)
 			encoder.SetBindGroup(2, draw.MaterialSet);
-		if (draw.ClusterSet != null)
+		if (draw.ClusterSet.IsValid)
 			encoder.SetBindGroup(3, draw.ClusterSet);
 		if (draw.AlphaThreshold >= 0.0f)
 		{

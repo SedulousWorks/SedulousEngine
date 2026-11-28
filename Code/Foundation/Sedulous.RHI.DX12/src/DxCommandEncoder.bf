@@ -72,7 +72,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 
 		if (desc.TimestampQuerySet != null)
 		{
-			if (let qs = desc.TimestampQuerySet as DxQuerySet)
+			if (let qs = DxTables.LookUp(mDevice.Tables, desc.TimestampQuerySet))
 			{
 				mCmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_TIMESTAMP,
 					desc.BeginTimestampIndex);
@@ -166,33 +166,33 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return mPool.CreateRenderBundleEncoder(desc);
 	}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mDevice.Tables, querySet))
 			mCmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_TIMESTAMP, index);
 	}
 
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mDevice.Tables, querySet))
 			mCmdList.BeginQuery(qs.Handle, .D3D12_QUERY_TYPE_PIPELINE_STATISTICS, index);
 	}
 
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index)
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index)
 	{
-		if (let qs = querySet as DxQuerySet)
+		if (let qs = DxTables.LookUp(mDevice.Tables, querySet))
 			mCmdList.EndQuery(qs.Handle, .D3D12_QUERY_TYPE_PIPELINE_STATISTICS, index);
 	}
 
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count)
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count)
 	{
 		// D3D12 needs no explicit reset: a query is reset implicitly when it is written.
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
-		let qs = querySet as DxQuerySet;
+		let qs = DxTables.LookUp(mDevice.Tables, querySet);
 		let dxDst = DxTables.LookUp(mDevice.Tables, dst);
 		if ((qs == null) || (dxDst == null))
 			return;
@@ -772,11 +772,11 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		return result;
 	}
 
-	public void BuildBottomLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildBottomLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, Span<AccelStructGeometryTriangles> triangles,
 		Span<AccelStructGeometryAABBs> aabbs)
 	{
-		let dxAs = dst as DxAccelStruct;
+		let dxAs = DxTables.LookUp(mDevice.Tables, dst);
 		let dxScratch = DxTables.LookUp(mDevice.Tables, scratchBuffer);
 		if ((dxAs == null) || (dxScratch == null))
 			return;
@@ -863,10 +863,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		cmdList4.BuildRaytracingAccelerationStructure(&buildDesc, 0, null);
 	}
 
-	public void BuildTopLevelAccelStruct(IAccelStruct dst, BufferHandle scratchBuffer,
+	public void BuildTopLevelAccelStruct(AccelStructHandle dst, BufferHandle scratchBuffer,
 		uint64 scratchOffset, BufferHandle instanceBuffer, uint64 instanceOffset, uint32 instanceCount)
 	{
-		let dxAs = dst as DxAccelStruct;
+		let dxAs = DxTables.LookUp(mDevice.Tables, dst);
 		let dxScratch = DxTables.LookUp(mDevice.Tables, scratchBuffer);
 		let dxInstances = DxTables.LookUp(mDevice.Tables, instanceBuffer);
 		if ((dxAs == null) || (dxScratch == null) || (dxInstances == null))
@@ -892,10 +892,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		cmdList4.BuildRaytracingAccelerationStructure(&buildDesc, 0, null);
 	}
 
-	public void SetRayTracingPipeline(IRayTracingPipeline pipeline)
+	public void SetRayTracingPipeline(RayTracingPipelineHandle pipeline)
 	{
 		mRpeCtx.Counters?.PipelineBinds();
-		mCurrentRtPipeline = pipeline as DxRayTracingPipeline;
+		mCurrentRtPipeline = DxTables.LookUp(mDevice.Tables, pipeline);
 		if (mCurrentRtPipeline == null)
 			return;
 
@@ -914,10 +914,10 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 			mCmdList.SetComputeRootSignature(layout.Handle);
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
 		mRpeCtx.Counters?.BindGroupBinds();
-		let dxGroup = group as DxBindGroup;
+		let dxGroup = DxTables.LookUp(mDevice.Tables, group);
 		if ((dxGroup == null) || (mCurrentRtPipeline == null))
 			return;
 
@@ -925,7 +925,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		if (layout == null)
 			return;
 
-		let dxLayout = dxGroup.Layout as DxBindGroupLayout;
+		let dxLayout = DxTables.LookUp(mDevice.Tables, dxGroup.Layout);
 
 		// The same three routes as the two pass encoders, through the compute root set.
 		if ((dxGroup.CbvSrvUavOffset >= 0) && (dxLayout != null) && (dxLayout.CbvSrvUavCount > 0))

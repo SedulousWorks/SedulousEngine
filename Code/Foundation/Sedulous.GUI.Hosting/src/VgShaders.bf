@@ -20,22 +20,22 @@ namespace Sedulous.GUI;
 /// that draws with them.
 struct VgShaderSet
 {
-	public IShaderModule Vertex = null;
-	public IShaderModule Fragment = null;
-	public IShaderModule GradientRadial = null;
-	public IShaderModule GradientConic = null;
-	public IShaderModule DistanceField = null;
-	public IShaderModule BoxShadow = null;
-	public IShaderModule BoxVertex = null;
-	public IShaderModule BoxFragment = null;
-	public IShaderModule Layer = null;
-	public IShaderModule BlurVertex = null;
-	public IShaderModule BlurFragment = null;
+	public ShaderModuleHandle Vertex = .Invalid;
+	public ShaderModuleHandle Fragment = .Invalid;
+	public ShaderModuleHandle GradientRadial = .Invalid;
+	public ShaderModuleHandle GradientConic = .Invalid;
+	public ShaderModuleHandle DistanceField = .Invalid;
+	public ShaderModuleHandle BoxShadow = .Invalid;
+	public ShaderModuleHandle BoxVertex = .Invalid;
+	public ShaderModuleHandle BoxFragment = .Invalid;
+	public ShaderModuleHandle Layer = .Invalid;
+	public ShaderModuleHandle BlurVertex = .Invalid;
+	public ShaderModuleHandle BlurFragment = .Invalid;
 
 	public this() {}
 
 	/// Whether anything can be drawn: the two every draw needs are there.
-	public bool IsUsable => (Vertex != null) && (Fragment != null);
+	public bool IsUsable => (Vertex.IsValid) && (Fragment.IsValid);
 }
 
 /// The VG shaders from an application's data mount. Owns them (its shader host does): it outlives

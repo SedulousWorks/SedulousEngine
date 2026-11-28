@@ -9,7 +9,7 @@ namespace Sedulous.RHI;
 /// than reading a vertex buffer, which is the point of it.
 struct MeshPipelineDesc
 {
-	public IPipelineLayout Layout = null;
+	public PipelineLayoutHandle Layout = .Invalid;
 	/// The amplification stage. Null runs the mesh shader directly.
 	public ProgrammableStage? Task = null;
 	/// Required.
@@ -19,7 +19,7 @@ struct MeshPipelineDesc
 	public PrimitiveState Primitive = .();
 	public DepthStencilState? DepthStencil = null;
 	public MultisampleState Multisample = .();
-	public IPipelineCache Cache = null;
+	public PipelineCacheHandle Cache = .Invalid;
 	public StringView Label = default;
 
 	public this() {}

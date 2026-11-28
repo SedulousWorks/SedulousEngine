@@ -127,18 +127,18 @@ class MaterialEffectTests
 
 		let plainLayout = fixture.System.GetOrCreateLayout(plain);
 		let cardLayout = fixture.System.GetOrCreateLayout(card);
-		Test.Assert((plainLayout != null) && (cardLayout != null));
+		Test.Assert((plainLayout.IsValid) && (cardLayout.IsValid));
 		Test.Assert(cardLayout !== plainLayout, "the group makes it another layout");
 
 		card.SetDefaultFloat("Wind.Strength", 0.3f);
 		let instance = scope MaterialInstance(card);
 		defer fixture.System.ReleaseInstance(instance);
 		instance.SetFloat("Wind.Speed", 4.0f);
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 
 		// A later override rewrites it.
 		instance.SetFloat("Wind.Height", 0.5f);
-		Test.Assert(fixture.System.PrepareInstance(instance) != null);
+		Test.Assert(fixture.System.PrepareInstance(instance).IsValid);
 
 		// Handed over for retirement with the uniform buffer, then gone from the system; it holds
 		// the instance's values, by the effect's offsets.

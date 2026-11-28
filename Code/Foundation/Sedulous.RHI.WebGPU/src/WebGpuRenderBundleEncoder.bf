@@ -56,9 +56,9 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 		mPushConstants.Release();
 	}
 
-	public void SetPipeline(IRenderPipeline pipeline)
+	public void SetPipeline(RenderPipelineHandle pipeline)
 	{
-		let wgpuPipeline = pipeline as WebGpuRenderPipeline;
+		let wgpuPipeline = WebGpuTables.LookUp(Tables, pipeline);
 		if (wgpuPipeline == null)
 			return;
 
@@ -67,9 +67,9 @@ sealed class WebGpuRenderBundleEncoder : IRenderBundleEncoder
 		mRecorded.PipelineBinds++;
 	}
 
-	public void SetBindGroup(uint32 index, IBindGroup group, Span<uint32> dynamicOffsets = default)
+	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets = default)
 	{
-		let wgpuGroup = group as WebGpuBindGroup;
+		let wgpuGroup = WebGpuTables.LookUp(Tables, group);
 		if (wgpuGroup == null)
 			return;
 

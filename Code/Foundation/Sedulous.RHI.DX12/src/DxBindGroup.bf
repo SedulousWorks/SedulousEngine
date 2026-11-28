@@ -152,6 +152,8 @@ class DxBindGroup : IBindGroup
 	private List<uint64> mDynAddrs = new .() ~ delete _;
 
 	public IBindGroupLayout Layout => mLayout;
+	/// The layout it was made against, by handle (the device's LayoutOf).
+	public BindGroupLayoutHandle LayoutHandle;
 	public int32 CbvSrvUavOffset => mCbvSrvUavOffset;
 	public int32 SamplerOffset => mSamplerOffset;
 	/// Offset of this group's baked sampler table in the shader visible sampler heap.
@@ -164,7 +166,8 @@ class DxBindGroup : IBindGroup
 	{
 		mDevice = device;
 		mSamplerTables = samplerTables;
-		mLayout = d.Layout as DxBindGroupLayout;
+		LayoutHandle = d.Layout;
+		mLayout = DxTables.LookUp(Tables, d.Layout);
 		mCpuSrvHeap = cpuSrvHeap;
 		mCpuSamplerHeap = cpuSamplerHeap;
 		mGpuSamplerHeap = gpuSamplerHeap;
@@ -449,7 +452,7 @@ class DxBindGroup : IBindGroup
 			}
 
 		case .AccelerationStructure:
-			if (let dxAs = e.AccelStruct as DxAccelStruct)
+			if (let dxAs = DxTables.LookUp(Tables, e.AccelStruct))
 			{
 				// An acceleration structure SRV names no resource: the address IS the view.
 				D3D12_SHADER_RESOURCE_VIEW_DESC asSrv = .();

@@ -73,14 +73,14 @@ static class BindGroups
 	/// frame still in flight may have recorded it, so it is retired into `retire` and freed once
 	/// every such frame has aged out; with no queue wired (a pass used on its own, as the backend
 	/// probes do), the GPU is idled first, as the queue's other consumers do.
-	public static void Retire(IDevice device, GpuRetireQueue retire, ref IBindGroup group)
+	public static void Retire(IDevice device, GpuRetireQueue retire, ref BindGroupHandle group)
 	{
-		if (group == null)
+		if (!group.IsValid)
 			return;
 		if (retire != null)
 		{
 			retire.Retire(group);
-			group = null;
+			group = .Invalid;
 			return;
 		}
 		device.WaitIdle();
@@ -95,7 +95,7 @@ class BindGroupCache<TCount> where TCount : const int
 {
 	private struct Entry
 	{
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public BindGroupInputs<TCount> Inputs;
 	}
 
@@ -104,21 +104,21 @@ class BindGroupCache<TCount> where TCount : const int
 	/// The group built for `key` from exactly `inputs`, or null. A group built for `key` from
 	/// anything else is forgotten and handed back in `stale` for the caller to retire
 	/// (BindGroups.Retire: a frame in flight may still use it).
-	public IBindGroup Find(TextureViewHandle key, BindGroupInputs<TCount> inputs, out IBindGroup stale)
+	public BindGroupHandle Find(TextureViewHandle key, BindGroupInputs<TCount> inputs, out BindGroupHandle stale)
 	{
-		stale = null;
+		stale = .Invalid;
 		if (!key.IsValid)
-			return null;
+			return .Invalid;
 		if (!mEntries.TryGetValue(key, let entry))
-			return null;
-		if ((entry.BindGroup != null) && entry.Inputs.Matches(inputs))
+			return .Invalid;
+		if ((entry.BindGroup.IsValid) && entry.Inputs.Matches(inputs))
 			return entry.BindGroup;
 		stale = entry.BindGroup;
 		mEntries.Remove(key);
-		return null;
+		return .Invalid;
 	}
 
-	public void Store(TextureViewHandle key, BindGroupInputs<TCount> inputs, IBindGroup bindGroup)
+	public void Store(TextureViewHandle key, BindGroupInputs<TCount> inputs, BindGroupHandle bindGroup)
 	{
 		var entry = Entry();
 		entry.BindGroup = bindGroup;
@@ -127,11 +127,11 @@ class BindGroupCache<TCount> where TCount : const int
 	}
 
 	/// Every group still held, handed to `destroy`, and the cache emptied.
-	public void Release(delegate void(IBindGroup) destroy)
+	public void Release(delegate void(BindGroupHandle) destroy)
 	{
 		for (let entry in mEntries.Values)
 		{
-			if (entry.BindGroup != null)
+			if (entry.BindGroup.IsValid)
 				destroy(entry.BindGroup);
 		}
 		mEntries.Clear();

@@ -12,7 +12,14 @@ class ValidatedCommandPool : ICommandPool
 	private List<ValidatedCommandEncoder> mEncoders = new .() ~ DeleteContainerAndItems!(_);
 	private ValidatedRenderBundleEncoder mBundleEncoder ~ delete _;
 
-	public this(ICommandPool inner) => mInner = inner;
+	/// The device that made it, BORROWED: its encoders ask it what a handle names.
+	private IDevice mDevice;
+
+	public this(ICommandPool inner, IDevice device)
+	{
+		mInner = inner;
+		mDevice = device;
+	}
 
 	public ICommandPool Inner => mInner;
 
@@ -27,7 +34,7 @@ class ValidatedCommandPool : ICommandPool
 				if (existing.Inner === inner)
 					return .Ok(existing);
 			}
-			let wrapper = new ValidatedCommandEncoder(inner);
+			let wrapper = new ValidatedCommandEncoder(inner, mDevice);
 			mEncoders.Add(wrapper);
 			return .Ok(wrapper);
 		}

@@ -38,7 +38,7 @@ class DxDevice : IDevice
 	private SubmissionTracker mTracker = new .() ~ delete _;
 	/// Its buffers by handle. Encoders, bind groups and transfer batches look a handle up here as
 	/// they record; a stale handle answers null.
-	private DxTables mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler) ~ delete _;
+	private DxTables mTables = new .(mTracker, Internal.UnsafeCastToPtr(this), => FreeBuffer, => FreeTexture, => FreeTextureView, => FreeSampler, => FreeOther) ~ delete _;
 
 	public SubmissionTracker Tracker => mTracker;
 	public DxTables Tables => mTables;
@@ -57,6 +57,33 @@ class DxDevice : IDevice
 		let view = (DxTextureView)held;
 		view.Cleanup();
 		delete view;
+	}
+
+	/// Every kind past the first four, known by its type. A bind group layout holds nothing of
+	/// D3D12's to release.
+	private static void FreeOther(void* context, Object held)
+	{
+		if (let x = held as DxShaderModule)
+			x.Cleanup();
+		else if (let x = held as DxBindGroup)
+			x.Cleanup();
+		else if (let x = held as DxPipelineLayout)
+			x.Cleanup();
+		else if (let x = held as DxPipelineCache)
+			x.Cleanup();
+		else if (let x = held as DxRenderPipeline)
+			x.Cleanup();
+		else if (let x = held as DxComputePipeline)
+			x.Cleanup();
+		else if (let x = held as DxMeshPipeline)
+			x.Cleanup();
+		else if (let x = held as DxQuerySet)
+			x.Cleanup();
+		else if (let x = held as DxAccelStruct)
+			x.Cleanup();
+		else if (let x = held as DxRayTracingPipeline)
+			x.Cleanup();
+		delete held;
 	}
 
 	private static void FreeSampler(void* context, Object held)
@@ -553,6 +580,50 @@ class DxDevice : IDevice
 		return .Ok(handle);
 	}
 
+	public StringView EntryPointOf(ShaderModuleHandle module)
+	{
+		let held = mTables.ShaderModules.Get(module);
+		return (held != null) ? held.EntryPoint : default;
+	}
+
+	public Span<BindGroupLayoutEntry> LayoutEntries(BindGroupLayoutHandle layout)
+	{
+		let held = mTables.BindGroupLayouts.Get(layout);
+		return (held != null) ? held.Entries : default;
+	}
+
+	public BindGroupLayoutHandle LayoutOf(BindGroupHandle group)
+	{
+		let held = mTables.BindGroups.Get(group);
+		return (held != null) ? held.LayoutHandle : .Invalid;
+	}
+
+	public void UpdateBindless(BindGroupHandle group, Span<BindlessUpdateEntry> entries) => mTables.BindGroups.Get(group)?.UpdateBindless(entries);
+
+	public uint32 PipelineCacheDataSize(PipelineCacheHandle cache)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetDataSize() : 0;
+	}
+
+	public Result<void> PipelineCacheData(PipelineCacheHandle cache, Span<uint8> outData)
+	{
+		let held = mTables.PipelineCaches.Get(cache);
+		return (held != null) ? held.GetData(outData) : .Err;
+	}
+
+	public QuerySetDesc* Describe(QuerySetHandle querySet)
+	{
+		let held = mTables.QuerySets.Get(querySet);
+		return (held != null) ? held.DescPtr : null;
+	}
+
+	public uint64 DeviceAddress(AccelStructHandle accelStruct)
+	{
+		let held = mTables.AccelStructs.Get(accelStruct);
+		return (held != null) ? held.DeviceAddress : 0;
+	}
+
 	public TextureDesc* Describe(TextureHandle texture)
 	{
 		let held = mTables.Textures.Get(texture);
@@ -577,7 +648,7 @@ class DxDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public Result<IShaderModule> CreateShaderModule(ShaderModuleDesc desc)
+	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
 	{
 		let m = new DxShaderModule();
 		if (m.Initialize(desc) case .Err)
@@ -585,10 +656,10 @@ class DxDevice : IDevice
 			delete m;
 			return .Err;
 		}
-		return .Ok(m);
+		return mTables.ShaderModules.AddOrFree(m);
 	}
 
-	public Result<IBindGroupLayout> CreateBindGroupLayout(BindGroupLayoutDesc desc)
+	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
 	{
 		let l = new DxBindGroupLayout();
 		if (l.Initialize(desc) case .Err)
@@ -596,10 +667,10 @@ class DxDevice : IDevice
 			delete l;
 			return .Err;
 		}
-		return .Ok(l);
+		return mTables.BindGroupLayouts.AddOrFree(l);
 	}
 
-	public Result<IBindGroup> CreateBindGroup(BindGroupDesc desc)
+	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
 	{
 		let g = new DxBindGroup();
 		g.Tables = mTables;
@@ -608,12 +679,13 @@ class DxDevice : IDevice
 			delete g;
 			return .Err;
 		}
-		return .Ok(g);
+		return mTables.BindGroups.AddOrFree(g);
 	}
 
-	public Result<IPipelineLayout> CreatePipelineLayout(PipelineLayoutDesc desc)
+	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
 	{
 		let l = new DxPipelineLayout();
+		l.Tables = mTables;
 		if (l.Initialize(mDevice, desc) case .Err)
 		{
 			GlobalLog(.Error, "DxDevice: CreatePipelineLayout failed");
@@ -621,10 +693,10 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)l.Handle, desc.Label);
-		return .Ok(l);
+		return mTables.PipelineLayouts.AddOrFree(l);
 	}
 
-	public Result<IPipelineCache> CreatePipelineCache(PipelineCacheDesc desc)
+	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
 		let c = new DxPipelineCache();
 		if (c.Initialize(mDevice, desc) case .Err)
@@ -634,31 +706,33 @@ class DxDevice : IDevice
 		}
 		if (c.Handle != null)
 			SetDebugName((ID3D12Object*)c.Handle, desc.Label);
-		return .Ok(c);
+		return mTables.PipelineCaches.AddOrFree(c);
 	}
 
-	public Result<IRenderPipeline> CreateRenderPipeline(RenderPipelineDesc desc)
+	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
 	{
 		let p = new DxRenderPipeline();
+		p.Tables = mTables;
 		if (p.Initialize(mDevice, desc) case .Err)
 		{
 			delete p;
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return .Ok(p);
+		return mTables.RenderPipelines.AddOrFree(p);
 	}
 
-	public Result<IComputePipeline> CreateComputePipeline(ComputePipelineDesc desc)
+	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		let p = new DxComputePipeline();
+		p.Tables = mTables;
 		if (p.Initialize(mDevice, desc) case .Err)
 		{
 			delete p;
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return .Ok(p);
+		return mTables.ComputePipelines.AddOrFree(p);
 	}
 
 	public Result<IFence> CreateFence(uint64 initialValue)
@@ -672,7 +746,7 @@ class DxDevice : IDevice
 		return .Ok(f);
 	}
 
-	public Result<IQuerySet> CreateQuerySet(QuerySetDesc desc)
+	public Result<QuerySetHandle> CreateQuerySet(QuerySetDesc desc)
 	{
 		let q = new DxQuerySet();
 		if (q.Initialize(mDevice, desc) case .Err)
@@ -681,39 +755,36 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)q.Handle, desc.Label);
-		return .Ok(q);
+		return mTables.QuerySets.AddOrFree(q);
 	}
 
 	// ---- mesh shaders, refused outright when the device has none ----
 
-	public Result<IMeshPipeline> CreateMeshPipeline(MeshPipelineDesc desc)
+	public Result<MeshPipelineHandle> CreateMeshPipeline(MeshPipelineDesc desc)
 	{
 		if (!mMeshEnabled)
 			return .Err;
 
 		let p = new DxMeshPipeline();
+		p.Tables = mTables;
 		if (p.Initialize(mDevice, desc) case .Err)
 		{
 			delete p;
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return .Ok(p);
+		return mTables.MeshPipelines.AddOrFree(p);
 	}
 
-	public void DestroyMeshPipeline(ref IMeshPipeline pipeline)
+	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline)
 	{
-		if (let p = pipeline as DxMeshPipeline)
-		{
-			p.Cleanup();
-			delete p;
-		}
-		pipeline = null;
+		if (mTables.MeshPipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
 	// ---- ray tracing, likewise ----
 
-	public Result<IAccelStruct> CreateAccelStruct(AccelStructDesc desc)
+	public Result<AccelStructHandle> CreateAccelStruct(AccelStructDesc desc)
 	{
 		if (!mRtEnabled)
 			return .Err;
@@ -724,45 +795,38 @@ class DxDevice : IDevice
 			delete a;
 			return .Err;
 		}
-		return .Ok(a);
+		return mTables.AccelStructs.AddOrFree(a);
 	}
 
-	public void DestroyAccelStruct(ref IAccelStruct accelStruct)
+	public void DestroyAccelStruct(ref AccelStructHandle accelStruct)
 	{
-		if (let a = accelStruct as DxAccelStruct)
-		{
-			a.Cleanup();
-			delete a;
-		}
-		accelStruct = null;
+		if (mTables.AccelStructs.Retire(ref accelStruct))
+			CollectRetired();
 	}
 
-	public Result<IRayTracingPipeline> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
+	public Result<RayTracingPipelineHandle> CreateRayTracingPipeline(RayTracingPipelineDesc desc)
 	{
 		if (!mRtEnabled)
 			return .Err;
 
 		let p = new DxRayTracingPipeline();
+		p.Tables = mTables;
 		if (p.Initialize(mDevice, desc) case .Err)
 		{
 			delete p;
 			return .Err;
 		}
-		return .Ok(p);
+		return mTables.RayTracingPipelines.AddOrFree(p);
 	}
 
-	public void DestroyRayTracingPipeline(ref IRayTracingPipeline pipeline)
+	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline)
 	{
-		if (let p = pipeline as DxRayTracingPipeline)
-		{
-			p.Cleanup();
-			delete p;
-		}
-		pipeline = null;
+		if (mTables.RayTracingPipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
 	/// The shader identifiers for a run of groups, packed back to back into outData.
-	public Result<void> GetShaderGroupHandles(IRayTracingPipeline pipeline, uint32 firstGroup,
+	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup,
 		uint32 groupCount, Span<uint8> outData)
 	{
 		let dxPipeline = pipeline as DxRayTracingPipeline;
@@ -830,46 +894,46 @@ class DxDevice : IDevice
 			CollectRetired();
 	}
 
-	public void DestroyShaderModule(ref IShaderModule module)
+	public void DestroyShaderModule(ref ShaderModuleHandle module)
 	{
-		if (let r = module as DxShaderModule) { r.Cleanup(); delete r; }
-		module = null;
+		if (mTables.ShaderModules.Retire(ref module))
+			CollectRetired();
 	}
 
-	public void DestroyBindGroupLayout(ref IBindGroupLayout layout)
+	public void DestroyBindGroupLayout(ref BindGroupLayoutHandle layout)
 	{
-		if (let r = layout as DxBindGroupLayout) { delete r; }
-		layout = null;
+		if (mTables.BindGroupLayouts.Retire(ref layout))
+			CollectRetired();
 	}
 
-	public void DestroyBindGroup(ref IBindGroup group)
+	public void DestroyBindGroup(ref BindGroupHandle group)
 	{
-		if (let r = group as DxBindGroup) { r.Cleanup(); delete r; }
-		group = null;
+		if (mTables.BindGroups.Retire(ref group))
+			CollectRetired();
 	}
 
-	public void DestroyPipelineLayout(ref IPipelineLayout layout)
+	public void DestroyPipelineLayout(ref PipelineLayoutHandle layout)
 	{
-		if (let r = layout as DxPipelineLayout) { r.Cleanup(); delete r; }
-		layout = null;
+		if (mTables.PipelineLayouts.Retire(ref layout))
+			CollectRetired();
 	}
 
-	public void DestroyPipelineCache(ref IPipelineCache cache)
+	public void DestroyPipelineCache(ref PipelineCacheHandle cache)
 	{
-		if (let r = cache as DxPipelineCache) { r.Cleanup(); delete r; }
-		cache = null;
+		if (mTables.PipelineCaches.Retire(ref cache))
+			CollectRetired();
 	}
 
-	public void DestroyRenderPipeline(ref IRenderPipeline pipeline)
+	public void DestroyRenderPipeline(ref RenderPipelineHandle pipeline)
 	{
-		if (let r = pipeline as DxRenderPipeline) { r.Cleanup(); delete r; }
-		pipeline = null;
+		if (mTables.RenderPipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
-	public void DestroyComputePipeline(ref IComputePipeline pipeline)
+	public void DestroyComputePipeline(ref ComputePipelineHandle pipeline)
 	{
-		if (let r = pipeline as DxComputePipeline) { r.Cleanup(); delete r; }
-		pipeline = null;
+		if (mTables.ComputePipelines.Retire(ref pipeline))
+			CollectRetired();
 	}
 
 	public void DestroyFence(ref IFence fence)
@@ -878,10 +942,10 @@ class DxDevice : IDevice
 		fence = null;
 	}
 
-	public void DestroyQuerySet(ref IQuerySet querySet)
+	public void DestroyQuerySet(ref QuerySetHandle querySet)
 	{
-		if (let r = querySet as DxQuerySet) { r.Cleanup(); delete r; }
-		querySet = null;
+		if (mTables.QuerySets.Retire(ref querySet))
+			CollectRetired();
 	}
 
 	public void DestroySurface(ref ISurface surface)

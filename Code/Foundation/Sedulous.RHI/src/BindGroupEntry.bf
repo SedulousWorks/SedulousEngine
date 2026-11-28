@@ -11,7 +11,7 @@ struct BindGroupEntry
 	public uint64 BufferSize = 0;
 	public TextureViewHandle TextureView = .Invalid;
 	public SamplerHandle Sampler = .Invalid;
-	public IAccelStruct AccelStruct = null;
+	public AccelStructHandle AccelStruct = .Invalid;
 
 	public this() {}
 
@@ -38,7 +38,7 @@ struct BindGroupEntry
 		return e;
 	}
 
-	public static BindGroupEntry AccelStructEntry(IAccelStruct accelStruct)
+	public static BindGroupEntry AccelStructEntry(AccelStructHandle accelStruct)
 	{
 		var e = BindGroupEntry();
 		e.AccelStruct = accelStruct;

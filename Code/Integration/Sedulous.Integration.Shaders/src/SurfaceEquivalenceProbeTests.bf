@@ -132,11 +132,11 @@ class SurfaceEquivalenceProbeTests
 		{
 			// The surface programs resolve: the draws below are the surface shader's, not a
 			// fallback (a missing program would skip the draw, and the images would differ).
-			Test.Assert(shaders.GetVariant(cSurfaceName, .Fragment, .GBuffer) != null);
-			Test.Assert(shaders.GetVariant("surface_pbr.depth", .Vertex, .None) != null);
+			Test.Assert(shaders.GetVariant(cSurfaceName, .Fragment, .GBuffer).IsValid);
+			Test.Assert(shaders.GetVariant("surface_pbr.depth", .Vertex, .None).IsValid);
 			// The cut-out's own depth pixel stage: what the shadow and the prepass run.
 			if (cutOut)
-				Test.Assert(shaders.GetVariant("surface_pbr.depth", .Fragment, .AlphaTest) != null);
+				Test.Assert(shaders.GetVariant("surface_pbr.depth", .Fragment, .AlphaTest).IsValid);
 		}
 
 		let psoCache = scope PipelineStateCache(shaders, device);

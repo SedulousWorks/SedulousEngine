@@ -17,7 +17,7 @@ static class HostingFixtures
 	public static bool Near(float a, float b, float epsilon = 0.001f) => Math.Abs(a - b) <= epsilon;
 
 	/// A module the caller destroys.
-	public static IShaderModule MakeModule(IDevice device)
+	public static ShaderModuleHandle MakeModule(IDevice device)
 	{
 		uint8[4] code = .(0, 0, 0, 0);
 		var desc = ShaderModuleDesc();
@@ -25,7 +25,7 @@ static class HostingFixtures
 		desc.EntryPoint = "main";
 		if (device.CreateShaderModule(desc) case .Ok(let module))
 			return module;
-		return null;
+		return .Invalid;
 	}
 
 	/// A document the caller deletes.
@@ -42,8 +42,8 @@ class NullRhiBed
 {
 	public IBackend Backend;
 	public IDevice Device;
-	public IShaderModule Vs;
-	public IShaderModule Fs;
+	public ShaderModuleHandle Vs;
+	public ShaderModuleHandle Fs;
 	public ICommandPool Pool;
 
 	public this()

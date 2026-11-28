@@ -159,11 +159,11 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 			wgpu.depthStencilAttachment = &depth;
 		}
 
-		if (let occlusion = desc.OcclusionQuerySet as WebGpuQuerySet)
+		if (let occlusion = WebGpuTables.LookUp(mTables, desc.OcclusionQuerySet))
 			wgpu.occlusionQuerySet = occlusion.Handle;
 
 		WGPUPassTimestampWrites timestamps = .();
-		if (let timestampSet = desc.TimestampQuerySet as WebGpuQuerySet)
+		if (let timestampSet = WebGpuTables.LookUp(mTables, desc.TimestampQuerySet))
 		{
 			timestamps.querySet = timestampSet.Handle;
 			timestamps.beginningOfPassWriteIndex = desc.BeginTimestampIndex;
@@ -378,18 +378,18 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 
 	/// Nothing to do: there is no WebGPU shape for it, queries being implicitly reset by
 	/// the resolve semantics.
-	public void ResetQuerySet(IQuerySet querySet, uint32 first, uint32 count)
+	public void ResetQuerySet(QuerySetHandle querySet, uint32 first, uint32 count)
 	{
 	}
 
 	/// WebGPU has no pipeline statistics (DeviceFeatures.PipelineStatisticsQueries is false and
 	/// no such query set can be made), so there is nothing to begin or end.
-	public void BeginPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
-	public void EndPipelineStatisticsQuery(IQuerySet querySet, uint32 index) {}
+	public void BeginPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
+	public void EndPipelineStatisticsQuery(QuerySetHandle querySet, uint32 index) {}
 
-	public void WriteTimestamp(IQuerySet querySet, uint32 index)
+	public void WriteTimestamp(QuerySetHandle querySet, uint32 index)
 	{
-		let set = querySet as WebGpuQuerySet;
+		let set = WebGpuTables.LookUp(mTables, querySet);
 		if (set == null)
 			return;
 
@@ -400,10 +400,10 @@ sealed class WebGpuCommandEncoder : ICommandEncoder
 		WebGpuApi.NativeOnly.EncoderWriteTimestamp(mEncoder, set.Handle, index);
 	}
 
-	public void ResolveQuerySet(IQuerySet querySet, uint32 first, uint32 count, BufferHandle dst,
+	public void ResolveQuerySet(QuerySetHandle querySet, uint32 first, uint32 count, BufferHandle dst,
 		uint64 dstOffset)
 	{
-		let set = querySet as WebGpuQuerySet;
+		let set = WebGpuTables.LookUp(mTables, querySet);
 		let destination = WebGpuTables.LookUp(mTables, dst);
 		if ((set == null) || (destination == null))
 			return;

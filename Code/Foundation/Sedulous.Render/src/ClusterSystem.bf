@@ -35,9 +35,9 @@ class ClusterSystem
 	/// BORROWED. Null means growing drains the device instead.
 	private GpuRetireQueue mRetire = null;
 
-	private IBindGroupLayout mLayout = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IComputePipeline mPipeline = null;
+	private BindGroupLayoutHandle mLayout = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private ComputePipelineHandle mPipeline = .Invalid;
 	/// What the shader's version was when the pipeline was built, so a hot reload rebuilds it.
 	private uint64 mPipelineShaderVersion = 0;
 
@@ -61,7 +61,7 @@ class ClusterSystem
 		public uint32 BufferVersion;
 		/// The group over the slot's own buffers, so a group is never freed while a frame still
 		/// in flight refers to it, and what it was built over.
-		public IBindGroup BindGroup;
+		public BindGroupHandle BindGroup;
 		public uint32 BindGroupParamsGen;
 		public uint32 BindGroupLightGen;
 		public BufferHandle BindGroupOffsets;
@@ -107,7 +107,7 @@ class ClusterSystem
 	public Result<void> Initialize()
 	{
 		let compute = mShaders.GetVariant("cluster_build", .Compute, .None);
-		if (compute == null)
+		if (!compute.IsValid)
 			return .Err;
 
 		// The parameters, the lights to assign, and the two buffers the kernel fills: where
@@ -126,7 +126,7 @@ class ClusterSystem
 			return .Err;
 		mLayout = layout;
 
-		var layouts = IBindGroupLayout[1](mLayout);
+		var layouts = BindGroupLayoutHandle[1](mLayout);
 		var pipelineLayoutDesc = PipelineLayoutDesc();
 		pipelineLayoutDesc.BindGroupLayouts = .(&layouts[0], 1);
 
@@ -150,9 +150,9 @@ class ClusterSystem
 		if (shaderVersion != mPipelineShaderVersion)
 		{
 			let compute = mShaders.GetVariant("cluster_build", .Compute, .None);
-			if (compute != null)
+			if (compute.IsValid)
 			{
-				if (mPipeline != null)
+				if (mPipeline.IsValid)
 					mDevice.DestroyComputePipeline(ref mPipeline);
 				CreatePipeline(compute).IgnoreError();
 			}
@@ -178,7 +178,7 @@ class ClusterSystem
 	{
 		var binding = ClusterBinding();
 
-		if (!mReady || (mPipeline == null) || (view.Width == 0) || (view.Height == 0))
+		if (!mReady || (!mPipeline.IsValid) || (view.Width == 0) || (view.Height == 0))
 			return binding;
 
 		// The grid covers the VIEWPORT rather than the whole target, in viewport local
@@ -296,7 +296,7 @@ class ClusterSystem
 		return binding;
 	}
 
-	private Result<void> CreatePipeline(IShaderModule compute)
+	private Result<void> CreatePipeline(ShaderModuleHandle compute)
 	{
 		var desc = ComputePipelineDesc();
 		desc.Layout = mPipelineLayout;
@@ -305,7 +305,7 @@ class ClusterSystem
 
 		if (!(mDevice.CreateComputePipeline(desc) case .Ok(let pipeline)))
 		{
-			mPipeline = null;
+			mPipeline = .Invalid;
 			return .Err;
 		}
 
@@ -363,14 +363,14 @@ class ClusterSystem
 	private bool EnsureBindGroup(ref Slot slot, BufferHandle offsets, BufferHandle indices)
 	{
 		let lights = mLightRing.Buffer;
-		let stable = (slot.BindGroup != null)
+		let stable = (slot.BindGroup.IsValid)
 			&& (slot.BindGroupParamsGen == mParamsRing.Generation)
 			&& (slot.BindGroupLightGen == mLightRing.Generation)
 			&& (slot.BindGroupOffsets == offsets) && (slot.BindGroupIndices == indices);
 		if (stable)
 			return true;
 
-		if (slot.BindGroup != null)
+		if (slot.BindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref slot.BindGroup);
 
 		let paramsBuffer = mParamsRing.Buffer;
@@ -413,7 +413,7 @@ class ClusterSystem
 
 	private void ReleaseBindGroup(ref Slot slot)
 	{
-		if (slot.BindGroup == null)
+		if (!slot.BindGroup.IsValid)
 			return;
 
 		if (mRetire != null)
@@ -421,7 +421,7 @@ class ClusterSystem
 		else
 			mDevice.DestroyBindGroup(ref slot.BindGroup);
 
-		slot.BindGroup = null;
+		slot.BindGroup = .Invalid;
 	}
 
 	private void Shutdown()
@@ -431,7 +431,7 @@ class ClusterSystem
 
 		for (var slot in ref mSlots.All)
 		{
-			if (slot.BindGroup != null)
+			if (slot.BindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref slot.BindGroup);
 			if (slot.Offsets.IsValid)
 				mDevice.DestroyBuffer(ref slot.Offsets);
@@ -439,11 +439,11 @@ class ClusterSystem
 				mDevice.DestroyBuffer(ref slot.Indices);
 		}
 
-		if (mPipeline != null)
+		if (mPipeline.IsValid)
 			mDevice.DestroyComputePipeline(ref mPipeline);
-		if (mPipelineLayout != null)
+		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mLayout != null)
+		if (mLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mLayout);
 	}
 }

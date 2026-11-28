@@ -22,6 +22,8 @@ sealed class WebGpuBindGroup : IBindGroup
 	private WebGpuBindGroupLayout mLayout;
 
 	public IBindGroupLayout Layout => mLayout;
+	/// The layout it was made against, by handle (the device's LayoutOf).
+	public BindGroupLayoutHandle LayoutHandle;
 	public WGPUBindGroup Handle => mHandle;
 
 	public ~this()
@@ -35,7 +37,8 @@ sealed class WebGpuBindGroup : IBindGroup
 
 	public Result<void> Initialize(WGPUDevice device, BindGroupDesc desc)
 	{
-		mLayout = desc.Layout as WebGpuBindGroupLayout;
+		LayoutHandle = desc.Layout;
+		mLayout = WebGpuTables.LookUp(Tables, desc.Layout);
 		if (mLayout == null)
 			return .Err;
 

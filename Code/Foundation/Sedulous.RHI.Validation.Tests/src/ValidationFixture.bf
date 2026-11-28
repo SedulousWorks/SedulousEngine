@@ -25,14 +25,14 @@ class ValidationFixture
 	private List<TextureHandle> mTextures = new .() ~ delete _;
 	private List<TextureViewHandle> mViews = new .() ~ delete _;
 	private List<ICommandPool> mPools = new .() ~ delete _;
-	private List<IShaderModule> mModules = new .() ~ delete _;
-	private List<IRenderPipeline> mRenderPipelines = new .() ~ delete _;
-	private List<IComputePipeline> mComputePipelines = new .() ~ delete _;
+	private List<ShaderModuleHandle> mModules = new .() ~ delete _;
+	private List<RenderPipelineHandle> mRenderPipelines = new .() ~ delete _;
+	private List<ComputePipelineHandle> mComputePipelines = new .() ~ delete _;
 	private List<IFence> mFences = new .() ~ delete _;
-	private List<IPipelineLayout> mPipelineLayouts = new .() ~ delete _;
+	private List<PipelineLayoutHandle> mPipelineLayouts = new .() ~ delete _;
 	private List<SamplerHandle> mSamplers = new .() ~ delete _;
-	private List<IBindGroup> mBindGroups = new .() ~ delete _;
-	private List<IBindGroupLayout> mBindGroupLayouts = new .() ~ delete _;
+	private List<BindGroupHandle> mBindGroups = new .() ~ delete _;
+	private List<BindGroupLayoutHandle> mBindGroupLayouts = new .() ~ delete _;
 
 	public this(bool createDevice = true)
 	{
@@ -109,14 +109,14 @@ class ValidationFixture
 	public TextureHandle Own(TextureHandle x) { if (x.IsValid) mTextures.Add(x); return x; }
 	public TextureViewHandle Own(TextureViewHandle x) { if (x.IsValid) mViews.Add(x); return x; }
 	public ICommandPool Own(ICommandPool x) { if (x != null) mPools.Add(x); return x; }
-	public IShaderModule Own(IShaderModule x) { if (x != null) mModules.Add(x); return x; }
-	public IRenderPipeline Own(IRenderPipeline x) { if (x != null) mRenderPipelines.Add(x); return x; }
-	public IComputePipeline Own(IComputePipeline x) { if (x != null) mComputePipelines.Add(x); return x; }
+	public ShaderModuleHandle Own(ShaderModuleHandle x) { if (x.IsValid) mModules.Add(x); return x; }
+	public RenderPipelineHandle Own(RenderPipelineHandle x) { if (x.IsValid) mRenderPipelines.Add(x); return x; }
+	public ComputePipelineHandle Own(ComputePipelineHandle x) { if (x.IsValid) mComputePipelines.Add(x); return x; }
 	public IFence Own(IFence x) { if (x != null) mFences.Add(x); return x; }
-	public IPipelineLayout Own(IPipelineLayout x) { if (x != null) mPipelineLayouts.Add(x); return x; }
+	public PipelineLayoutHandle Own(PipelineLayoutHandle x) { if (x.IsValid) mPipelineLayouts.Add(x); return x; }
 	public SamplerHandle Own(SamplerHandle x) { if (x.IsValid) mSamplers.Add(x); return x; }
-	public IBindGroup Own(IBindGroup x) { if (x != null) mBindGroups.Add(x); return x; }
-	public IBindGroupLayout Own(IBindGroupLayout x) { if (x != null) mBindGroupLayouts.Add(x); return x; }
+	public BindGroupHandle Own(BindGroupHandle x) { if (x.IsValid) mBindGroups.Add(x); return x; }
+	public BindGroupLayoutHandle Own(BindGroupLayoutHandle x) { if (x.IsValid) mBindGroupLayouts.Add(x); return x; }
 
 	/// A buffer that passes validation, for tests that need a valid argument.
 	public BufferHandle MakeBuffer(uint64 size = 256)

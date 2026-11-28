@@ -25,17 +25,17 @@ class Texture3DSample : SampleApp
 	private const uint32 cVolumeSize = 32;
 	private const uint32 cLutSize = 64;
 
-	private IShaderModule mVertexShader = null;
-	private IShaderModule mPixelShader = null;
+	private ShaderModuleHandle mVertexShader = .Invalid;
+	private ShaderModuleHandle mPixelShader = .Invalid;
 	private TextureHandle mVolumeTexture = .Invalid;
 	private TextureViewHandle mVolumeView = .Invalid;
 	private TextureHandle mLutTexture = .Invalid;
 	private TextureViewHandle mLutView = .Invalid;
 	private SamplerHandle mSampler = .Invalid;
-	private IBindGroupLayout mBindGroupLayout = null;
-	private IBindGroup mBindGroup = null;
-	private IPipelineLayout mPipelineLayout = null;
-	private IRenderPipeline mPipeline = null;
+	private BindGroupLayoutHandle mBindGroupLayout = .Invalid;
+	private BindGroupHandle mBindGroup = .Invalid;
+	private PipelineLayoutHandle mPipelineLayout = .Invalid;
+	private RenderPipelineHandle mPipeline = .Invalid;
 	private ICommandPool mPool = null;
 	private IFence mFence = null;
 	private uint64 mFenceValue = 0;
@@ -250,7 +250,7 @@ class Texture3DSample : SampleApp
 
 	private Result<void> CreatePipeline()
 	{
-		var layouts = IBindGroupLayout[1](mBindGroupLayout);
+		var layouts = BindGroupLayoutHandle[1](mBindGroupLayout);
 		var pushConstants = PushConstantRange[1](
 			.() { Stages = .Vertex | .Fragment, Offset = 0, Size = (uint32)sizeof(PushData) });
 		var pipelineLayoutDesc = PipelineLayoutDesc();
@@ -329,17 +329,17 @@ class Texture3DSample : SampleApp
 	{
 		if (mFence != null) mDevice.DestroyFence(ref mFence);
 		if (mPool != null) mDevice.DestroyCommandPool(ref mPool);
-		if (mPipeline != null) mDevice.DestroyRenderPipeline(ref mPipeline);
-		if (mPipelineLayout != null) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
-		if (mBindGroup != null) mDevice.DestroyBindGroup(ref mBindGroup);
-		if (mBindGroupLayout != null) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
+		if (mPipeline.IsValid) mDevice.DestroyRenderPipeline(ref mPipeline);
+		if (mPipelineLayout.IsValid) mDevice.DestroyPipelineLayout(ref mPipelineLayout);
+		if (mBindGroup.IsValid) mDevice.DestroyBindGroup(ref mBindGroup);
+		if (mBindGroupLayout.IsValid) mDevice.DestroyBindGroupLayout(ref mBindGroupLayout);
 		if (mSampler.IsValid) mDevice.DestroySampler(ref mSampler);
 		if (mLutView.IsValid) mDevice.DestroyTextureView(ref mLutView);
 		if (mLutTexture.IsValid) mDevice.DestroyTexture(ref mLutTexture);
 		if (mVolumeView.IsValid) mDevice.DestroyTextureView(ref mVolumeView);
 		if (mVolumeTexture.IsValid) mDevice.DestroyTexture(ref mVolumeTexture);
-		if (mPixelShader != null) mDevice.DestroyShaderModule(ref mPixelShader);
-		if (mVertexShader != null) mDevice.DestroyShaderModule(ref mVertexShader);
+		if (mPixelShader.IsValid) mDevice.DestroyShaderModule(ref mPixelShader);
+		if (mVertexShader.IsValid) mDevice.DestroyShaderModule(ref mVertexShader);
 	}
 }
 
