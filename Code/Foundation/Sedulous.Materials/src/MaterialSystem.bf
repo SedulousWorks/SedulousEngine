@@ -18,15 +18,6 @@ namespace Sedulous.Materials;
 /// (PrepareInstance), so a frame costs what it draws and what changed of it.
 class MaterialSystem : IMaterialInstanceSink
 {
-	/// How many frames a replaced bind group waits before it is freed.
-	private const uint32 cRetireFrames = 3;
-
-	private struct RetiredBindGroup
-	{
-		public BindGroupHandle Group;
-		public uint32 FramesLeft;
-	}
-
 	private IDevice mDevice;
 	private IQueue mQueue;
 	private SamplerHandle mDefaultSampler;
@@ -51,7 +42,6 @@ class MaterialSystem : IMaterialInstanceSink
 	/// ShaderProperties.cEffectRegister).
 	private const uint32 cFirstEffectBinding = 1;
 	private Dictionary<MaterialInstance, BindGroupHandle> mBindGroups = new .() ~ delete _;
-	private List<RetiredBindGroup> mRetiredBindGroups = new .() ~ delete _;
 
 	public ~this()
 	{
@@ -214,26 +204,6 @@ class MaterialSystem : IMaterialInstanceSink
 		if (mBindGroups.TryGetValue(instance, let group))
 			return group;
 		return .Invalid;
-	}
-
-	/// Frees retired bind groups once the frame ring has cycled past them. Called once a
-	/// frame, alongside whatever else the renderer retires.
-	public void TickRetired()
-	{
-		var write = 0;
-		for (int i = 0; i < mRetiredBindGroups.Count; i++)
-		{
-			var retired = mRetiredBindGroups[i];
-			if (retired.FramesLeft <= 1)
-			{
-				var group = retired.Group;
-				mDevice.DestroyBindGroup(ref group);
-				continue;
-			}
-			retired.FramesLeft--;
-			mRetiredBindGroups[write++] = retired;
-		}
-		mRetiredBindGroups.Count = write;
 	}
 
 	// ---- IMaterialInstanceSink ----
@@ -568,10 +538,10 @@ class MaterialSystem : IMaterialInstanceSink
 
 		if (mBindGroups.TryGetValue(instance, let old))
 		{
-			// DEFERRED, because an in flight frame may still be binding the group being
-			// replaced. Destroying it here produces draws against invalid descriptors on
-			// every hot reload.
-			mRetiredBindGroups.Add(.() { Group = old, FramesLeft = cRetireFrames });
+			// An in flight frame may still be binding the group being replaced: the device keeps
+			// it until that frame has run.
+			var group = old;
+			mDevice.DestroyBindGroup(ref group);
 			mBindGroups.Remove(instance);
 		}
 
@@ -631,11 +601,6 @@ class MaterialSystem : IMaterialInstanceSink
 			var group = entry.value;
 			mDevice.DestroyBindGroup(ref group);
 		}
-		for (let retired in mRetiredBindGroups)
-		{
-			var group = retired.Group;
-			mDevice.DestroyBindGroup(ref group);
-		}
 		for (let entry in mUniformBuffers)
 		{
 			var buffer = entry.value;
@@ -666,7 +631,6 @@ class MaterialSystem : IMaterialInstanceSink
 		mUniformBuffers.Clear();
 		mLayoutCache.Clear();
 		mSamplerCache.Clear();
-		mRetiredBindGroups.Clear();
 
 		// Views before their textures: a view refers to one, and a validating backend
 		// objects to outliving it.

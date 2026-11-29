@@ -392,14 +392,15 @@ class VGRenderDispatchTests
 
 		Test.Assert(second.InstanceId != 0);
 
+		let texturesBefore = fixture.LiveTextures;
 		let reused = scope VGBatch();
 		FillBatch(reused, second, .());
 		fixture.Renderer.BeginFrame(1);
 		fixture.Renderer.Prepare(reused, 1, 800, 600);
 
-		// The stale entry was retired and a fresh one built, rather than the new image
+		// The stale entry was disposed of and a fresh one built, rather than the new image
 		// silently sampling the dead one's texture.
 		Test.Assert(fixture.Renderer.CachedTextureCount == 1);
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 1, "the stale entry was retired");
+		Test.Assert(fixture.LiveTextures == texturesBefore, "the stale texture went, a fresh one came");
 	}
 }

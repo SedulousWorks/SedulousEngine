@@ -18,9 +18,8 @@ namespace Sedulous.Materials.PipelineCache;
 /// system's version of its shader when it was built, and a request compares that against
 /// the current one, rebuilding lazily when a shader has been invalidated since. That costs
 /// one lookup, a key compare and an integer compare per draw, and needs no listener
-/// bookkeeping at all. A superseded pipeline goes to a graveyard rather than being freed,
-/// because the frames still in flight are drawing with it; TickRetired frees it once they
-/// have passed.
+/// bookkeeping at all. A superseded pipeline is destroyed at once; the device keeps it while a
+/// frame in flight draws with it.
 class PipelineStateCache
 {
 	/// One pipeline and the whole key it was built for. The config's name is a view into the
@@ -39,41 +38,28 @@ class PipelineStateCache
 			(Layout === layout) && (ColorOverride == colorOverride) && (Config == config);
 	}
 
-	private struct Retired
-	{
-		public RenderPipelineHandle Pipeline;
-		public uint32 FramesLeft;
-	}
-
 	private ShaderSystem mShaders;
 	private IDevice mDevice;
-	private uint32 mFramesInFlight;
 
 	/// By the key's hash; each entry holds the whole key, so two configs whose hashes collide
 	/// are two pipelines.
 	private Dictionary<uint64, List<Entry>> mEntries = new .() ~ { for (let bucket in _) DeleteContainerAndItems!(bucket.value); delete _; };
 	private int mCount;
 	private uint64 mBuilds;
-	private List<Retired> mRetired = new .() ~ delete _;
 
-	/// Both are BORROWED and must outlive this. `framesInFlight`: how many frames a pipeline
-	/// superseded by a reload is kept for (TickRetired), since frames still in flight may draw
-	/// with it.
-	public this(ShaderSystem shaderSystem, IDevice device, uint32 framesInFlight = 3)
+	/// Both are BORROWED and must outlive this.
+	public this(ShaderSystem shaderSystem, IDevice device)
 	{
 		mShaders = shaderSystem;
 		mDevice = device;
-		mFramesInFlight = (framesInFlight == 0) ? 1 : framesInFlight;
 	}
 
 	public ~this()
 	{
 		Clear();
-		ReleaseRetired();
 	}
 
 	public int Size => mCount;
-	public int RetiredCount => mRetired.Count;
 	/// How many pipelines it has tried to build: a failure kept is not tried again.
 	public uint64 BuildAttempts => mBuilds;
 
@@ -101,10 +87,10 @@ class PipelineStateCache
 				if (entry.BuiltVersion == version)
 					return entry.Pipeline; // null: it failed for this version of the shader
 
-				// The shader was reloaded since this was built. The stale pipeline is retired
-				// rather than destroyed: frames in flight are still drawing with it.
+				// The shader was reloaded since this was built: the stale pipeline goes (the
+				// device keeps it while a frame in flight draws with it), and one rebuilds.
 				if (entry.Pipeline.IsValid)
-					mRetired.Add(.() { Pipeline = entry.Pipeline, FramesLeft = mFramesInFlight });
+					mDevice.DestroyRenderPipeline(ref entry.Pipeline);
 				entry.Pipeline = Build(config, layout, colorOverride);
 				entry.BuiltVersion = version;
 				return entry.Pipeline;
@@ -129,41 +115,7 @@ class PipelineStateCache
 		return fresh.Pipeline;
 	}
 
-	/// Once a frame: frees the pipelines superseded by a reload whose frames in flight have
-	/// all completed (framesInFlight of these ticks after).
-	public void TickRetired()
-	{
-		for (int i = 0; i < mRetired.Count;)
-		{
-			if (mRetired[i].FramesLeft <= 1)
-			{
-				var pipeline = mRetired[i].Pipeline;
-				if (pipeline.IsValid)
-					mDevice.DestroyRenderPipeline(ref pipeline);
-				mRetired.RemoveAtFast(i);
-			}
-			else
-			{
-				mRetired[i].FramesLeft--;
-				i++;
-			}
-		}
-	}
-
-	/// Frees every pipeline superseded by a reload now: the GPU is idle (shutdown, a test).
-	public void ReleaseRetired()
-	{
-		for (let retired in mRetired)
-		{
-			var pipeline = retired.Pipeline;
-			if (pipeline.IsValid)
-				mDevice.DestroyRenderPipeline(ref pipeline);
-		}
-		mRetired.Clear();
-	}
-
-	/// Destroys every live pipeline, retiring NOTHING. For shutdown, where there are no
-	/// frames left to be in flight.
+	/// Destroys every live pipeline.
 	public void Clear()
 	{
 		for (let bucket in mEntries)

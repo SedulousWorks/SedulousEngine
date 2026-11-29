@@ -147,11 +147,10 @@ class ReflectionProbeSystemTests
 		Test.Assert(probes.Captures.IsEmpty);
 
 		// Another resolution (a quality level's environment tier): the next frame remakes both
-		// arrays at it, retiring the old ones, and every probe is captured again, once.
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(fixture.Device, 2);
-		probes.SetRetireQueue(retire);
-		defer { retire.Flush(); probes.SetRetireQueue(null); }
+		// arrays at it, destroying the old ones (the device keeps them while frames in flight
+		// sample them), and every probe is captured again, once.
+		let oldPrefilter = probes.PrefilterArrayView;
+		let oldCaptured = probes.CapturedSampleView;
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.PrefilterArrayView)).Width == 128);
 		probes.SetResolution(64);
 		probes.BeginFrame();
@@ -160,7 +159,8 @@ class ReflectionProbeSystemTests
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.PrefilterArrayView)).Width == 64);
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(probes.CapturedSampleView)).Width == 64);
 		Test.Assert(probes.Resolution == 64);
-		Test.Assert(retire.PendingCount == 4, "the two arrays and their two array views");
+		Test.Assert(!fixture.Device.IsLive(oldPrefilter), "the old arrays and their views are gone");
+		Test.Assert(!fixture.Device.IsLive(oldCaptured));
 		Test.Assert(probes.Captures.Length == 3);
 		for (let task in probes.Captures)
 			probes.MarkCaptured(task.Slot);

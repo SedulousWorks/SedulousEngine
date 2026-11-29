@@ -45,13 +45,6 @@ class ImguiRenderer
 	private ImguiFrameSlot[cMaxFramesInFlight] mFrames = .(new .(), new .(), new .(), new .())
 		~ { for (let slot in _) delete slot; }
 
-	/// Bind groups replaced mid frame, held until every frame that could still name them has
-	/// been through. Reading the atlas once at startup would make the bind groups once and
-	/// destroy them only at shutdown; the library asks for its texture on a frame here
-	/// instead, which means rebinding while the previous frame's command buffer is still
-	/// recorded against the old set.
-	private List<(BindGroupHandle Group, uint32 FramesLeft)> mRetired = new .() ~ delete _;
-
 	/// What Prepare readied for the next Draw, one of mFrames.
 	private ImguiFrameSlot mPrepared = null;
 
@@ -169,7 +162,6 @@ class ImguiRenderer
 		if (drawData == null)
 			return false;
 
-		TickRetired();
 		ServiceTextures(encoder, drawData);
 		let pipeline = EnsurePipeline(targetFormat, depthStencilFormat);
 		if (!pipeline.IsValid)
@@ -396,8 +388,11 @@ class ImguiRenderer
 			let slot = mFrames[i];
 			if (!slot.Projection.IsValid)
 				continue;
+			// The library asks for its texture on a frame, so this rebinds while the previous
+			// frame's command buffer is still recorded against the old set: the device keeps it
+			// until that has run.
 			if (slot.Bindings.IsValid)
-				Retire(ref slot.Bindings);
+				mDevice.DestroyBindGroup(ref slot.Bindings);
 
 			let bindings = scope BindGroupEntry[](
 				BindGroupEntry.BufferEntry(slot.Projection, 0, sizeof(Float4x4)),
@@ -410,43 +405,6 @@ class ImguiRenderer
 			if (mDevice.CreateBindGroup(bindGroupDesc) case .Ok(let group))
 				slot.Bindings = group;
 		}
-	}
-
-	/// Holds a replaced bind group for a full round of frames before freeing it.
-	///
-	/// One more than the frames in flight, so the slot that recorded against it has come round
-	/// and been re-recorded before the set goes.
-	private void Retire(ref BindGroupHandle group)
-	{
-		if (!group.IsValid)
-			return;
-		mRetired.Add((group, mFramesInFlight + 1));
-		group = .Invalid;
-	}
-
-	private void TickRetired()
-	{
-		for (int i = mRetired.Count - 1; i >= 0; i--)
-		{
-			if (mRetired[i].FramesLeft > 1)
-			{
-				mRetired[i].FramesLeft--;
-				continue;
-			}
-
-			var group = mRetired[i].Group;
-			mDevice.DestroyBindGroup(ref group);
-			mRetired.RemoveAtFast(i);
-		}
-	}
-
-	/// Frees what is still held. The CALLER must have idled the device first, which Shutdown
-	/// does: there is no later frame to wait for.
-	private void FlushRetired()
-	{
-		for (var entry in ref mRetired)
-			mDevice.DestroyBindGroup(ref entry.Group);
-		mRetired.Clear();
 	}
 
 	private void DestroyFont()
@@ -607,7 +565,6 @@ class ImguiRenderer
 		if (mDevice == null)
 			return;
 
-		FlushRetired();
 		for (let slot in mFrames)
 		{
 			if (slot.Bindings.IsValid)

@@ -15,9 +15,6 @@ class DynamicUniformRing
 	private IDevice mDevice;
 	private BufferUsage mUsage;
 	private String mLabel = new .() ~ delete _;
-	/// BORROWED. Null means growing DRAINS the device instead, which is what standalone and
-	/// test use does.
-	private GpuRetireQueue mRetire = null;
 
 	private BufferHandle mBuffer = .Invalid;
 	private uint8* mMapped = null;
@@ -51,8 +48,8 @@ class DynamicUniformRing
 		Release();
 	}
 
-	/// Makes sure each frame's region holds at least this many slots. Grows by REALLOCATING,
-	/// and never shrinks.
+	/// Makes sure each frame's region holds at least this many slots. Grows by REALLOCATING (the
+	/// device frees the old buffer once no frame in flight uses it), and never shrinks.
 	public bool Reserve(uint32 slotsPerFrame)
 	{
 		if ((slotsPerFrame <= mSlotsPerFrame) && (mBuffer.IsValid))
@@ -60,18 +57,6 @@ class DynamicUniformRing
 
 		let wanted = Max(slotsPerFrame, (uint32)1);
 
-		// A frame in flight may still be reading the old buffer. With a queue wired it is
-		// retired, which is the web safe path; without one the device is drained.
-		if (mRetire != null)
-		{
-			mRetire.Retire(mBuffer);
-			mBuffer = .Invalid;
-			mMapped = null;
-		}
-		else
-		{
-			mDevice.WaitIdle();
-		}
 		Release();
 
 		var desc = BufferDesc();
@@ -185,9 +170,6 @@ class DynamicUniformRing
 	/// Bumped on every reallocation, which is what a cache over this buffer keys on.
 	public uint32 Generation => mGeneration;
 	public uint32 SlotsPerFrame => mSlotsPerFrame;
-
-	/// Wires the retire queue, which makes growing web safe. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	private void Release()
 	{

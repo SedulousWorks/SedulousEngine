@@ -35,8 +35,8 @@ class MeshRenderer : Renderer
 	private const uint32 cMaxLights = RenderLimits.MaxLightsPerView;
 	/// One per shadow pass and category run, sized with headroom since a slot is tiny.
 	private const uint32 cMaxShadowPasses = 256;
-	/// A set not extracted for this many upload frames releases its buffers and bind groups,
-	/// through the retire queue when one is wired, and leaves the pool: per chunk vegetation
+	/// A set not extracted for this many upload frames releases its buffers and bind groups
+	/// (the device keeps them for frames in flight), and leaves the pool: per chunk vegetation
 	/// sets come and go with the camera, and a set seen once must not pin its buffer for the
 	/// rest of the run.
 	public const uint32 cMultiMeshEvictFrames = 120;
@@ -117,18 +117,6 @@ class MeshRenderer : Renderer
 		public uint32 Count;
 	}
 
-	private struct RetiredBindGroup
-	{
-		public BindGroupHandle Group;
-		public uint32 FramesLeft;
-	}
-
-	private struct RetiredBuffer
-	{
-		public BufferHandle Buffer;
-		public uint32 FramesLeft;
-	}
-
 	/// One view's set nought group and everything it was built against.
 	private struct ViewBindGroupSlot
 	{
@@ -181,8 +169,6 @@ class MeshRenderer : Renderer
 	/// A monotonically rising count of frames prepared, which the instance eviction clocks on.
 	private uint32 mFrameClock = 0;
 
-	/// Borrowed. Null means draining the device on a grow instead.
-	private GpuRetireQueue mRetire = null;
 
 	private BindGroupLayoutHandle mViewLayout = .Invalid;
 	private BindGroupLayoutHandle mObjectLayout = .Invalid;
@@ -280,8 +266,6 @@ class MeshRenderer : Renderer
 	/// one frame of unsmoothed selection.
 	private Dictionary<uint64, uint32> mLodLast = new .() ~ delete _;
 
-	private List<RetiredBindGroup> mRetiredBindGroups = new .() ~ delete _;
-	private List<RetiredBuffer> mRetiredBuffers = new .() ~ delete _;
 
 	/// One slot per view: views of different scenes bind different environments in one frame.
 	private List<ViewBindGroupSlot> mViewBindGroups = new .() ~ delete _;
@@ -396,21 +380,6 @@ class MeshRenderer : Renderer
 	public ~this()
 	{
 		Shutdown();
-	}
-
-	/// Wires the retire queue the rings and buffers hand their outgrown allocations to. Null
-	/// drains the device on a grow instead.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-		mViewRing.SetRetireQueue(retire);
-		mShadowViewRing.SetRetireQueue(retire);
-		mObjectRing.SetRetireQueue(retire);
-		mInstanceRing.SetRetireQueue(retire);
-		mOffsetsRing.SetRetireQueue(retire);
-		mLightRing.SetRetireQueue(retire);
-		mLocalShadowRing.SetRetireQueue(retire);
-		mBoneRing.SetRetireQueue(retire);
 	}
 
 	public Result<void> Initialize()
@@ -650,10 +619,6 @@ class MeshRenderer : Renderer
 		mFrameClock++;
 		PruneStaleMaterialInstances();
 		PruneOverrideInstances();
-		// Free the per frame groups retired long enough ago to be idle, and the material
-		// system's own replaced groups with them.
-		TickRetired();
-		mMaterials.TickRetired();
 		// And the streams of meshes gone or rebuilt in place.
 		mMeshes.Tick();
 
@@ -751,8 +716,9 @@ class MeshRenderer : Renderer
 	/// Grows the pool to hold this many matrices per frame: the next power of two, capped.
 	///
 	/// Safe mid frame ONLY here, before this frame's block is allocated. The ring has not
-	/// mapped yet, mapping being lazy; the old buffers retire through the queue; and the
-	/// mirror's generation bump makes every set 0 bind group rebuild at record time.
+	/// mapped yet, mapping being lazy; the old buffers are destroyed (the device keeps them for
+	/// frames in flight); and the mirror's generation bump makes every set 0 bind group rebuild
+	/// at record time.
 	private bool GrowBonePool(uint32 needed)
 	{
 		if (needed > cMaxBoneMatrices)
@@ -787,10 +753,8 @@ class MeshRenderer : Renderer
 		if ((mBoneDevice.IsValid) && (mBoneDeviceBytes == want))
 			return true;
 
-		// Idle only when REPLACING a live buffer: a first allocation has nothing to protect,
-		// and a mid frame wait pumps the browser's event loop and drops the frame's submission.
 		if (mBoneDevice.IsValid)
-			RetireOrDrainBuffer(ref mBoneDevice);
+			mDevice.DestroyBuffer(ref mBoneDevice);
 
 		var desc = BufferDesc();
 		desc.Size = want;
@@ -1003,24 +967,6 @@ class MeshRenderer : Renderer
 		}
 	}
 
-	/// Releases a replaced buffer through the retire queue when one is wired, which is what
-	/// keeps a mid frame wait off the web, and drains otherwise. Nulls the reference either way.
-	private void RetireOrDrainBuffer(ref BufferHandle buffer)
-	{
-		if (!buffer.IsValid)
-			return;
-
-		if (mRetire != null)
-		{
-			mRetire.Retire(buffer);
-			buffer = .Invalid;
-			return;
-		}
-
-		mDevice.WaitIdle();
-		mDevice.DestroyBuffer(ref buffer);
-	}
-
 	/// Grows the shared ramp to hold at least this many slots. Its values are static per
 	/// index, so it is filled once per allocation and never rewritten.
 	private bool EnsureRamp(uint32 count)
@@ -1028,11 +974,12 @@ class MeshRenderer : Renderer
 		if ((mRampBuffer.IsValid) && (mPickRampBuffer.IsValid) && (count <= mRampCapacity))
 			return true;
 
-		// A frame in flight may still be reading the old ones.
+		// A frame in flight may still be reading the old ones: the device keeps them until it is
+		// done.
 		if (mRampBuffer.IsValid)
-			RetireOrDrainBuffer(ref mRampBuffer);
+			mDevice.DestroyBuffer(ref mRampBuffer);
 		if (mPickRampBuffer.IsValid)
-			RetireOrDrainBuffer(ref mPickRampBuffer);
+			mDevice.DestroyBuffer(ref mPickRampBuffer);
 
 		var desc = BufferDesc();
 		desc.Size = (uint64)count * sizeof(MeshDrawOffsets);
@@ -1079,8 +1026,7 @@ class MeshRenderer : Renderer
 
 	/// Brings one set's persistent buffer and its per region groups up to date, reallocating
 	/// on first sight or a grow and re-uploading only when the version has moved.
-	/// Releases one set's GPU objects: retired when a queue is wired, destroyed in place
-	/// otherwise, which is the Null device tests and a shutdown after the device idled.
+	/// Releases one set's GPU objects (the device keeps them while frames in flight use them).
 	private void ReleaseMultiMeshSet(MultiMeshSet set)
 	{
 		for (int r < MultiMeshSet.cMaxFramesInFlight)
@@ -1088,46 +1034,18 @@ class MeshRenderer : Renderer
 			if (!set.InstanceBindGroups[r].IsValid)
 				continue;
 
-			if (mRetire != null)
-				mRetire.Retire(set.InstanceBindGroups[r]);
-			else
-				mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
-			set.InstanceBindGroups[r] = .Invalid;
+			mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
 		}
 		set.ActiveInstanceBindGroup = .Invalid;
 
 		if (set.InstanceBuffer.IsValid)
-		{
-			if (mRetire != null)
-				mRetire.Retire(set.InstanceBuffer);
-			else
-				mDevice.DestroyBuffer(ref set.InstanceBuffer);
-			set.InstanceBuffer = .Invalid;
-		}
+			mDevice.DestroyBuffer(ref set.InstanceBuffer);
 		if (set.OffsetsBuffer.IsValid)
-		{
-			if (mRetire != null)
-				mRetire.Retire(set.OffsetsBuffer);
-			else
-				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-			set.OffsetsBuffer = .Invalid;
-		}
+			mDevice.DestroyBuffer(ref set.OffsetsBuffer);
 		if (set.PickOffsetsBuffer.IsValid)
-		{
-			if (mRetire != null)
-				mRetire.Retire(set.PickOffsetsBuffer);
-			else
-				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
-			set.PickOffsetsBuffer = .Invalid;
-		}
+			mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
 		if (set.SetBuffer.IsValid)
-		{
-			if (mRetire != null)
-				mRetire.Retire(set.SetBuffer);
-			else
-				mDevice.DestroyBuffer(ref set.SetBuffer);
-			set.SetBuffer = .Invalid;
-		}
+			mDevice.DestroyBuffer(ref set.SetBuffer);
 		set.Capacity = 0;
 		set.OffsetsCapacity = 0;
 	}
@@ -1230,32 +1148,16 @@ class MeshRenderer : Renderer
 
 		if ((!set.InstanceBuffer.IsValid) || (uploadCount > set.Capacity))
 		{
-			// A frame in flight may still reference the old buffer and groups: retire them
-			// when a queue is wired, else drain the device once for the whole replacement.
-			if ((mRetire == null)
-				&& ((set.InstanceBuffer.IsValid) || (set.InstanceBindGroups[0].IsValid)))
-				mDevice.WaitIdle();
-
+			// A frame in flight may still reference the old buffer and groups: the device keeps
+			// them until it is done.
 			for (int r < MultiMeshSet.cMaxFramesInFlight)
 			{
-				if (!set.InstanceBindGroups[r].IsValid)
-					continue;
-
-				if (mRetire != null)
-					mRetire.Retire(set.InstanceBindGroups[r]);
-				else
+				if (set.InstanceBindGroups[r].IsValid)
 					mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
-				set.InstanceBindGroups[r] = .Invalid;
 			}
 
 			if (set.InstanceBuffer.IsValid)
-			{
-				if (mRetire != null)
-					mRetire.Retire(set.InstanceBuffer);
-				else
-					mDevice.DestroyBuffer(ref set.InstanceBuffer);
-				set.InstanceBuffer = .Invalid;
-			}
+				mDevice.DestroyBuffer(ref set.InstanceBuffer);
 
 			// The capacity is ROUNDED so region r's byte offset meets every backend's storage
 			// buffer offset alignment.
@@ -1390,9 +1292,9 @@ class MeshRenderer : Renderer
 			&& ((!set.OffsetsBuffer.IsValid) || (multiMesh.InstanceCount > set.OffsetsCapacity)))
 		{
 			if (set.OffsetsBuffer.IsValid)
-				RetireOrDrainBuffer(ref set.OffsetsBuffer);
+				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
 			if (set.PickOffsetsBuffer.IsValid)
-				RetireOrDrainBuffer(ref set.PickOffsetsBuffer);
+				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
 
 			var desc = BufferDesc();
 			// One region per frame in flight: these are rewritten EVERY frame, so each writes
@@ -1416,7 +1318,7 @@ class MeshRenderer : Renderer
 			pickDesc.Label = "mesh.multimesh.pick-offsets";
 			if (!(mDevice.CreateBuffer(pickDesc) case .Ok(let pickBuffer)))
 			{
-				RetireOrDrainBuffer(ref set.OffsetsBuffer);
+				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
 				set.OffsetsCapacity = 0;
 				return;
 			}
@@ -2850,13 +2752,13 @@ class MeshRenderer : Renderer
 		return entry.Instance;
 	}
 
-	/// Retires an instance's group and uniform buffer, which frames in flight may still bind,
-	/// and frees the instance.
+	/// Releases an instance's group and uniform buffer (the device keeps them while frames in
+	/// flight bind them), and frees the instance.
 	private void ReleaseInstance(MaterialInstance instance)
 	{
-		RetireBindGroup(mMaterials.DetachBindGroup(instance));
-		RetireBuffer(mMaterials.DetachUniformBuffer(instance));
-		RetireEffectBuffers(instance);
+		ReleaseBindGroup(mMaterials.DetachBindGroup(instance));
+		ReleaseBuffer(mMaterials.DetachUniformBuffer(instance));
+		ReleaseEffectBuffers(instance);
 		delete instance;
 	}
 
@@ -2901,64 +2803,39 @@ class MeshRenderer : Renderer
 		for (let key in stale)
 		{
 			let entry = mInstances[key];
-			// The group may still be bound by a frame in flight, so it is retired rather than
-			// destroyed, and the buffer with it.
-			RetireBindGroup(mMaterials.DetachBindGroup(entry.Instance));
-			RetireBuffer(mMaterials.DetachUniformBuffer(entry.Instance));
-			RetireEffectBuffers(entry.Instance);
+			// The group may still be bound by a frame in flight: the device keeps it, and the
+			// buffer with it, until it is done.
+			ReleaseBindGroup(mMaterials.DetachBindGroup(entry.Instance));
+			ReleaseBuffer(mMaterials.DetachUniformBuffer(entry.Instance));
+			ReleaseEffectBuffers(entry.Instance);
 			mInstances.Remove(key);
 			delete entry.Instance;
 		}
 	}
 
-	private void RetireBindGroup(BindGroupHandle group)
+	/// Destroys a replaced group, which the device keeps while a frame in flight uses it.
+	private void ReleaseBindGroup(BindGroupHandle group)
 	{
+		var group;
 		if (group.IsValid)
-			mRetiredBindGroups.Add(.() { Group = group, FramesLeft = mFramesInFlight });
+			mDevice.DestroyBindGroup(ref group);
 	}
 
-	/// Retires an instance's effect group buffers (MaterialSystem.DetachEffectBuffers).
-	private void RetireEffectBuffers(MaterialInstance instance)
+	/// Releases an instance's effect group buffers (MaterialSystem.DetachEffectBuffers).
+	private void ReleaseEffectBuffers(MaterialInstance instance)
 	{
 		let buffers = scope List<BufferHandle>();
 		mMaterials.DetachEffectBuffers(instance, buffers);
 		for (let buffer in buffers)
-			RetireBuffer(buffer);
+			ReleaseBuffer(buffer);
 	}
 
-	private void RetireBuffer(BufferHandle buffer)
+	/// Destroys a released buffer, which the device keeps while a frame in flight uses it.
+	private void ReleaseBuffer(BufferHandle buffer)
 	{
+		var buffer;
 		if (buffer.IsValid)
-			mRetiredBuffers.Add(.() { Buffer = buffer, FramesLeft = mFramesInFlight });
-	}
-
-	private void TickRetired()
-	{
-		for (int i = mRetiredBindGroups.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetiredBindGroups[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyBindGroup(ref retired.Group);
-				mRetiredBindGroups.RemoveAt(i);
-				continue;
-			}
-			retired.FramesLeft--;
-			mRetiredBindGroups[i] = retired;
-		}
-
-		for (int i = mRetiredBuffers.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetiredBuffers[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyBuffer(ref retired.Buffer);
-				mRetiredBuffers.RemoveAt(i);
-				continue;
-			}
-			retired.FramesLeft--;
-			mRetiredBuffers[i] = retired;
-		}
+			mDevice.DestroyBuffer(ref buffer);
 	}
 
 	/// Rebuilds a group over a ring's buffer when the ring has reallocated. Whole binds the
@@ -2972,9 +2849,9 @@ class MeshRenderer : Renderer
 		if ((group.IsValid) && (generation == ring.Generation))
 			return true;
 
-		// The old one may still be referenced by a frame in flight.
-		RetireBindGroup(group);
-		group = .Invalid;
+		// The old one may still be referenced by a frame in flight: the device keeps it.
+		if (group.IsValid)
+			mDevice.DestroyBindGroup(ref group);
 
 		let buffer = ring.Buffer;
 		if (!buffer.IsValid)
@@ -3041,7 +2918,7 @@ class MeshRenderer : Renderer
 			return true;
 		}
 
-		RetireBindGroup(mViewBindGroups[index].Group);
+		ReleaseBindGroup(mViewBindGroups[index].Group);
 		mViewBindGroups[index].Group = .Invalid;
 		mViewBindGroup = .Invalid;
 
@@ -3107,7 +2984,7 @@ class MeshRenderer : Renderer
 			&& (mShadowViewBindGroupBoneGeneration == mBoneDeviceGeneration))
 			return true;
 
-		RetireBindGroup(mShadowViewBindGroup);
+		ReleaseBindGroup(mShadowViewBindGroup);
 		mShadowViewBindGroup = .Invalid;
 
 		let buffer = mShadowViewRing.Buffer;
@@ -3484,20 +3361,6 @@ class MeshRenderer : Renderer
 		mOverrideInstances.Clear();
 
 		mMeshes.Clear();
-
-		for (var retired in ref mRetiredBindGroups)
-		{
-			if (retired.Group.IsValid)
-				mDevice.DestroyBindGroup(ref retired.Group);
-		}
-		mRetiredBindGroups.Clear();
-
-		for (var retired in ref mRetiredBuffers)
-		{
-			if (retired.Buffer.IsValid)
-				mDevice.DestroyBuffer(ref retired.Buffer);
-		}
-		mRetiredBuffers.Clear();
 
 		for (var slot in ref mViewBindGroups)
 		{

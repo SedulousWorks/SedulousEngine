@@ -201,12 +201,10 @@ class IblSystemTests
 		Test.Assert(contextB.Generation > generationB);
 
 		// Another environment resolution (a quality level's): each context remakes its
-		// prefiltered cube at it, the old one retired rather than freed in flight, and bakes once
-		// more; then rests.
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(fixture.Device, 2);
-		ibl.SetRetireQueue(retire);
-		defer { retire.Flush(); ibl.SetRetireQueue(null); }
+		// prefiltered cube at it, destroying the old one (the device keeps it while frames in
+		// flight sample it), and bakes once more; then rests.
+		let oldA = contextA.PrefilterView;
+		let oldB = contextB.PrefilterView;
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextA.PrefilterView)).Width == 256);
 		ibl.SetPrefilterResolution(128);
 		{
@@ -218,7 +216,8 @@ class IblSystemTests
 		}
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextA.PrefilterView)).Width == 128);
 		Test.Assert(fixture.Device.Describe(fixture.Device.TextureOf(contextB.PrefilterView)).Width == 128);
-		Test.Assert(retire.PendingCount == 4, "each context's old cube and its view");
+		Test.Assert(!fixture.Device.IsLive(oldA), "each context's old cube view is gone");
+		Test.Assert(!fixture.Device.IsLive(oldB));
 		{
 			let graph = scope RenderGraph(fixture.Device);
 			ibl.BeginFrame(graph);

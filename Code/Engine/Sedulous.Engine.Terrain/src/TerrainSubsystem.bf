@@ -33,7 +33,7 @@ class TerrainSubsystem : Subsystem, ISceneObserver
 		if ((manager == null) || (mRender == null))
 			return;
 
-		manager.SetRenderContext(mRender.Device, mRendererId, mRender.RetireQueue);
+		manager.SetRenderContext(mRender.Device, mRendererId);
 		mRender.RegisterProvider(scene, manager);
 		mManagers.Add(manager);
 	}
@@ -72,10 +72,9 @@ class TerrainSubsystem : Subsystem, ISceneObserver
 	protected override void OnPrepareShutdown()
 	{
 		// A scene still alive at shutdown clears its GPU state HERE, in the prepare phase:
-		// every subsystem prepares before any shuts down, so the caches' retired textures land
-		// in the render subsystem's queue before it flushes. Shutdown runs in reverse update
-		// order, render first, so clearing in OnShutdown retired into a queue already flushed
-		// and the images leaked.
+		// every subsystem prepares before any shuts down, so the caches' textures are destroyed
+		// while the render subsystem is still up. Shutdown runs in reverse update order, render
+		// first.
 		for (let manager in mManagers)
 			manager.ClearGpu();
 		mManagers.Clear();
@@ -112,7 +111,5 @@ class TerrainSubsystem : Subsystem, ISceneObserver
 
 		mRenderer = renderer;
 		mRendererId = mRender.RegisterRenderer(mRenderer);
-		// The rings then RETIRE on a grow rather than idling the GPU mid frame.
-		mRenderer.SetRetireQueue(mRender.RetireQueue);
 	}
 }

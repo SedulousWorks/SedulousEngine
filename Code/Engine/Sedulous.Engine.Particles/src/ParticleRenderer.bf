@@ -33,31 +33,14 @@ class ParticleRenderer : Renderer
 	/// single place that has to grow when a mode is added.
 	private const int cBlendModeCount = 4;
 
-	/// Keyed by the view's handle, which never names another view once its own is destroyed.
-	private struct TexBindGroup
-	{
-		public BindGroupHandle BindGroup;
-	}
-
-	/// A scene depth group and the frame it was made on, so it outlives every frame that
-	/// could still be referencing it.
-	private struct PendingBindGroup
-	{
-		public BindGroupHandle BindGroup;
-		public uint64 Frame;
-	}
-
 	private static uint16[1] sCategories = .(RenderCategories.Transparent);
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
-	private uint32 mFramesInFlight;
 
 	private DynamicUniformRing mInstanceRing ~ delete _;
 	private DynamicUniformRing mTrailRing ~ delete _;
 	private ViewUniformRing mViewRing ~ delete _;
-	/// BORROWED. Null idles the device before freeing a replaced view group.
-	private GpuRetireQueue mRetire = null;
 
 	private BindGroupLayoutHandle mViewLayout = .Invalid;
 	private BindGroupLayoutHandle mTexLayout = .Invalid;
@@ -76,9 +59,11 @@ class ParticleRenderer : Renderer
 	private BindGroupHandle mViewBindGroup = .Invalid;
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
 
-	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
-	private List<PendingBindGroup> mDepthPending = new .() ~ delete _;
-	private uint64 mFrameCounter = 0;
+	/// Keyed by the view's handle, which never names another view once its own is destroyed. A
+	/// destroyed view's group goes when the next group is made (DropGroupsOfDestroyedViews).
+	private Dictionary<TextureViewHandle, BindGroupHandle> mTexBindGroups = new .() ~ delete _;
+	/// This frame's scene depth groups.
+	private List<BindGroupHandle> mDepthGroups = new .() ~ delete _;
 
 	private ParticlePipelineEntry[cBlendModeCount] mBillboard = .();
 	private ParticlePipelineEntry[cBlendModeCount] mTrail = .();
@@ -98,7 +83,6 @@ class ParticleRenderer : Renderer
 	{
 		mDevice = device;
 		mShaders = shaders;
-		mFramesInFlight = (framesInFlight < 1) ? 1 : framesInFlight;
 
 		mInstanceRing = new .(device, framesInFlight, sizeof(ParticleBillboardInstance),
 			.Vertex | .CopyDst, "particle.instances");
@@ -202,18 +186,10 @@ class ParticleRenderer : Renderer
 		mFrameInstances = 0;
 		mFrameTrailVertices = 0;
 
-		// Retire the depth groups made far enough back that no frame still in flight can be
-		// referencing them.
-		mFrameCounter++;
-		var keep = 0;
-		for (int i = 0; i < mDepthPending.Count; i++)
-		{
-			if (mFrameCounter >= (mDepthPending[i].Frame + mFramesInFlight))
-				mDevice.DestroyBindGroup(ref mDepthPending[i].BindGroup);
-			else
-				mDepthPending[keep++] = mDepthPending[i];
-		}
-		mDepthPending.Count = keep;
+		// Last frame's scene depth groups: the device keeps them while that frame runs.
+		for (var group in ref mDepthGroups)
+			mDevice.DestroyBindGroup(ref group);
+		mDepthGroups.Clear();
 	}
 
 	public override void Resolve(RenderRecordContext context, Span<DrawItem> items,
@@ -324,16 +300,6 @@ class ParticleRenderer : Renderer
 		mViewRing.EndFrame();
 	}
 
-	/// Wires the render subsystem's retire queue in, so a ring RETIRES its old buffer when it
-	/// grows rather than idling the GPU mid frame.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mInstanceRing.SetRetireQueue(retire);
-		mTrailRing.SetRetireQueue(retire);
-		mViewRing.SetRetireQueue(retire);
-		mRetire = retire;
-	}
-
 	/// View slots the ring holds per frame, and those this frame took.
 	public uint32 ViewSlotsPerFrame => mViewRing.SlotsPerFrame;
 	public uint32 ViewSlotsUsed => mViewRing.FrameSlots;
@@ -431,9 +397,9 @@ class ParticleRenderer : Renderer
 		if ((mViewBindGroup.IsValid) && (mViewBindGroupGeneration == generation))
 			return mViewBindGroup;
 
-		// The ring grew: a frame in flight may still use the old group.
+		// The ring grew: a frame in flight may still use the old group, which the device keeps.
 		if (mViewBindGroup.IsValid)
-			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
+			mDevice.DestroyBindGroup(ref mViewBindGroup);
 
 		if (!mViewRing.Buffer.IsValid)
 			return .Invalid;
@@ -450,8 +416,8 @@ class ParticleRenderer : Renderer
 		return mViewBindGroup;
 	}
 
-	/// A FRESH group over the scene depth each resolve, tracked for deferred destruction so a
-	/// frame still in flight never references a freed set. One group a resolve is cheap.
+	/// A FRESH group over the scene depth each resolve, destroyed at the next frame's start
+	/// (the device keeps it while this frame runs). One group a resolve is cheap.
 	private BindGroupHandle AcquireDepthBindGroup(TextureViewHandle depth)
 	{
 		if (!depth.IsValid)
@@ -464,7 +430,7 @@ class ParticleRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return .Invalid;
 
-		mDepthPending.Add(.() { BindGroup = bindGroup, Frame = mFrameCounter });
+		mDepthGroups.Add(bindGroup);
 		return bindGroup;
 	}
 
@@ -474,7 +440,7 @@ class ParticleRenderer : Renderer
 			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let found))
-			return found.BindGroup;
+			return found;
 
 		var entries = BindGroupEntry[2](BindGroupEntry.TextureEntry(texture),
 			BindGroupEntry.SamplerEntry(mSampler));
@@ -484,7 +450,8 @@ class ParticleRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return .Invalid;
 
-		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
+		BindGroups.DropGroupsOfDestroyedViews(mDevice, mTexBindGroups);
+		mTexBindGroups[texture] = bindGroup;
 		return bindGroup;
 	}
 
@@ -736,15 +703,15 @@ class ParticleRenderer : Renderer
 	{
 		for (var pair in mTexBindGroups)
 		{
-			var bindGroup = pair.value.BindGroup;
+			var bindGroup = pair.value;
 			if (bindGroup.IsValid)
 				mDevice.DestroyBindGroup(ref bindGroup);
 		}
 		mTexBindGroups.Clear();
 
-		for (int i = 0; i < mDepthPending.Count; i++)
-			mDevice.DestroyBindGroup(ref mDepthPending[i].BindGroup);
-		mDepthPending.Clear();
+		for (var group in ref mDepthGroups)
+			mDevice.DestroyBindGroup(ref group);
+		mDepthGroups.Clear();
 
 		if (mViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mViewBindGroup);

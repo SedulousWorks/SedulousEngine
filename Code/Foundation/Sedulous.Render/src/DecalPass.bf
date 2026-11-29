@@ -27,7 +27,6 @@ class DecalPass
 	/// What the scene is, and so what the decals blend into.
 	public const TextureFormat cHdrFormat = .RGBA16Float;
 
-	private const uint32 cRetireFrames = 3;
 	/// The ring's capacity across all the frame's views, reserved once.
 	private const uint32 cMaxDecalsPerFrame = 256;
 
@@ -35,19 +34,6 @@ class DecalPass
 	{
 		public uint32 Offset;
 		public TextureViewHandle Texture;
-	}
-
-	private struct Retired
-	{
-		public BindGroupHandle BindGroup;
-		public RenderPipelineHandle Pipeline;
-		public uint32 FramesLeft;
-	}
-
-	/// Keyed by the view's handle, which never names another view once its own is destroyed.
-	private struct TexBindGroup
-	{
-		public BindGroupHandle BindGroup;
 	}
 
 	private IDevice mDevice;
@@ -72,10 +58,10 @@ class DecalPass
 	private TextureViewHandle mDepthView = .Invalid;
 	private uint64 mDepthGeneration = 0;
 
-	private uint32 mLastFrame = 0xFFFFFFFF;
 	private bool mReserved = false;
-	private List<Retired> mRetired = new .() ~ delete _;
-	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
+	/// Keyed by the view's handle, which never names another view once its own is destroyed. A
+	/// destroyed view's group goes when the next group is made (DropGroupsOfDestroyedViews).
+	private Dictionary<TextureViewHandle, BindGroupHandle> mTexBindGroups = new .() ~ delete _;
 
 	/// This frame's draws, ACROSS all its views. A pass records a range of it, and the ring's
 	/// slots are only read once the whole graph executes, so a per view list would be gone by
@@ -159,7 +145,6 @@ class DecalPass
 	/// would leave every view reading the last one's matrix, and the decals would swim.
 	public void BeginFrame(uint32 frameIndex)
 	{
-		Tick(frameIndex);
 		if (!mReserved)
 			mReserved = mDecalRing.Reserve(cMaxDecalsPerFrame);
 		mDecalRing.BeginFrame(frameIndex);
@@ -188,12 +173,10 @@ class DecalPass
 		let shaderVersion = mShaders.Version("decal");
 		if ((shaderVersion != mPipelineShaderVersion) || (sampleCount != mPipelineSampleCount))
 		{
+			// A rare rebuild: a command buffer in flight may still use the old pipeline, which
+			// the device keeps until it is done.
 			if (mPipeline.IsValid)
-			{
-				// A rare rebuild, but the old pipeline may still be referenced by a command
-				// buffer in flight, so retire it rather than idling the device here.
-				mRetired.Add(.() { Pipeline = mPipeline, FramesLeft = cRetireFrames });
-			}
+				mDevice.DestroyRenderPipeline(ref mPipeline);
 			mPipeline = MakePipeline(sampleCount);
 			mPipelineShaderVersion = shaderVersion;
 			mPipelineSampleCount = sampleCount;
@@ -272,12 +255,6 @@ class DecalPass
 			});
 	}
 
-	/// Wires the retire queue the ring hands its outgrown buffers to. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mDecalRing.SetRetireQueue(retire);
-	}
-
 	private SamplerHandle MakeSampler(FilterMode filter)
 	{
 		var desc = SamplerDesc();
@@ -324,8 +301,8 @@ class DecalPass
 	}
 
 	/// One group over the whole ring, the decal chosen by a dynamic offset. It is only rebuilt
-	/// when the ring itself is reallocated, which drains the device first, so it can never
-	/// free a set still in flight.
+	/// when the ring itself is reallocated; the device keeps the old set while a frame in flight
+	/// uses it.
 	private BindGroupHandle EnsureUboBindGroup()
 	{
 		let generation = mDecalRing.Generation;
@@ -352,9 +329,8 @@ class DecalPass
 		return mUboBindGroup;
 	}
 
-	/// Keyed by the view AND its generation, with a deferred free: the depth transient is
-	/// aliased and recreated, so a cache keyed on the address alone would free a set a frame
-	/// in flight is still reading.
+	/// Keyed by the view AND its generation: the depth transient is aliased and recreated. A
+	/// replaced set is destroyed, the device keeping it while a frame in flight uses it.
 	private BindGroupHandle EnsureDepthBindGroup(TextureViewHandle depth, uint64 generation)
 	{
 		if (!depth.IsValid)
@@ -364,10 +340,7 @@ class DecalPass
 			return mDepthBindGroup;
 
 		if (mDepthBindGroup.IsValid)
-		{
-			mRetired.Add(.() { BindGroup = mDepthBindGroup, FramesLeft = cRetireFrames });
-			mDepthBindGroup = .Invalid;
-		}
+			mDevice.DestroyBindGroup(ref mDepthBindGroup);
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(depth),
@@ -392,7 +365,7 @@ class DecalPass
 			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let existing))
-			return existing.BindGroup;
+			return existing;
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(texture),
@@ -405,32 +378,9 @@ class DecalPass
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return .Invalid;
 
-		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
+		BindGroups.DropGroupsOfDestroyedViews(mDevice, mTexBindGroups);
+		mTexBindGroups[texture] = bindGroup;
 		return bindGroup;
-	}
-
-	private void Tick(uint32 frameIndex)
-	{
-		if (frameIndex == mLastFrame)
-			return;
-
-		mLastFrame = frameIndex;
-		for (int i = mRetired.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetired[i];
-			if (retired.FramesLeft <= 1)
-			{
-				if (retired.BindGroup.IsValid)
-					mDevice.DestroyBindGroup(ref retired.BindGroup);
-				if (retired.Pipeline.IsValid)
-					mDevice.DestroyRenderPipeline(ref retired.Pipeline);
-				mRetired.RemoveAt(i);
-				continue;
-			}
-
-			retired.FramesLeft--;
-			mRetired[i] = retired;
-		}
 	}
 
 	private void Shutdown()
@@ -438,21 +388,12 @@ class DecalPass
 		if (mDevice == null)
 			return;
 
-		for (var entry in ref mTexBindGroups.Values)
+		for (var group in ref mTexBindGroups.Values)
 		{
-			if (entry.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref entry.BindGroup);
+			if (group.IsValid)
+				mDevice.DestroyBindGroup(ref group);
 		}
 		mTexBindGroups.Clear();
-
-		for (var retired in ref mRetired)
-		{
-			if (retired.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-			if (retired.Pipeline.IsValid)
-				mDevice.DestroyRenderPipeline(ref retired.Pipeline);
-		}
-		mRetired.Clear();
 
 		if (mDepthBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mDepthBindGroup);

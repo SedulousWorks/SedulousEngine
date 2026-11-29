@@ -222,10 +222,10 @@ class MaterialSystemTests
 		fixture.Device.DestroyBuffer(ref doomedBuffer);
 	}
 
-	/// A replaced bind group is retired rather than freed, because an in flight frame may
-	/// still be binding it. It survives the ticks until the ring has cycled past.
+	/// A replaced bind group is destroyed as its replacement is made: its handle is stale at
+	/// once, and the device keeps the group itself while a frame in flight binds it.
 	[Test]
-	public static void AReplacedBindGroupIsRetiredRatherThanFreed()
+	public static void AReplacedBindGroupIsDestroyedAsItsReplacementIsMade()
 	{
 		let fixture = scope MaterialSystemFixture();
 		let material = Lit();
@@ -238,10 +238,8 @@ class MaterialSystemTests
 		instance.SetTexture("albedoMap", fixture.System.WhiteTexture);
 		let second = fixture.System.PrepareInstance(instance);
 		Test.Assert(second.IsValid);
-		Test.Assert(second != first, "a new group, the old one retired");
-
-		// Ticking past the ring frees it, and ticking again is harmless.
-		for (int i = 0; i < 5; i++)
-			fixture.System.TickRetired();
+		Test.Assert(second != first, "a new group");
+		Test.Assert(!fixture.Device.LayoutOf(first).IsValid, "the old one destroyed");
+		Test.Assert(fixture.Device.LayoutOf(second).IsValid);
 	}
 }

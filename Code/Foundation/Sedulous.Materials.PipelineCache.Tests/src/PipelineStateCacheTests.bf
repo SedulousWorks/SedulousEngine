@@ -25,13 +25,12 @@ class PipelineStateCacheTests
 		let second = fixture.Cache.GetPipeline(config, fixture.Layout);
 		Test.Assert(second == first, "a cache hit, not a rebuild");
 		Test.Assert(fixture.Cache.Size == 1);
-		Test.Assert(fixture.Cache.RetiredCount == 0);
 	}
 
 	/// The reload path: invalidating bumps the shader's version, and the next request
 	/// notices on a single integer compare.
 	[Test]
-	public static void AReloadedShaderRebuildsAndRetiresTheStalePipeline()
+	public static void AReloadedShaderRebuildsAndDestroysTheStalePipeline()
 	{
 		let fixture = scope PipelineCacheFixture();
 		fixture.CookBothStages("forward");
@@ -39,6 +38,7 @@ class PipelineStateCacheTests
 
 		let original = fixture.Cache.GetPipeline(config, fixture.Layout);
 		Test.Assert(original.IsValid);
+		let live = ((NullDevice)fixture.Device).LiveRenderPipelineCount;
 
 		fixture.Shaders.InvalidateShader("forward");
 
@@ -46,11 +46,9 @@ class PipelineStateCacheTests
 		Test.Assert(rebuilt.IsValid);
 		Test.Assert(rebuilt != original, "built against the new shader");
 		Test.Assert(fixture.Cache.Size == 1, "the same key, replaced in place");
-		// Retired rather than freed: frames in flight are still drawing with it.
-		Test.Assert(fixture.Cache.RetiredCount == 1);
-
-		fixture.Cache.ReleaseRetired();
-		Test.Assert(fixture.Cache.RetiredCount == 0);
+		// The stale one left the device's table; the device keeps it while a frame in flight
+		// draws with it.
+		Test.Assert(((NullDevice)fixture.Device).LiveRenderPipelineCount == live);
 	}
 
 	/// And once rebuilt it settles: a second request at the same version is a hit again,
@@ -66,8 +64,9 @@ class PipelineStateCacheTests
 		fixture.Shaders.InvalidateShader("forward");
 
 		let rebuilt = fixture.Cache.GetPipeline(config, fixture.Layout);
+		let builds = fixture.Cache.BuildAttempts;
 		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) == rebuilt);
-		Test.Assert(fixture.Cache.RetiredCount == 1, "one retirement, not two");
+		Test.Assert(fixture.Cache.BuildAttempts == builds, "one rebuild, not two");
 	}
 
 	/// Invalidating a DIFFERENT shader leaves this one alone: the version is per shader,
@@ -84,7 +83,6 @@ class PipelineStateCacheTests
 
 		fixture.Shaders.InvalidateShader("unlit");
 		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout) == original);
-		Test.Assert(fixture.Cache.RetiredCount == 0);
 	}
 
 	/// Distinct render state is a distinct entry, which is the reason the config hashes by
@@ -180,11 +178,9 @@ class PipelineStateCacheTests
 
 		Test.Assert(fixture.Cache.GetPipeline(config, fixture.Layout).IsValid);
 		Test.Assert(fixture.Cache.Size == 1);
-		Test.Assert(fixture.Cache.RetiredCount == 0, "there was no pipeline to retire");
 	}
 
-	/// Clearing destroys everything live and retires nothing, which is what shutdown wants:
-	/// there are no frames left to be in flight.
+	/// Clearing destroys everything live, which is what shutdown wants.
 	[Test]
 	public static void ClearingEmptiesTheCache()
 	{
@@ -195,9 +191,10 @@ class PipelineStateCacheTests
 		fixture.Cache.GetPipeline(PipelineConfig.ForSkybox("forward"), fixture.Layout);
 		Test.Assert(fixture.Cache.Size == 2);
 
+		let live = ((NullDevice)fixture.Device).LiveRenderPipelineCount;
 		fixture.Cache.Clear();
 		Test.Assert(fixture.Cache.Size == 0);
-		Test.Assert(fixture.Cache.RetiredCount == 0);
+		Test.Assert(((NullDevice)fixture.Device).LiveRenderPipelineCount == live - 2);
 	}
 
 	/// Every vertex layout and every state preset has to reach a built pipeline, because a
@@ -318,15 +315,13 @@ class PipelineStateCacheTests
 
 	/// Configs apart in any field are apart (the hash left out the slope bias, so a shadow
 	/// caster and the camera prepass shared one pipeline); a failed build waits for its shader
-	/// to change rather than running again every draw; a pipeline a reload superseded lives
-	/// through the frames in flight, then goes (nothing freed it before shutdown).
+	/// to change rather than running again every draw; a pipeline a reload superseded is
+	/// destroyed as its replacement is made (nothing freed it before shutdown).
 	[Test]
 	public static void ConfigsApartInAnyFieldAreApartAndAFailureWaitsForTheShader()
 	{
 		let fixture = scope PipelineCacheFixture();
 		fixture.CookBothStages("shadow");
-		delete fixture.Cache;
-		fixture.Cache = new PipelineStateCache(fixture.Shaders, fixture.Device, 2);
 		let cache = fixture.Cache;
 
 		var caster = PipelineConfig.ForOpaqueMesh("shadow");
@@ -357,13 +352,10 @@ class PipelineStateCacheTests
 		cache.GetPipeline(broken, fixture.Layout);
 		Test.Assert(cache.BuildAttempts == tried + 1);
 
-		// A pipeline a reload superseded lives through the frames in flight, then goes.
+		// A pipeline a reload superseded is destroyed as its replacement is made.
+		let before = ((NullDevice)fixture.Device).LiveRenderPipelineCount;
 		fixture.Shaders.InvalidateShader("shadow");
 		Test.Assert(cache.GetPipeline(caster, fixture.Layout) != a);
-		Test.Assert(cache.RetiredCount == 1);
-		cache.TickRetired();
-		Test.Assert(cache.RetiredCount == 1, "one frame in flight may still draw with it");
-		cache.TickRetired();
-		Test.Assert(cache.RetiredCount == 0);
+		Test.Assert(((NullDevice)fixture.Device).LiveRenderPipelineCount == before);
 	}
 }

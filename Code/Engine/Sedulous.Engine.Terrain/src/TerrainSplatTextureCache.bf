@@ -26,15 +26,6 @@ class TerrainSplatTextureCache
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
-	/// BORROWED: the render subsystem owns and ticks it.
-	private GpuRetireQueue mRetire = null;
-
-	/// A paint's rebuild RETIRES the old pair rather than destroying it at once: a submitted
-	/// frame still samples the old views. Unwired, it destroys directly.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-	}
 
 	public int Size => mEntries.Count;
 
@@ -51,7 +42,7 @@ class TerrainSplatTextureCache
 			if ((entry.Version == version) && (entry.WeightView.IsValid))
 				return .(entry.WeightView, entry.IndexView);
 
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 			if (!Build(device, weights, entry))
 				return .();
 
@@ -75,13 +66,12 @@ class TerrainSplatTextureCache
 
 	/// Drops every entry. Runs at SCENE DESTROY as well as at shutdown, stopping play in the
 	/// editor destroying the run's scenes mid frame loop, so a live entry may still sit in a
-	/// submitted frame's descriptor set: with a retire queue wired the GPU objects age past
-	/// every in flight frame before they are freed; without one, the Null device tests, they
-	/// are destroyed in place.
+	/// submitted frame's descriptor set: the device keeps the GPU objects until every frame in
+	/// flight is done with them.
 	public void Clear(IDevice device)
 	{
 		for (let entry in mEntries)
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 
 		ClearAndDeleteItems!(mEntries);
 	}
@@ -152,25 +142,6 @@ class TerrainSplatTextureCache
 		}
 
 		return true;
-	}
-
-	private void RetireOrDestroy(IDevice device, Entry entry)
-	{
-		if (mRetire == null)
-		{
-			Destroy(device, entry);
-			return;
-		}
-
-		mRetire.Retire(entry.WeightView);
-		mRetire.Retire(entry.WeightTexture);
-		mRetire.Retire(entry.IndexView);
-		mRetire.Retire(entry.IndexTexture);
-
-		entry.WeightView = .Invalid;
-		entry.WeightTexture = .Invalid;
-		entry.IndexView = .Invalid;
-		entry.IndexTexture = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)

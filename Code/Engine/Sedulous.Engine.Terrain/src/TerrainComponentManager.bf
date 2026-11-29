@@ -125,17 +125,12 @@ class TerrainComponentManager : ResourceBindingComponentManager<TerrainComponent
 	public override bool IsSimulationOnly => false;
 
 	/// Wired by the subsystem after it creates and registers the renderer: the device the
-	/// uploads go through, the dispatch id stamped on each item, and the frame aged queue so
-	/// a rebuild never destroys a texture a frame in flight still samples.
-	public void SetRenderContext(IDevice device, uint16 rendererId, GpuRetireQueue retire = null)
+	/// uploads go through and the dispatch id stamped on each item. A rebuild destroys the old
+	/// textures through the device, which keeps them while a frame in flight still samples them.
+	public void SetRenderContext(IDevice device, uint16 rendererId)
 	{
 		mDevice = device;
 		mRendererId = rendererId;
-		mHeightTextures.SetRetireQueue(retire);
-		mHoledMeshes.SetRetireQueue(retire);
-		mHoleTextures.SetRetireQueue(retire);
-		mSplatTextures.SetRetireQueue(retire);
-		mPaletteTextures.SetRetireQueue(retire);
 	}
 
 	/// Tears down the GPU state THROUGH the wired device.

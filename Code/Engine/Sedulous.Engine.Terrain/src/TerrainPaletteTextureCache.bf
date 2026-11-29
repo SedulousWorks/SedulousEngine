@@ -11,7 +11,7 @@ namespace Sedulous.Engine.Terrain;
 ///
 /// Keyed by the palette's own identity and a hash of the tile scales, never by an address.
 /// Editing a palette re-cooks the terrain into a NEW palette with a new identity, so the old
-/// arrays are RETIRED: a frame still in flight is sampling them.
+/// arrays are destroyed (the device keeps them while a frame in flight samples them).
 class TerrainPaletteTextureCache
 {
 	private class Entry
@@ -38,13 +38,6 @@ class TerrainPaletteTextureCache
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
-	/// BORROWED: the render subsystem owns and ticks it.
-	private GpuRetireQueue mRetire = null;
-
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-	}
 
 	public int Size => mEntries.Count;
 
@@ -64,7 +57,7 @@ class TerrainPaletteTextureCache
 			if ((entry.ScaleHash == scaleHash) && (entry.ArrayView.IsValid))
 				return MakeGpu(entry);
 
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 			if (!Build(device, data, paletteTileScales, entry))
 				return .();
 
@@ -90,13 +83,12 @@ class TerrainPaletteTextureCache
 
 	/// Drops every entry. Runs at SCENE DESTROY as well as at shutdown, stopping play in the
 	/// editor destroying the run's scenes mid frame loop, so a live entry may still sit in a
-	/// submitted frame's descriptor set: with a retire queue wired the GPU objects age past
-	/// every in flight frame before they are freed; without one, the Null device tests, they
-	/// are destroyed in place.
+	/// submitted frame's descriptor set: the device keeps the GPU objects until every frame in
+	/// flight is done with them.
 	public void Clear(IDevice device)
 	{
 		for (let entry in mEntries)
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 
 		ClearAndDeleteItems!(mEntries);
 	}
@@ -276,39 +268,6 @@ class TerrainPaletteTextureCache
 		}
 
 		return true;
-	}
-
-	private void RetireOrDestroy(IDevice device, Entry entry)
-	{
-		if (mRetire == null)
-		{
-			Destroy(device, entry);
-			return;
-		}
-
-		mRetire.Retire(entry.ArrayView);
-		mRetire.Retire(entry.ArrayTexture);
-		mRetire.Retire(entry.NormalArrayView);
-		mRetire.Retire(entry.NormalTexture);
-		mRetire.Retire(entry.OrmArrayView);
-		mRetire.Retire(entry.OrmTexture);
-		mRetire.Retire(entry.HeightArrayView);
-		mRetire.Retire(entry.HeightTexture);
-		mRetire.Retire(entry.MaskArrayView);
-		mRetire.Retire(entry.MaskTexture);
-		mRetire.Retire(entry.TileScaleBuffer);
-
-		entry.ArrayView = .Invalid;
-		entry.ArrayTexture = .Invalid;
-		entry.NormalArrayView = .Invalid;
-		entry.NormalTexture = .Invalid;
-		entry.OrmArrayView = .Invalid;
-		entry.OrmTexture = .Invalid;
-		entry.HeightArrayView = .Invalid;
-		entry.HeightTexture = .Invalid;
-		entry.MaskArrayView = .Invalid;
-		entry.MaskTexture = .Invalid;
-		entry.TileScaleBuffer = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)

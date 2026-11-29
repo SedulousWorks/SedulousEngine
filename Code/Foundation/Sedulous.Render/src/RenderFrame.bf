@@ -2005,7 +2005,7 @@ class RenderFrame
 				sceneHdr = mSsr.DeclareSsr(mGraph, sceneHdr, postDepth, postNormal, postMaterial,
 					postVelocity, view.Width, view.Height, view.ViewportX, view.ViewportY,
 					view.ViewportWidth, view.ViewportHeight, Inverse(view.Camera.Projection),
-					view.Camera.Projection, parameters, historySlot, mFrameIndex);
+					view.Camera.Projection, parameters, historySlot);
 			}
 
 			// The occlusion, computed from the opaque depth and normal BEFORE the temporal

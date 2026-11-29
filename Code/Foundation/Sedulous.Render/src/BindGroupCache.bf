@@ -66,25 +66,23 @@ struct BindGroupInputs<TCount> where TCount : const int
 	}
 }
 
-/// Disposing of a bind group its owner has replaced.
+/// Bind groups kept per view.
 static class BindGroups
 {
-	/// Disposes of `group`, which its owner has replaced (one a cache handed back as stale, say). A
-	/// frame still in flight may have recorded it, so it is retired into `retire` and freed once
-	/// every such frame has aged out; with no queue wired (a pass used on its own, as the backend
-	/// probes do), the GPU is idled first, as the queue's other consumers do.
-	public static void Retire(IDevice device, GpuRetireQueue retire, ref BindGroupHandle group)
+	/// Destroys the groups of `groups` whose view its owner has destroyed, and drops their
+	/// entries. A group binds its view for good, so once the view goes, nothing can ask for the
+	/// group again.
+	public static void DropGroupsOfDestroyedViews(IDevice device, Dictionary<TextureViewHandle, BindGroupHandle> groups)
 	{
-		if (!group.IsValid)
-			return;
-		if (retire != null)
+		for (let entry in groups)
 		{
-			retire.Retire(group);
-			group = .Invalid;
-			return;
+			if (device.IsLive(entry.key))
+				continue;
+			var group = entry.value;
+			if (group.IsValid)
+				device.DestroyBindGroup(ref group);
+			@entry.Remove();
 		}
-		device.WaitIdle();
-		device.DestroyBindGroup(ref group);
 	}
 }
 
@@ -101,9 +99,9 @@ class BindGroupCache<TCount> where TCount : const int
 
 	private Dictionary<TextureViewHandle, Entry> mEntries = new .() ~ delete _;
 
-	/// The group built for `key` from exactly `inputs`, or null. A group built for `key` from
-	/// anything else is forgotten and handed back in `stale` for the caller to retire
-	/// (BindGroups.Retire: a frame in flight may still use it).
+	/// The group built for `key` from exactly `inputs`, or invalid. A group built for `key` from
+	/// anything else is forgotten and handed back in `stale` for the caller to destroy (the
+	/// device keeps it while a frame in flight uses it).
 	public BindGroupHandle Find(TextureViewHandle key, BindGroupInputs<TCount> inputs, out BindGroupHandle stale)
 	{
 		stale = .Invalid;

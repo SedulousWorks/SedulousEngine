@@ -13,8 +13,8 @@ namespace Sedulous.Engine.Terrain;
 /// samples instead of a staircase of whole triangles, and it reads the same at every level.
 ///
 /// The height texture cache's twin in every other respect: keyed by the heightfield's UID
-/// rather than its address, rebuilt in place on a version change, retired through the frame
-/// aged queue. Only a grid that HAS holes gets one, the extract asking first, so a solid
+/// rather than its address, rebuilt in place on a version change, the old one destroyed through
+/// the device. Only a grid that HAS holes gets one, the extract asking first, so a solid
 /// terrain pays nothing.
 class TerrainHoleTextureCache
 {
@@ -28,16 +28,6 @@ class TerrainHoleTextureCache
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
-	/// BORROWED: the render subsystem owns and ticks it.
-	private GpuRetireQueue mRetire = null;
-
-	/// Wires in the frame aged queue, so a rebuild RETIRES the old texture instead of
-	/// destroying it at once. Unwired, as a headless test is, it falls back to destroying
-	/// directly.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-	}
 
 	public int Size => mEntries.Count;
 
@@ -58,7 +48,7 @@ class TerrainHoleTextureCache
 			if ((entry.Version == version) && (entry.View.IsValid))
 				return entry.View;
 
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 			if (!Build(device, heightfield, entry))
 				return .Invalid;
 
@@ -84,7 +74,7 @@ class TerrainHoleTextureCache
 	public void Clear(IDevice device)
 	{
 		for (let entry in mEntries)
-			RetireOrDestroy(device, entry);
+			Destroy(device, entry);
 
 		ClearAndDeleteItems!(mEntries);
 	}
@@ -134,21 +124,6 @@ class TerrainHoleTextureCache
 		}
 
 		return true;
-	}
-
-	private void RetireOrDestroy(IDevice device, Entry entry)
-	{
-		if (mRetire == null)
-		{
-			Destroy(device, entry);
-			return;
-		}
-
-		// Aged past every frame still in flight, and freed then.
-		mRetire.Retire(entry.View);
-		mRetire.Retire(entry.Texture);
-		entry.View = .Invalid;
-		entry.Texture = .Invalid;
 	}
 
 	private static void Destroy(IDevice device, Entry entry)

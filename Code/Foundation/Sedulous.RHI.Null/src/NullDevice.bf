@@ -120,6 +120,10 @@ class NullDevice : IDevice
 
 	/// How many destroyed buffers wait to be freed.
 	public int RetiredCount => mTracker.RetiredCount;
+	/// How many of each are live: a destroyed one leaves its table at once.
+	public uint32 LiveRenderPipelineCount => mRenderPipelines.Count;
+	public uint32 LiveBufferCount => mBuffers.Count;
+	public uint32 LiveBindGroupCount => mBindGroups.Count;
 
 	/// The turn its display presents at, as a phone's surface reports one held away from its
 	/// natural orientation (a test sets it): a swap chain asked to pre-rotate takes it, its images
@@ -316,6 +320,8 @@ class NullDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
+	public bool IsLive(TextureViewHandle view) => mViews.Get(view) != null;
+
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
 		let held = mViews.Get(view);
@@ -498,7 +504,10 @@ class NullDevice : IDevice
 	/// A null device cannot be lost: there is no driver to reset and no hardware to hang.
 	public bool IsLost() => false;
 
-	public void WaitIdle() {}
+	/// How many times WaitIdle was called: for tests that something never waits for the GPU.
+	public int WaitCount { get; private set; }
+
+	public void WaitIdle() { WaitCount++; }
 
 	/// The adapter that made it owns it, so this does nothing. Deleting itself here would
 	/// double free when the backend goes down.

@@ -451,6 +451,8 @@ sealed class WebGpuDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
+	public bool IsLive(TextureViewHandle view) => mTables.Views.Get(view) != null;
+
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
 		let held = mTables.Views.Get(view);

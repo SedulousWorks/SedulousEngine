@@ -14,9 +14,6 @@ namespace Sedulous.Render;
 /// drawn, which is what makes it a backdrop rather than an overdraw of the whole screen.
 class SkyPass
 {
-	/// How long a replaced pipeline is kept before it is freed.
-	private const uint32 cRetireFrames = 3;
-
 	/// One slot's uniform buffer and the group over it.
 	private struct Slot
 	{
@@ -24,12 +21,6 @@ class SkyPass
 		public BindGroupHandle BindGroup;
 		public TextureViewHandle Env;
 		public uint64 EnvUid;
-	}
-
-	private struct RetiredPipeline
-	{
-		public RenderPipelineHandle Pipeline;
-		public uint32 FramesLeft;
 	}
 
 	private IDevice mDevice;
@@ -44,12 +35,6 @@ class SkyPass
 	/// The sample count the cached pipeline was built for.
 	private uint32 mPipelineSampleCount = 1;
 	private uint64 mPipelineShaderVersion = 0;
-
-	/// A rebuild may replace a pipeline that in flight commands still refer to, so the old
-	/// one waits here rather than the render path draining the device, which is hostile on
-	/// the web.
-	private List<RetiredPipeline> mRetiredPipelines = new .() ~ delete _;
-	private uint32 mLastRetireFrame = 0xFFFFFFFF;
 
 	private SamplerHandle mSampler = .Invalid;
 	/// Per (view, frame in flight), however many views a frame has: the main views and the probe
@@ -114,8 +99,6 @@ class SkyPass
 		uint32 viewportWidth, uint32 viewportHeight, uint32 frameIndex, uint32 viewIndex,
 		uint64 envUid, uint32 samples = 1, RGSubresourceRange colorSub = .())
 	{
-		DrainRetiredPipelines(frameIndex);
-
 		let pipeline = EnsurePipeline(colorFormat, depthFormat, samples);
 		if ((!pipeline.IsValid) || (!envView.IsValid))
 			return;
@@ -162,27 +145,6 @@ class SkyPass
 	}
 
 	/// Frees the pipelines that have waited out their frames. Once per frame.
-	private void DrainRetiredPipelines(uint32 frameIndex)
-	{
-		if (frameIndex == mLastRetireFrame)
-			return;
-
-		mLastRetireFrame = frameIndex;
-		for (int i = mRetiredPipelines.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetiredPipelines[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyRenderPipeline(ref retired.Pipeline);
-				mRetiredPipelines.RemoveAt(i);
-				continue;
-			}
-
-			retired.FramesLeft--;
-			mRetiredPipelines[i] = retired;
-		}
-	}
-
 	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, TextureFormat depthFormat,
 		uint32 samples)
 	{
@@ -198,11 +160,10 @@ class SkyPass
 		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return .Invalid;
 
+		// A rebuild (a shader reload or a change of sample count): a command buffer in flight may
+		// still use the old pipeline, which the device keeps until it is done.
 		if (mPipeline.IsValid)
-		{
-			mRetiredPipelines.Add(.() { Pipeline = mPipeline, FramesLeft = cRetireFrames });
-			mPipeline = .Invalid;
-		}
+			mDevice.DestroyRenderPipeline(ref mPipeline);
 
 		var targets = ColorTargetState[2](.(), .());
 		targets[0].Format = colorFormat;
@@ -308,13 +269,6 @@ class SkyPass
 			if (slot.Ubo.IsValid)
 				mDevice.DestroyBuffer(ref slot.Ubo);
 		}
-
-		for (var retired in ref mRetiredPipelines)
-		{
-			if (retired.Pipeline.IsValid)
-				mDevice.DestroyRenderPipeline(ref retired.Pipeline);
-		}
-		mRetiredPipelines.Clear();
 
 		if (mPipeline.IsValid)
 			mDevice.DestroyRenderPipeline(ref mPipeline);

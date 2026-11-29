@@ -30,7 +30,6 @@ class SsgiPass
 {
 	/// Matches the scene's own.
 	private const TextureFormat cHdrFormat = .RGBA16Float;
-	private const uint32 cRetireFrames = 4;
 	/// The scene's SH9 irradiance: nine float4s.
 	private const uint64 cShBytes = sizeof(Float4) * 9;
 
@@ -66,11 +65,6 @@ class SsgiPass
 		public uint64 Generation;
 	}
 
-	private struct Retired
-	{
-		public BindGroupHandle BindGroup;
-		public uint32 FramesLeft;
-	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
@@ -98,7 +92,7 @@ class SsgiPass
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewHistory> mViews = new .() ~ delete _;
-	private Dictionary<int, Entry> mBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, Entry> mBindGroups = new .() ~ delete _;
 	private Dictionary<TextureViewHandle, DownEntry> mDownBindGroups = new .() ~ delete _;
 	private Dictionary<TextureViewHandle, BlurEntry> mBlurBindGroups = new .() ~ delete _;
 	/// The resolve's groups, one per history view being read, rebuilt when ANY of its inputs
@@ -114,8 +108,6 @@ class SsgiPass
 	/// Bound in the SH slot when a scene has no SH sky: the composite then never reads it (its
 	/// dimmer is nought), so its contents do not matter.
 	private BufferHandle mDummyShBuffer = .Invalid;
-	private List<Retired> mRetired = new .() ~ delete _;
-	private uint32 mLastFrame = 0xFFFFFFFF;
 
 	public this(IDevice device, ShaderSystem shaders)
 	{
@@ -313,8 +305,6 @@ class SsgiPass
 		if ((!mPipeline.IsValid) || (!mDownPipeline.IsValid) || (!mBlurPipeline.IsValid)
 			|| (!mResolvePipeline.IsValid))
 			return hdr;
-
-		Tick(frameIndex);
 
 		let fullWidth = (float)width;
 		let fullHeight = (float)height;
@@ -760,26 +750,6 @@ class SsgiPass
 		return key;
 	}
 
-	private void Tick(uint32 frameIndex)
-	{
-		if (frameIndex == mLastFrame)
-			return;
-
-		mLastFrame = frameIndex;
-		for (int i = mRetired.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetired[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-				mRetired.RemoveAt(i);
-				continue;
-			}
-
-			retired.FramesLeft--;
-			mRetired[i] = retired;
-		}
-	}
 
 	private BindGroupHandle EnsureDownBindGroup(TextureViewHandle hdr, uint64 generation)
 	{
@@ -793,7 +763,8 @@ class SsgiPass
 				return existing.BindGroup;
 
 			if (existing.BindGroup.IsValid)
-				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
+				mDevice.DestroyBindGroup(ref existing.BindGroup);
+			mDownBindGroups.Remove(key);
 		}
 
 		var entries = BindGroupEntry[2](
@@ -818,7 +789,7 @@ class SsgiPass
 		if ((!scene.IsValid) || (!depth.IsValid) || (!normal.IsValid))
 			return .Invalid;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(scene);
+		let key = scene;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Depth == depth)
@@ -826,7 +797,8 @@ class SsgiPass
 				return existing.BindGroup;
 
 			if (existing.BindGroup.IsValid)
-				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
+				mDevice.DestroyBindGroup(ref existing.BindGroup);
+			mBindGroups.Remove(key);
 		}
 
 		var entries = BindGroupEntry[5](
@@ -865,7 +837,8 @@ class SsgiPass
 				return existing.BindGroup;
 
 			if (existing.BindGroup.IsValid)
-				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
+				mDevice.DestroyBindGroup(ref existing.BindGroup);
+			mBlurBindGroups.Remove(key);
 		}
 
 		var entries = BindGroupEntry[3](
@@ -897,9 +870,8 @@ class SsgiPass
 		let cached = cache.Find(historyPrevious, inputs, var stale);
 		if (cached.IsValid)
 			return cached;
-		// A frame in flight may still bind the stale group, so it is retired, not destroyed.
 		if (stale.IsValid)
-			mRetired.Add(.() { BindGroup = stale, FramesLeft = cRetireFrames });
+			mDevice.DestroyBindGroup(ref stale);
 
 		var entries = BindGroupEntry[9](
 			BindGroupEntry.TextureEntry(inputs.Views[0]),
@@ -952,13 +924,6 @@ class SsgiPass
 
 		mResolveBindGroups.Release(scope (bindGroup) => { var group = bindGroup; mDevice.DestroyBindGroup(ref group); });
 		mCompositeBindGroups.Release(scope (bindGroup) => { var group = bindGroup; mDevice.DestroyBindGroup(ref group); });
-
-		for (var retired in ref mRetired)
-		{
-			if (retired.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-		}
-		mRetired.Clear();
 
 		if (mDummyShBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mDummyShBuffer);

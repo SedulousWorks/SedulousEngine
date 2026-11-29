@@ -23,11 +23,6 @@ class SpriteRenderer : Renderer
 	/// Two matrices, padded up to the dynamic uniform alignment.
 	private const uint64 cViewSlotSize = 256;
 
-	/// Keyed by the view's handle, which never names another view once its own is destroyed.
-	private struct TexBindGroup
-	{
-		public BindGroupHandle BindGroup;
-	}
 
 	private static uint16[1] sCategories = .(RenderCategories.Transparent);
 
@@ -35,8 +30,6 @@ class SpriteRenderer : Renderer
 	private ShaderSystem mShaders;
 	private DynamicUniformRing mInstanceRing ~ delete _;
 	private ViewUniformRing mViewRing ~ delete _;
-	/// BORROWED. Null idles the device before freeing a replaced view group.
-	private GpuRetireQueue mRetire = null;
 
 	private BindGroupLayoutHandle mViewLayout = .Invalid;
 	private BindGroupLayoutHandle mTexLayout = .Invalid;
@@ -49,7 +42,9 @@ class SpriteRenderer : Renderer
 
 	private List<SpritePipelineEntry> mPipelines = new .() ~ delete _;
 	private TextureFormat mDepthFormat = .Depth32Float;
-	private Dictionary<TextureViewHandle, TexBindGroup> mTexBindGroups = new .() ~ delete _;
+	/// Keyed by the view's handle, which never names another view once its own is destroyed. A
+	/// destroyed view's group goes when the next group is made (DropGroupsOfDestroyedViews).
+	private Dictionary<TextureViewHandle, BindGroupHandle> mTexBindGroups = new .() ~ delete _;
 
 	public this(IDevice device, ShaderSystem shaders, uint32 framesInFlight)
 	{
@@ -225,20 +220,13 @@ class SpriteRenderer : Renderer
 		mViewRing.EndFrame();
 	}
 
-	/// Wires the retire queue the rings hand their outgrown buffers to. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mInstanceRing.SetRetireQueue(retire);
-		mViewRing.SetRetireQueue(retire);
-		mRetire = retire;
-	}
-
 	/// View slots the ring holds per frame, and those this frame took.
 	public uint32 ViewSlotsPerFrame => mViewRing.SlotsPerFrame;
 	public uint32 ViewSlotsUsed => mViewRing.FrameSlots;
 
 	/// One group over the whole view ring, the view chosen by a dynamic offset. Rebuilt when
-	/// the ring grows; the old one is retired, since a frame in flight may still use it.
+	/// the ring grows; the old one is destroyed, the device keeping it while a frame in flight
+	/// uses it.
 	private BindGroupHandle EnsureViewBindGroup()
 	{
 		let generation = mViewRing.Generation;
@@ -246,7 +234,7 @@ class SpriteRenderer : Renderer
 			return mViewBindGroup;
 
 		if (mViewBindGroup.IsValid)
-			BindGroups.Retire(mDevice, mRetire, ref mViewBindGroup);
+			mDevice.DestroyBindGroup(ref mViewBindGroup);
 
 		if (!mViewRing.Buffer.IsValid)
 			return .Invalid;
@@ -271,7 +259,7 @@ class SpriteRenderer : Renderer
 			return .Invalid;
 
 		if (mTexBindGroups.TryGetValue(texture, let existing))
-			return existing.BindGroup;
+			return existing;
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(texture),
@@ -284,7 +272,8 @@ class SpriteRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return .Invalid;
 
-		mTexBindGroups[texture] = .() { BindGroup = bindGroup };
+		BindGroups.DropGroupsOfDestroyedViews(mDevice, mTexBindGroups);
+		mTexBindGroups[texture] = bindGroup;
 		return bindGroup;
 	}
 
@@ -383,10 +372,10 @@ class SpriteRenderer : Renderer
 		if (mDevice == null)
 			return;
 
-		for (var entry in ref mTexBindGroups.Values)
+		for (var group in ref mTexBindGroups.Values)
 		{
-			if (entry.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref entry.BindGroup);
+			if (group.IsValid)
+				mDevice.DestroyBindGroup(ref group);
 		}
 		mTexBindGroups.Clear();
 

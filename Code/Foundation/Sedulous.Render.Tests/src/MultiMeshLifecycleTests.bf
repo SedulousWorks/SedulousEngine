@@ -5,6 +5,7 @@ using Sedulous.Geometry;
 using Sedulous.Materials;
 using Sedulous.Render;
 using Sedulous.RHI;
+using Sedulous.RHI.Null;
 
 namespace Sedulous.Render.Tests;
 
@@ -38,10 +39,10 @@ class MultiMeshLifecycleTests
 	}
 
 	/// A set the camera stopped seeing must not pin its buffer for the rest of the run: per
-	/// chunk vegetation sets come and go, so the pool ages them out and retires the GPU
-	/// objects through the queue rather than destroying them under a frame in flight.
+	/// chunk vegetation sets come and go, so the pool ages them out and destroys their GPU
+	/// objects (the device keeps them while frames in flight use them).
 	[Test]
-	public static void ASetUnseenForTheWindowLeavesThePoolRetiredThroughTheQueue()
+	public static void ASetUnseenForTheWindowLeavesThePoolItsGpuObjectsDestroyed()
 	{
 		let fixture = scope RenderFrameFixture(64, 64);
 		if (!fixture.Ready)
@@ -51,10 +52,6 @@ class MultiMeshLifecycleTests
 			fixture.Materials, 2);
 		if (renderer.Initialize() case .Err)
 			return;
-
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(fixture.Device, 2);
-		renderer.SetRetireQueue(retire);
 
 		let cube = Primitives.Cube(1.0f);
 		defer delete cube;
@@ -69,7 +66,9 @@ class MultiMeshLifecycleTests
 		renderer.PrepareFrame(2, 0);
 		UploadOne(renderer, seen);
 		Test.Assert(renderer.MultiMeshSetCount == 2);
-		let pendingAfterUpload = retire.PendingCount;
+		let device = (NullDevice)fixture.Device;
+		let buffersAfterUpload = device.LiveBufferCount;
+		let groupsAfterUpload = device.LiveBindGroupCount;
 
 		// One set keeps being extracted while the other vanishes, its chunk having left the
 		// camera's range.
@@ -84,9 +83,9 @@ class MultiMeshLifecycleTests
 		renderer.PrepareFrame(2, 0);
 		UploadOne(renderer, partial); // one past the window
 		Test.Assert(renderer.MultiMeshSetCount == 1);
-		// Its buffer and both region bind groups went through the QUEUE, not destroyed in
-		// place under a frame that may still read them.
-		Test.Assert(retire.PendingCount >= pendingAfterUpload + 3);
+		// Its buffer and both region bind groups left the device's tables (destroyed, not leaked).
+		Test.Assert(device.LiveBufferCount < buffersAfterUpload);
+		Test.Assert(device.LiveBindGroupCount + 2 <= groupsAfterUpload);
 
 		// An empty frame still ages, so the survivor goes once unseen long enough.
 		let empty = scope ExtractedScene();
@@ -101,9 +100,6 @@ class MultiMeshLifecycleTests
 		renderer.PrepareFrame(2, 0);
 		UploadOne(renderer, seen);
 		Test.Assert(renderer.MultiMeshSetCount == 2);
-
-		retire.Flush();
-		renderer.SetRetireQueue(null);
 	}
 
 	/// A dense filler, which is what a grass layer is, opts out of casting: it stays in the

@@ -31,8 +31,6 @@ class TaaPass
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
-	/// BORROWED. Null: the GPU is idled before a replaced bind group is destroyed.
-	private GpuRetireQueue mRetire = null;
 
 	private BindGroupLayoutHandle mLayout = .Invalid;
 	private PipelineLayoutHandle mPipelineLayout = .Invalid;
@@ -60,9 +58,6 @@ class TaaPass
 	}
 
 	public TextureFormat Format => HistoryFormat;
-
-	/// The queue a replaced bind group is retired into, since a frame in flight may still use it.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	public Result<void> Initialize()
 	{
@@ -334,7 +329,8 @@ class TaaPass
 		let cached = mBindGroups.Find(historyPrevious, inputs, var stale);
 		if (cached.IsValid)
 			return cached;
-		BindGroups.Retire(mDevice, mRetire, ref stale); // a frame in flight may still use it
+		if (stale.IsValid)
+			mDevice.DestroyBindGroup(ref stale); // the device keeps it while a frame in flight uses it
 
 		var entries = BindGroupEntry[6](
 			BindGroupEntry.TextureEntry(inputs.Views[0]),

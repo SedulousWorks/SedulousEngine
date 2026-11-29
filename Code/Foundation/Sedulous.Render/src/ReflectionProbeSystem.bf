@@ -59,8 +59,6 @@ class ReflectionProbeSystem
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
-	/// BORROWED. Null means a resize drains the device instead.
-	private GpuRetireQueue mRetire = null;
 	/// The arrays' size from now on, and the size they were made at.
 	private uint32 mResolution = 128;
 	private uint32 mArraysResolution = 0;
@@ -126,10 +124,6 @@ class ReflectionProbeSystem
 		mPipelineShaderVersion = ShaderVersion();
 		return .Ok;
 	}
-
-	/// Wires the retire queue: a resize retires the old arrays and their views, rather than
-	/// freeing them while a frame in flight may still sample them. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	/// Every probe's face resolution from now on (a quality level's environment tier). At the
 	/// next BeginFrame the arrays are remade at it, and every probe is captured once more.
@@ -571,12 +565,10 @@ class ReflectionProbeSystem
 		return true;
 	}
 
-	/// The arrays and every slot's face views and bind groups over them: retired where a queue
-	/// is wired (a frame in flight may still sample them), else after draining the device.
+	/// The arrays and every slot's face views and bind groups over them (the device keeps them
+	/// while frames in flight sample them).
 	private void ReleaseArrays()
 	{
-		if (mRetire == null)
-			mDevice.WaitIdle();
 		for (int i < cMaxProbes * 6)
 		{
 			DropGroup(ref mBlitFaceBindGroups[i]);
@@ -598,33 +590,21 @@ class ReflectionProbeSystem
 	{
 		if (!group.IsValid)
 			return;
-		if (mRetire != null)
-			mRetire.Retire(group);
-		else
-			mDevice.DestroyBindGroup(ref group);
-		group = .Invalid;
+		mDevice.DestroyBindGroup(ref group);
 	}
 
 	private void DropView(ref TextureViewHandle view)
 	{
 		if (!view.IsValid)
 			return;
-		if (mRetire != null)
-			mRetire.Retire(view);
-		else
-			mDevice.DestroyTextureView(ref view);
-		view = .Invalid;
+		mDevice.DestroyTextureView(ref view);
 	}
 
 	private void DropTexture(ref TextureHandle texture)
 	{
 		if (!texture.IsValid)
 			return;
-		if (mRetire != null)
-			mRetire.Retire(texture);
-		else
-			mDevice.DestroyTexture(ref texture);
-		texture = .Invalid;
+		mDevice.DestroyTexture(ref texture);
 	}
 
 	private bool CreateBlitPipeline()

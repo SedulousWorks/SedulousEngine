@@ -17,20 +17,12 @@ class AoPass
 	public const TextureFormat AoFormat = .R8Unorm;
 	/// Matches the scene's own.
 	private const TextureFormat cHdrFormat = .RGBA16Float;
-	/// Frames of headroom before a replaced group is certainly idle.
-	private const uint32 cRetireFrames = 4;
 
 	private struct Entry
 	{
 		public BindGroupHandle BindGroup;
 		public TextureViewHandle Second;
 		public uint64 Generation;
-	}
-
-	private struct Retired
-	{
-		public BindGroupHandle BindGroup;
-		public uint32 FramesLeft;
 	}
 
 	private IDevice mDevice;
@@ -52,11 +44,9 @@ class AoPass
 
 	/// Keyed by the first texture's handle, with the second and the combined generation
 	/// beside it. The graph ALIASES its transients, so a cache on the handles alone
-	/// thrashes mid frame; a replaced group is retired rather than freed, because the frame
-	/// that used it may still be in flight.
+	/// thrashes mid frame; a replaced group is destroyed, and the device keeps it while the
+	/// frame that used it is in flight.
 	private Dictionary<TextureViewHandle, Entry> mBindGroups = new .() ~ delete _;
-	private List<Retired> mRetired = new .() ~ delete _;
-	private uint32 mLastFrame = 0xFFFFFFFF;
 
 	public this(IDevice device, ShaderSystem shaders)
 	{
@@ -146,8 +136,6 @@ class AoPass
 		if ((!mGtaoPipeline.IsValid) || (!mSsaoPipeline.IsValid) || (!mBlurPipeline.IsValid)
 			|| (!mApplyPipeline.IsValid))
 			return .Invalid;
-
-		Tick(frameIndex);
 
 		let texel = Float2(1.0f / (float)width, 1.0f / (float)height);
 		// The view's rectangle in full-texture uv: the projection maps it, not the whole texture.
@@ -400,28 +388,6 @@ class AoPass
 		return pipeline;
 	}
 
-	/// Frees the groups that have waited out their frames. Once per frame.
-	private void Tick(uint32 frameIndex)
-	{
-		if (frameIndex == mLastFrame)
-			return;
-
-		mLastFrame = frameIndex;
-		for (int i = mRetired.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetired[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-				mRetired.RemoveAt(i);
-				continue;
-			}
-
-			retired.FramesLeft--;
-			mRetired[i] = retired;
-		}
-	}
-
 	private BindGroupHandle EnsureBindGroup(TextureViewHandle first, TextureViewHandle second, uint64 generation)
 	{
 		if ((!first.IsValid) || (!second.IsValid))
@@ -434,9 +400,9 @@ class AoPass
 				&& (existing.BindGroup.IsValid))
 				return existing.BindGroup;
 
-			// Deferred rather than freed: the frame that bound it may still be in flight.
 			if (existing.BindGroup.IsValid)
-				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
+				mDevice.DestroyBindGroup(ref existing.BindGroup);
+			mBindGroups.Remove(key);
 		}
 
 		var entries = BindGroupEntry[3](
@@ -466,13 +432,6 @@ class AoPass
 				mDevice.DestroyBindGroup(ref entry.BindGroup);
 		}
 		mBindGroups.Clear();
-
-		for (var retired in ref mRetired)
-		{
-			if (retired.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-		}
-		mRetired.Clear();
 
 		DestroyPipelines();
 

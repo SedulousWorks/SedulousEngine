@@ -78,7 +78,5 @@ class ParticleSubsystem : Subsystem, ISceneObserver
 
 		mRenderer = renderer;
 		mBillboardRendererId = mRender.RegisterRenderer(mRenderer);
-		// The rings then RETIRE on a grow rather than idling the GPU mid frame.
-		mRenderer.SetRetireQueue(mRender.RetireQueue);
 	}
 }

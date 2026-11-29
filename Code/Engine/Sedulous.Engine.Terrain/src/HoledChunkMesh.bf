@@ -7,7 +7,7 @@ namespace Sedulous.Engine.Terrain;
 ///
 /// Built on the CPU by the terrain mesh's holed index walk whenever the heightfield's version
 /// changes, owned by the manager's cache, and copied into the frame arena BY VALUE: the
-/// buffers themselves outlive the frame through the retire queue.
+/// device keeps the buffers themselves for the frames using them.
 ///
 /// A chunk with no holes draws the renderer's shared grid instead, which is the common case
 /// and costs nothing.

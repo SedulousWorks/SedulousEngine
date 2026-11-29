@@ -32,8 +32,6 @@ class ClusterSystem
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
 	private uint32 mFramesInFlight = 2;
-	/// BORROWED. Null means growing drains the device instead.
-	private GpuRetireQueue mRetire = null;
 
 	private BindGroupLayoutHandle mLayout = .Invalid;
 	private PipelineLayoutHandle mPipelineLayout = .Invalid;
@@ -89,14 +87,6 @@ class ClusterSystem
 	public ~this()
 	{
 		Shutdown();
-	}
-
-	/// Wires the retire queue, which makes a buffer growth web safe. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-		mParamsRing.SetRetireQueue(retire);
-		mLightRing.SetRetireQueue(retire);
 	}
 
 	public uint32 TileSize => cTileSize;
@@ -322,11 +312,8 @@ class ClusterSystem
 		if ((slot.Offsets.IsValid) && (offsetsBytes <= slot.OffsetsBytes) && (indicesBytes <= slot.IndicesBytes))
 			return true;
 
-		// A frame in flight may still be reading the OLD buffers, and the group over them.
-		let replacing = (slot.Offsets.IsValid) || (slot.Indices.IsValid);
-		if (replacing && (mRetire == null))
-			mDevice.WaitIdle();
-
+		// A frame in flight may still be reading the OLD buffers, and the group over them: the
+		// device keeps them until it is done.
 		ReleaseBuffer(ref slot.Offsets);
 		ReleaseBuffer(ref slot.Indices);
 
@@ -403,12 +390,7 @@ class ClusterSystem
 		if (!buffer.IsValid)
 			return;
 
-		if (mRetire != null)
-			mRetire.Retire(buffer);
-		else
-			mDevice.DestroyBuffer(ref buffer);
-
-		buffer = .Invalid;
+		mDevice.DestroyBuffer(ref buffer);
 	}
 
 	private void ReleaseBindGroup(ref Slot slot)
@@ -416,12 +398,7 @@ class ClusterSystem
 		if (!slot.BindGroup.IsValid)
 			return;
 
-		if (mRetire != null)
-			mRetire.Retire(slot.BindGroup);
-		else
-			mDevice.DestroyBindGroup(ref slot.BindGroup);
-
-		slot.BindGroup = .Invalid;
+		mDevice.DestroyBindGroup(ref slot.BindGroup);
 	}
 
 	private void Shutdown()

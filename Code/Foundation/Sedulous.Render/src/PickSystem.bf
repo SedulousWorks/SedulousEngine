@@ -106,8 +106,6 @@ class PickSystem
 	}
 
 	private IDevice mDevice;
-	/// BORROWED; null means a released readback buffer waits the device idle instead.
-	private GpuRetireQueue mRetire = null;
 	private uint32 mNextId = 1;
 	private List<Slot> mSlots = new .() ~ DeleteContainerAndItems!(_);
 
@@ -126,9 +124,6 @@ class PickSystem
 				mDevice.DestroyBuffer(ref slot.Buffer);
 		}
 	}
-
-	/// Readback buffers retire through the queue, frames in flight safe.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	// ---- the device free pieces --------------------------------------------------------------
 
@@ -500,16 +495,7 @@ class PickSystem
 	{
 		if (!slot.Buffer.IsValid)
 			return;
-		if (mRetire != null)
-		{
-			mRetire.Retire(slot.Buffer);
-			slot.Buffer = .Invalid;
-		}
-		else
-		{
-			mDevice.WaitIdle();
-			mDevice.DestroyBuffer(ref slot.Buffer);
-		}
+		mDevice.DestroyBuffer(ref slot.Buffer);
 		slot.Capacity = 0;
 	}
 }

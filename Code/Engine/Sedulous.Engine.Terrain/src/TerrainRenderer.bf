@@ -204,9 +204,6 @@ class TerrainRenderer : Renderer
 	/// One float, holding a tile scale of one.
 	private BufferHandle mDummyTileBuffer = .Invalid;
 
-	/// BORROWED: the render subsystem owns and ticks it.
-	private GpuRetireQueue mRetire = null;
-
 	/// The shadow receive pair: the comparison sampler, and a one by one array depth map bound
 	/// when no caster exists this frame, so the set stays complete.
 	private SamplerHandle mShadowSampler = .Invalid;
@@ -611,15 +608,6 @@ class TerrainRenderer : Renderer
 		mChunkRing.EndFrame();
 	}
 
-	/// Wires the frame aged queue in. The stale height and material groups retire through it
-	/// too, a submitted frame still holding them in its descriptor bindings.
-	public void SetRetireQueue(GpuRetireQueue retire)
-	{
-		mRetire = retire;
-		mViewRing.SetRetireQueue(retire);
-		mChunkRing.SetRetireQueue(retire);
-	}
-
 	/// This frame's cascade array; null means no caster, which binds the stand in and samples
 	/// fully lit. Terrain takes only the directional cascades, so the local atlas hook stays
 	/// as the base leaves it.
@@ -765,10 +753,9 @@ class TerrainRenderer : Renderer
 			&& (cachedShadow === shadowView) && (cachedShadowGeneration == shadowGeneration))
 			return bindGroup;
 
-		// May sit in a submitted frame's descriptor set: retired, or with no queue wired, freed
-		// once the device idles.
+		// May sit in a submitted frame's descriptor set: the device keeps it until that has run.
 		if (bindGroup.IsValid)
-			BindGroups.Retire(mDevice, mRetire, ref bindGroup);
+			mDevice.DestroyBindGroup(ref bindGroup);
 
 		if ((!mViewRing.Buffer.IsValid) || (!shadowView.IsValid))
 			return .Invalid;
@@ -797,9 +784,10 @@ class TerrainRenderer : Renderer
 		if ((mChunkBindGroup.IsValid) && (mChunkBindGroupGeneration == generation))
 			return mChunkBindGroup;
 
-		// May sit in a submitted frame's descriptor set, now that the ring grows.
+		// May sit in a submitted frame's descriptor set: the device keeps it while a frame in
+		// flight uses it.
 		if (mChunkBindGroup.IsValid)
-			BindGroups.Retire(mDevice, mRetire, ref mChunkBindGroup);
+			mDevice.DestroyBindGroup(ref mChunkBindGroup);
 
 		if (!mChunkRing.Buffer.IsValid)
 			return .Invalid;
@@ -851,7 +839,7 @@ class TerrainRenderer : Renderer
 				return found.BindGroup;
 
 			if (found.BindGroup.IsValid)
-				RetireBindGroup(ref found.BindGroup);
+				mDevice.DestroyBindGroup(ref found.BindGroup);
 			mHeightHoleBindGroups.Remove(hole);
 		}
 
@@ -912,7 +900,7 @@ class TerrainRenderer : Renderer
 				return found.BindGroup;
 
 			if (found.BindGroup.IsValid)
-				RetireBindGroup(ref found.BindGroup);
+				mDevice.DestroyBindGroup(ref found.BindGroup);
 			mMaterialBindGroups.Remove(weight);
 		}
 
@@ -947,21 +935,6 @@ class TerrainRenderer : Renderer
 		entry.TileGeneration = tileGeneration;
 		mMaterialBindGroups[weight] = entry;
 		return created;
-	}
-
-	/// A group may still sit in a submitted frame's descriptor bindings, so it ages out
-	/// through the queue where one is wired, and is destroyed in place only where none is,
-	/// which a headless test is.
-	private void RetireBindGroup(ref BindGroupHandle bindGroup)
-	{
-		if (mRetire != null)
-		{
-			mRetire.Retire(bindGroup);
-			bindGroup = .Invalid;
-			return;
-		}
-
-		mDevice.DestroyBindGroup(ref bindGroup);
 	}
 
 	// ==================== Pipelines ====================

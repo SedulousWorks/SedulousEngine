@@ -435,9 +435,8 @@ class GuiHost
 		if (EnsureBaker(data.DrawFormat, config.BlendSpace))
 			mBaker.AddTarget(data.Renderer);
 
-		// A payload replaced while frames in flight use it: wait for them first.
-		if (window.Data != null)
-			mDevice.Raw.WaitIdle();
+		// A payload replaced while frames in flight use it: the device keeps its GPU objects until
+		// they are done.
 		window.Data = data;
 		mAttached.Add(.(window, data));
 		AddPane(window, root, .());

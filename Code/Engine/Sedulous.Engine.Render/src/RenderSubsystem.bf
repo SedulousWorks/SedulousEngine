@@ -68,11 +68,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	private DebugDrawPass mDebugPass = null ~ delete _;
 	private ExposurePass mExposurePass = null ~ delete _;
 
-	/// Every grow path replacement retires through this instead of idling the GPU mid frame,
-	/// which on the web would pump the event loop, expire the canvas texture and drop the
-	/// frame's submission.
-	private GpuRetireQueue mRetireQueue = new .() ~ delete _;
-
 	// ---- the snapshot pool ----
 	//
 	// One snapshot per scene per frame, REUSED across frames rather than reallocated, with the
@@ -148,8 +143,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	// ---- the screen overlay attachment ----
 	//
 	// A stencil buffer for the screen tier's stencil then cover fills, cached at the target
-	// size. A resize RETIRES the old pair rather than destroying it, because a frame still in
-	// flight may be reading it, and recreates at the new size.
+	// size. A resize destroys the old pair (the device keeps it while a frame in flight reads
+	// it) and recreates at the new size.
 	private bool mOverlayDsProbed = false;
 	private TextureFormat mOverlayDsFormat = .Undefined;
 	private TextureHandle mOverlayDsTexture = .Invalid;
@@ -187,11 +182,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	public IDevice Device => mDevice;
 	public ShaderSystem Shaders => mShaders;
 	public uint32 FramesInFlight => mFramesInFlight;
-
-	/// The frames in flight retire queue an EXTERNAL renderer wires its own rings into, so a
-	/// grow retires the old buffer instead of idling the GPU mid frame. On the web that idle
-	/// pumps the event loop, expires the canvas texture and drops the frame's submission.
-	public GpuRetireQueue RetireQueue => mRetireQueue;
 
 	// ---- extension seam --------------------------------------------------------------------
 
@@ -595,7 +585,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		if (mPickSystem != null)
 			return;
 		mPickSystem = new PickSystem(mDevice);
-		mPickSystem.SetRetireQueue(mRetireQueue);
 		if (mFrame != null)
 			mFrame.SetPick(mPickSystem);
 	}
@@ -645,7 +634,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			GlobalLog(.Error, "RenderSubsystem: the device wants WGSL and there is no cooked pack. The runtime compiler cannot produce WGSL, so NOTHING will render.");
 		}
 
-		mPsoCache = new PipelineStateCache(mShaders, mDevice, mFramesInFlight);
+		mPsoCache = new PipelineStateCache(mShaders, mDevice);
 		mMaterialSystem = new MaterialSystem();
 		if (mMaterialSystem.Initialize(mDevice) case .Err)
 		{
@@ -663,15 +652,11 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		// FIRST, so it takes renderer id nought, which is what render data defaults to.
 		mRegistry.Register(mMeshRenderer);
 
-		mRetireQueue.Initialize(mDevice, (int32)mFramesInFlight);
-		mMeshRenderer.SetRetireQueue(mRetireQueue);
-
 		// Sprites register next, taking id one, and share the blended forward pass.
 		mSpriteRenderer = new SpriteRenderer(mDevice, mShaders, mFramesInFlight);
 		if (mSpriteRenderer.Initialize() case .Ok)
 		{
 			mRegistry.Register(mSpriteRenderer);
-			mSpriteRenderer.SetRetireQueue(mRetireQueue);
 		}
 		else
 		{
@@ -682,8 +667,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mClusterSystem = new ClusterSystem(mDevice, mShaders, mFramesInFlight);
 		if (mClusterSystem.Initialize() case .Err)
 			DeleteAndNullify!(mClusterSystem);
-		else
-			mClusterSystem.SetRetireQueue(mRetireQueue);
 
 		// The forward pass renders linear high range colour; this maps it to the target.
 		mTonemapPass = new TonemapPass(mDevice, mShaders, mFramesInFlight);
@@ -695,7 +678,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			DeleteAndNullify!(mShadowSystem);
 		else
 		{
-			mShadowSystem.SetRetireQueue(mRetireQueue);
 			mShadowSystem.SetShaderSystem(mShaders);
 			// A level set before the renderer started (a host's first SetQuality).
 			ApplyShadowResolution();
@@ -704,11 +686,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mIblSystem = new IBLSystem(mDevice, mShaders);
 		if (mIblSystem.Initialize() case .Err)
 			DeleteAndNullify!(mIblSystem);
-		else
-			mIblSystem.SetRetireQueue(mRetireQueue);
 
 		mProbeSystem = new ReflectionProbeSystem(mDevice, mShaders);
-		mProbeSystem.SetRetireQueue(mRetireQueue);
 		// Made at the level's size (a host's first SetQuality, before the renderer started).
 		mProbeSystem.SetResolution(QualityApply.ProbeResolutionFor(mQuality.EnvironmentResolution));
 		if (mProbeSystem.Initialize() case .Err)
@@ -727,8 +706,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mTaaPass = new TaaPass(mDevice, mShaders);
 		if (mTaaPass.Initialize() case .Err)
 			DeleteAndNullify!(mTaaPass);
-		else
-			mTaaPass.SetRetireQueue(mRetireQueue);
 
 		mAoPass = new AoPass(mDevice, mShaders);
 		if (mAoPass.Initialize() case .Err)
@@ -747,8 +724,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mMsaaResolvePass = new MsaaResolvePass(mDevice, mShaders);
 		if (mMsaaResolvePass.Initialize() case .Err)
 			DeleteAndNullify!(mMsaaResolvePass);
-		else
-			mMsaaResolvePass.SetRetireQueue(mRetireQueue);
 
 		mMaxMsaaSamples = (mMsaaResolvePass != null) ? mDevice.MaxColorDepthSampleCount : 1;
 		GlobalLog(.Information, "RenderSubsystem: scene pass multisampling resolve={} ceiling={}x",
@@ -765,8 +740,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mDecalPass = new DecalPass(mDevice, mShaders, mFramesInFlight);
 		if (mDecalPass.Initialize() case .Err)
 			DeleteAndNullify!(mDecalPass);
-		else
-			mDecalPass.SetRetireQueue(mRetireQueue);
 
 		mDebugPass = new DebugDrawPass(mDevice, mShaders, mFramesInFlight);
 		if (mDebugPass.Initialize() case .Err)
@@ -814,7 +787,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 		// The GPU has to finish before anything it is still reading is freed.
 		mDevice.WaitIdle();
-		mRetireQueue.Flush();
 
 		ReleaseOverlayDepth();
 
@@ -869,11 +841,11 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		if (mFrame == null)
 			return;
 
-		// A shader reload rebuilds pipelines stamped with the old version, so the GPU is
-		// idled first to let the passes destroy and rebuild theirs immediately. A development
-		// hiccup only; the material path still goes through the retire ring.
-		if ((mShaders != null) && (mShaders.PumpReloads() > 0))
-			mDevice.WaitIdle();
+		// A shader reload (throttled inside the provider): the passes destroy and rebuild their
+		// version stamped pipelines; the device keeps the old ones while frames in flight use
+		// them.
+		if (mShaders != null)
+			mShaders.PumpReloads();
 
 		mSceneCount = 0;
 		mTargetScenes.Clear();
@@ -886,12 +858,6 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		// One arena per worker slot, or a single one where there is no job system.
 		let slotCount = HasGlobalJobSystem() ? (uint32)GlobalJobs().SlotCount : 1;
 		mRenderContext.BeginFrame(slotCount);
-
-		// Frees what has aged past every frame still in flight.
-		mRetireQueue.Tick();
-		// And the pipelines a shader reload superseded.
-		if (mPsoCache != null)
-			mPsoCache.TickRetired();
 
 		mFrame.SetExposure(mExposure);
 		// The previous value stays behind in the frame, for the motion vectors.
@@ -1266,10 +1232,11 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			&& ((!mOverlayDsTexture.IsValid) || (mOverlayDsWidth != width)
 				|| (mOverlayDsHeight != height)))
 		{
-			mRetireQueue.Retire(mOverlayDsView);
-			mRetireQueue.Retire(mOverlayDsTexture);
-			mOverlayDsView = .Invalid;
-			mOverlayDsTexture = .Invalid;
+			// The device keeps the old one while a frame in flight uses it.
+			if (mOverlayDsView.IsValid)
+				mDevice.DestroyTextureView(ref mOverlayDsView);
+			if (mOverlayDsTexture.IsValid)
+				mDevice.DestroyTexture(ref mOverlayDsTexture);
 
 			var desc = TextureDesc();
 			desc.Dimension = .Texture2D;
@@ -1288,8 +1255,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 				}
 				else
 				{
-					mRetireQueue.Retire(mOverlayDsTexture);
-					mOverlayDsTexture = .Invalid;
+					mDevice.DestroyTexture(ref mOverlayDsTexture);
 				}
 			}
 

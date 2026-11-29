@@ -236,17 +236,14 @@ class GuiComponentSyncTests
 	}
 
 	/// Removing a render-texture canvas, or resizing one, waited for the GPU inside the frame (on
-	/// the web that drops the frame's submit). With a retire queue the old textures are retired
-	/// for the frames in flight and freed once those are done.
+	/// the web that drops the frame's submit). The old textures are destroyed through the device,
+	/// which keeps them while the frames in flight sample them.
 	[Test]
-	public static void RemovedAndResizedTexturesAreRetiredForTheFramesInFlight()
+	public static void RemovedAndResizedTexturesAreDestroyedThroughTheDeviceNeverWaitedFor()
 	{
 		let device = scope NullDevice();
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(device, 2);
-		defer retire.Flush();
 		let engine = scope GuiTestEngine();
-		engine.Gui.EnsureRenderReady(device, 2, retire);
+		engine.Gui.EnsureRenderReady(device, 2);
 		Test.Assert(engine.Gui.IsRenderReady);
 		let level = engine.Scenes.CreateScene("level");
 		level.AddSystem<SpriteComponentManager>();
@@ -272,28 +269,25 @@ class GuiComponentSyncTests
 		defer pool.DestroyEncoder(ref encoder);
 		engine.Gui.RenderTextures(encoder, 0);
 		Test.Assert(engine.Gui.TextureCount == 3);
-		Test.Assert(retire.PendingCount == 0);
+		let texturesBefore = device.Textures.Count;
+		let waitsBefore = device.WaitCount;
 
-		// A resize remakes the texture and retires the old one.
+		// A resize remakes the texture and destroys the old one (the device keeps it while the
+		// frames in flight sample it).
 		canvases.Get(screens[0]).RenderTextureWidth = 128;
 		engine.Frame();
 		engine.Gui.RenderTextures(encoder, 1);
 		Test.Assert(engine.Gui.TextureCount == 3);
-		let afterResize = retire.PendingCount;
-		Test.Assert(afterResize >= 2, "the texture and its view, and the pass's own targets if any");
+		Test.Assert(device.Textures.Count == texturesBefore, "the old one left the device's table");
 
-		// Two removed in one frame: both retired.
+		// Two removed in one frame: both destroyed.
 		level.DestroyEntity(screens[1]);
 		level.DestroyEntity(screens[2]);
 		engine.Frame();
 		engine.Gui.RenderTextures(encoder, 0);
 		Test.Assert(engine.Gui.TextureCount == 1);
-		Test.Assert(retire.PendingCount == 3 * afterResize, scope $"{retire.PendingCount} pending");
-
-		// Freed once the frames in flight have passed.
-		for (int frame < 3)
-			retire.Tick();
-		Test.Assert(retire.PendingCount == 0);
+		Test.Assert(device.Textures.Count + 2 <= texturesBefore);
+		Test.Assert(device.WaitCount == waitsBefore, "and never a wait for the GPU");
 		engine.Scenes.DestroyScene(level);
 	}
 

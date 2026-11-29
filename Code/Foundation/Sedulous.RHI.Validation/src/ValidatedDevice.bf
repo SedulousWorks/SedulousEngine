@@ -289,6 +289,9 @@ class ValidatedDevice : IDevice
 		return desc;
 	}
 
+	/// Forwarded unchecked: asking is how a cache finds the views gone, not a stale use.
+	public bool IsLive(TextureViewHandle view) => mInner.IsLive(view);
+
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
 		if (view.IsValid && (mInner.Describe(view) == null))

@@ -14,7 +14,7 @@ namespace Sedulous.Engine.Terrain;
 /// when the heightfield's version moves: a cut, a fill or a sculpt.
 ///
 /// Keyed by the heightfield's UID rather than its reference, the way every other terrain cache
-/// is, and the buffers retire through the frame aged queue as the height texture's do.
+/// is, and the buffers are destroyed through the device, which keeps them for frames in flight.
 class TerrainHoledMeshCache
 {
 	private class Entry
@@ -25,10 +25,6 @@ class TerrainHoledMeshCache
 	}
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
-	/// BORROWED from the subsystem.
-	private GpuRetireQueue mRetire = null;
-
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	public int Count => mEntries.Count;
 
@@ -77,8 +73,8 @@ class TerrainHoledMeshCache
 		return .(fresh.Meshes.Ptr, fresh.Meshes.Count);
 	}
 
-	/// Drops every entry, which a scene destroy or a shutdown does; the buffers retire when a
-	/// queue is wired.
+	/// Drops every entry, which a scene destroy or a shutdown does; the device keeps the buffers
+	/// for frames in flight.
 	public void Clear(IDevice device)
 	{
 		for (let entry in mEntries)
@@ -141,14 +137,8 @@ class TerrainHoledMeshCache
 		{
 			for (uint32 lod = 0; lod <= TerrainMesh.MaxChunkLod; lod++)
 			{
-				if (!mesh.IndexBuffers[lod].IsValid)
-					continue;
-
-				if (mRetire != null)
-					mRetire.Retire(mesh.IndexBuffers[lod]);
-				else
+				if (mesh.IndexBuffers[lod].IsValid)
 					device.DestroyBuffer(ref mesh.IndexBuffers[lod]);
-				mesh.IndexBuffers[lod] = .Invalid;
 			}
 		}
 		entry.Meshes.Clear();

@@ -30,6 +30,9 @@ class RendererFixture
 
 	public const int32 FrameCount = 2;
 
+	/// How many textures the device holds live: a destroyed one leaves its table at once.
+	public uint32 LiveTextures => ((NullDevice)Device).Textures.Count;
+
 	public this(bool withStencil = false, bool withOptionalShaders = false)
 	{
 		Backend = NullRhi.CreateBackend();

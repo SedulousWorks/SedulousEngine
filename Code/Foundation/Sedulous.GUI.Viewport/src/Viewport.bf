@@ -226,7 +226,8 @@ class Viewport : UIWidget, IHostedContent
 		{
 			if (mRegistered && (mRenderer != null))
 			{
-				mDevice.WaitIdle(); // frames in flight sample it through the old one
+				// Frames in flight may sample it through the old renderer's registration: the
+				// device keeps what that held until they are done.
 				mRenderer.UnregisterExternalTexture(mKey);
 				mRegistered = false;
 			}
@@ -359,8 +360,6 @@ class Viewport : UIWidget, IHostedContent
 			mHeight = height;
 			return;
 		}
-		if ((mColorTexture.IsValid) || (mDepthTexture.IsValid))
-			mDevice.WaitIdle(); // frames in flight sample the old ones
 		if (mRegistered && (mRenderer != null))
 		{
 			mRenderer.UnregisterExternalTexture(mKey);
@@ -432,8 +431,6 @@ class Viewport : UIWidget, IHostedContent
 
 	private void ReleaseTargets()
 	{
-		if ((mDevice != null) && ((mColorTexture.IsValid) || (mDepthTexture.IsValid)))
-			mDevice.WaitIdle();
 		if (mRegistered && (mRenderer != null))
 			mRenderer.UnregisterExternalTexture(mKey);
 		mRegistered = false;

@@ -176,6 +176,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   A destroyed resource's handle goes stale at once, every copy of it, and the resource itself is
   freed only once the GPU has finished every command recorded before the destroy, so code no
   longer waits for frames in flight or idles the GPU to replace one.
+- Rendering (native code): `GpuRetireQueue` and the renderers' and passes' `SetRetireQueue` are
+  gone. Destroy a replaced GPU object through the device, which keeps it while frames in flight use
+  it; a shader reload or a resized render texture no longer waits for the GPU.
 - Editor and MCP: the script creators are named for the kind of behavior they make,
   **angelscript Entity Behavior**, **angelscript Scene Behavior** and **angelscript Run Behavior**,
   where they were Behavior, Level and Game, and their starters' comments say so. A new script is

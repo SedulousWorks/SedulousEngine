@@ -122,7 +122,6 @@ class VGRenderer
 	private bool mUniformSlotsWarned = false;
 
 	private List<CachedTexture> mTextureCache = new .() ~ DeleteContainerAndItems!(_);
-	private List<(CachedTexture Entry, int32 FramesLeft)> mRetiredTextures = new .() ~ delete _;
 
 	private List<ImageData> mBatchTextures = new .() ~ delete _;
 	private List<VGCommand> mDrawCommands = new .() ~ delete _;
@@ -147,7 +146,6 @@ class VGRenderer
 	public bool StencilFillsSupported => mCoverPipeline.IsValid;
 
 	public int CachedTextureCount => mTextureCache.Count;
-	public int RetiredTextureCount => mRetiredTextures.Count;
 
 	/// The stencil capable format a device actually accepts at this sample count, probed
 	/// with a tiny texture.
@@ -320,23 +318,6 @@ class VGRenderer
 	/// Resets a frame slot's ring offsets. Called once before that frame's first Prepare.
 	public void BeginFrame(int32 frameIndex)
 	{
-		// Retired textures age here. Freeing at eviction time would destroy bind groups a
-		// submitted frame is still referencing.
-		for (int i = mRetiredTextures.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetiredTextures[i];
-			retired.FramesLeft--;
-			if (retired.FramesLeft > 0)
-			{
-				mRetiredTextures[i] = retired;
-				continue;
-			}
-
-			DisposeCachedTexture(retired.Entry);
-			delete retired.Entry;
-			mRetiredTextures.RemoveAt(i);
-		}
-
 		mFrameVertexOffsets[frameIndex] = 0;
 		mFrameIndexOffsets[frameIndex] = 0;
 		mFrameUniformSlotCount[frameIndex] = 0;
@@ -955,8 +936,8 @@ class VGRenderer
 
 	/// Drops the entry for a key, which is an IDENTITY and is never dereferenced.
 	///
-	/// The GPU resources move to the retired list and are freed once every in flight frame
-	/// has aged past them. An external entry is untouched: its owner invalidates it.
+	/// Its GPU objects are destroyed, the device keeping them while frames in flight use them.
+	/// An external entry is untouched: its owner invalidates it.
 	public void EvictCachedTexture(ImageData key)
 	{
 		if (key == null)
@@ -967,7 +948,9 @@ class VGRenderer
 			if ((mTextureCache[i].Source != key) || mTextureCache[i].External)
 				continue;
 
-			mRetiredTextures.Add((mTextureCache[i], mFrameCount));
+			// A submitted frame may still bind its groups: the device keeps them until it has run.
+			DisposeCachedTexture(mTextureCache[i]);
+			delete mTextureCache[i];
 			mTextureCache.RemoveAt(i);
 			return;
 		}
@@ -981,13 +964,6 @@ class VGRenderer
 			delete cached;
 		}
 		mTextureCache.Clear();
-
-		for (let retired in mRetiredTextures)
-		{
-			DisposeCachedTexture(retired.Entry);
-			delete retired.Entry;
-		}
-		mRetiredTextures.Clear();
 	}
 
 	private CachedTexture GetOrCreateCachedTexture(ImageData texture)
@@ -1009,7 +985,10 @@ class VGRenderer
 			if (mTextureCache[i].External)
 				return null; // Its owner must re-register.
 
-			mRetiredTextures.Add((mTextureCache[i], mFrameCount));
+			// Disposed of (the device keeps its GPU objects while frames in flight use them),
+			// and a fresh one built below.
+			DisposeCachedTexture(mTextureCache[i]);
+			delete mTextureCache[i];
 			mTextureCache.RemoveAt(i);
 			break;
 		}

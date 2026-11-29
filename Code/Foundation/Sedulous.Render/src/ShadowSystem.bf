@@ -30,8 +30,6 @@ class ShadowSystem
 
 	private IDevice mDevice;
 	private uint32 mFramesInFlight = 2;
-	/// BORROWED. Null means growing drains the device instead.
-	private GpuRetireQueue mRetire = null;
 	/// BORROWED. The atlas tile clear's shaders; null means the static layer clears whole.
 	private ShaderSystem mShaders = null;
 	private PipelineLayoutHandle mTileClearLayout = .Invalid;
@@ -74,9 +72,6 @@ class ShadowSystem
 	{
 		Shutdown();
 	}
-
-	/// Wires the retire queue, which makes a growth or a resize web safe. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	/// The shaders the atlas tile clear builds from. Without them, or when the clear does not
 	/// build, the static atlas layer clears whole and every static tile redraws when one is
@@ -141,8 +136,9 @@ class ShadowSystem
 
 	/// The sizes the shadow textures take from now on (a quality level's shadows tier): each
 	/// cascade's square resolution, and the local light atlas's tile. A frame slot whose
-	/// textures are another size remakes them when it next prepares, retiring the old through
-	/// the queue; the cached static atlas tiles redraw (AtlasGeneration).
+	/// textures are another size remakes them when it next prepares, destroying the old (the
+	/// device keeps them while frames in flight sample them); the cached static atlas tiles
+	/// redraw (AtlasGeneration).
 	public void SetResolutions(uint32 cascade, uint32 atlasTile)
 	{
 		mResolution = Math.Clamp(cascade, (uint32)256, (uint32)4096);
@@ -331,31 +327,19 @@ class ShadowSystem
 		return true;
 	}
 
-	/// A frame in flight may still be sampling what is being replaced, so it is retired where
-	/// a queue is wired and the device drained where one is not.
+	/// A frame in flight may still be sampling what is being replaced: the device keeps it
+	/// until it is done.
 	private void RetireTexture(ref TextureHandle texture, ref TextureViewHandle attachView,
 		ref TextureViewHandle sampleView)
 	{
 		if (!texture.IsValid)
 			return;
 
-		if (mRetire != null)
-		{
-			mRetire.Retire(sampleView);
-			mRetire.Retire(attachView);
-			mRetire.Retire(texture);
-		}
-		else
-		{
-			mDevice.WaitIdle();
+		if (sampleView.IsValid)
 			mDevice.DestroyTextureView(ref sampleView);
+		if (attachView.IsValid)
 			mDevice.DestroyTextureView(ref attachView);
-			mDevice.DestroyTexture(ref texture);
-		}
-
-		texture = .Invalid;
-		attachView = .Invalid;
-		sampleView = .Invalid;
+		mDevice.DestroyTexture(ref texture);
 	}
 
 	private void Shutdown()

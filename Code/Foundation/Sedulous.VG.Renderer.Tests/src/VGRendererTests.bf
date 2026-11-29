@@ -381,11 +381,10 @@ class VGRendererTests
 		fixture.Device.DestroyTexture(ref texture);
 	}
 
-	/// An eviction RETIRES an entry rather than freeing it, and it is freed once every in
-	/// flight frame has aged past it. Freeing at once would destroy bind groups a submitted
-	/// frame still references.
+	/// An eviction takes an entry out of the cache at once (the address may be recycled this
+	/// frame) and destroys its GPU objects: the device keeps them while frames in flight use them.
 	[Test]
-	public static void AnEvictionRetiresUntilTheFramesAgeOut()
+	public static void AnEvictionDestroysTheEntrysGpuObjects()
 	{
 		let fixture = scope RendererFixture();
 		let white = scope OwnedImageData(1, 1, .RGBA8, scope uint8[4](255, 255, 255, 255), .Linear);
@@ -398,19 +397,14 @@ class VGRendererTests
 		Test.Assert(fixture.Renderer.CachedTextureCount == 1);
 
 		// The batch's eviction list is the invalidation signal.
+		let texturesBefore = fixture.LiveTextures;
 		let eviction = scope VGBatch();
 		eviction.EvictedTextures.Add(white);
 		fixture.Renderer.BeginFrame(1);
 		fixture.Renderer.Prepare(eviction, 1, 800, 600);
 
 		Test.Assert(fixture.Renderer.CachedTextureCount == 0, "out of the live cache at once");
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 1, "but not yet freed");
-
-		// One frame per in flight frame, and then it goes.
-		for (int32 i = 0; i < RendererFixture.FrameCount; i++)
-			fixture.Renderer.BeginFrame(i % RendererFixture.FrameCount);
-
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 0);
+		Test.Assert(fixture.LiveTextures == texturesBefore - 1, "its texture left the device's table");
 	}
 
 	/// An external entry is NOT evicted by a batch: its owner invalidates it, because only
@@ -431,19 +425,20 @@ class VGRendererTests
 		var view = fixture.Device.CreateTextureView(texture, .() { Label = "VGRendererTests.ABatchEvictionSkipsAnExternalEntry" }).Value;
 
 		fixture.Renderer.RegisterExternalTexture(key, view);
+		let texturesBefore = fixture.LiveTextures;
 		fixture.Renderer.EvictCachedTexture(key);
 
 		Test.Assert(fixture.Renderer.CachedTextureCount == 1, "left for its owner");
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 0);
+		Test.Assert(fixture.LiveTextures == texturesBefore, "its texture untouched");
 
 		fixture.Renderer.UnregisterExternalTexture(key);
 		fixture.Device.DestroyTextureView(ref view);
 		fixture.Device.DestroyTexture(ref texture);
 	}
 
-	/// Clearing the cache takes the retired entries with it.
+	/// Clearing the cache after an eviction destroys what is left, and nothing twice.
 	[Test]
-	public static void ClearingTakesTheRetiredEntriesToo()
+	public static void ClearingAfterAnEvictionEmptiesTheCache()
 	{
 		let fixture = scope RendererFixture();
 		let white = scope OwnedImageData(1, 1, .RGBA8, scope uint8[4](255, 255, 255, 255), .Linear);
@@ -453,12 +448,12 @@ class VGRendererTests
 		fixture.Renderer.BeginFrame(0);
 		fixture.Renderer.Prepare(batch, 0, 800, 600);
 
+		let texturesBefore = fixture.LiveTextures;
 		fixture.Renderer.EvictCachedTexture(white);
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 1);
+		Test.Assert(fixture.LiveTextures == texturesBefore - 1);
 
 		fixture.Renderer.ClearTextureCache();
 		Test.Assert(fixture.Renderer.CachedTextureCount == 0);
-		Test.Assert(fixture.Renderer.RetiredTextureCount == 0);
 	}
 
 	/// An unknown key evicts nothing, and a null one is harmless.

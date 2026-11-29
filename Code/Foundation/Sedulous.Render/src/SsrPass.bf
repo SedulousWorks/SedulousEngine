@@ -17,7 +17,6 @@ class SsrPass
 {
 	/// Matches the scene's own.
 	private const TextureFormat cHdrFormat = .RGBA16Float;
-	private const uint32 cRetireFrames = 4;
 
 	private struct ViewHistory
 	{
@@ -39,11 +38,6 @@ class SsrPass
 		public uint64 Generation;
 	}
 
-	private struct Retired
-	{
-		public BindGroupHandle BindGroup;
-		public uint32 FramesLeft;
-	}
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
@@ -63,12 +57,10 @@ class SsrPass
 
 	/// Per history slot (RenderFrame.HistorySlotFor), grown to however many a frame has.
 	private List<ViewHistory> mViews = new .() ~ delete _;
-	private Dictionary<int, Entry> mBindGroups = new .() ~ delete _;
+	private Dictionary<TextureViewHandle, Entry> mBindGroups = new .() ~ delete _;
 	/// The resolve's groups, one per history view being read, rebuilt when ANY of its inputs
 	/// (the reflection, velocity, HDR) is a different view or texture.
 	private BindGroupCache<3> mResolveBindGroups = new .() ~ delete _;
-	private List<Retired> mRetired = new .() ~ delete _;
-	private uint32 mLastFrame = 0xFFFFFFFF;
 
 	public this(IDevice device, ShaderSystem shaders)
 	{
@@ -171,7 +163,7 @@ class SsrPass
 	public RGHandle DeclareSsr(RenderGraph graph, RGHandle hdr, RGHandle depth, RGHandle normal,
 		RGHandle material, RGHandle velocity, uint32 width, uint32 height, int32 viewportX,
 		int32 viewportY, uint32 viewportWidth, uint32 viewportHeight, Float4x4 invProj,
-		Float4x4 proj, SsrParams parameters, uint32 viewIndex, uint32 frameIndex)
+		Float4x4 proj, SsrParams parameters, uint32 viewIndex)
 	{
 		if ((width == 0) || (height == 0))
 			return hdr;
@@ -201,8 +193,6 @@ class SsrPass
 
 		if ((!mPipeline.IsValid) || (!mResolvePipeline.IsValid))
 			return hdr;
-
-		Tick(frameIndex);
 
 		let fullWidth = (float)width;
 		let fullHeight = (float)height;
@@ -470,26 +460,6 @@ class SsrPass
 		return key;
 	}
 
-	private void Tick(uint32 frameIndex)
-	{
-		if (frameIndex == mLastFrame)
-			return;
-
-		mLastFrame = frameIndex;
-		for (int i = mRetired.Count - 1; i >= 0; i--)
-		{
-			var retired = mRetired[i];
-			if (retired.FramesLeft <= 1)
-			{
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-				mRetired.RemoveAt(i);
-				continue;
-			}
-
-			retired.FramesLeft--;
-			mRetired[i] = retired;
-		}
-	}
 
 	private BindGroupHandle EnsureBindGroup(TextureViewHandle scene, TextureViewHandle depth, TextureViewHandle normal,
 		TextureViewHandle material, uint64 generation)
@@ -497,7 +467,7 @@ class SsrPass
 		if ((!scene.IsValid) || (!depth.IsValid) || (!normal.IsValid) || (!material.IsValid))
 			return .Invalid;
 
-		let key = (int)(void*)Internal.UnsafeCastToPtr(scene);
+		let key = scene;
 		if (mBindGroups.TryGetValue(key, var existing))
 		{
 			if ((existing.Generation == generation) && (existing.Depth == depth)
@@ -506,7 +476,8 @@ class SsrPass
 				return existing.BindGroup;
 
 			if (existing.BindGroup.IsValid)
-				mRetired.Add(.() { BindGroup = existing.BindGroup, FramesLeft = cRetireFrames });
+				mDevice.DestroyBindGroup(ref existing.BindGroup);
+			mBindGroups.Remove(key);
 		}
 
 		var entries = BindGroupEntry[6](
@@ -540,9 +511,8 @@ class SsrPass
 		let cached = mResolveBindGroups.Find(historyPrevious, inputs, var stale);
 		if (cached.IsValid)
 			return cached;
-		// A frame in flight may still bind the stale group, so it is retired, not destroyed.
 		if (stale.IsValid)
-			mRetired.Add(.() { BindGroup = stale, FramesLeft = cRetireFrames });
+			mDevice.DestroyBindGroup(ref stale);
 
 		var entries = BindGroupEntry[6](
 			BindGroupEntry.TextureEntry(inputs.Views[0]),
@@ -576,13 +546,6 @@ class SsrPass
 		mBindGroups.Clear();
 
 		mResolveBindGroups.Release(scope (bindGroup) => { var group = bindGroup; mDevice.DestroyBindGroup(ref group); });
-
-		for (var retired in ref mRetired)
-		{
-			if (retired.BindGroup.IsValid)
-				mDevice.DestroyBindGroup(ref retired.BindGroup);
-		}
-		mRetired.Clear();
 
 		for (var history in ref mViews)
 			DestroyHistory(ref history);

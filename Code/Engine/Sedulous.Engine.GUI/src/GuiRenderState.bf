@@ -46,32 +46,8 @@ class GuiRenderState
 		delete Shaders;
 	}
 
-	/// Where a removed or remade texture goes, to be destroyed once the frames in flight are done
-	/// with it; null waits for the GPU instead (on the web a wait inside a frame drops that frame).
-	/// BORROWED.
-	public GpuRetireQueue RetireQueue = null;
-
-	/// Lets go of `target`'s textures. With a retire queue they live on until the frames in
-	/// flight, which may still sample or draw into them, are done; without one the caller has
-	/// waited for the GPU.
-	public void Retire(GuiTextureTarget target)
-	{
-		if (RetireQueue == null)
-		{
-			Release(target);
-			return;
-		}
-		let queue = RetireQueue;
-		target.Pass.Retire(scope (texture) => queue.Retire(texture), scope (view) => queue.Retire(view));
-		if (target.Texture.IsValid)
-			queue.Retire(target.Texture);
-		if (target.View.IsValid)
-			queue.Retire(target.View);
-		target.Texture = .Invalid;
-		target.View = .Invalid;
-	}
-
-	/// `target`'s GPU objects let go; it stays, to be made again or deleted.
+	/// `target`'s GPU objects let go; it stays, to be made again or deleted. Frames in flight may
+	/// still sample or draw into them: the device keeps them until those frames are done.
 	public void Release(GuiTextureTarget target)
 	{
 		target.Pass.Destroy();
@@ -84,7 +60,8 @@ class GuiRenderState
 	}
 
 	/// `root`'s texture at `width` x `height`, made or made again at that size (the old one
-	/// retired: the scene may still sample it); null when the device makes none.
+	/// destroyed; the device keeps it while the scene's frames in flight sample it); null when
+	/// the device makes none.
 	public GuiTextureTarget EnsureTarget(SceneRoot root, Scene scene, EntityHandle entity, uint32 width, uint32 height)
 	{
 		GuiTextureTarget found = null;
@@ -105,11 +82,7 @@ class GuiRenderState
 		if ((found.Texture.IsValid) && (found.Width == width) && (found.Height == height))
 			return found;
 		if (found.Texture.IsValid)
-		{
-			if (RetireQueue == null)
-				Device.WaitIdle();
-			Retire(found);
-		}
+			Release(found);
 		if (!(Device.CreateTexture(TextureDesc.RenderTarget(cTextureFormat, width, height, 1, "GUI texture")) case .Ok(let texture)))
 		{
 			found.Texture = .Invalid;

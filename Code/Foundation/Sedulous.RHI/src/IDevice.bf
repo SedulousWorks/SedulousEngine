@@ -108,6 +108,9 @@ interface IDevice
 	TextureViewDesc* Describe(TextureViewHandle view);
 	/// The texture a view is of; invalid for a stale handle.
 	TextureHandle TextureOf(TextureViewHandle view);
+	/// Whether `view` names a live view. Never reported as a stale use: a cache keyed on views
+	/// asks it to drop the entries of views their owners have destroyed.
+	bool IsLive(TextureViewHandle view);
 	/// What the sampler was created with; null for a stale handle.
 	SamplerDesc* Describe(SamplerHandle sampler);
 

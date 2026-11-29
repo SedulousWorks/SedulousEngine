@@ -31,15 +31,10 @@ class SplatTextureCacheTests
 	}
 
 	[Test]
-	public static void ThePairCachesByUidAndVersionAndABumpRetiresIt()
+	public static void ThePairCachesByUidAndVersionAndABumpDestroysAndRebuildsIt()
 	{
 		let fixture = scope NullDeviceFixture();
-
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(fixture.Device, 2);
-
 		let cache = scope TerrainSplatTextureCache();
-		cache.SetRetireQueue(retire);
 
 		let weights = scope SplatWeights(8, 8);
 		SplatBrush.Paint(weights, 0.5f, 0.5f, 0.5f, 0.5f, 3, 1.0f);
@@ -55,23 +50,23 @@ class SplatTextureCacheTests
 		Test.Assert(again.WeightView === first.WeightView);
 		Test.Assert(again.IndexView === first.IndexView);
 		Test.Assert(cache.Size == 1);
-		Test.Assert(retire.PendingCount == 0);
 
 		// A paint bumps the version: the entry rebuilds in place and BOTH old textures and
-		// their views are retired, a submitted frame still sampling them.
+		// their views are destroyed (the device keeps them while a submitted frame samples them).
 		weights.BumpVersion();
 		let second = cache.GetOrCreate(fixture.Device, weights, weights.Version);
 		Test.Assert(second.WeightView.IsValid);
 		Test.Assert(second.WeightView !== first.WeightView);
 		Test.Assert(second.IndexView !== first.IndexView);
 		Test.Assert(cache.Size == 1);
-		Test.Assert(retire.PendingCount == 4);
+		Test.Assert(!fixture.Device.IsLive(first.WeightView));
+		Test.Assert(!fixture.Device.IsLive(first.IndexView));
 
-		// Clear with the queue wired RETIRES the live pair too, a scene destroy mid frame
-		// being the same in flight hazard as the rebuild; the drain frees everything.
+		// Clear destroys the live pair too, a scene destroy mid frame being the same in flight
+		// case as the rebuild.
 		cache.Clear(fixture.Device);
-		Test.Assert(retire.PendingCount == 8, "the rebuilt pair joins the retired pair");
-		retire.Flush();
+		Test.Assert(!fixture.Device.IsLive(second.WeightView));
+		Test.Assert(!fixture.Device.IsLive(second.IndexView));
 	}
 
 	[Test]
@@ -113,12 +108,7 @@ class SplatTextureCacheTests
 	public static void ThePaletteKeysByDataAndTheScaleHash()
 	{
 		let fixture = scope NullDeviceFixture();
-
-		let retire = scope GpuRetireQueue();
-		retire.Initialize(fixture.Device, 2);
-
 		let cache = scope TerrainPaletteTextureCache();
-		cache.SetRetireQueue(retire);
 
 		let data = MakePalette(3);
 		defer delete data;
@@ -139,17 +129,16 @@ class SplatTextureCacheTests
 		Test.Assert(same.ArrayView === first.ArrayView);
 		Test.Assert(same.TileScaleBuffer === first.TileScaleBuffer);
 		Test.Assert(same.Generation == first.Generation);
-		Test.Assert(retire.PendingCount == 0);
 
 		// A per layer scale edit, which re-cooks nothing and so keeps the same identity,
-		// rebuilds with the old set retired and the generation BUMPED: the material bind
+		// rebuilds with the old set destroyed and the generation BUMPED: the material bind
 		// cache keys on it.
 		scales[1] = 16.0f;
 		let second = cache.GetOrCreate(fixture.Device, data, scales);
 		Test.Assert(second.ArrayView.IsValid);
 		Test.Assert(second.Generation == 2);
 		Test.Assert(cache.Size == 1);
-		Test.Assert(retire.PendingCount == 3);
+		Test.Assert(!fixture.Device.IsLive(first.ArrayView), "the old array texture and view went with it");
 
 		// A re-cook IS a new palette, and so a second entry.
 		let recooked = MakePalette(3);
@@ -161,13 +150,12 @@ class SplatTextureCacheTests
 		Test.Assert(third.ArrayView !== second.ArrayView);
 		Test.Assert(cache.Size == 2);
 
-		// Clear with the queue wired retires both live entries, three objects each, behind
-		// the three already aging: a scene destroy mid frame must never free a bound array
-		// texture.
+		// Clear destroys both live entries; the device keeps a bound array texture until the
+		// frames in flight are done with it.
 		cache.Clear(fixture.Device);
 		Test.Assert(cache.Size == 0);
-		Test.Assert(retire.PendingCount == 9);
-		retire.Flush();
+		Test.Assert(!fixture.Device.IsLive(second.ArrayView));
+		Test.Assert(!fixture.Device.IsLive(third.ArrayView));
 	}
 
 	[Test]

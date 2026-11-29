@@ -139,14 +139,8 @@ class IBLSystem
 	public bool Ready => mReady;
 	public int ContextCount => mContexts.Count;
 
-	/// BORROWED. Null means a resized prefilter drains the device instead.
-	private GpuRetireQueue mRetire = null;
 	/// The prefiltered cube's face resolution from now on (SetPrefilterResolution).
 	private uint32 mPrefilterResolution = 256;
-
-	/// Wires the retire queue: a resized prefilter's old cube is retired, not freed while a frame
-	/// in flight may still sample it. Null drains instead.
-	public void SetRetireQueue(GpuRetireQueue retire) => mRetire = retire;
 
 	/// The prefiltered specular cube's face resolution from now on (a quality level's
 	/// environment tier). A context made at another size remakes its cube when next prepared
@@ -881,25 +875,14 @@ class IBLSystem
 		return true;
 	}
 
-	/// A frame in flight may still sample the cube being replaced, so it is retired where a
-	/// queue is wired and the device drained where one is not.
+	/// A frame in flight may still sample the cube being replaced: the device keeps it until it
+	/// is done.
 	private void ReleasePrefilter(IblContext context)
 	{
-		if (mRetire != null)
-		{
-			mRetire.Retire(context.PrefilterView);
-			mRetire.Retire(context.PrefilterCube);
-		}
-		else
-		{
-			mDevice.WaitIdle();
-			if (context.PrefilterView.IsValid)
-				mDevice.DestroyTextureView(ref context.PrefilterView);
-			if (context.PrefilterCube.IsValid)
-				mDevice.DestroyTexture(ref context.PrefilterCube);
-		}
-		context.PrefilterView = .Invalid;
-		context.PrefilterCube = .Invalid;
+		if (context.PrefilterView.IsValid)
+			mDevice.DestroyTextureView(ref context.PrefilterView);
+		if (context.PrefilterCube.IsValid)
+			mDevice.DestroyTexture(ref context.PrefilterCube);
 	}
 
 	private void DestroyExternalBindGroups(IblContext context)
