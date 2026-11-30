@@ -292,6 +292,22 @@ class ValidatedDevice : IDevice
 	/// Forwarded unchecked: asking is how a cache finds the views gone, not a stale use.
 	public bool IsLive(TextureViewHandle view) => mInner.IsLive(view);
 
+	public void GetLabel(BufferHandle buffer, String outLabel) => mInner.GetLabel(buffer, outLabel);
+	public void GetLabel(TextureHandle texture, String outLabel) => mInner.GetLabel(texture, outLabel);
+	public void GetLabel(TextureViewHandle view, String outLabel) => mInner.GetLabel(view, outLabel);
+	public void GetLabel(SamplerHandle sampler, String outLabel) => mInner.GetLabel(sampler, outLabel);
+	public void GetLabel(ShaderModuleHandle module, String outLabel) => mInner.GetLabel(module, outLabel);
+	public void GetLabel(BindGroupLayoutHandle layout, String outLabel) => mInner.GetLabel(layout, outLabel);
+	public void GetLabel(BindGroupHandle group, String outLabel) => mInner.GetLabel(group, outLabel);
+	public void GetLabel(PipelineLayoutHandle layout, String outLabel) => mInner.GetLabel(layout, outLabel);
+	public void GetLabel(PipelineCacheHandle cache, String outLabel) => mInner.GetLabel(cache, outLabel);
+	public void GetLabel(RenderPipelineHandle pipeline, String outLabel) => mInner.GetLabel(pipeline, outLabel);
+	public void GetLabel(ComputePipelineHandle pipeline, String outLabel) => mInner.GetLabel(pipeline, outLabel);
+	public void GetLabel(MeshPipelineHandle pipeline, String outLabel) => mInner.GetLabel(pipeline, outLabel);
+	public void GetLabel(QuerySetHandle querySet, String outLabel) => mInner.GetLabel(querySet, outLabel);
+	public void GetLabel(AccelStructHandle accelStruct, String outLabel) => mInner.GetLabel(accelStruct, outLabel);
+	public void GetLabel(RayTracingPipelineHandle pipeline, String outLabel) => mInner.GetLabel(pipeline, outLabel);
+
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
 		if (view.IsValid && (mInner.Describe(view) == null))

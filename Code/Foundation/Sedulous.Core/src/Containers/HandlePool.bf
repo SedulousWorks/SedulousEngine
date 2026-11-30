@@ -38,6 +38,8 @@ struct Handle<TTag> : IHashable, IEquatable<Handle<TTag>>
 	public uint32 PoolId => Generation >> HandlePoolIds.cPoolIdShift;
 	/// Its slot's count when it was made.
 	public uint32 Count => Generation & HandlePoolIds.cCountMask;
+	/// The index and generation as one number: what tells two handles apart.
+	public uint64 Key => ((uint64)Generation << 32) | Index;
 
 	public bool Equals(Self other) => (Index == other.Index) && (Generation == other.Generation);
 	[Commutable]

@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- A GPU resource used after it was destroyed is logged once, naming the label it was made with.
+  In gdb, `Code/Tools/debug/handles_gdb.py` shows a handle with its label and whether it is live,
+  and the Beef IDE shows a handle's slot, count and pool.
 - Native behaviors: a run, scene or entity behavior can be Beef code in a plugin of the project,
   with no script language: a class marked `[NativeBehavior]` deriving from RunBehavior,
   SceneBehavior or EntityBehavior, its handlers its `On<Name>` methods and its properties the

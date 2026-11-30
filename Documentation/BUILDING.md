@@ -63,6 +63,23 @@ Code/build/Debug_Linux64/Sedulous.Tools.Editor/Sedulous.Tools.Editor <projectDir
 Add `--mcp` to serve the project to an agent over MCP while you work in the editor.
 `Sedulous.Tools.Mcp` serves MCP without the editor.
 
+## Debugging handles
+
+GPU resources (and the engine's other pooled ids) are generational handles: in a debugger a handle
+is a slot, a count and a pool, not the object. The gdb printer shows those, and in a live process
+the label the resource was made with and whether it is still live:
+
+```
+(gdb) source Code/Tools/debug/handles_gdb.py
+```
+
+`$1 = Buffer handle slot 0 count 1 pool 1 'mesh.vertices'`, or `stale (was 'mesh.vertices')` once
+it is destroyed. The Beef IDE shows the slot, count and pool through Core's `BeefDbgVis.toml`; the
+label is a call in its Immediate window,
+`Sedulous.Core.HandleLabels.DebugHandleLabel("Buffer", h.Index, h.Generation)`. A stale handle used
+at run time is logged once, with its label:
+`[RHI] stale Buffer handle used (...), last created as 'mesh.vertices'`.
+
 ## The old editor and UI
 
 The editor is on the GUI: its shell (the dock, menus, project manager, assets browser and

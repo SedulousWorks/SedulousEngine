@@ -648,7 +648,7 @@ class VulkanDevice : IDevice
 			delete buffer;
 			return .Err;
 		}
-		let handle = mTables.Buffers.Add(buffer);
+		let handle = mTables.Buffers.Add(buffer, desc.Label);
 		if (!handle.IsValid)
 		{
 			buffer.Cleanup(mDevice);
@@ -682,7 +682,7 @@ class VulkanDevice : IDevice
 			delete texture;
 			return .Err;
 		}
-		let handle = mTables.Textures.Add(texture);
+		let handle = mTables.Textures.Add(texture, desc.Label);
 		if (!handle.IsValid)
 		{
 			texture.Cleanup(mDevice);
@@ -706,7 +706,7 @@ class VulkanDevice : IDevice
 			delete view;
 			return .Err;
 		}
-		let handle = mTables.Views.Add(view);
+		let handle = mTables.Views.Add(view, desc.Label);
 		if (!handle.IsValid)
 		{
 			view.Cleanup(mDevice);
@@ -724,7 +724,7 @@ class VulkanDevice : IDevice
 			delete sampler;
 			return .Err;
 		}
-		let handle = mTables.Samplers.Add(sampler);
+		let handle = mTables.Samplers.Add(sampler, desc.Label);
 		if (!handle.IsValid)
 		{
 			sampler.Cleanup(mDevice);
@@ -794,7 +794,23 @@ class VulkanDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public bool IsLive(TextureViewHandle view) => mTables.Views.Get(view) != null;
+	public bool IsLive(TextureViewHandle view) => mTables.Views.Find(view) != null;
+
+	public void GetLabel(BufferHandle buffer, String outLabel) => mTables.Buffers.GetLabel(buffer, outLabel);
+	public void GetLabel(TextureHandle texture, String outLabel) => mTables.Textures.GetLabel(texture, outLabel);
+	public void GetLabel(TextureViewHandle view, String outLabel) => mTables.Views.GetLabel(view, outLabel);
+	public void GetLabel(SamplerHandle sampler, String outLabel) => mTables.Samplers.GetLabel(sampler, outLabel);
+	public void GetLabel(ShaderModuleHandle module, String outLabel) => mTables.ShaderModules.GetLabel(module, outLabel);
+	public void GetLabel(BindGroupLayoutHandle layout, String outLabel) => mTables.BindGroupLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(BindGroupHandle group, String outLabel) => mTables.BindGroups.GetLabel(group, outLabel);
+	public void GetLabel(PipelineLayoutHandle layout, String outLabel) => mTables.PipelineLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(PipelineCacheHandle cache, String outLabel) => mTables.PipelineCaches.GetLabel(cache, outLabel);
+	public void GetLabel(RenderPipelineHandle pipeline, String outLabel) => mTables.RenderPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(ComputePipelineHandle pipeline, String outLabel) => mTables.ComputePipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(MeshPipelineHandle pipeline, String outLabel) => mTables.MeshPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(QuerySetHandle querySet, String outLabel) => mTables.QuerySets.GetLabel(querySet, outLabel);
+	public void GetLabel(AccelStructHandle accelStruct, String outLabel) => mTables.AccelStructs.GetLabel(accelStruct, outLabel);
+	public void GetLabel(RayTracingPipelineHandle pipeline, String outLabel) => mTables.RayTracingPipelines.GetLabel(pipeline, outLabel);
 
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
@@ -816,7 +832,7 @@ class VulkanDevice : IDevice
 			delete module;
 			return .Err;
 		}
-		return mTables.ShaderModules.AddOrFree(module);
+		return mTables.ShaderModules.AddOrFree(module, desc.Label);
 	}
 	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
 	{
@@ -826,7 +842,7 @@ class VulkanDevice : IDevice
 			delete layout;
 			return .Err;
 		}
-		return mTables.BindGroupLayouts.AddOrFree(layout);
+		return mTables.BindGroupLayouts.AddOrFree(layout, desc.Label);
 	}
 
 	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
@@ -838,7 +854,7 @@ class VulkanDevice : IDevice
 			delete group;
 			return .Err;
 		}
-		return mTables.BindGroups.AddOrFree(group);
+		return mTables.BindGroups.AddOrFree(group, desc.Label);
 	}
 
 	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
@@ -850,7 +866,7 @@ class VulkanDevice : IDevice
 			delete layout;
 			return .Err;
 		}
-		return mTables.PipelineLayouts.AddOrFree(layout);
+		return mTables.PipelineLayouts.AddOrFree(layout, desc.Label);
 	}
 	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
@@ -860,7 +876,7 @@ class VulkanDevice : IDevice
 			delete cache;
 			return .Err;
 		}
-		return mTables.PipelineCaches.AddOrFree(cache);
+		return mTables.PipelineCaches.AddOrFree(cache, desc.Label);
 	}
 
 	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
@@ -872,7 +888,7 @@ class VulkanDevice : IDevice
 			delete pipeline;
 			return .Err;
 		}
-		return mTables.RenderPipelines.AddOrFree(pipeline);
+		return mTables.RenderPipelines.AddOrFree(pipeline, desc.Label);
 	}
 
 	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
@@ -884,7 +900,7 @@ class VulkanDevice : IDevice
 			delete pipeline;
 			return .Err;
 		}
-		return mTables.ComputePipelines.AddOrFree(pipeline);
+		return mTables.ComputePipelines.AddOrFree(pipeline, desc.Label);
 	}
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
 	{
@@ -915,7 +931,7 @@ class VulkanDevice : IDevice
 			delete querySet;
 			return .Err;
 		}
-		return mTables.QuerySets.AddOrFree(querySet);
+		return mTables.QuerySets.AddOrFree(querySet, desc.Label);
 	}
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
 	{
@@ -1061,7 +1077,7 @@ class VulkanDevice : IDevice
 			delete accelStruct;
 			return .Err;
 		}
-		return mTables.AccelStructs.AddOrFree(accelStruct);
+		return mTables.AccelStructs.AddOrFree(accelStruct, desc.Label);
 	}
 
 	public void DestroyAccelStruct(ref AccelStructHandle accelStruct)
@@ -1084,7 +1100,7 @@ class VulkanDevice : IDevice
 			delete pipeline;
 			return .Err;
 		}
-		return mTables.MeshPipelines.AddOrFree(pipeline);
+		return mTables.MeshPipelines.AddOrFree(pipeline, desc.Label);
 	}
 
 	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline)
@@ -1107,7 +1123,7 @@ class VulkanDevice : IDevice
 			delete pipeline;
 			return .Err;
 		}
-		return mTables.RayTracingPipelines.AddOrFree(pipeline);
+		return mTables.RayTracingPipelines.AddOrFree(pipeline, desc.Label);
 	}
 
 	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline)

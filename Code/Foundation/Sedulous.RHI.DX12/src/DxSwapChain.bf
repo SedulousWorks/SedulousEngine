@@ -217,7 +217,7 @@ class DxSwapChain : ISwapChain
 			// InitializeFromExisting took its own reference, so this one goes.
 			resource.Release();
 			mTextures.Add(tex);
-			let textureHandle = Tables.Textures.Add(tex);
+			let textureHandle = Tables.Textures.Add(tex, "swap chain image");
 			mTextureHandles.Add(textureHandle);
 
 			let view = new DxTextureView();
@@ -228,7 +228,7 @@ class DxSwapChain : ISwapChain
 			vd.ArrayLayerCount = 1;
 			view.Initialize(mD3dDevice, tex, textureHandle, vd, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
 			mViews.Add(view);
-			mViewHandles.Add(Tables.Views.Add(view));
+			mViewHandles.Add(Tables.Views.Add(view, "swap chain image/view"));
 
 			if (mAlternate != .Undefined)
 			{
@@ -237,7 +237,7 @@ class DxSwapChain : ISwapChain
 				ad.Format = mAlternate;
 				alternate.Initialize(mD3dDevice, tex, textureHandle, ad, mSrvHeap, mRtvHeap, mDsvHeap).IgnoreError();
 				mAlternateViews.Add(alternate);
-				mAlternateViewHandles.Add(Tables.Views.Add(alternate));
+				mAlternateViewHandles.Add(Tables.Views.Add(alternate, "swap chain image/alternate view"));
 			}
 		}
 

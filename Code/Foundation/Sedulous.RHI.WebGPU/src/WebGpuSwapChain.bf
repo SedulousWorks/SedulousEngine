@@ -141,7 +141,7 @@ sealed class WebGpuSwapChain : ISwapChain
 
 		mCurrentTexture = new WebGpuTexture();
 		mCurrentTexture.WrapExternal(surfaceTexture.texture, textureDesc);
-		mCurrentTextureHandle = Tables.Textures.Add(mCurrentTexture);
+		mCurrentTextureHandle = Tables.Textures.Add(mCurrentTexture, "swap chain image");
 		// Released at the next AcquireNextImage, or at Cleanup.
 		mOwnedHandle = surfaceTexture.texture;
 
@@ -175,9 +175,9 @@ sealed class WebGpuSwapChain : ISwapChain
 			}
 		}
 
-		mCurrentViewHandle = Tables.Views.Add(mCurrentView);
+		mCurrentViewHandle = Tables.Views.Add(mCurrentView, "swap chain image/view");
 		if (mCurrentAlternateView != null)
-			mCurrentAlternateViewHandle = Tables.Views.Add(mCurrentAlternateView);
+			mCurrentAlternateViewHandle = Tables.Views.Add(mCurrentAlternateView, "swap chain image/alternate view");
 		mHaveImage = true;
 		// From here until Present the canvas texture is LIVE, and a yield to the browser would
 		// expire it under the frame. See WebGpuApi.YieldToEventLoop.

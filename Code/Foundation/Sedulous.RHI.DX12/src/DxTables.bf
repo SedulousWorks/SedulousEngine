@@ -28,21 +28,21 @@ class DxTables
 	public this(SubmissionTracker tracker, void* context, SubmissionTracker.FreeFn buffer, SubmissionTracker.FreeFn texture,
 		SubmissionTracker.FreeFn view, SubmissionTracker.FreeFn sampler, SubmissionTracker.FreeFn other)
 	{
-		Buffers = new .(tracker, buffer, context);
-		Textures = new .(tracker, texture, context);
-		Views = new .(tracker, view, context);
-		Samplers = new .(tracker, sampler, context);
-		ShaderModules = new .(tracker, other, context);
-		BindGroupLayouts = new .(tracker, other, context);
-		BindGroups = new .(tracker, other, context);
-		PipelineLayouts = new .(tracker, other, context);
-		PipelineCaches = new .(tracker, other, context);
-		RenderPipelines = new .(tracker, other, context);
-		ComputePipelines = new .(tracker, other, context);
-		MeshPipelines = new .(tracker, other, context);
-		QuerySets = new .(tracker, other, context);
-		AccelStructs = new .(tracker, other, context);
-		RayTracingPipelines = new .(tracker, other, context);
+		Buffers = new .(tracker, buffer, context, "Buffer");
+		Textures = new .(tracker, texture, context, "Texture");
+		Views = new .(tracker, view, context, "TextureView");
+		Samplers = new .(tracker, sampler, context, "Sampler");
+		ShaderModules = new .(tracker, other, context, "ShaderModule");
+		BindGroupLayouts = new .(tracker, other, context, "BindGroupLayout");
+		BindGroups = new .(tracker, other, context, "BindGroup");
+		PipelineLayouts = new .(tracker, other, context, "PipelineLayout");
+		PipelineCaches = new .(tracker, other, context, "PipelineCache");
+		RenderPipelines = new .(tracker, other, context, "RenderPipeline");
+		ComputePipelines = new .(tracker, other, context, "ComputePipeline");
+		MeshPipelines = new .(tracker, other, context, "MeshPipeline");
+		QuerySets = new .(tracker, other, context, "QuerySet");
+		AccelStructs = new .(tracker, other, context, "AccelStruct");
+		RayTracingPipelines = new .(tracker, other, context, "RayTracingPipeline");
 	}
 
 	/// Frees what is still in them; views before the textures they are of.

@@ -43,21 +43,21 @@ class NullDevice : IDevice
 	public this()
 	{
 		let context = Internal.UnsafeCastToPtr(this);
-		mBuffers = new .(mTracker, => FreeBuffer, context);
-		mTextures = new .(mTracker, => FreeTexture, context);
-		mViews = new .(mTracker, => FreeObject, context);
-		mSamplers = new .(mTracker, => FreeObject, context);
-		mShaderModules = new .(mTracker, => FreeObject, context);
-		mBindGroupLayouts = new .(mTracker, => FreeObject, context);
-		mBindGroups = new .(mTracker, => FreeObject, context);
-		mPipelineLayouts = new .(mTracker, => FreeObject, context);
-		mPipelineCaches = new .(mTracker, => FreeObject, context);
-		mRenderPipelines = new .(mTracker, => FreeObject, context);
-		mComputePipelines = new .(mTracker, => FreeObject, context);
-		mMeshPipelines = new .(mTracker, => FreeObject, context);
-		mQuerySets = new .(mTracker, => FreeObject, context);
-		mAccelStructs = new .(mTracker, => FreeObject, context);
-		mRayTracingPipelines = new .(mTracker, => FreeObject, context);
+		mBuffers = new .(mTracker, => FreeBuffer, context, "Buffer");
+		mTextures = new .(mTracker, => FreeTexture, context, "Texture");
+		mViews = new .(mTracker, => FreeObject, context, "TextureView");
+		mSamplers = new .(mTracker, => FreeObject, context, "Sampler");
+		mShaderModules = new .(mTracker, => FreeObject, context, "ShaderModule");
+		mBindGroupLayouts = new .(mTracker, => FreeObject, context, "BindGroupLayout");
+		mBindGroups = new .(mTracker, => FreeObject, context, "BindGroup");
+		mPipelineLayouts = new .(mTracker, => FreeObject, context, "PipelineLayout");
+		mPipelineCaches = new .(mTracker, => FreeObject, context, "PipelineCache");
+		mRenderPipelines = new .(mTracker, => FreeObject, context, "RenderPipeline");
+		mComputePipelines = new .(mTracker, => FreeObject, context, "ComputePipeline");
+		mMeshPipelines = new .(mTracker, => FreeObject, context, "MeshPipeline");
+		mQuerySets = new .(mTracker, => FreeObject, context, "QuerySet");
+		mAccelStructs = new .(mTracker, => FreeObject, context, "AccelStruct");
+		mRayTracingPipelines = new .(mTracker, => FreeObject, context, "RayTracingPipeline");
 		mGraphicsQueue.Track(this, mTracker, mTracker.AddQueue());
 		mComputeQueue.Track(this, mTracker, mTracker.AddQueue());
 		mTransferQueue.Track(this, mTracker, mTracker.AddQueue());
@@ -179,7 +179,7 @@ class NullDevice : IDevice
 	{
 		let buffer = new NullBuffer();
 		buffer.Initialize(desc);
-		let handle = mBuffers.Add(buffer);
+		let handle = mBuffers.Add(buffer, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete buffer;
@@ -208,7 +208,7 @@ class NullDevice : IDevice
 	{
 		let texture = new NullTexture();
 		texture.Initialize(desc);
-		let handle = mTextures.Add(texture);
+		let handle = mTextures.Add(texture, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete texture;
@@ -225,7 +225,7 @@ class NullDevice : IDevice
 			return .Err;
 		let view = new NullTextureView();
 		view.Initialize(texture, desc);
-		let handle = mViews.Add(view);
+		let handle = mViews.Add(view, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete view;
@@ -238,7 +238,7 @@ class NullDevice : IDevice
 	{
 		let sampler = new NullSampler();
 		sampler.Initialize(desc);
-		let handle = mSamplers.Add(sampler);
+		let handle = mSamplers.Add(sampler, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete sampler;
@@ -249,8 +249,8 @@ class NullDevice : IDevice
 
 
 	/// Names `made` in `table`; frees it and fails when the table is full.
-	private static Result<Handle<TTag>> Name<TTag, TImpl>(ResourceTable<TTag, TImpl> table, TImpl made) where TImpl : class
-		=> table.AddOrFree(made);
+	private static Result<Handle<TTag>> Name<TTag, TImpl>(ResourceTable<TTag, TImpl> table, TImpl made, StringView label) where TImpl : class
+		=> table.AddOrFree(made, label);
 
 	/// The null backend's own bind group a handle names, or null: for tests that read what it was
 	/// made with.
@@ -320,7 +320,23 @@ class NullDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public bool IsLive(TextureViewHandle view) => mViews.Get(view) != null;
+	public bool IsLive(TextureViewHandle view) => mViews.Find(view) != null;
+
+	public void GetLabel(BufferHandle buffer, String outLabel) => mBuffers.GetLabel(buffer, outLabel);
+	public void GetLabel(TextureHandle texture, String outLabel) => mTextures.GetLabel(texture, outLabel);
+	public void GetLabel(TextureViewHandle view, String outLabel) => mViews.GetLabel(view, outLabel);
+	public void GetLabel(SamplerHandle sampler, String outLabel) => mSamplers.GetLabel(sampler, outLabel);
+	public void GetLabel(ShaderModuleHandle module, String outLabel) => mShaderModules.GetLabel(module, outLabel);
+	public void GetLabel(BindGroupLayoutHandle layout, String outLabel) => mBindGroupLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(BindGroupHandle group, String outLabel) => mBindGroups.GetLabel(group, outLabel);
+	public void GetLabel(PipelineLayoutHandle layout, String outLabel) => mPipelineLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(PipelineCacheHandle cache, String outLabel) => mPipelineCaches.GetLabel(cache, outLabel);
+	public void GetLabel(RenderPipelineHandle pipeline, String outLabel) => mRenderPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(ComputePipelineHandle pipeline, String outLabel) => mComputePipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(MeshPipelineHandle pipeline, String outLabel) => mMeshPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(QuerySetHandle querySet, String outLabel) => mQuerySets.GetLabel(querySet, outLabel);
+	public void GetLabel(AccelStructHandle accelStruct, String outLabel) => mAccelStructs.GetLabel(accelStruct, outLabel);
+	public void GetLabel(RayTracingPipelineHandle pipeline, String outLabel) => mRayTracingPipelines.GetLabel(pipeline, outLabel);
 
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
@@ -335,10 +351,10 @@ class NullDevice : IDevice
 	}
 
 	public Result<ShaderModuleHandle> CreateShaderModule(ShaderModuleDesc desc)
-		=> Name(mShaderModules, new NullShaderModule(desc.EntryPoint));
+		=> Name(mShaderModules, new NullShaderModule(desc.EntryPoint), desc.Label);
 
 	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
-		=> Name(mBindGroupLayouts, new NullBindGroupLayout(desc.Entries));
+		=> Name(mBindGroupLayouts, new NullBindGroupLayout(desc.Entries), desc.Label);
 
 	/// Refused against a layout that is not live.
 	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
@@ -347,14 +363,14 @@ class NullDevice : IDevice
 			return .Err;
 		let group = new NullBindGroup();
 		group.Initialize(desc.Entries, desc.Layout);
-		return Name(mBindGroups, group);
+		return Name(mBindGroups, group, desc.Label);
 	}
 
 	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
-		=> Name(mPipelineLayouts, new NullPipelineLayout());
+		=> Name(mPipelineLayouts, new NullPipelineLayout(), desc.Label);
 
 	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
-		=> Name(mPipelineCaches, new NullPipelineCache());
+		=> Name(mPipelineCaches, new NullPipelineCache(), desc.Label);
 
 	/// No MSAA: views clamp to single sample.
 	public uint32 MaxColorDepthSampleCount => 1;
@@ -366,14 +382,14 @@ class NullDevice : IDevice
 		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
 		pipeline.Primitive = desc.Primitive;
 		pipeline.Multisample = desc.Multisample;
-		return Name(mRenderPipelines, pipeline);
+		return Name(mRenderPipelines, pipeline, desc.Label);
 	}
 
 	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
 	{
 		let pipeline = new NullComputePipeline();
 		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
-		return Name(mComputePipelines, pipeline);
+		return Name(mComputePipelines, pipeline, desc.Label);
 	}
 
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
@@ -390,7 +406,7 @@ class NullDevice : IDevice
 	{
 		let querySet = new NullQuerySet();
 		querySet.Initialize(desc);
-		return Name(mQuerySets, querySet);
+		return Name(mQuerySets, querySet, desc.Label);
 	}
 
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
@@ -461,7 +477,7 @@ class NullDevice : IDevice
 	{
 		let pipeline = new NullMeshPipeline();
 		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
-		return Name(mMeshPipelines, pipeline);
+		return Name(mMeshPipelines, pipeline, desc.Label);
 	}
 
 	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline) => Retire(mMeshPipelines, ref pipeline);
@@ -470,7 +486,7 @@ class NullDevice : IDevice
 	{
 		let accelStruct = new NullAccelStruct();
 		accelStruct.Initialize(desc);
-		return Name(mAccelStructs, accelStruct);
+		return Name(mAccelStructs, accelStruct, desc.Label);
 	}
 
 	public void DestroyAccelStruct(ref AccelStructHandle accelStruct) => Retire(mAccelStructs, ref accelStruct);
@@ -479,7 +495,7 @@ class NullDevice : IDevice
 	{
 		let pipeline = new NullRayTracingPipeline();
 		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
-		return Name(mRayTracingPipelines, pipeline);
+		return Name(mRayTracingPipelines, pipeline, desc.Label);
 	}
 
 	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline) => Retire(mRayTracingPipelines, ref pipeline);

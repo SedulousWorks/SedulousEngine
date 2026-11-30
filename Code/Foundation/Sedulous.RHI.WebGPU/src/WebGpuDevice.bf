@@ -306,7 +306,7 @@ sealed class WebGpuDevice : IDevice
 			delete buffer;
 			return .Err;
 		}
-		let handle = mTables.Buffers.Add(buffer);
+		let handle = mTables.Buffers.Add(buffer, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete buffer;
@@ -344,7 +344,7 @@ sealed class WebGpuDevice : IDevice
 			delete texture;
 			return .Err;
 		}
-		let handle = mTables.Textures.Add(texture);
+		let handle = mTables.Textures.Add(texture, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete texture;
@@ -368,7 +368,7 @@ sealed class WebGpuDevice : IDevice
 			delete view;
 			return .Err;
 		}
-		let handle = mTables.Views.Add(view);
+		let handle = mTables.Views.Add(view, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete view;
@@ -385,7 +385,7 @@ sealed class WebGpuDevice : IDevice
 			delete sampler;
 			return .Err;
 		}
-		let handle = mTables.Samplers.Add(sampler);
+		let handle = mTables.Samplers.Add(sampler, desc.Label);
 		if (!handle.IsValid)
 		{
 			delete sampler;
@@ -451,7 +451,23 @@ sealed class WebGpuDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public bool IsLive(TextureViewHandle view) => mTables.Views.Get(view) != null;
+	public bool IsLive(TextureViewHandle view) => mTables.Views.Find(view) != null;
+
+	public void GetLabel(BufferHandle buffer, String outLabel) => mTables.Buffers.GetLabel(buffer, outLabel);
+	public void GetLabel(TextureHandle texture, String outLabel) => mTables.Textures.GetLabel(texture, outLabel);
+	public void GetLabel(TextureViewHandle view, String outLabel) => mTables.Views.GetLabel(view, outLabel);
+	public void GetLabel(SamplerHandle sampler, String outLabel) => mTables.Samplers.GetLabel(sampler, outLabel);
+	public void GetLabel(ShaderModuleHandle module, String outLabel) => mTables.ShaderModules.GetLabel(module, outLabel);
+	public void GetLabel(BindGroupLayoutHandle layout, String outLabel) => mTables.BindGroupLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(BindGroupHandle group, String outLabel) => mTables.BindGroups.GetLabel(group, outLabel);
+	public void GetLabel(PipelineLayoutHandle layout, String outLabel) => mTables.PipelineLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(PipelineCacheHandle cache, String outLabel) => mTables.PipelineCaches.GetLabel(cache, outLabel);
+	public void GetLabel(RenderPipelineHandle pipeline, String outLabel) => mTables.RenderPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(ComputePipelineHandle pipeline, String outLabel) => mTables.ComputePipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(MeshPipelineHandle pipeline, String outLabel) { } // none made here
+	public void GetLabel(QuerySetHandle querySet, String outLabel) => mTables.QuerySets.GetLabel(querySet, outLabel);
+	public void GetLabel(AccelStructHandle accelStruct, String outLabel) { } // none made here
+	public void GetLabel(RayTracingPipelineHandle pipeline, String outLabel) { } // none made here
 
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
@@ -474,7 +490,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.ShaderModules.AddOrFree(module);
+		return mTables.ShaderModules.AddOrFree(module, desc.Label);
 	}
 
 	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
@@ -486,7 +502,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.BindGroupLayouts.AddOrFree(layout);
+		return mTables.BindGroupLayouts.AddOrFree(layout, desc.Label);
 	}
 
 	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
@@ -499,7 +515,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.BindGroups.AddOrFree(group);
+		return mTables.BindGroups.AddOrFree(group, desc.Label);
 	}
 
 	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
@@ -512,13 +528,13 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.PipelineLayouts.AddOrFree(layout);
+		return mTables.PipelineLayouts.AddOrFree(layout, desc.Label);
 	}
 
 	/// No cache object exists in WebGPU, so a benign empty stand in keeps callers happy.
 	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
 	{
-		return mTables.PipelineCaches.AddOrFree(new WebGpuPipelineCache());
+		return mTables.PipelineCaches.AddOrFree(new WebGpuPipelineCache(), desc.Label);
 	}
 
 	/// WebGPU has no mesh shaders and no ray tracing: each refuses, and a destroy has nothing to
@@ -541,7 +557,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.RenderPipelines.AddOrFree(pipeline);
+		return mTables.RenderPipelines.AddOrFree(pipeline, desc.Label);
 	}
 
 	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
@@ -554,7 +570,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.ComputePipelines.AddOrFree(pipeline);
+		return mTables.ComputePipelines.AddOrFree(pipeline, desc.Label);
 	}
 
 	/// Every queue type funnels into the ONE WebGPU queue, so a pool is bookkeeping.
@@ -581,7 +597,7 @@ sealed class WebGpuDevice : IDevice
 			return .Err;
 		}
 
-		return mTables.QuerySets.AddOrFree(querySet);
+		return mTables.QuerySets.AddOrFree(querySet, desc.Label);
 	}
 
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)

@@ -489,7 +489,7 @@ class DxDevice : IDevice
 			delete b;
 			return .Err;
 		}
-		let handle = mTables.Buffers.Add(b);
+		let handle = mTables.Buffers.Add(b, desc.Label);
 		if (!handle.IsValid)
 		{
 			b.Cleanup();
@@ -522,7 +522,7 @@ class DxDevice : IDevice
 			delete t;
 			return .Err;
 		}
-		let handle = mTables.Textures.Add(t);
+		let handle = mTables.Textures.Add(t, desc.Label);
 		if (!handle.IsValid)
 		{
 			t.Cleanup();
@@ -552,7 +552,7 @@ class DxDevice : IDevice
 			delete v;
 			return .Err;
 		}
-		let handle = mTables.Views.Add(v);
+		let handle = mTables.Views.Add(v, desc.Label);
 		if (!handle.IsValid)
 		{
 			v.Cleanup();
@@ -570,7 +570,7 @@ class DxDevice : IDevice
 			delete s;
 			return .Err;
 		}
-		let handle = mTables.Samplers.Add(s);
+		let handle = mTables.Samplers.Add(s, desc.Label);
 		if (!handle.IsValid)
 		{
 			s.Cleanup();
@@ -636,7 +636,23 @@ class DxDevice : IDevice
 		return (held != null) ? held.DescPtr : null;
 	}
 
-	public bool IsLive(TextureViewHandle view) => mTables.Views.Get(view) != null;
+	public bool IsLive(TextureViewHandle view) => mTables.Views.Find(view) != null;
+
+	public void GetLabel(BufferHandle buffer, String outLabel) => mTables.Buffers.GetLabel(buffer, outLabel);
+	public void GetLabel(TextureHandle texture, String outLabel) => mTables.Textures.GetLabel(texture, outLabel);
+	public void GetLabel(TextureViewHandle view, String outLabel) => mTables.Views.GetLabel(view, outLabel);
+	public void GetLabel(SamplerHandle sampler, String outLabel) => mTables.Samplers.GetLabel(sampler, outLabel);
+	public void GetLabel(ShaderModuleHandle module, String outLabel) => mTables.ShaderModules.GetLabel(module, outLabel);
+	public void GetLabel(BindGroupLayoutHandle layout, String outLabel) => mTables.BindGroupLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(BindGroupHandle group, String outLabel) => mTables.BindGroups.GetLabel(group, outLabel);
+	public void GetLabel(PipelineLayoutHandle layout, String outLabel) => mTables.PipelineLayouts.GetLabel(layout, outLabel);
+	public void GetLabel(PipelineCacheHandle cache, String outLabel) => mTables.PipelineCaches.GetLabel(cache, outLabel);
+	public void GetLabel(RenderPipelineHandle pipeline, String outLabel) => mTables.RenderPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(ComputePipelineHandle pipeline, String outLabel) => mTables.ComputePipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(MeshPipelineHandle pipeline, String outLabel) => mTables.MeshPipelines.GetLabel(pipeline, outLabel);
+	public void GetLabel(QuerySetHandle querySet, String outLabel) => mTables.QuerySets.GetLabel(querySet, outLabel);
+	public void GetLabel(AccelStructHandle accelStruct, String outLabel) => mTables.AccelStructs.GetLabel(accelStruct, outLabel);
+	public void GetLabel(RayTracingPipelineHandle pipeline, String outLabel) => mTables.RayTracingPipelines.GetLabel(pipeline, outLabel);
 
 	public TextureHandle TextureOf(TextureViewHandle view)
 	{
@@ -658,7 +674,7 @@ class DxDevice : IDevice
 			delete m;
 			return .Err;
 		}
-		return mTables.ShaderModules.AddOrFree(m);
+		return mTables.ShaderModules.AddOrFree(m, desc.Label);
 	}
 
 	public Result<BindGroupLayoutHandle> CreateBindGroupLayout(BindGroupLayoutDesc desc)
@@ -669,7 +685,7 @@ class DxDevice : IDevice
 			delete l;
 			return .Err;
 		}
-		return mTables.BindGroupLayouts.AddOrFree(l);
+		return mTables.BindGroupLayouts.AddOrFree(l, desc.Label);
 	}
 
 	public Result<BindGroupHandle> CreateBindGroup(BindGroupDesc desc)
@@ -681,7 +697,7 @@ class DxDevice : IDevice
 			delete g;
 			return .Err;
 		}
-		return mTables.BindGroups.AddOrFree(g);
+		return mTables.BindGroups.AddOrFree(g, desc.Label);
 	}
 
 	public Result<PipelineLayoutHandle> CreatePipelineLayout(PipelineLayoutDesc desc)
@@ -695,7 +711,7 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)l.Handle, desc.Label);
-		return mTables.PipelineLayouts.AddOrFree(l);
+		return mTables.PipelineLayouts.AddOrFree(l, desc.Label);
 	}
 
 	public Result<PipelineCacheHandle> CreatePipelineCache(PipelineCacheDesc desc)
@@ -708,7 +724,7 @@ class DxDevice : IDevice
 		}
 		if (c.Handle != null)
 			SetDebugName((ID3D12Object*)c.Handle, desc.Label);
-		return mTables.PipelineCaches.AddOrFree(c);
+		return mTables.PipelineCaches.AddOrFree(c, desc.Label);
 	}
 
 	public Result<RenderPipelineHandle> CreateRenderPipeline(RenderPipelineDesc desc)
@@ -721,7 +737,7 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return mTables.RenderPipelines.AddOrFree(p);
+		return mTables.RenderPipelines.AddOrFree(p, desc.Label);
 	}
 
 	public Result<ComputePipelineHandle> CreateComputePipeline(ComputePipelineDesc desc)
@@ -734,7 +750,7 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return mTables.ComputePipelines.AddOrFree(p);
+		return mTables.ComputePipelines.AddOrFree(p, desc.Label);
 	}
 
 	public Result<IFence> CreateFence(uint64 initialValue)
@@ -757,7 +773,7 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)q.Handle, desc.Label);
-		return mTables.QuerySets.AddOrFree(q);
+		return mTables.QuerySets.AddOrFree(q, desc.Label);
 	}
 
 	// ---- mesh shaders, refused outright when the device has none ----
@@ -775,7 +791,7 @@ class DxDevice : IDevice
 			return .Err;
 		}
 		SetDebugName((ID3D12Object*)p.Handle, desc.Label);
-		return mTables.MeshPipelines.AddOrFree(p);
+		return mTables.MeshPipelines.AddOrFree(p, desc.Label);
 	}
 
 	public void DestroyMeshPipeline(ref MeshPipelineHandle pipeline)
@@ -797,7 +813,7 @@ class DxDevice : IDevice
 			delete a;
 			return .Err;
 		}
-		return mTables.AccelStructs.AddOrFree(a);
+		return mTables.AccelStructs.AddOrFree(a, desc.Label);
 	}
 
 	public void DestroyAccelStruct(ref AccelStructHandle accelStruct)
@@ -818,7 +834,7 @@ class DxDevice : IDevice
 			delete p;
 			return .Err;
 		}
-		return mTables.RayTracingPipelines.AddOrFree(p);
+		return mTables.RayTracingPipelines.AddOrFree(p, desc.Label);
 	}
 
 	public void DestroyRayTracingPipeline(ref RayTracingPipelineHandle pipeline)

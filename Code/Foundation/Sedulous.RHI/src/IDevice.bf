@@ -133,6 +133,26 @@ interface IDevice
 	/// The acceleration structure's GPU address; 0 for a stale handle.
 	uint64 DeviceAddress(AccelStructHandle accelStruct);
 
+	// ---- debugging ----
+
+	/// Appends the label a resource was created with to `outLabel`; for a stale handle, the one it
+	/// had while the device still remembers it, else nothing.
+	void GetLabel(BufferHandle buffer, String outLabel);
+	void GetLabel(TextureHandle texture, String outLabel);
+	void GetLabel(TextureViewHandle view, String outLabel);
+	void GetLabel(SamplerHandle sampler, String outLabel);
+	void GetLabel(ShaderModuleHandle module, String outLabel);
+	void GetLabel(BindGroupLayoutHandle layout, String outLabel);
+	void GetLabel(BindGroupHandle group, String outLabel);
+	void GetLabel(PipelineLayoutHandle layout, String outLabel);
+	void GetLabel(PipelineCacheHandle cache, String outLabel);
+	void GetLabel(RenderPipelineHandle pipeline, String outLabel);
+	void GetLabel(ComputePipelineHandle pipeline, String outLabel);
+	void GetLabel(MeshPipelineHandle pipeline, String outLabel);
+	void GetLabel(QuerySetHandle querySet, String outLabel);
+	void GetLabel(AccelStructHandle accelStruct, String outLabel);
+	void GetLabel(RayTracingPipelineHandle pipeline, String outLabel);
+
 	// ---- destruction ----
 
 	/// The handle (and every copy of it) is stale at once; the buffer is freed when the GPU can

@@ -624,7 +624,7 @@ class VulkanSwapChain : ISwapChain
 			let texture = new VulkanTexture();
 			texture.InitializeFromExisting(images[(int)i], textureDesc);
 			mTextures.Add(texture);
-			let textureHandle = Tables.Textures.Add(texture);
+			let textureHandle = Tables.Textures.Add(texture, "swap chain image");
 			mTextureHandles.Add(textureHandle);
 
 			var viewDesc = TextureViewDesc();
@@ -640,7 +640,7 @@ class VulkanSwapChain : ISwapChain
 				return .Err;
 			}
 			mViews.Add(view);
-			mViewHandles.Add(Tables.Views.Add(view));
+			mViewHandles.Add(Tables.Views.Add(view, "swap chain image/view"));
 
 			if (mAlternate != .Undefined)
 			{
@@ -653,7 +653,7 @@ class VulkanSwapChain : ISwapChain
 					return .Err;
 				}
 				mAlternateViews.Add(alternate);
-				mAlternateViewHandles.Add(Tables.Views.Add(alternate));
+				mAlternateViewHandles.Add(Tables.Views.Add(alternate, "swap chain image/alternate view"));
 			}
 		}
 		return .Ok;

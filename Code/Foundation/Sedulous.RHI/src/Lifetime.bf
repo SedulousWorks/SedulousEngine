@@ -171,27 +171,59 @@ class SubmissionTracker
 	}
 }
 
-/// The objects a backend's handles of one type name. Add stores an object and names it; Get
-/// answers it, or null for a stale handle; Retire makes the handle stale at once and gives the
-/// object to the tracker, which frees it with `free` when the GPU is done with it.
+/// The objects a backend's handles of one type name, with the label each was made with. Add
+/// stores an object and names it; Get answers it, or null for a stale handle, which it reports
+/// once per handle with the label the object had (Find answers without reporting); Retire makes
+/// the handle stale at once and gives the object to the tracker, which frees it with `free` when
+/// the GPU is done with it. The table registers itself with Core's handle labels, so a debugger
+/// shows a handle's label (HandleLabels.DebugHandleLabel).
 class ResourceTable<TTag, TImpl> where TImpl : class
 {
-	private Monitor mLock = new .() ~ delete _; // Add and Retire; Get takes none (the pool's lookups are lock free)
-	private HandlePool<TTag, TImpl> mPool = new .() ~ delete _;
+	private struct Entry
+	{
+		public TImpl Object;
+		/// Null when made without one.
+		public String Label;
+	}
+
+	private struct Destroyed
+	{
+		public uint64 Key;
+		public String Label;
+	}
+
+	/// How many destroyed objects' labels a table remembers.
+	public const int cDestroyedLabels = 64;
+	/// How many stale handles a table remembers having reported.
+	public const int cReportedKept = 256;
+
+	private Monitor mLock = new .() ~ delete _; // Add, Retire, labels and reports; Get takes none (the pool's lookups are lock free)
+	private HandlePool<TTag, Entry> mPool = new .() ~ delete _;
 	private SubmissionTracker mTracker;
 	private SubmissionTracker.FreeFn mFree;
 	private void* mContext;
+	private String mNoun ~ delete _;
+	private Destroyed[cDestroyedLabels] mDestroyed;
+	private int mDestroyedCursor;
+	private List<uint64> mReported = new .() ~ delete _; // handles already reported stale
+	private int mReportedCursor;
 
-	public this(SubmissionTracker tracker, SubmissionTracker.FreeFn free, void* context)
+	/// `noun` names the handle type in reports and to debuggers ("Buffer").
+	public this(SubmissionTracker tracker, SubmissionTracker.FreeFn free, void* context, StringView noun)
 	{
 		mTracker = tracker;
 		mFree = free;
 		mContext = context;
+		mNoun = new String(noun);
+		HandleLabels.Register(mNoun, mPool.PoolId, => DescribeForDebugger, Internal.UnsafeCastToPtr(this));
 	}
 
 	public ~this()
 	{
+		HandleLabels.Unregister(mNoun, mPool.PoolId);
 		FreeAll();
+		for (let destroyed in mDestroyed)
+			delete destroyed.Label;
 	}
 
 	/// Frees every object still in the table and makes its handles stale: the device is idle and
@@ -202,26 +234,33 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 		let live = scope List<Handle<TTag>>();
 		using (mLock.Enter())
 			mPool.ForEach(scope [&] (handle, value) => { live.Add(handle); });
-		for (let handle in live)
+		for (var handle in live)
 		{
-			TImpl held = null;
-			using (mLock.Enter())
-				mPool.Free(handle, out held);
+			let held = Take(ref handle);
 			if (held != null)
 				mFree(mContext, held);
 		}
 	}
 
-	public Handle<TTag> Add(TImpl held)
+	/// Names `held`, keeping a copy of `label`.
+	public Handle<TTag> Add(TImpl held, StringView label = default)
 	{
+		var entry = Entry();
+		entry.Object = held;
+		entry.Label = label.IsEmpty ? null : new String(label);
 		using (mLock.Enter())
-			return mPool.Allocate(held);
+		{
+			let handle = mPool.Allocate(entry);
+			if (!handle.IsValid)
+				delete entry.Label;
+			return handle;
+		}
 	}
 
 	/// Names `made`; when the table is full, frees it through the table's free function and fails.
-	public Result<Handle<TTag>> AddOrFree(TImpl made)
+	public Result<Handle<TTag>> AddOrFree(TImpl made, StringView label = default)
 	{
-		let handle = Add(made);
+		let handle = Add(made, label);
 		if (!handle.IsValid)
 		{
 			mFree(mContext, made);
@@ -230,23 +269,56 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 		return .Ok(handle);
 	}
 
-	/// The object `handle` names; null for a stale or invalid one.
+	/// The object `handle` names; null for a stale or invalid one. A stale handle (once
+	/// assigned, since destroyed or another device's) is reported, once per handle.
 	public TImpl Get(Handle<TTag> handle)
 	{
-		let held = mPool.Get(handle);
-		return (held != null) ? *held : null;
+		let entry = mPool.Get(handle);
+		if (entry != null)
+			return entry.Object;
+		if (handle.IsValid)
+			ReportStale(handle);
+		return null;
 	}
 
-	/// Stale at once; freed when the GPU is done. False for a handle that is not live, and the
-	/// caller's copy is made invalid either way.
+	/// As Get, without reporting a stale handle: for a question that expects one (is it live?).
+	public TImpl Find(Handle<TTag> handle)
+	{
+		let entry = mPool.Get(handle);
+		return (entry != null) ? entry.Object : null;
+	}
+
+	/// Appends the label the object was made with to `outLabel`; for a stale handle, the label it
+	/// had when it was destroyed (the last cDestroyedLabels are kept), else nothing.
+	public void GetLabel(Handle<TTag> handle, String outLabel)
+	{
+		using (mLock.Enter())
+		{
+			let entry = mPool.Get(handle);
+			if (entry != null)
+			{
+				if (entry.Label != null)
+					outLabel.Append(entry.Label);
+				return;
+			}
+			let destroyed = DestroyedLabel(handle);
+			if (destroyed != null)
+				outLabel.Append(destroyed);
+		}
+	}
+
+	/// Stale at once; freed when the GPU is done. False for a handle that is not live (reported
+	/// as a stale use), and the caller's copy is made invalid either way.
 	public bool Retire(ref Handle<TTag> handle)
 	{
-		TImpl held = null;
-		using (mLock.Enter())
-			mPool.Free(handle, out held);
-		handle = .Invalid;
+		let named = handle;
+		let held = Take(ref handle);
 		if (held == null)
+		{
+			if (named.IsValid)
+				ReportStale(named);
 			return false;
+		}
 		mTracker.Retire(held, mFree, mContext);
 		return true;
 	}
@@ -254,14 +326,83 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 	/// Takes an object the table does not own back out of it at once, without retiring it (a
 	/// swap chain's own textures, which go with the swap chain): the handle is stale, and the
 	/// object is the caller's again. Null for a handle that is not live.
-	public TImpl Remove(ref Handle<TTag> handle)
-	{
-		TImpl held = null;
-		using (mLock.Enter())
-			mPool.Free(handle, out held);
-		handle = .Invalid;
-		return held;
-	}
+	public TImpl Remove(ref Handle<TTag> handle) => Take(ref handle);
 
 	public uint32 Count => mPool.Count;
+
+	/// Out of the pool: the handle goes stale, its label is kept a while.
+	private TImpl Take(ref Handle<TTag> handle)
+	{
+		Entry entry = default;
+		using (mLock.Enter())
+		{
+			if (mPool.Free(handle, out entry))
+			{
+				ref Destroyed slot = ref mDestroyed[mDestroyedCursor];
+				mDestroyedCursor = (mDestroyedCursor + 1) % cDestroyedLabels;
+				delete slot.Label;
+				slot.Key = handle.Key;
+				slot.Label = entry.Label;
+			}
+		}
+		handle = .Invalid;
+		return entry.Object;
+	}
+
+	/// Under the lock.
+	private String DestroyedLabel(Handle<TTag> handle)
+	{
+		for (let destroyed in mDestroyed)
+		{
+			if ((destroyed.Key == handle.Key) && (destroyed.Label != null))
+				return destroyed.Label;
+		}
+		return null;
+	}
+
+	private void ReportStale(Handle<TTag> handle)
+	{
+		let line = scope String();
+		using (mLock.Enter())
+		{
+			if (mReported.Contains(handle.Key))
+				return; // once per handle
+			if (mReported.Count < cReportedKept)
+				mReported.Add(handle.Key);
+			else
+			{
+				mReported[mReportedCursor] = handle.Key;
+				mReportedCursor = (mReportedCursor + 1) % cReportedKept;
+			}
+			let destroyed = DestroyedLabel(handle);
+			line.AppendF($"[RHI] stale {mNoun} handle used (slot {handle.Index}, count {handle.Count}, pool {handle.PoolId}), last created as ");
+			if (destroyed != null)
+				line.AppendF($"'{destroyed}'");
+			else
+				line.Append("(destroyed long ago, unlabelled, or another device's)");
+		}
+		RhiLog.Error(line);
+	}
+
+	private static void DescribeForDebugger(void* context, uint32 index, uint32 generation, String outText)
+	{
+		let self = (Self)Internal.UnsafeCastToObject(context);
+		let handle = Handle<TTag>(index, generation);
+		using (self.mLock.Enter())
+		{
+			let entry = self.mPool.Get(handle);
+			let label = (entry != null) ? entry.Label : self.DestroyedLabel(handle);
+			if (entry != null)
+			{
+				outText.Append('\'');
+				if (label != null)
+					outText.Append(label);
+				outText.Append('\'');
+			}
+			else if (label != null)
+				outText.AppendF($"stale (was '{label}')");
+			else
+				outText.Append("stale");
+		}
+	}
 }

@@ -1,0 +1,22 @@
+# The Beef IDE's view of Core's generational handles (Sedulous.Core.Handle<TTag>): the slot, the
+# count and the pool a handle carries. The label an owner gave a handle is a call away in the
+# Immediate window instead:
+#     Sedulous.Core.HandleLabels.DebugHandleLabel("Buffer", buffer.Index, buffer.Generation)
+# (the noun is the tag's name without "Tag").
+
+[[Type]]
+Name = "Sedulous.Core.Handle<*>"
+[[Type.DisplayString]]
+Condition = "Index == 0xFFFFFFFF"
+String = "{{ none }}"
+[[Type.DisplayString]]
+String = "{{ slot {Index} count {Generation & 0xFFFFFF} pool {Generation >> 24} }}"
+[[Type.Expand.Item]]
+Name = "slot"
+Value = "Index"
+[[Type.Expand.Item]]
+Name = "count"
+Value = "Generation & 0xFFFFFF"
+[[Type.Expand.Item]]
+Name = "pool"
+Value = "Generation >> 24"

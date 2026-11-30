@@ -242,4 +242,92 @@ class BufferLifetimeTests
 		device.DestroyCommandPool(ref pool);
 		// The device frees both as it goes; the leak checker would say otherwise.
 	}
+	/// The lines the device reports a stale use with that name `needle`.
+	class StaleLines
+	{
+		public String Needle = new .() ~ delete _;
+		public int Count;
+
+		public void Take(StringView line)
+		{
+			if (line.Contains("[RHI] stale") && line.Contains(Needle))
+				Count++;
+		}
+	}
+
+	/// A resource's label is the device's to tell, before and after its destroy, and a stale use
+	/// is reported once per handle, by that label. A liveness question is never reported.
+	[Test]
+	public static void ALabelIsKeptPastTheDestroyAndAStaleUseIsReportedOnceByIt()
+	{
+		let device = scope NullDevice();
+		var desc = BufferDesc();
+		desc.Size = 64;
+		desc.Usage = .Uniform;
+		desc.Label = "label.probe.buffer";
+		var buffer = device.CreateBuffer(desc).Value;
+		let label = scope String();
+		device.GetLabel(buffer, label);
+		Test.Assert(label == "label.probe.buffer");
+		let kept = buffer;
+		device.DestroyBuffer(ref buffer);
+		label.Clear();
+		device.GetLabel(kept, label);
+		Test.Assert(label == "label.probe.buffer", "remembered after the destroy");
+
+		let lines = scope StaleLines();
+		lines.Needle.Set("label.probe.buffer");
+		RhiLog.SetSink(scope => lines.Take);
+		defer RhiLog.SetSink(null);
+		Test.Assert(device.Describe(kept) == null);
+		Test.Assert(device.Map(kept) == null);
+		var again = kept;
+		device.DestroyBuffer(ref again); // a second destroy is a stale use too
+		Test.Assert(lines.Count == 1, "once per handle, named");
+
+		// A label is copied at creation: the caller's string may go.
+		let transient = scope String("label.probe.copied");
+		desc.Label = transient;
+		var copied = device.CreateBuffer(desc).Value;
+		transient.Set("something else");
+		label.Clear();
+		device.GetLabel(copied, label);
+		Test.Assert(label == "label.probe.copied");
+		device.DestroyBuffer(ref copied);
+
+		// Whether a view is live is a question that expects a stale one: never reported.
+		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 4, 4);
+		var texture = device.CreateTexture(textureDesc).Value;
+		var viewDesc = TextureViewDesc();
+		viewDesc.Label = "label.probe.view";
+		var view = device.CreateTextureView(texture, viewDesc).Value;
+		let keptView = view;
+		device.DestroyTextureView(ref view);
+		device.DestroyTexture(ref texture);
+		lines.Needle.Set("label.probe.view");
+		Test.Assert(!device.IsLive(keptView));
+		Test.Assert(lines.Count == 1, "IsLive reported nothing");
+		Test.Assert(device.TextureOf(keptView) == .Invalid);
+		Test.Assert(lines.Count == 2, "a use of it is");
+	}
+
+	/// A debugger reads a handle's label through Core, by the handle type's noun and its pool.
+	[Test]
+	public static void ADebuggerReadsAHandlesLabelThroughCoreByItsNounAndPool()
+	{
+		let device = scope NullDevice();
+		var desc = BufferDesc();
+		desc.Size = 64;
+		desc.Usage = .Uniform;
+		desc.Label = "debugger.probe";
+		var buffer = device.CreateBuffer(desc).Value;
+		Test.Assert(StringView(HandleLabels.DebugHandleLabel("Buffer", buffer.Index, buffer.Generation)) == "'debugger.probe'");
+		let kept = buffer;
+		device.DestroyBuffer(ref buffer);
+		Test.Assert(StringView(HandleLabels.DebugHandleLabel("Buffer", kept.Index, kept.Generation)) == "stale (was 'debugger.probe')");
+		// Another type's pool of the same id knows nothing of it.
+		Test.Assert(StringView(HandleLabels.DebugHandleLabel("Texture", kept.Index, kept.Generation)) == "stale");
+		// A pool nothing registered answers empty.
+		Test.Assert(StringView(HandleLabels.DebugHandleLabel("NoSuchThing", 0, 1 << 24)).IsEmpty);
+	}
 }

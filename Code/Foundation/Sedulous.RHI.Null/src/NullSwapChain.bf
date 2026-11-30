@@ -64,16 +64,16 @@ class NullSwapChain : ISwapChain
 		textureDesc.Usage = .RenderTarget;
 		textureDesc.AlternateViewFormat = mAlternate;
 		mTexture.Initialize(textureDesc);
-		mTextureHandle = device.Textures.Add(mTexture);
+		mTextureHandle = device.Textures.Add(mTexture, "swap chain image");
 
 		var viewDesc = TextureViewDesc();
 		viewDesc.Format = mFormat;
 		mView.Initialize(mTextureHandle, viewDesc);
-		mViewHandle = device.Views.Add(mView);
+		mViewHandle = device.Views.Add(mView, "swap chain image/view");
 		var alternateDesc = viewDesc;
 		alternateDesc.Format = mAlternate;
 		mAlternateView.Initialize(mTextureHandle, alternateDesc);
-		mAlternateViewHandle = device.Views.Add(mAlternateView);
+		mAlternateViewHandle = device.Views.Add(mAlternateView, "swap chain image/alternate view");
 	}
 
 	public TextureFormat Format => mFormat;
