@@ -19,6 +19,9 @@ class NavigationCrowd
 	private const uint8 cObstacleAvoidanceType = 3;
 
 	private dtCrowdHandle mCrowd = default;
+	/// Each live agent's index in the backend's crowd. The backend gives a removed agent's index to
+	/// the next one added, so callers hold these handles, never the index.
+	private HandlePool<NavigationAgentTag, int32> mAgents = new .() ~ delete _;
 
 	public this(NavigationMesh mesh, int32 maxAgents, float maxAgentRadius)
 	{
@@ -46,12 +49,12 @@ class NavigationCrowd
 
 	public bool IsValid => mCrowd != default;
 
-	/// Adds an agent, SNAPPED to the nearest polygon. Minus one when the crowd is full, the
-	/// spawn is off the mesh, or the crowd itself never came up.
-	public int32 AddAgent(Float3 position, NavigationAgentParams parameters)
+	/// Adds an agent, SNAPPED to the nearest polygon. Invalid when the crowd is full, the spawn is
+	/// off the mesh, or the crowd itself never came up.
+	public NavigationAgentId AddAgent(Float3 position, NavigationAgentParams parameters)
 	{
 		if (mCrowd == default)
-			return -1;
+			return .Invalid;
 
 		var ap = dtCrowdAgentParams();
 		FillParams(ref ap, parameters);
@@ -59,13 +62,26 @@ class NavigationCrowd
 		ap.obstacleAvoidanceType = cObstacleAvoidanceType;
 
 		float[3] pos = .(position.X, position.Y, position.Z);
-		return C_dtCrowdAddAgent(mCrowd, &pos[0], &ap);
+		let index = C_dtCrowdAddAgent(mCrowd, &pos[0], &ap);
+		return (index >= 0) ? mAgents.Allocate(index) : .Invalid;
 	}
 
-	public void RemoveAgent(int32 agentId)
+	public void RemoveAgent(NavigationAgentId id)
 	{
+		let agentId = Find(id);
 		if ((mCrowd != default) && (agentId >= 0))
+		{
 			C_dtCrowdRemoveAgent(mCrowd, agentId);
+			mAgents.Free(id);
+		}
+	}
+
+	/// The agent's index in the backend's crowd, or minus one for an id that is not live (removed,
+	/// or another crowd's).
+	private int32 Find(NavigationAgentId id)
+	{
+		let index = mAgents.Get(id);
+		return (index != null) ? *index : -1;
 	}
 
 	/// Updates a LIVE agent's steering profile without removing and re-adding it, which is how
@@ -73,9 +89,10 @@ class NavigationCrowd
 	///
 	/// The avoidance preset the add configured is KEPT: only what the profile names is written,
 	/// the behaviour flags included.
-	public void SetAgentParams(int32 agentId, NavigationAgentParams parameters)
+	public void SetAgentParams(NavigationAgentId id, NavigationAgentParams parameters)
 	{
-		if (!IsAgentValid(agentId))
+		let agentId = Find(id);
+		if (!IsAgentValid(id))
 			return;
 
 		var ap = dtCrowdAgentParams();
@@ -112,8 +129,9 @@ class NavigationCrowd
 
 	/// Steers an agent toward a target, SNAPPED to the nearest polygon. False when the agent
 	/// is not live or the target has no polygon within the search box.
-	public bool SetTarget(int32 agentId, Float3 target)
+	public bool SetTarget(NavigationAgentId id, Float3 target)
 	{
+		let agentId = Find(id);
 		if ((mCrowd == default) || (agentId < 0))
 			return false;
 
@@ -141,16 +159,18 @@ class NavigationCrowd
 	/// Drives the agent at `velocity` (metres a second, the crowd's space) instead of to a
 	/// point: no path, the crowd keeps it on the navmesh and, if it avoids others, out of their
 	/// way (a player's stick). False when the agent is not live.
-	public bool SetVelocity(int32 agentId, Float3 velocity)
+	public bool SetVelocity(NavigationAgentId id, Float3 velocity)
 	{
+		let agentId = Find(id);
 		if ((mCrowd == default) || (agentId < 0))
 			return false;
 		float[3] v = .(velocity.X, velocity.Y, velocity.Z);
 		return C_dtCrowdRequestMoveVelocity(mCrowd, agentId, &v[0]) != 0;
 	}
 
-	public void ClearTarget(int32 agentId)
+	public void ClearTarget(NavigationAgentId id)
 	{
+		let agentId = Find(id);
 		if ((mCrowd != default) && (agentId >= 0))
 			C_dtCrowdResetMoveTarget(mCrowd, agentId);
 	}
@@ -162,25 +182,28 @@ class NavigationCrowd
 			C_dtCrowdUpdate(mCrowd, deltaTime, null);
 	}
 
-	public bool IsAgentValid(int32 agentId)
+	public bool IsAgentValid(NavigationAgentId id)
 	{
+		let agentId = Find(id);
 		if ((mCrowd == default) || (agentId < 0))
 			return false;
 		return C_dtCrowdAgentIsActive(mCrowd, agentId) != 0;
 	}
 
-	public Float3 AgentPosition(int32 agentId)
+	public Float3 AgentPosition(NavigationAgentId id)
 	{
-		if (!IsAgentValid(agentId))
+		let agentId = Find(id);
+		if (!IsAgentValid(id))
 			return .(0, 0, 0);
 		float[3] pos = .();
 		C_dtCrowdAgentGetPosition(mCrowd, agentId, &pos[0]);
 		return .(pos[0], pos[1], pos[2]);
 	}
 
-	public Float3 AgentVelocity(int32 agentId)
+	public Float3 AgentVelocity(NavigationAgentId id)
 	{
-		if (!IsAgentValid(agentId))
+		let agentId = Find(id);
+		if (!IsAgentValid(id))
 			return .(0, 0, 0);
 		float[3] vel = .();
 		C_dtCrowdAgentGetVelocity(mCrowd, agentId, &vel[0]);
@@ -191,10 +214,11 @@ class NavigationCrowd
 	/// its move request has got, what speed the crowd intends, and how much path is left.
 	///
 	/// This is the debugging window into why an agent is or is not moving.
-	public NavigationAgentState AgentState(int32 agentId)
+	public NavigationAgentState AgentState(NavigationAgentId id)
 	{
+		let agentId = Find(id);
 		var state = NavigationAgentState();
-		if (!IsAgentValid(agentId))
+		if (!IsAgentValid(id))
 			return state;
 
 		state.Valid = true;

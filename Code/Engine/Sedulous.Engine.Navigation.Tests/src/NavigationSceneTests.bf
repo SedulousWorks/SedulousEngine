@@ -64,7 +64,7 @@ class NavigationSceneTests
 
 		// Registered with the zone and given a crowd slot.
 		Test.Assert(agent.ZoneIndex >= 0);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		agent.Navigate(.(5, 0, 0));
 		Test.Assert(!agent.Finished);
@@ -109,7 +109,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		// Part of the way.
 		agent.Navigate(.(5, 0, 0));
@@ -222,8 +222,8 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(slow.AgentId >= 0);
-		Test.Assert(arrive.AgentId >= 0);
+		Test.Assert(slow.AgentId.IsValid);
+		Test.Assert(arrive.AgentId.IsValid);
 
 		// A live change: the tick pushes it into the crowd.
 		slow.MaxSpeed = 0.8f;
@@ -368,7 +368,7 @@ class NavigationSceneTests
 			scene.UpdateTransforms();
 			scene.Start();
 			int n = 0;
-			agents.ForEach(scope [&](agent, entity) => { if (agent.AgentId >= 0) n++; });
+			agents.ForEach(scope [&](agent, entity) => { if (agent.AgentId.IsValid) n++; });
 			scene.Stop();
 			return n;
 		}
@@ -437,7 +437,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		// Walking east, it is warped to the far corner: there next tick, stopped.
 		agent.Navigate(.(5, 0, 0));
@@ -492,7 +492,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		// East at 1.5 m/s: moving within a few frames, then 1.5 m a second.
 		for (int step < 3)
@@ -520,7 +520,7 @@ class NavigationSceneTests
 		let stood = scene.GetWorldPosition(agentEntity).X;
 		Run(scene, 15);
 		Test.Assert(Math.Abs(scene.GetWorldPosition(agentEntity).X - stood) < 0.02f);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		scene.SetSimulationEnabled(false);
 		scene.Stop();
@@ -659,7 +659,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(agents.Get(first).AgentId >= 0);
+		Test.Assert(agents.Get(first).AgentId.IsValid);
 
 		scene.DestroyEntity(first);
 		// Its slot is given back.
@@ -671,7 +671,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		// It joins.
 		scene.Update(cStep);
-		Test.Assert(agents.Get(second).AgentId >= 0, "the late agent joined the crowd the first left");
+		Test.Assert(agents.Get(second).AgentId.IsValid, "the late agent joined the crowd the first left");
 
 		agents.Get(second).Navigate(.(5, 0, 2));
 		for (int step < cCrossingSteps)
@@ -711,7 +711,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert((agents.Get(gone).AgentId == 0) && (agents.Get(walker).AgentId == 1));
+		Test.Assert((agents.Get(gone).AgentId.Index == 0) && (agents.Get(walker).AgentId.Index == 1));
 		agents.Get(walker).Navigate(.(5, 0, 2));
 		Run(scene, 10);
 
@@ -751,7 +751,7 @@ class NavigationSceneTests
 		scene.UpdateTransforms();
 		scene.Start();
 		scene.SetSimulationEnabled(true);
-		Test.Assert(agent.AgentId >= 0);
+		Test.Assert(agent.AgentId.IsValid);
 
 		agent.Navigate(.(300, 0, 300)); // nowhere near the zone's ground
 		Run(scene, 30);

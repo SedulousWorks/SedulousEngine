@@ -81,7 +81,7 @@ class NavigationSceneSystem : SceneSystem
 			agents.TakeReleased(scope .());
 			agents.ForEach(scope (agent, entity) =>
 				{
-					agent.AgentId = -1;
+					agent.AgentId = .Invalid;
 					agent.ZoneIndex = -1;
 					agent.Registered = false;
 					agent.HasTarget = false;
@@ -156,7 +156,7 @@ class NavigationSceneSystem : SceneSystem
 
 	private void ApplyRequests(NavAgentComponent* agent)
 	{
-		if ((agent.ZoneIndex < 0) || (agent.AgentId < 0))
+		if ((agent.ZoneIndex < 0) || !agent.AgentId.IsValid)
 			return;
 
 		let zone = mZones[agent.ZoneIndex];
@@ -208,13 +208,13 @@ class NavigationSceneSystem : SceneSystem
 	private void Warp(NavAgentComponent* agent, EntityHandle entity)
 	{
 		agent.WarpRequested = false;
-		if ((agent.ZoneIndex >= 0) && (agent.AgentId >= 0))
+		if ((agent.ZoneIndex >= 0) && agent.AgentId.IsValid)
 		{
 			let crowd = mZones[agent.ZoneIndex].Crowd;
 			if (crowd != null)
 				crowd.RemoveAgent(agent.AgentId);
 		}
-		agent.AgentId = -1;
+		agent.AgentId = .Invalid;
 		agent.ZoneIndex = FindZoneContaining(agent.WarpTo);
 		var transform = mScene.GetLocalTransform(entity);
 		transform.Position = agent.WarpTo;
@@ -230,7 +230,7 @@ class NavigationSceneSystem : SceneSystem
 		if (zone.Crowd == null)
 			return;
 		agent.AgentId = AddToCrowd(zone, agent, agent.WarpTo);
-		if (agent.AgentId >= 0)
+		if (agent.AgentId.IsValid)
 		{
 			// Where the crowd placed it: the navmesh under the point, not the point itself.
 			transform.Position = TransformPoint(zone.Crowd.AgentPosition(agent.AgentId), zone.World);
@@ -248,7 +248,7 @@ class NavigationSceneSystem : SceneSystem
 
 	private void ReadBack(NavAgentComponent* agent, EntityHandle entity)
 	{
-		if ((agent.ZoneIndex < 0) || (agent.AgentId < 0))
+		if ((agent.ZoneIndex < 0) || !agent.AgentId.IsValid)
 			return;
 
 		let zone = mZones[agent.ZoneIndex];
@@ -351,7 +351,7 @@ class NavigationSceneSystem : SceneSystem
 		agent.Registered = true;
 		let worldPosition = mScene.GetWorldPosition(entity);
 		agent.ZoneIndex = FindZoneContaining(worldPosition);
-		agent.AgentId = -1;
+		agent.AgentId = .Invalid;
 		if (agent.ZoneIndex < 0)
 		{
 			// Said, not silent: an agent that never moves is otherwise a mystery.
@@ -362,7 +362,7 @@ class NavigationSceneSystem : SceneSystem
 
 		let zone = mZones[agent.ZoneIndex];
 		agent.AgentId = AddToCrowd(zone, agent, worldPosition);
-		if (agent.AgentId < 0)
+		if (!agent.AgentId.IsValid)
 		{
 			GlobalLog(.Warning, "Navigation: agent '{}' at ({}, {}, {}): the zone's crowd is full; it will not move",
 				mScene.GetEntityName(entity), worldPosition.X, worldPosition.Y, worldPosition.Z);
@@ -385,9 +385,9 @@ class NavigationSceneSystem : SceneSystem
 		zone.Query = new NavigationMeshQuery(product.Mesh);
 	}
 
-	/// An agent into a zone's crowd at `worldPosition` with its own steering profile: its
-	/// slot, or minus one.
-	private int32 AddToCrowd(NavigationRuntimeZone zone, NavAgentComponent* agent, Float3 worldPosition)
+	/// An agent into a zone's crowd at `worldPosition` with its own steering profile: its id,
+	/// invalid when the crowd took none.
+	private NavigationAgentId AddToCrowd(NavigationRuntimeZone zone, NavAgentComponent* agent, Float3 worldPosition)
 	{
 		var parameters = NavigationAgentParams();
 		parameters.Radius = agent.Radius;
@@ -438,7 +438,7 @@ class NavigationSceneSystem : SceneSystem
 				{
 					if (agent.ZoneIndex != zoneIndex)
 						return;
-					agent.AgentId = usable ? AddToCrowd(runtime, agent, mScene.GetWorldPosition(entity)) : -1;
+					agent.AgentId = usable ? AddToCrowd(runtime, agent, mScene.GetWorldPosition(entity)) : .Invalid;
 					// On its way again.
 					agent.TargetDirty = agent.HasTarget && !agent.Finished;
 					// Or moving as it was.

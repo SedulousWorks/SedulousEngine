@@ -133,7 +133,7 @@ class NavigationQueryTests
 		// And so is a crowd.
 		let crowd = scope NavigationCrowd(mesh, 4, 0.6f);
 		Test.Assert(!crowd.IsValid);
-		Test.Assert(crowd.AddAgent(.(0, 0, 0), .()) == -1);
-		Test.Assert(!crowd.IsAgentValid(0));
+		Test.Assert(!crowd.AddAgent(.(0, 0, 0), .()).IsValid);
+		Test.Assert(!crowd.IsAgentValid(.Invalid));
 	}
 }

@@ -108,7 +108,7 @@ static class NavigationDebugDraw
 				if (agent.HasTarget)
 					draw.DrawLine(position, agent.Target, cPathColor);
 
-				if (agent.AgentId < 0)
+				if (!agent.AgentId.IsValid)
 					return;
 
 				// The introspection overlay: the crowd's state, the request's stage and the

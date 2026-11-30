@@ -26,8 +26,8 @@ class NavigationCrowdTests
 		let parameters = NavigationAgentParams();
 		let a = crowd.AddAgent(.(-5, 0, 0), parameters);
 		let b = crowd.AddAgent(.(5, 0, 0), parameters);
-		Test.Assert(a >= 0);
-		Test.Assert(b >= 0);
+		Test.Assert(a.IsValid);
+		Test.Assert(b.IsValid);
 		Test.Assert(crowd.IsAgentValid(a));
 		Test.Assert(crowd.IsAgentValid(b));
 
@@ -66,7 +66,7 @@ class NavigationCrowdTests
 		let crowd = scope NavigationCrowd(mesh, 4, 0.6f);
 
 		let agent = crowd.AddAgent(.(-5, 0, 0), .());
-		Test.Assert(agent >= 0);
+		Test.Assert(agent.IsValid);
 
 		let idle = crowd.AgentState(agent);
 		Test.Assert(idle.Valid);
@@ -111,7 +111,7 @@ class NavigationCrowdTests
 
 		var parameters = NavigationAgentParams();
 		let agent = crowd.AddAgent(.(-8, 0, 0), parameters);
-		Test.Assert(agent >= 0);
+		Test.Assert(agent.IsValid);
 		Test.Assert(crowd.SetTarget(agent, .(8, 0, 0)));
 
 		for (int step < 60)
@@ -127,9 +127,42 @@ class NavigationCrowdTests
 
 		Test.Assert(slowAdvance < (fastPosition - (-8.0f)) * 0.5f, "it slowed down");
 
-		// A stale id is a no-op rather than a crash.
-		crowd.SetAgentParams(999, parameters);
-		crowd.ClearTarget(999);
-		crowd.RemoveAgent(999);
+		// An id of this crowd's for a slot it never used is a no-op rather than a crash.
+		let never = NavigationAgentId(999, agent.Generation);
+		crowd.SetAgentParams(never, parameters);
+		crowd.ClearTarget(never);
+		crowd.RemoveAgent(never);
+		Test.Assert(crowd.IsAgentValid(agent));
+	}
+
+	/// The backend gives a removed agent's slot to the next one added: an id kept past the remove
+	/// steers, reads and removes nothing, and the agent in the slot now is left alone.
+	[Test]
+	public static void ARemovedAgentsIdStaysStaleWhenTheCrowdReusesItsSlot()
+	{
+		let blob = scope List<uint8>();
+		Test.Assert(BakeGround(blob, 10.0f) case .Ok);
+		let mesh = scope NavigationMesh();
+		Test.Assert(mesh.Load(blob) case .Ok);
+		let crowd = scope NavigationCrowd(mesh, 4, 0.6f);
+		Test.Assert(crowd.IsValid);
+
+		let parameters = NavigationAgentParams();
+		let first = crowd.AddAgent(.(-5, 0, 0), parameters);
+		Test.Assert(first.IsValid);
+		crowd.RemoveAgent(first);
+		Test.Assert(!crowd.IsAgentValid(first));
+
+		let second = crowd.AddAgent(.(5, 0, 0), parameters);
+		Test.Assert(second.IsValid);
+		Test.Assert(second != first);
+		Test.Assert(!crowd.IsAgentValid(first));
+		Test.Assert(!crowd.SetTarget(first, .(0, 0, 5)), "stale: refused");
+		Test.Assert(!crowd.SetVelocity(first, .(1, 0, 0)));
+		Test.Assert(crowd.AgentPosition(first) == Float3(0, 0, 0));
+		Test.Assert(!crowd.AgentState(first).Valid);
+		crowd.RemoveAgent(first); // stale: leaves the new agent in the crowd
+		Test.Assert(crowd.IsAgentValid(second));
+		Test.Assert(Math.Abs(crowd.AgentPosition(second).X - 5.0f) < 0.25f);
 	}
 }

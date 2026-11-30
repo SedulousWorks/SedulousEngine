@@ -1,4 +1,5 @@
 using System.Collections;
+using Sedulous.Navigation;
 using Sedulous.Scene;
 
 namespace Sedulous.Engine.Navigation;
@@ -11,7 +12,7 @@ class NavAgentComponentManager : SerializableComponentManager<NavAgentComponent>
 	public struct ReleasedAgent
 	{
 		public int32 ZoneIndex;
-		public int32 AgentId;
+		public NavigationAgentId AgentId;
 	}
 
 	/// Null once torn down: the base's destructor sweeps the components through
@@ -32,7 +33,7 @@ class NavAgentComponentManager : SerializableComponentManager<NavAgentComponent>
 
 	protected override void OnComponentDestroyed(NavAgentComponent* component, EntityHandle entity)
 	{
-		if ((mReleased != null) && (component.AgentId >= 0))
+		if ((mReleased != null) && component.AgentId.IsValid)
 			mReleased.Add(.() { ZoneIndex = component.ZoneIndex, AgentId = component.AgentId });
 	}
 }

@@ -53,9 +53,9 @@ struct NavAgentComponent : ISerializable
 
 	// ---- runtime ----
 
-	/// The crowd's handle within the zone, minus one when unregistered.
+	/// The agent in its zone's crowd; invalid when unregistered.
 	[Hidden]
-	public int32 AgentId = -1;
+	public NavigationAgentId AgentId = .Invalid;
 	/// Tried for a crowd: at the start, or on the first update after it was added.
 	[Hidden]
 	public bool Registered = false;

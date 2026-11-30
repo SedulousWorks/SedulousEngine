@@ -109,7 +109,7 @@ class NavigationBakeTests
 		let crowd = scope NavigationCrowd(mesh, 4, 0.6f);
 		Test.Assert(crowd.IsValid);
 		let agent = crowd.AddAgent(.(-27, 0, -27), .());
-		Test.Assert(agent >= 0);
+		Test.Assert(agent.IsValid);
 		Test.Assert(crowd.SetTarget(agent, .(27, 0, 27)));
 		for (int step < 150)
 			crowd.Update(1.0f / 30.0f);
