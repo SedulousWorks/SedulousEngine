@@ -147,6 +147,40 @@ static class EngineSurfaceScriptTests
 		Test.Assert(vm.Call("text", "float exponent()", default, ref r) && (Math.Abs(r.AsFloat + 150.0f) < 1e-3f));
 	}
 
+	/// FormatDate shows a Unix time as the local date by a pattern; UnixNow is the wall clock.
+	[Test]
+	public static void FormatDateFillsAPatternWithTheLocalDateAndTimeUnixNowIsTheWallClock()
+	{
+		let moment = 1795467854.0; // 2026-11-24, in every zone within a day of it
+		let civil = CivilTimeOf((int64)moment + GetLocalTimeOffset((int64)moment));
+		let expected = scope String()..AppendF("{}-{:D2}-{:D2} {:D2}:{:D2}:{:D2} at", civil.Year, civil.Month, civil.Day,
+			civil.Hour, civil.Minute, civil.Second);
+		Test.Assert(FormatDate(moment, "YYYY-MM-DD hh:mm:ss at") == expected, scope $"{FormatDate(moment, "YYYY-MM-DD hh:mm:ss at")}");
+		Test.Assert(FormatDate(moment, "no tokens") == "no tokens");
+		// Early January, its month and day one digit: padded.
+		let january = 1767600000.0;
+		let early = CivilTimeOf((int64)january + GetLocalTimeOffset((int64)january));
+		let padded = scope String()..AppendF("{}-{:D2}-{:D2}", early.Year, early.Month, early.Day);
+		Test.Assert(FormatDate(january, "YYYY-MM-DD") == padded);
+		Test.Assert(early.Month < 10, "a one digit month");
+
+		let s = scope ScriptSurface();
+		EngineScriptSurface.Populate(s);
+		let vm = scope AngelScriptRuntime();
+		vm.Bind(s);
+		let ok = vm.Compile("date", "date.as", """
+			string year() { return FormatDate(1795467854.0, "YYYY"); }
+			double now() { return UnixNow(); }
+			""");
+		for (let p in vm.Problems)
+			Console.WriteLine("  {}", p);
+		Test.Assert(ok, "compiled against the engine surface");
+		var r = ScriptValue.Nil;
+		Test.Assert(vm.Call("date", "string year()", default, ref r));
+		Test.Assert(r.AsString == scope String()..AppendF("{}", civil.Year));
+		Test.Assert(vm.Call("date", "double now()", default, ref r) && (r.AsFloat > 1.7e9));
+	}
+
 	[Test]
 	public static void AScriptDrivesAScene()
 	{

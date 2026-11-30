@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Scripts: `UnixNow()` (the wall clock in Unix seconds) and `FormatDate(seconds, pattern)` (a local
+  date and time by `YYYY`, `MM`, `DD`, `hh`, `mm`, `ss`), globals beside `Print`.
 - MCP: `sequence_edit`'s `key` sets a key's interpolation and tangent mode by name (Flat for an
   ease in and out), and `sequence_read` shows them on each key.
 - Scripts: `ParseFloat(text)` reads a decimal from a string; text that is not one gives 0, or

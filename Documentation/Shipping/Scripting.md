@@ -99,6 +99,10 @@ A number carried as text (a sequence event's value, a line of a data file) is re
 same in every locale. Text that is not one gives 0, or `otherwise` with `ParseFloat(text,
 otherwise)`, so a script can tell a bad value apart.
 
+`UnixNow()` is the wall clock in Unix seconds, and `FormatDate(seconds, pattern)` shows such a time
+as the local date and time, filling `YYYY`, `MM`, `DD`, `hh`, `mm` and `ss` in the pattern
+(`FormatDate(saved, "YYYY-MM-DD hh:mm")`): what a Load menu shows for when each slot was saved.
+
 ## Sequences: cutscenes on a timeline
 
 A sequence asset is a timeline that drives several entities at once: tracks of keys on any
