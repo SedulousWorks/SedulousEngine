@@ -70,5 +70,22 @@ class FrameBytesTests
 		Test.Assert(Counter("mesh.offsets bytes") == (double)sizeof(MeshDrawOffsets));
 		Test.Assert(Counter("mesh.bones bytes") == 0.0);
 		Test.Assert(Counter("mesh.views bytes") > 0.0, "the view's block");
+
+		// The instance upload is named, its copy inside it, so a measurement can weigh it.
+		int32 Depth(StringView name)
+		{
+			for (let thread in frame.Threads)
+			{
+				for (let scopeEvent in thread.Scopes)
+				{
+					if (profiler.NameOf(scopeEvent.Name) == name)
+						return (int32)scopeEvent.Depth;
+				}
+			}
+			return -1;
+		}
+		let outer = Depth("mesh.instances");
+		Test.Assert(outer >= 0);
+		Test.Assert(Depth("mesh.instances.upload") == outer + 1);
 	}
 }

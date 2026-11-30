@@ -750,24 +750,28 @@ class MeshRenderer : Renderer
 	/// The frame's items into the instance table, each given its slot, then the copy into it.
 	private void UploadInstances(Span<ExtractedScene> scenes, ICommandEncoder encoder)
 	{
-		mInstanceTable.BeginFrame(mFrameIndex);
-		for (let scene in scenes)
+		using (ProfileScope("mesh.instances"))
 		{
-			if (scene == null)
-				continue;
-			for (let data in scene.Items)
+			mInstanceTable.BeginFrame(mFrameIndex);
+			for (let scene in scenes)
 			{
-				if ((data == null) || (data.RendererId != RendererId))
+				if (scene == null)
 					continue;
-				let md = (MeshRenderData)data;
-				if (md.MultiMesh)
-					continue; // a set keeps its own instances
-				md.InstanceSlot = mInstanceTable.Write(md.Scene, md.EntityId, md.World, md.Color);
+				for (let data in scene.Items)
+				{
+					if ((data == null) || (data.RendererId != RendererId))
+						continue;
+					let md = (MeshRenderData)data;
+					if (md.MultiMesh)
+						continue; // a set keeps its own instances
+					md.InstanceSlot = mInstanceTable.Write(md.Scene, md.EntityId, md.World, md.Color);
+				}
 			}
+			mInstanceTable.EndScenes();
+			using (ProfileScope("mesh.instances.upload"))
+				mInstanceTable.Upload(encoder);
+			EnsureInstanceBindGroup();
 		}
-		mInstanceTable.EndScenes();
-		mInstanceTable.Upload(encoder);
-		EnsureInstanceBindGroup();
 	}
 
 	/// Set one of the instanced draws over the instance table, made again when the table is.
