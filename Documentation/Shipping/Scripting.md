@@ -89,7 +89,7 @@ each has the ones its scope needs:
 Engine verbs live on facades, in script shape: `scene.Physics.RayCast(...)`,
 `scene.Audio.Play(...)`, `scene.Render`, `scene.Animation`, `scene.Particles`,
 `scene.Splines`, `scene.Prefabs.Spawn(...)`, `scene.Sequences.Play(...)`, `scene.Debug`; the services `Audio`, `Input`,
-`Saves`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
+`Saves`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`, `Display`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
 free functions. `script_api` lists exactly what each one binds.
 
 ## Numbers from text
@@ -475,6 +475,21 @@ RenderQuality.Set("Low"); // false for a label the game does not offer
   the export preset's level and the project's. A level the project no longer lists is ignored
   then. A game does not need to save it.
 - In the editor's Game tab, `Set` picks the level in the tab's quality dropdown, for the session.
+
+## Frame rate
+
+The `Display` service is an options menu's frame rate setting: the present modes the window takes,
+by name (`vsync`, which waits for the display, then `mailbox` and `immediate`, which do not; with
+`immediate` the picture may tear), the one it presents in, and a switch:
+
+```
+array<string> modes;
+Display.PresentModes(modes);
+string current = Display.PresentMode();
+Display.SetPresentMode("mailbox"); // false for a mode not offered, or one the window refused
+```
+
+A run that offers none lists none, reads an empty name and refuses a set.
 
 ## Editor properties
 

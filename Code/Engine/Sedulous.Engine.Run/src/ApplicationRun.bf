@@ -75,6 +75,8 @@ class ApplicationRun : RunBase, IRunInput
 	private HttpFacade mHttpFacade = new .() ~ delete _;
 	/// OWNED: `RenderQuality` to this run's scripts: the levels the host offers.
 	private RenderQualityFacade mQualityFacade = new .() ~ delete _;
+	/// OWNED: `Display` to this run's scripts: the present modes the host offers.
+	private DisplayFacade mDisplayFacade = new .() ~ delete _;
 
 	/// OWNED: this run's action state, so one instance's input never reaches another's.
 	private ActionRuntime mInputRuntime = new .() ~ delete _;
@@ -178,6 +180,7 @@ class ApplicationRun : RunBase, IRunInput
 		Register<BehaviorRunHost>(mRunHost);
 		Register<HttpFacade>(mHttpFacade);
 		Register<RenderQualityFacade>(mQualityFacade);
+		Register<DisplayFacade>(mDisplayFacade);
 		// Then the services contributed from outside (a plugin's per-run state).
 		RunServiceContributions.Global.Attach(this);
 	}
@@ -199,6 +202,8 @@ class ApplicationRun : RunBase, IRunInput
 	public HttpFacade Http => mHttpFacade;
 	/// The quality levels this run offers its scripts; the host fills it.
 	public RenderQualityFacade Quality => mQualityFacade;
+	/// How the window presents, to scripts; the host offers the modes and decides what a choice does.
+	public DisplayFacade Display => mDisplayFacade;
 
 	public ~this()
 	{

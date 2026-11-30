@@ -52,8 +52,9 @@ static class EngineScriptSurfaceTests
 		// `Sequences` (SequencesFacade), the SequencePlay it returns, and the SequenceNotice the
 		// run's bus carries ([ScriptPayload]). 168 = + SequenceComponent, which plays one from an
 		// entity. 170 = + the stores a script holds: `Save` becomes `Saves` (SavesFacade), with the
-		// SaveStore it hands out and the SlotWrites a slot opens with.
-		Test.Assert(EngineScriptSurface.TypeCount == 170, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// SaveStore it hands out and the SlotWrites a slot opens with. 171 = + `Display`
+		// (DisplayFacade), the present modes a run offers.
+		Test.Assert(EngineScriptSurface.TypeCount == 171, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -116,6 +117,8 @@ static class EngineScriptSurfaceTests
 		let store = s.Find("Sedulous.Engine.Run.SaveStore");
 		Test.Assert((store != null) && (store.Kind == .Struct), "what Saves hands out");
 		Test.Assert(s.Find("Sedulous.Engine.Run.SlotWrites") != null);
+		let display = s.Find("Sedulous.Engine.Run.DisplayFacade");
+		Test.Assert((display != null) && (display.Role == .Service) && (display.DisplayName == "Display"));
 		Test.Assert(s.Find("Sedulous.Engine.UI.Script.UiScript") == null, "the old UI's Ui is gone");
 		let gui = s.Find("Sedulous.GUI.GuiFacade");
 		Test.Assert((gui != null) && (gui.Role == .Service) && (gui.DisplayName == "Gui"));
