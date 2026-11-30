@@ -28,6 +28,17 @@ extension DefaultApplication
 	/// By scope or pass name, the milliseconds summed over the frames measured.
 	private Dictionary<uint32, double> mMeasureCpuMs = new .() ~ delete _;
 	private Dictionary<uint32, double> mMeasureGpuMs = new .() ~ delete _;
+	/// What the GPU counted per pass (where the device counts pipeline statistics), summed.
+	private struct MeasuredPassCounts
+	{
+		public double Primitives;
+		public double Vertices;
+		public double Fragments;
+		public uint64 Frames;
+	}
+	private Dictionary<uint32, MeasuredPassCounts> mMeasurePassCounts = new .() ~ delete _;
+	/// The profiler's counters, summed.
+	private Dictionary<uint32, double> mMeasureCounters = new .() ~ delete _;
 
 	/// Takes `--measure <frames>` and `--measure-out <file>` from the command line.
 	public void SetMeasureArguments(Span<String> args)
@@ -92,12 +103,23 @@ extension DefaultApplication
 				for (let pass in frame.Gpu)
 				{
 					AddMeasuredMs(mMeasureGpuMs, pass.Name, ProfileClock.ToMilliseconds(pass.EndTick - pass.BeginTick));
+					if (pass.HasCounts)
+					{
+						if (mMeasurePassCounts.TryAdd(pass.Name, ?, let counts))
+							*counts = .();
+						counts.Primitives += (double)pass.Counts.InputPrimitives;
+						counts.Vertices += (double)pass.Counts.VertexInvocations;
+						counts.Fragments += (double)pass.Counts.FragmentInvocations;
+						counts.Frames++;
+					}
 					begin = Math.Min(begin, pass.BeginTick);
 					end = Math.Max(end, pass.EndTick);
 				}
 				mMeasureGpuFrameMs += ProfileClock.ToMilliseconds(end - begin);
 				mMeasureGpuFrames++;
 			}
+			for (let counter in frame.Counters)
+				AddMeasuredMs(mMeasureCounters, counter.Counter, counter.Value);
 		}
 		if (mMeasured >= mMeasureFrames)
 		{
@@ -133,6 +155,35 @@ extension DefaultApplication
 		AppendMeasuredSums(outText, profiler, mMeasureCpuMs, mMeasured);
 		outText.Append("gpu passes, per frame:\n");
 		AppendMeasuredSums(outText, profiler, mMeasureGpuMs, mMeasured);
+
+		if (!mMeasurePassCounts.IsEmpty)
+		{
+			outText.Append("gpu pass counts, per frame (pipeline statistics):\n");
+			let passes = scope List<(StringView name, MeasuredPassCounts counts)>();
+			for (let (name, counts) in mMeasurePassCounts)
+				passes.Add((profiler.NameOf(name), counts));
+			passes.Sort(scope (a, b) => a.name.CompareTo(b.name));
+			for (let pass in passes)
+			{
+				let frames = (double)pass.counts.Frames;
+				outText.AppendF("  {}: {} primitives, {} vertex invocations, {} fragment invocations\n", pass.name,
+					Math.Round(pass.counts.Primitives / frames), Math.Round(pass.counts.Vertices / frames),
+					Math.Round(pass.counts.Fragments / frames));
+			}
+		}
+		if (!mMeasureCounters.IsEmpty)
+		{
+			// The engine's counters (the device's draws and binds, memory, the renderer's bytes), by
+			// name, so two reports read line against line.
+			outText.Append("counters, per frame:\n");
+			let infos = profiler.Counters;
+			let rows = scope List<(StringView name, double value)>();
+			for (let (counter, sum) in mMeasureCounters)
+				rows.Add(((counter < (uint32)infos.Length) ? (StringView)infos[(int)counter].Name : "?", sum / (double)mMeasured));
+			rows.Sort(scope (a, b) => a.name.CompareTo(b.name));
+			for (let row in rows)
+				outText.AppendF("  {}: {}\n", row.name, Micro(row.value));
+		}
 	}
 
 	private static void AppendMeasuredSums(String outText, Profiler profiler, Dictionary<uint32, double> sums,
