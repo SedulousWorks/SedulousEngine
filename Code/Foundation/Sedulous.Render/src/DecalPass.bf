@@ -44,9 +44,15 @@ class DecalPass
 	private BindGroupLayoutHandle mUboLayout = .Invalid;
 	private BindGroupLayoutHandle mTexLayout = .Invalid;
 	private PipelineLayoutHandle mPipelineLayout = .Invalid;
-	private RenderPipelineHandle mPipeline = .Invalid;
-	/// What the scene pass's sample count was when the cached pipeline was built.
-	private uint32 mPipelineSampleCount = 1;
+	/// One pipeline per sample count: views of one frame can draw decals at different counts,
+	/// and each declared pass draws with the pipeline it was declared with.
+	private struct Pipeline
+	{
+		public uint32 Samples;
+		public RenderPipelineHandle Handle;
+	}
+	private List<Pipeline> mPipelines = new .() ~ delete _;
+	/// The shader version they were built at (hot reload).
 	private uint64 mPipelineShaderVersion = 0;
 
 	private SamplerHandle mDepthSampler = .Invalid;
@@ -132,9 +138,9 @@ class DecalPass
 		if ((!mDepthSampler.IsValid) || (!mTexSampler.IsValid))
 			return .Err;
 
-		// Single sampled to begin with, and rebuilt for multisampling when a view asks.
-		mPipeline = MakePipeline(1);
-		if (!mPipeline.IsValid)
+		// Single sampled up front; other counts as views ask.
+		mPipelineShaderVersion = mShaders.Version("decal");
+		if (!PipelineFor(1).IsValid)
 			return .Err;
 
 		return .Ok;
@@ -168,21 +174,9 @@ class DecalPass
 
 		let sampleCount = (samples == 0) ? (uint32)1 : samples;
 
-		// A shader reload or a change of sample count rebuilds the pipeline: the decals draw
-		// into the scene's own target, so the two must agree on how many samples it has.
-		let shaderVersion = mShaders.Version("decal");
-		if ((shaderVersion != mPipelineShaderVersion) || (sampleCount != mPipelineSampleCount))
-		{
-			// A rare rebuild: a command buffer in flight may still use the old pipeline, which
-			// the device keeps until it is done.
-			if (mPipeline.IsValid)
-				mDevice.DestroyRenderPipeline(ref mPipeline);
-			mPipeline = MakePipeline(sampleCount);
-			mPipelineShaderVersion = shaderVersion;
-			mPipelineSampleCount = sampleCount;
-		}
-
-		if (!mPipeline.IsValid)
+		// The decals draw into the scene's own target, so the pipeline matches its sample count.
+		let pipeline = PipelineFor(sampleCount);
+		if (!pipeline.IsValid)
 			return;
 
 		let invViewProj = Inverse(viewProj);
@@ -237,7 +231,7 @@ class DecalPass
 						if ((!depthBindGroup.IsValid) || (!uboBindGroup.IsValid))
 							return;
 
-						encoder.SetPipeline(mPipeline);
+						encoder.SetPipeline(pipeline);
 						encoder.SetBindGroup(0, depthBindGroup);
 
 						for (int i = first; i < first + count; i++)
@@ -268,6 +262,34 @@ class DecalPass
 		if (!(mDevice.CreateSampler(desc) case .Ok(let sampler)))
 			return .Invalid;
 		return sampler;
+	}
+
+	private RenderPipelineHandle PipelineFor(uint32 samples)
+	{
+		let shaderVersion = mShaders.Version("decal");
+		if (shaderVersion != mPipelineShaderVersion)
+		{
+			// A reload, which lands between frames: each count's pipeline is rebuilt as it is
+			// asked for. The device keeps the old ones while frames in flight use them.
+			DestroyPipelines();
+			mPipelineShaderVersion = shaderVersion;
+		}
+		for (let cached in mPipelines)
+		{
+			if (cached.Samples == samples)
+				return cached.Handle;
+		}
+		let made = MakePipeline(samples);
+		if (made.IsValid)
+			mPipelines.Add(.() { Samples = samples, Handle = made });
+		return made;
+	}
+
+	private void DestroyPipelines()
+	{
+		for (var cached in ref mPipelines)
+			mDevice.DestroyRenderPipeline(ref cached.Handle);
+		mPipelines.Clear();
 	}
 
 	private RenderPipelineHandle MakePipeline(uint32 samples)
@@ -399,8 +421,7 @@ class DecalPass
 			mDevice.DestroyBindGroup(ref mDepthBindGroup);
 		if (mUboBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mUboBindGroup);
-		if (mPipeline.IsValid)
-			mDevice.DestroyRenderPipeline(ref mPipeline);
+		DestroyPipelines();
 		if (mTexSampler.IsValid)
 			mDevice.DestroySampler(ref mTexSampler);
 		if (mDepthSampler.IsValid)

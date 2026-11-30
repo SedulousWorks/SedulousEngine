@@ -29,11 +29,19 @@ class SkyPass
 
 	private BindGroupLayoutHandle mLayout = .Invalid;
 	private PipelineLayoutHandle mPipelineLayout = .Invalid;
-	private RenderPipelineHandle mPipeline = .Invalid;
-	private TextureFormat mColorFormat = .Undefined;
-	private TextureFormat mDepthFormat = .Undefined;
-	/// The sample count the cached pipeline was built for.
-	private uint32 mPipelineSampleCount = 1;
+	/// One pipeline per target layout. Views of one frame can draw the sky into different layouts
+	/// (an MSAA viewport beside a Game tab without), and a pass declared earlier in the frame holds
+	/// its pipeline until the graph runs: replacing one per view would destroy a pipeline a
+	/// declared pass still draws with.
+	private struct Pipeline
+	{
+		public TextureFormat Color;
+		public TextureFormat Depth;
+		public uint32 Samples;
+		public RenderPipelineHandle Handle;
+	}
+	private List<Pipeline> mPipelines = new .() ~ delete _;
+	/// The shader version they were built at (hot reload).
 	private uint64 mPipelineShaderVersion = 0;
 
 	private SamplerHandle mSampler = .Invalid;
@@ -144,26 +152,29 @@ class SkyPass
 			});
 	}
 
-	/// Frees the pipelines that have waited out their frames. Once per frame.
 	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, TextureFormat depthFormat,
 		uint32 samples)
 	{
 		let sampleCount = Max(samples, (uint32)1);
 		let shaderVersion = mShaders.Version("sky");
 
-		if ((mPipeline.IsValid) && (mColorFormat == colorFormat) && (mDepthFormat == depthFormat)
-			&& (mPipelineSampleCount == sampleCount) && (mPipelineShaderVersion == shaderVersion))
-			return mPipeline;
+		if (shaderVersion != mPipelineShaderVersion)
+		{
+			// A reload, which lands between frames: every layout's pipeline is rebuilt as it is
+			// asked for. The device keeps the old ones while frames in flight use them.
+			DestroyPipelines();
+			mPipelineShaderVersion = shaderVersion;
+		}
+		for (let cached in mPipelines)
+		{
+			if ((cached.Color == colorFormat) && (cached.Depth == depthFormat) && (cached.Samples == sampleCount))
+				return cached.Handle;
+		}
 
 		let vertex = mShaders.GetVariant("sky", .Vertex, .None);
 		let fragment = mShaders.GetVariant("sky", .Fragment, .None);
 		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return .Invalid;
-
-		// A rebuild (a shader reload or a change of sample count): a command buffer in flight may
-		// still use the old pipeline, which the device keeps until it is done.
-		if (mPipeline.IsValid)
-			mDevice.DestroyRenderPipeline(ref mPipeline);
 
 		var targets = ColorTargetState[2](.(), .());
 		targets[0].Format = colorFormat;
@@ -195,12 +206,15 @@ class SkyPass
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
 			return .Invalid;
 
-		mPipeline = pipeline;
-		mColorFormat = colorFormat;
-		mDepthFormat = depthFormat;
-		mPipelineSampleCount = sampleCount;
-		mPipelineShaderVersion = shaderVersion;
-		return mPipeline;
+		mPipelines.Add(.() { Color = colorFormat, Depth = depthFormat, Samples = sampleCount, Handle = pipeline });
+		return pipeline;
+	}
+
+	private void DestroyPipelines()
+	{
+		for (var cached in ref mPipelines)
+			mDevice.DestroyRenderPipeline(ref cached.Handle);
+		mPipelines.Clear();
 	}
 
 	/// The environment's identity is the view AND the context's own id: the id catches an
@@ -270,8 +284,7 @@ class SkyPass
 				mDevice.DestroyBuffer(ref slot.Ubo);
 		}
 
-		if (mPipeline.IsValid)
-			mDevice.DestroyRenderPipeline(ref mPipeline);
+		DestroyPipelines();
 		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mSampler.IsValid)

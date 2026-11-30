@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.RHI;
 using Sedulous.RHI.Null;
 using Sedulous.Render;
+using Sedulous.RenderGraph;
 
 namespace Sedulous.Render.Tests;
 
@@ -144,5 +145,69 @@ class ReplaceInFlightTests
 		Test.Assert(device.Describe(device.TextureOf(shadows.PrepareFrame(0, 1))).Width == 768);
 		Test.Assert(shadows.PrepareAtlas(0) == smallerAtlas);
 		Test.Assert(shadows.AtlasGeneration == kept);
+	}
+
+	class StaleUses
+	{
+		public int Count;
+
+		public void Take(StringView line)
+		{
+			if (line.Contains("[RHI] stale"))
+				Count++;
+		}
+	}
+
+	/// Views of one frame drawing the sky at different sample counts each keep their pipeline. One
+	/// cached pipeline was rebuilt for each view whose layout differed, destroying the one a view
+	/// declared earlier in the frame still drew with when the graph ran (an editor viewport with
+	/// MSAA beside a Game tab without).
+	[Test]
+	public static void ViewsOfOneFrameDrawingTheSkyAtDifferentSampleCountsEachKeepTheirPipeline()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let device = fixture.Device;
+		let sky = scope SkyPass(device, fixture.Shaders, 2);
+		Test.Assert(sky.Initialize() case .Ok);
+		var envView = MakeView(device, var envTexture);
+		defer { device.DestroyTextureView(ref envView); device.DestroyTexture(ref envTexture); }
+		var pool = device.CreateCommandPool(.Graphics).Value;
+		defer device.DestroyCommandPool(ref pool);
+		var encoder = pool.CreateEncoder().Value;
+		defer pool.DestroyEncoder(ref encoder);
+
+		let graph = scope RenderGraph(device);
+		graph.SetOutputSize(64, 64);
+		let stale = scope StaleUses();
+		RhiLog.SetSink(scope => stale.Take);
+		defer RhiLog.SetSink(null);
+		let bindsBefore = device.Counters().PipelineBinds;
+		uint32[2] counts = .(4, 1);
+		for (uint32 frame < 3)
+		{
+			graph.BeginFrame((int32)(frame % 2));
+			let env = graph.ImportTarget("env", envTexture, envView);
+			for (uint32 view < 2)
+			{
+				var color = RGTextureDesc(.RGBA16Float, 64, 64);
+				color.SampleCount = counts[view];
+				var velocity = RGTextureDesc(RenderFormats.GVelocity, 64, 64);
+				velocity.SampleCount = counts[view];
+				var depth = RGTextureDesc(.Depth32Float, 64, 64);
+				depth.SampleCount = counts[view];
+				sky.DeclareSky(graph, graph.CreateTransient("hdr", color),
+					graph.CreateTransient("velocity", velocity), graph.CreateTransient("depth", depth),
+					env, envView, .RGBA16Float, .Depth32Float, .Identity(), .Identity(), .(0, 0),
+					.(0, 0), .(0, 0, 0), 1.0f, .(0, 1, 0), 0.5f, .(1, 1, 1), 1.0f, 0, 0, 64, 64,
+					frame % 2, view, 1, counts[view]);
+			}
+			Test.Assert(graph.Execute(encoder) case .Ok);
+			graph.EndFrame();
+			graph.Reset();
+		}
+		Test.Assert(device.Counters().PipelineBinds - bindsBefore == 6, "each view's sky drew, every frame");
+		Test.Assert(stale.Count == 0, scope $"{stale.Count} stale uses");
 	}
 }

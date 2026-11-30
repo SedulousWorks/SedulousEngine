@@ -286,6 +286,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Rendering: an editor viewport with MSAA beside a Game tab without it (or any two views of one
+  frame at different sample counts) drew the sky, decals and MSAA resolve of the first view with
+  the wrong pipeline.
 - MCP: reloading a project's plugins from a tool call (or reopening the open project) keeps its
   plugins' MCP tools; they were gone until the project was opened again.
 - GUI: a dialog or popup opened from markup appears at its own size and place at once, rather

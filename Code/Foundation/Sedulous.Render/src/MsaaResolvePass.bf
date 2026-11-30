@@ -22,8 +22,15 @@ class MsaaResolvePass
 
 	private BindGroupLayoutHandle mLayout = .Invalid;
 	private PipelineLayoutHandle mPipelineLayout = .Invalid;
-	private RenderPipelineHandle mPipeline = .Invalid;
-	private TextureFormat mPipelineDepthFormat = .Undefined;
+	/// One pipeline per depth format: each declared pass resolves with the pipeline it was
+	/// declared with, whatever views later in the frame ask for.
+	private struct Pipeline
+	{
+		public TextureFormat Depth;
+		public RenderPipelineHandle Handle;
+	}
+	private List<Pipeline> mPipelines = new .() ~ delete _;
+	/// The shader version they were built at (hot reload).
 	private uint64 mPipelineShaderVersion = 0;
 
 	/// Keyed by the depth view, rebuilt when ANY of the five inputs is a different view or
@@ -91,19 +98,8 @@ class MsaaResolvePass
 		if ((width == 0) || (height == 0))
 			return outputs;
 
-		let shaderVersion = mShaders.Version("msaa_resolve");
-		if ((!mPipeline.IsValid) || (shaderVersion != mPipelineShaderVersion)
-			|| (depthFormat != mPipelineDepthFormat))
-		{
-			if (mPipeline.IsValid)
-				mDevice.DestroyRenderPipeline(ref mPipeline);
-
-			mPipeline = MakePipeline(depthFormat);
-			mPipelineShaderVersion = shaderVersion;
-			mPipelineDepthFormat = depthFormat;
-		}
-
-		if (!mPipeline.IsValid)
+		let pipeline = PipelineFor(depthFormat);
+		if (!pipeline.IsValid)
 			return outputs;
 
 		outputs.Normal = graph.CreateTransient("msaa.resolvedNormal",
@@ -148,13 +144,41 @@ class MsaaResolvePass
 						if (!bindGroup.IsValid)
 							return;
 
-						encoder.SetPipeline(mPipeline);
+						encoder.SetPipeline(pipeline);
 						encoder.SetBindGroup(0, bindGroup);
 						encoder.Draw(3, 1, 0, 0);
 					});
 			});
 
 		return outputs;
+	}
+
+	private RenderPipelineHandle PipelineFor(TextureFormat depthFormat)
+	{
+		let shaderVersion = mShaders.Version("msaa_resolve");
+		if (shaderVersion != mPipelineShaderVersion)
+		{
+			// A reload, which lands between frames: each format's pipeline is rebuilt as it is
+			// asked for. The device keeps the old ones while frames in flight use them.
+			DestroyPipelines();
+			mPipelineShaderVersion = shaderVersion;
+		}
+		for (let cached in mPipelines)
+		{
+			if (cached.Depth == depthFormat)
+				return cached.Handle;
+		}
+		let made = MakePipeline(depthFormat);
+		if (made.IsValid)
+			mPipelines.Add(.() { Depth = depthFormat, Handle = made });
+		return made;
+	}
+
+	private void DestroyPipelines()
+	{
+		for (var cached in ref mPipelines)
+			mDevice.DestroyRenderPipeline(ref cached.Handle);
+		mPipelines.Clear();
 	}
 
 	private RenderPipelineHandle MakePipeline(TextureFormat depthFormat)
@@ -237,8 +261,7 @@ class MsaaResolvePass
 
 		mBindGroups.Release(scope (bindGroup) => { var group = bindGroup; mDevice.DestroyBindGroup(ref group); });
 
-		if (mPipeline.IsValid)
-			mDevice.DestroyRenderPipeline(ref mPipeline);
+		DestroyPipelines();
 		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mLayout.IsValid)
