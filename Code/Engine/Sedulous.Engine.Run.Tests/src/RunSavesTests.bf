@@ -221,6 +221,10 @@ class RunSavesTests
 		Test.Assert(opened.IsSet, "an empty slot in its place");
 		let aside = scope String(bad)..Append(".unreadable");
 		Test.Assert(FileExists(aside));
+		Test.Assert(saves.HasSlot("bad"), "its empty file written at once, as a new slot's is");
+		ClearAndDeleteItems!(listed);
+		saves.Slots(listed);
+		Test.Assert(listed.Count == 2);
 		DeleteFile(aside);
 	}
 
@@ -234,13 +238,52 @@ class RunSavesTests
 		saves.Open(folder);
 		let slot = saves.OpenSlot("one", .AtSavePoints);
 		SetInt(saves, slot, "x", 1);
+		Test.Assert(saves.SlotTime("one") == 0, "made, never saved");
 		Test.Assert(saves.Flush(slot), "a save point");
+		Test.Assert(saves.SlotTime("one") == 800);
 		SetInt(saves, slot, "x", 2);
 		Test.Assert(saves.Flush(), "a general flush (the run stopping, the background) leaves it");
 		saves.CloseSlot(); // and so does closing it
 
 		let read = saves.ReadSlot("one");
 		Test.Assert(GetInt(saves, read, "x") == 1);
+	}
+
+	[Test]
+	public static void TheFilesNamesAreSpelledInOnePlaceASlotsFolded()
+	{
+		Test.Assert(RunSaves.GlobalFile("Game.saves", .. scope String()) == PathJoin("Game.saves", "global.save.xml", .. scope String()));
+		Test.Assert(RunSaves.SlotFile("Game.saves", "Slot1", .. scope String()) == PathJoin("Game.saves", "slot-slot1.save.xml", .. scope String()));
+	}
+
+	[Test]
+	public static void ASlotsTimeReadOnceForAMenuStaysRightThroughThisRunsWrites()
+	{
+		let folder = FreshFolder("times", .. scope .());
+		let saves = scope RunSaves();
+		saves.SetClock(=> TestClock);
+		saves.Open(folder);
+		sNow = 100;
+		SetInt(saves, saves.OpenSlot("a"), "x", 1);
+		saves.CloseSlot();
+		Test.Assert(saves.SlotTime("a") == 100);
+		let names = scope List<String>();
+		defer { ClearAndDeleteItems!(names); }
+		saves.Slots(names);
+		Test.Assert(names.Count == 1);
+		sNow = 200;
+		SetInt(saves, saves.OpenSlot("a"), "x", 2); // written again through the open slot
+		Test.Assert(saves.Flush());
+		Test.Assert(saves.SlotTime("a") == 200);
+		saves.CloseSlot();
+		Test.Assert(saves.SlotTime("a") == 200);
+		Test.Assert(saves.CopySlot("a", "b"));
+		Test.Assert(saves.SlotTime("b") == 200, "the copy keeps the source's");
+		Test.Assert(saves.DeleteSlot("a"));
+		Test.Assert(saves.SlotTime("a") == 0);
+		ClearAndDeleteItems!(names);
+		saves.Slots(names);
+		Test.Assert(names.Count == 1);
 	}
 
 	[Test]

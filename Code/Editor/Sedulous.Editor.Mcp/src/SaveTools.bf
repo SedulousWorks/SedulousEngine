@@ -66,7 +66,7 @@ static class SaveTools
 		saves.Open(folder); // reads only: nothing is written unless flushed
 		outResult.Set("folder", JsonValue.MakeString(folder));
 		let global = JsonValue.MakeObject();
-		global.Set("exists", JsonValue.MakeBool(FileExists(PathJoin(folder, "global.save.xml", .. scope String()))));
+		global.Set("exists", JsonValue.MakeBool(FileExists(RunSaves.GlobalFile(folder, .. scope String()))));
 		global.Set("savedAt", JsonValue.MakeNumber((double)saves.Global.SavedAt));
 		outResult.Set("global", global);
 		let names = scope List<String>();
@@ -213,7 +213,7 @@ static class SaveTools
 		let slot = arguments.Get("slot");
 		if ((slot == null) || slot.IsNull || (slot.IsString && slot.AsString().IsEmpty))
 		{
-			PathJoin(folder, "global.save.xml", outFile);
+			RunSaves.GlobalFile(folder, outFile);
 			return true;
 		}
 		let name = slot.AsString();
@@ -222,8 +222,7 @@ static class SaveTools
 			outError.AppendF("`slot` '{}' is not a slot name (1 to 32 letters, digits, '-' and '_')", name);
 			return false;
 		}
-		let folded = RunSaves.FoldSlotName(name, .. scope String());
-		PathJoin(folder, scope String()..AppendF("slot-{}.save.xml", folded), outFile);
+		RunSaves.SlotFile(folder, name, outFile);
 		return true;
 	}
 

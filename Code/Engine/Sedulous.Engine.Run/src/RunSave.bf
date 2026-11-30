@@ -221,6 +221,10 @@ class RunSaves
 	private String mSlotName = new .() ~ delete _;
 	private SlotWrites mSlotWrites = .AsItPlays;
 	private List<SlotRead> mReads = new .() ~ DeleteContainerAndItems!(_);
+	/// Each slot's saved time as last read or written by this run, so a menu's Slots, SlotTime and
+	/// ReadSlot read each file once. Kept by every write this run makes to the slot; a file changed
+	/// from outside the run (none while it plays) is read again once forgotten.
+	private Dictionary<String, int64> mTimes = new .() ~ DeleteDictionaryAndKeys!(_);
 	private uint64 mNextSerial = 1;
 	private Clock mClock = null;
 	/// The saves' place in the process's weak table, which the SaveStores scripts hold name.
@@ -248,6 +252,7 @@ class RunSaves
 		DeleteAndNullify!(mSlot);
 		mSlotName.Clear();
 		ClearAndDeleteItems!(mReads);
+		ForgetAllTimes();
 		mFolder.Set(folder);
 		mGlobal.Open(mFolder.IsEmpty ? StringView() : GlobalPath(.. scope String()));
 		mGlobal.Serial = mNextSerial++; // a handle to the store before reaches nothing
@@ -275,18 +280,20 @@ class RunSaves
 			return .(mSlot.Serial);
 		}
 		let path = SlotPath(folded, .. scope String());
-		let made = !FileExists(path);
 		let file = new SaveFile();
 		if (!file.Open(path))
 		{
 			delete file;
 			return .(); // the warning named the file; the open slot stays as it was
 		}
-		if (made && !file.WriteAsIs())
+		// A new slot, or one whose unreadable file was just set aside: its file is written now,
+		// empty and never saved, so the slot is there from the start.
+		if (!FileExists(path) && !file.WriteAsIs())
 		{
 			delete file;
 			return .(); // a slot that cannot be made is not opened
 		}
+		KnowTime(folded, file.SavedAt);
 		LetGoOfSlot(true);
 		file.Serial = mNextSerial++;
 		mSlot = file;
@@ -310,10 +317,12 @@ class RunSaves
 		let file = new SaveFile();
 		if (!file.Read(path))
 		{
+			ForgetTime(folded);
 			GlobalLog(.Warning, "Save: could not read the slot '{}' ('{}'); it is left as it is", folded, path);
 			delete file;
 			return .();
 		}
+		KnowTime(folded, file.SavedAt);
 		file.Serial = mNextSerial++;
 		let read = new SlotRead();
 		read.Name.Set(folded);
@@ -347,12 +356,18 @@ class RunSaves
 		{
 			if (!IsSlotName(name) || (FoldSlotName(name, .. scope String()) != name))
 				continue; // not a file this engine wrote
+			if (mTimes.TryGetValueAlt(name, let known))
+			{
+				listed.Add((name, known)); // read or written this run already
+				continue;
+			}
 			let file = scope SaveFile();
 			if (!file.Read(SlotPath(name, .. scope String())))
 			{
 				GlobalLog(.Warning, "Save: could not read the slot '{}'; it is left out of the slots, and left as it is", name);
 				continue;
 			}
+			KnowTime(name, file.SavedAt);
 			listed.Add((name, file.SavedAt));
 		}
 		// The one saved last first; never saved (nought) last; equal times by name.
@@ -381,6 +396,7 @@ class RunSaves
 		if ((mSlot != null) && (mSlotName == folded))
 			LetGoOfSlot(false);
 		ForgetReads(folded);
+		ForgetTime(folded);
 		let path = SlotPath(folded, .. scope String());
 		let deleted = FileExists(path) && DeleteFile(path); // a missing file deletes "fine": there was none
 		if (deleted)
@@ -410,6 +426,7 @@ class RunSaves
 		if (ReadFile(SlotPath(source, .. scope String()), bytes) case .Err)
 			return false;
 		ForgetReads(target);
+		ForgetTime(target); // the copy's time is the source's, read when next asked
 		if (WriteFileAtomic(SlotPath(target, .. scope String()), bytes) case .Err)
 		{
 			GlobalLog(.Warning, "Save: CopySlot: could not write the slot '{}'", target);
@@ -427,8 +444,13 @@ class RunSaves
 			return 0;
 		if ((mSlot != null) && (mSlotName == folded))
 			return mSlot.SavedAt; // as last written
+		if (mTimes.TryGetValueAlt(folded, let known))
+			return known;
 		let file = scope SaveFile();
-		return file.Read(SlotPath(folded, .. scope String())) ? file.SavedAt : 0;
+		if (!file.Read(SlotPath(folded, .. scope String())))
+			return 0;
+		KnowTime(folded, file.SavedAt);
+		return file.SavedAt;
 	}
 
 	/// The store a handle reaches, or null when it is invalid or stale.
@@ -498,7 +520,10 @@ class RunSaves
 		let now = Now;
 		var written = !mGlobal.IsOpen || mGlobal.Flush(now);
 		if ((mSlot != null) && (mSlotWrites == .AsItPlays))
+		{
 			written = mSlot.Flush(now) && written;
+			KnowTime(mSlotName, mSlot.SavedAt);
+		}
 		return written;
 	}
 
@@ -509,7 +534,11 @@ class RunSaves
 		if (IsReadOnly(handle))
 			return false;
 		let file = Resolve(handle);
-		return (file != null) && file.Flush(Now);
+		if ((file == null) || !file.Flush(Now))
+			return false;
+		if (file == mSlot)
+			KnowTime(mSlotName, file.SavedAt);
+		return true;
 	}
 
 	/// A slot name: 1 to 32 letters, digits, '-' and '_'. Folded to lower case for the file, so a
@@ -534,12 +563,41 @@ class RunSaves
 		outFolded.ToLower();
 	}
 
-	private void GlobalPath(String outPath) => PathJoin(mFolder, cGlobalFile, outPath);
+	/// The global store's file in a saves folder: one of the two places the files' names are spelled.
+	public static void GlobalFile(StringView folder, String outPath) => PathJoin(folder, cGlobalFile, outPath);
 
-	private void SlotPath(StringView folded, String outPath)
+	/// The slot `name`'s file in a saves folder (folded; `name` already a slot name).
+	public static void SlotFile(StringView folder, StringView name, String outPath)
 	{
-		let file = scope String()..AppendF("{}{}{}", cSlotPrefix, folded, cSlotSuffix);
-		PathJoin(mFolder, file, outPath);
+		let file = scope String()..AppendF("{}{}{}", cSlotPrefix, FoldSlotName(name, .. scope String()), cSlotSuffix);
+		PathJoin(folder, file, outPath);
+	}
+
+	private void GlobalPath(String outPath) => GlobalFile(mFolder, outPath);
+
+	private void SlotPath(StringView folded, String outPath) => SlotFile(mFolder, folded, outPath);
+
+	private void KnowTime(StringView folded, int64 savedAt)
+	{
+		if (mTimes.TryGetAlt(folded, let key, ?))
+		{
+			mTimes[key] = savedAt;
+			return;
+		}
+		mTimes[new String(folded)] = savedAt;
+	}
+
+	private void ForgetTime(StringView folded)
+	{
+		if (mTimes.GetAndRemoveAlt(folded) case .Ok(let removed))
+			delete removed.key;
+	}
+
+	private void ForgetAllTimes()
+	{
+		for (let key in mTimes.Keys)
+			delete key;
+		mTimes.Clear();
 	}
 
 	/// The folded name when it is a slot name and there is a folder; else a warning and false.
@@ -574,7 +632,10 @@ class RunSaves
 	private void LetGoOfSlot(bool write)
 	{
 		if ((mSlot != null) && write && (mSlotWrites == .AsItPlays))
+		{
 			mSlot.Flush(Now);
+			KnowTime(mSlotName, mSlot.SavedAt);
+		}
 		DeleteAndNullify!(mSlot);
 		mSlotName.Clear();
 	}
