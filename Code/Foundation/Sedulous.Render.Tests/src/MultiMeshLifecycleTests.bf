@@ -402,4 +402,59 @@ class MultiMeshLifecycleTests
 		renderer.FinishFrame();
 		Test.Assert(draws.Count == 3 + cFaces, "every face drew");
 	}
+
+	/// A skinned crowd picks each instance's pose through its draw offsets: a set that never got
+	/// the buffer drew every instance without a pose, standing still. A skinned set makes its draw
+	/// and pick offsets; an unskinned one makes neither.
+	[Test]
+	public static void ASkinnedSetGetsItsPerInstanceDrawOffsetsAnUnskinnedOneNone()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+		let transforms = scope Float4x4[4](.Identity(), .Identity(), .Identity(), .Identity());
+		let poses = scope Float4x4[6](.Identity(), .Identity(), .Identity(), .Identity(),
+			.Identity(), .Identity()); // 2 palettes of 3 bones
+		let device = (NullDevice)fixture.Device;
+
+		// A first frame makes what the renderer makes once; the sets after it are measured alone.
+		renderer.PrepareFrame(2, 0);
+		let warm = scope ExtractedScene();
+		AddSet(warm, 0x30, cube, material, &transforms[0], 4, renderer.RendererId);
+		UploadOne(renderer, warm);
+
+		renderer.PrepareFrame(2, 1);
+		let plain = scope ExtractedScene();
+		AddSet(plain, 0x30, cube, material, &transforms[0], 4, renderer.RendererId);
+		AddSet(plain, 0x31, cube, material, &transforms[0], 4, renderer.RendererId);
+		let before = device.LiveBufferCount;
+		UploadOne(renderer, plain);
+		let plainBuffers = device.LiveBufferCount - before;
+
+		renderer.PrepareFrame(2, 0);
+		let crowd = scope ExtractedScene();
+		AddSet(crowd, 0x30, cube, material, &transforms[0], 4, renderer.RendererId);
+		AddSet(crowd, 0x31, cube, material, &transforms[0], 4, renderer.RendererId);
+		AddSet(crowd, 0x32, cube, material, &transforms[0], 4, renderer.RendererId);
+		let skinned = (MultiMeshRenderData)crowd.Items[2];
+		skinned.PosePool = &poses[0];
+		skinned.PreviousPosePool = &poses[0];
+		skinned.PoseCount = 2;
+		skinned.PoseBoneCount = 3;
+		let beforeCrowd = device.LiveBufferCount;
+		UploadOne(renderer, crowd);
+		// The skinned set: its instances, plus its draw offsets and its pick offsets.
+		Test.Assert(device.LiveBufferCount - beforeCrowd == plainBuffers + 2,
+			scope $"{device.LiveBufferCount - beforeCrowd} buffers against {plainBuffers} for the two unskinned");
+	}
 }
