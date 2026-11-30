@@ -118,6 +118,35 @@ static class EngineSurfaceScriptTests
 		Test.Assert(r.AsInt == 0, "TonemapOperator.Clamp is nought");
 	}
 
+	/// A number carried as text reads through ParseFloat: the whole text, spaces at either end
+	/// aside; text that is not one gives nought, or what the script says to give.
+	[Test]
+	public static void AScriptReadsANumberFromText()
+	{
+		let s = scope ScriptSurface();
+		EngineScriptSurface.Populate(s);
+		let vm = scope AngelScriptRuntime();
+		vm.Bind(s);
+
+		let ok = vm.Compile("text", "text.as", """
+			float padded() { return ParseFloat("  2.5 "); }
+			float bad() { return ParseFloat("gate"); }
+			float otherwise() { return ParseFloat("gate", -1.0f); }
+			float partly() { return ParseFloat("3.5m", -1.0f); }
+			float exponent() { return ParseFloat("-1.5e2"); }
+			""");
+		for (let p in vm.Problems)
+			Console.WriteLine("  {}", p);
+		Test.Assert(ok, "compiled against the engine surface");
+
+		var r = ScriptValue.Nil;
+		Test.Assert(vm.Call("text", "float padded()", default, ref r) && (Math.Abs(r.AsFloat - 2.5f) < 1e-5f));
+		Test.Assert(vm.Call("text", "float bad()", default, ref r) && (r.AsFloat == 0.0f));
+		Test.Assert(vm.Call("text", "float otherwise()", default, ref r) && (r.AsFloat == -1.0f));
+		Test.Assert(vm.Call("text", "float partly()", default, ref r) && (r.AsFloat == -1.0f), "the whole text, or nothing");
+		Test.Assert(vm.Call("text", "float exponent()", default, ref r) && (Math.Abs(r.AsFloat + 150.0f) < 1e-3f));
+	}
+
 	[Test]
 	public static void AScriptDrivesAScene()
 	{

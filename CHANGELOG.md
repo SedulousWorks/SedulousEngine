@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Scripts: `ParseFloat(text)` reads a decimal from a string; text that is not one gives 0, or
+  `otherwise` with `ParseFloat(text, otherwise)`.
 - Sequences and property animation clips can key a scene's settings (the environment's ambient,
   image light and sky, the post-process): a property track's target now has a source, `component`
   (an entity's component or its transform, as before) or `settings` (a scene system's settings, by

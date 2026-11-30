@@ -92,6 +92,13 @@ Engine verbs live on facades, in script shape: `scene.Physics.RayCast(...)`,
 `Save`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
 free functions. `script_api` lists exactly what each one binds.
 
+## Numbers from text
+
+A number carried as text (a sequence event's value, a line of a data file) is read with the global
+`ParseFloat(text)`, beside `Print`: the whole text, spaces at either end aside, as a decimal, the
+same in every locale. Text that is not one gives 0, or `otherwise` with `ParseFloat(text,
+otherwise)`, so a script can tell a bad value apart.
+
 ## Sequences: cutscenes on a timeline
 
 A sequence asset is a timeline that drives several entities at once: tracks of keys on any
