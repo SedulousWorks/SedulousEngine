@@ -27,13 +27,15 @@ class FrameBytesTests
 		defer delete cube;
 		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
 		defer delete material;
-		let rd = scope MeshRenderData();
+		let scene = scope ExtractedScene();
+		let rd = scene.Add<MeshRenderData>();
 		rd.WorldRadius = 1.0f;
 		rd.Mesh = cube;
 		rd.Material = material;
 		rd.RendererId = renderer.RendererId;
 		rd.Category = RenderCategories.Opaque;
 		var item = DrawItem(0, rd);
+		ExtractedScene[1] scenes = .(scene);
 
 		let installed = !HasGlobalProfiler();
 		if (installed)
@@ -45,6 +47,7 @@ class FrameBytesTests
 
 		profiler.BeginFrame();
 		renderer.PrepareFrame(1, 0);
+		renderer.UploadSkinning(scenes, fixture.Encoder);
 		let draws = scope System.Collections.List<ResolvedDraw>();
 		renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);
 		renderer.FinishFrame();
@@ -61,7 +64,8 @@ class FrameBytesTests
 			}
 			return -1.0;
 		}
-		// One lone mesh: one instance record and its draw offsets, and no bones.
+		// One lone mesh: one instance record (copied into the table) and its draw offsets, and
+		// no bones.
 		Test.Assert(Counter("mesh.instances bytes") == (double)sizeof(MeshInstanceData));
 		Test.Assert(Counter("mesh.offsets bytes") == (double)sizeof(MeshDrawOffsets));
 		Test.Assert(Counter("mesh.bones bytes") == 0.0);

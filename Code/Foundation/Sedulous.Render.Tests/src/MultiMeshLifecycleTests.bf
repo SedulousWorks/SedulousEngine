@@ -369,22 +369,25 @@ class MultiMeshLifecycleTests
 		defer delete cube;
 		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
 		defer delete material;
-		let rd = scope MeshRenderData();
+		let scene = scope ExtractedScene();
+		let rd = scene.Add<MeshRenderData>();
 		rd.WorldRadius = 1.0f;
 		rd.Mesh = cube;
 		rd.Material = material;
 		rd.RendererId = renderer.RendererId;
 		rd.Category = RenderCategories.Opaque;
 		var item = DrawItem(0, rd);
+		ExtractedScene[1] scenes = .(scene);
 
 		// A first frame of one view teaches the ring one view.
 		renderer.SetCaptureFacePasses(0);
 		renderer.PrepareFrame(1, 0);
+		renderer.UploadSkinning(scenes, fixture.Encoder);
 		let draws = scope List<ResolvedDraw>();
 		renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);
 		renderer.FinishFrame();
 		Test.Assert(draws.Count == 1, scope $"{draws.Count} draws");
-		// A lone mesh draws as an instanced draw of one: its record in the instance ring at set
+		// A lone mesh draws as an instanced draw of one: its record in the instance table at set
 		// one, its slot in the draw offsets stream; there is no per object path.
 		Test.Assert(draws[0].InstanceCount == 1);
 		Test.Assert(!draws[0].DrawDynamic);
@@ -394,6 +397,7 @@ class MultiMeshLifecycleTests
 		const uint32 cFaces = 6;
 		renderer.SetCaptureFacePasses(cFaces);
 		renderer.PrepareFrame(1, 1);
+		renderer.UploadSkinning(scenes, fixture.Encoder);
 		draws.Clear();
 		for (int run < 3)
 			renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);

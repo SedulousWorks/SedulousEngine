@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
 using Sedulous.Core;
+using Sedulous.Geometry;
+using Sedulous.Materials;
 using Sedulous.RHI;
 using Sedulous.RHI.Null;
 using Sedulous.Render;
@@ -277,5 +280,96 @@ class InstanceTableTests
 		Test.Assert(bed.Table.LiveSlots == 0);
 		Test.Assert(bed.Table.Write(cSceneA, 0, At(6), cWhite) == slot);
 		bed.End();
+	}
+
+	/// One frame of a scene of three meshes, the first at `x`; `outSlots` takes each one's slot.
+	private static void MeshFrame(MeshRenderer renderer, RenderFrameFixture fixture, StaticMesh cube,
+		Material material, uint32 index, float x, List<uint32> outSlots)
+	{
+		let scene = scope ExtractedScene();
+		for (uint32 i < 3)
+		{
+			let md = scene.Add<MeshRenderData>();
+			md.Mesh = cube;
+			md.Material = material;
+			md.RendererId = renderer.RendererId;
+			md.Category = RenderCategories.Opaque;
+			md.Scene = cSceneA;
+			md.EntityId = Entity(i, 1);
+			md.World = At((i == 0) ? x : i);
+		}
+		renderer.PrepareFrame(3, index % 2);
+		ExtractedScene[1] scenes = .(scene);
+		renderer.UploadSkinning(scenes, fixture.Encoder);
+		outSlots.Clear();
+		for (let data in scene.Items)
+			outSlots.Add(((MeshRenderData)data).InstanceSlot);
+		renderer.FinishFrame();
+	}
+
+	[Test]
+	public static void TheMeshRenderersFrameGivesEachMeshItsRecordWrittenOnlyWhenItMoves()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+
+		let slots = scope List<uint32>();
+		MeshFrame(renderer, fixture, cube, material, 0, 0, slots);
+		Test.Assert(slots.Count == 3);
+		for (let slot in slots)
+			Test.Assert(slot != MeshRenderData.cNoInstanceSlot);
+		Test.Assert(renderer.InstanceRecords.FrameStats.Written == 3);
+		let first = slots[0];
+
+		MeshFrame(renderer, fixture, cube, material, 1, 0, slots);
+		Test.Assert(slots[0] == first);
+		Test.Assert(renderer.InstanceRecords.FrameStats.Written == 0, "at rest: nothing written");
+
+		MeshFrame(renderer, fixture, cube, material, 2, 4, slots); // the first moves
+		Test.Assert(renderer.InstanceRecords.FrameStats.Written == 1);
+		Test.Assert(Same(renderer.InstanceRecords.Record(first).World, At(4)));
+		Test.Assert(Same(renderer.InstanceRecords.Record(first).PrevWorld, At(0)));
+	}
+
+	/// A run whose item was never given a slot (resolved with no upload this frame) is not drawn,
+	/// though the table and its bind group are there from an earlier frame.
+	[Test]
+	public static void AMeshResolvedWithNoUploadIsNotDrawn()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+		let rd = scope MeshRenderData();
+		rd.WorldRadius = 1.0f;
+		rd.Mesh = cube;
+		rd.Material = material;
+		rd.RendererId = renderer.RendererId;
+		rd.Category = RenderCategories.Opaque;
+		var item = DrawItem(0, rd);
+		let slots = scope List<uint32>();
+		MeshFrame(renderer, fixture, cube, material, 0, 0, slots); // the table made and bound
+		Test.Assert(renderer.InstanceRecords.Buffer.IsValid);
+		renderer.PrepareFrame(1, 1);
+		let draws = scope List<ResolvedDraw>();
+		renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);
+		renderer.FinishFrame();
+		Test.Assert(draws.IsEmpty);
 	}
 }

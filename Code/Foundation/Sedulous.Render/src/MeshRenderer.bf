@@ -18,8 +18,8 @@ namespace Sedulous.Render;
 ///
 /// EVERY MESH DRAWS INSTANCED. A run of consecutive draws sharing one mesh and material is issued
 /// as one instanced draw, and a lone draw as an instanced draw of one. Each reads the view from a
-/// shared per view block and its instances from a per instance structured buffer indexed by an
-/// instance stepped vertex attribute, which is the PORTABLE addressing: the built in instance
+/// shared per view block and its instances from the instance table (every mesh's record, kept
+/// across frames) indexed by an instance stepped vertex attribute, which is the PORTABLE addressing: the built in instance
 /// index has a different base on different backends. A transparent draw is never batched with
 /// another, because its back to front order has to dominate.
 class MeshRenderer : Renderer
@@ -193,7 +193,6 @@ class MeshRenderer : Renderer
 	/// One slot per distinct view block a frame: a view's runs and passes share one.
 	private ViewUniformRing mViewRing ~ delete _;
 	private DynamicUniformRing mShadowViewRing ~ delete _;
-	private DynamicUniformRing mInstanceRing ~ delete _;
 	private DynamicUniformRing mOffsetsRing ~ delete _;
 	private DynamicUniformRing mLightRing ~ delete _;
 	private DynamicUniformRing mLocalShadowRing ~ delete _;
@@ -216,29 +215,15 @@ class MeshRenderer : Renderer
 	/// A depth like draw's ranges, reused.
 	private List<DepthLikeRange> mDepthRanges = new .() ~ delete _;
 
-	/// The per entity previous world, for a rigid object's motion vectors, kept per scene: scenes
-	/// drawn in one frame (two editor pages, a page and its play) reuse entity handles, and one
-	/// history for all of them gave an entity another scene's last position (a smear). Within a
-	/// scene a FLAT double buffer indexed by the entity's own index rather than a map: direct,
-	/// with no hashing or probing, which is what the per instance lookup cost at scale; the
-	/// scene's history is found once per run of its draws (the last one is kept). Prev holds LAST
-	/// frame's, read by every view; a resolve writes this frame's into Cur; the two swap at the
-	/// end. An entry never written reads back as the current world, so a newly visible object
-	/// does not smear on its first frame.
-	private class MotionHistory
-	{
-		public List<Float4x4> Prev = new .() ~ delete _;
-		public List<Float4x4> Cur = new .() ~ delete _;
-		/// mFrameClock when a draw last read it; a scene gone for a while is dropped.
-		public uint32 LastUsed;
-	}
-	private Dictionary<uint64, MotionHistory> mMotion = new .() ~ DeleteDictionaryAndValues!(_);
-	private uint64 mMotionScene = uint64.MaxValue;
-	/// mMotion's entry for mMotionScene.
-	private MotionHistory mMotionLast = null;
+	/// Every plain mesh's record (world, last frame's world, tint), written once a frame before
+	/// any pass and only when it changed; its CPU mirror is the motion history. Every mesh draw
+	/// reads it by slot (MeshDrawOffsets.InstanceIndex).
+	private InstanceTable mInstanceTable ~ delete _;
+	/// A run whose item has no slot (resolved outside a frame's upload) cannot draw; said once.
+	private bool mNoSlotLogged = false;
 
-	/// The camera prepass fills the full instance data for each opaque run once and records
-	/// the range here; the forward looks it up and REUSES it rather than filling it again.
+	/// The camera prepass fills each opaque run's draw offsets (its records' table slots, its
+	/// bone bases) once and records the range here; the forward looks it up and REUSES it rather than filling it again.
 	/// Keyed by the view and the run's first item: runs of one mesh and material split by their
 	/// slot materials, skinning or fade are apart, and each finds its own. Cleared each frame.
 	private Dictionary<uint64, InstShare> mInstShareCache = new .() ~ delete _;
@@ -367,8 +352,7 @@ class MeshRenderer : Renderer
 		mViewRing = new .(device, framesInFlight, cViewDataSlot, cMinViewSlots, "mesh.view");
 		mShadowViewRing = new .(device, framesInFlight, cViewSlot, .Uniform | .CopyDst,
 			"mesh.shadowView");
-		mInstanceRing = new .(device, framesInFlight, sizeof(MeshInstanceData),
-			.StorageRead | .CopyDst, "mesh.instances");
+		mInstanceTable = new .(device, framesInFlight);
 		mOffsetsRing = new .(device, framesInFlight, sizeof(MeshDrawOffsets),
 			.Vertex | .CopyDst, "mesh.offsets");
 		mLightRing = new .(device, framesInFlight, sizeof(GpuLight), .StorageRead | .CopyDst,
@@ -551,7 +535,7 @@ class MeshRenderer : Renderer
 		mSceneLights = lights;
 	}
 
-	/// The per frame slots the object, instance and offset rings need. Each camera pass (the
+	/// The per frame slots the draw offsets ring needs. Each camera pass (the
 	/// depth prepass, the forward, a probe face, a pick) re-emits at most the views' draws;
 	/// each shadow pass (a cascade, a local tile) at most its scene's casters, which the camera
 	/// does not cull. Sized for the larger of the two in every pass, so neither can starve the
@@ -563,15 +547,15 @@ class MeshRenderer : Renderer
 		return largest * (2 + shadowPasses + extraCameraPasses);
 	}
 
-	/// A batch the instance ring could not take is dropped; say so, a few times, rather than
+	/// A batch the draw offsets ring could not take is dropped; say so, a few times, rather than
 	/// leave a mesh silently missing from a pass.
 	private void WarnInstanceRingFull(StringView pass, uint32 wanted)
 	{
 		if (sRingWarnings >= cMaxRingWarnings)
 			return;
 		sRingWarnings++;
-		GlobalLog(.Warning, "MeshRenderer: the instance ring is full: a {} batch of {} instances was dropped ({} slots already used this frame).{}",
-			pass, wanted, mInstanceRing.FrameAllocatedSlots,
+		GlobalLog(.Warning, "MeshRenderer: the draw offsets ring is full: a {} batch of {} instances was dropped ({} slots already used this frame).{}",
+			pass, wanted, mOffsetsRing.FrameAllocatedSlots,
 			(sRingWarnings == cMaxRingWarnings) ? " Further such warnings suppressed." : "");
 	}
 
@@ -629,7 +613,6 @@ class MeshRenderer : Renderer
 		let shadowViewCap = cMaxShadowPasses + mPickPasses;
 
 		if (!mShadowViewRing.Reserve(shadowViewCap)
-			|| !mInstanceRing.Reserve(drawCap)
 			|| !mOffsetsRing.Reserve(drawCap) || !mLightRing.Reserve(Math.Max(cMaxLights, mSceneLights))
 			|| !mLocalShadowRing.Reserve(cMaxLocalShadows) || !mBoneRing.Reserve(mBoneSlotsWanted))
 			return;
@@ -637,9 +620,7 @@ class MeshRenderer : Renderer
 		if (!EnsureBoneDevice())
 			return;
 
-		if (!EnsureShadowViewBindGroup()
-			|| !EnsureRingBindGroup(mInstanceRing, mInstanceLayout, 0, ref mInstanceBindGroup,
-				ref mInstanceBindGroupGeneration, true, mNoFadeSetBuffer))
+		if (!EnsureShadowViewBindGroup())
 			return;
 
 		// The view ring holds the views the last frame drew, and a probe's faces when one captures
@@ -648,7 +629,6 @@ class MeshRenderer : Renderer
 			return;
 		mFrameIndex = frameIndex;
 		mShadowViewRing.BeginFrame(frameIndex);
-		mInstanceRing.BeginFrame(frameIndex);
 		mOffsetsRing.BeginFrame(frameIndex);
 		mLightRing.BeginFrame(frameIndex);
 		mLightUploads.Clear();
@@ -680,7 +660,7 @@ class MeshRenderer : Renderer
 			mFrameBytesCounters = true;
 		}
 		profiler.SetCounter(mOffsetsBytesCounter, RingBytes(mOffsetsRing));
-		profiler.SetCounter(mInstanceBytesCounter, RingBytes(mInstanceRing));
+		profiler.SetCounter(mInstanceBytesCounter, (double)mInstanceTable.FrameStats.Bytes);
 		profiler.SetCounter(mViewBytesCounter, (double)mViewRing.FrameSlots * (double)cViewDataSlot
 			+ RingBytes(mShadowViewRing));
 		profiler.SetCounter(mLightBytesCounter, RingBytes(mLightRing) + RingBytes(mLocalShadowRing));
@@ -697,35 +677,9 @@ class MeshRenderer : Renderer
 		// Split so the report names WHICH ring rather than just the total.
 		using (ProfileScope("Finish.ViewRing")) { mViewRing.EndFrame(); }
 		using (ProfileScope("Finish.ShadowViewRing")) { mShadowViewRing.EndFrame(); }
-		using (ProfileScope("Finish.InstanceRing")) { mInstanceRing.EndFrame(); }
 		using (ProfileScope("Finish.BoneRing")) { mBoneRing.EndFrame(); }
 		using (ProfileScope("Finish.OffsetsRing")) { mOffsetsRing.EndFrame(); }
 
-		// This frame's worlds become next frame's previous ones. A flat swap of the two lists:
-		// no clearing, since each visible entity overwrites its own slot when it resolves and a
-		// slot for one that is no longer visible is never read. Both keep their capacity, so
-		// the steady state allocates nothing.
-		// Per scene; a scene no draw has read for a while (a page closed) is dropped.
-		let gone = scope List<uint64>();
-		for (let pair in mMotion)
-		{
-			let history = pair.value;
-			if ((mFrameClock - history.LastUsed) > 600)
-			{
-				gone.Add(pair.key);
-				continue;
-			}
-			let recycled = history.Prev;
-			history.Prev = history.Cur;
-			history.Cur = recycled;
-		}
-		for (let scene in gone)
-		{
-			if (mMotion.GetAndRemove(scene) case .Ok(let removed))
-				delete removed.value;
-		}
-		mMotionScene = uint64.MaxValue; // the map may have changed
-		mMotionLast = null;
 		mReady = false;
 	}
 
@@ -793,6 +747,75 @@ class MeshRenderer : Renderer
 		return true;
 	}
 
+	/// The frame's items into the instance table, each given its slot, then the copy into it.
+	private void UploadInstances(Span<ExtractedScene> scenes, ICommandEncoder encoder)
+	{
+		mInstanceTable.BeginFrame(mFrameIndex);
+		for (let scene in scenes)
+		{
+			if (scene == null)
+				continue;
+			for (let data in scene.Items)
+			{
+				if ((data == null) || (data.RendererId != RendererId))
+					continue;
+				let md = (MeshRenderData)data;
+				if (md.MultiMesh)
+					continue; // a set keeps its own instances
+				md.InstanceSlot = mInstanceTable.Write(md.Scene, md.EntityId, md.World, md.Color);
+			}
+		}
+		mInstanceTable.EndScenes();
+		mInstanceTable.Upload(encoder);
+		EnsureInstanceBindGroup();
+	}
+
+	/// Set one of the instanced draws over the instance table, made again when the table is.
+	private bool EnsureInstanceBindGroup()
+	{
+		let table = mInstanceTable.Buffer;
+		if (!table.IsValid)
+			return false;
+		if ((mInstanceBindGroup.IsValid) && (mInstanceBindGroupGeneration == mInstanceTable.Generation))
+			return true;
+		// The old one may still be referenced by a frame in flight: the device keeps it.
+		if (mInstanceBindGroup.IsValid)
+			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
+		BindGroupEntry[2] entries = .(
+			BindGroupEntry.BufferEntry(table, 0, (uint64)mInstanceTable.Capacity * (uint64)sizeof(MeshInstanceData)),
+			BindGroupEntry.BufferEntry(mNoFadeSetBuffer, 0, mDevice.Describe(mNoFadeSetBuffer).Size));
+		var desc = BindGroupDesc();
+		desc.Layout = mInstanceLayout;
+		desc.Entries = .(&entries[0], 2);
+		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
+			return false;
+		mInstanceBindGroup = created;
+		mInstanceBindGroupGeneration = mInstanceTable.Generation;
+		return true;
+	}
+
+	/// Whether every item of a run has its table slot (and the table its bind group).
+	private bool RunHasSlots(Span<DrawItem> items, int first, uint32 count)
+	{
+		for (uint32 k < count)
+		{
+			let md = (MeshRenderData)items[first + (int)k].Data;
+			if (md.InstanceSlot == MeshRenderData.cNoInstanceSlot)
+			{
+				if (!mNoSlotLogged)
+				{
+					mNoSlotLogged = true;
+					GlobalLog(.Error, "Render: a mesh resolved with no instance table slot (no upload this frame); not drawn");
+				}
+				return false;
+			}
+		}
+		return mInstanceBindGroup.IsValid;
+	}
+
+	/// The instance table, the frame's per object records (the instances at set one).
+	public InstanceTable InstanceRecords => mInstanceTable;
+
 	/// Writes every distinct skinned palette of every scene the frame draws into the pool ONCE
 	/// this frame and copies the populated range to the device, then records where each landed so
 	/// a resolve can hand the draw its bone base. Before any pass: the alternative, uploading per
@@ -806,6 +829,7 @@ class MeshRenderer : Renderer
 		if (!mReady)
 			return;
 
+		UploadInstances(scenes, encoder); // every plain mesh's record, before any pass reads one
 		UploadMultiMeshes(scenes);
 
 		// Once: bring the out of graph stand ins into the layout their descriptors expect, so
@@ -1603,8 +1627,8 @@ class MeshRenderer : Renderer
 	}
 
 	/// Re-emits this view's draws as DEPTH ONLY casters, the context's matrix being the
-	/// light's. It mirrors the batching above but produces depth only draws, reusing the object
-	/// and instance rings, which is what they were sized for.
+	/// light's. It mirrors the batching above but produces depth only draws, reusing the draw
+	/// offsets ring, which is what it was sized for, and the instance table.
 	public override void ResolveDepthOnly(RenderRecordContext context, Span<DrawItem> items,
 		List<ResolvedDraw> outDraws)
 	{
@@ -1739,24 +1763,20 @@ class MeshRenderer : Renderer
 		}
 		else
 		{
-			let instances = mInstanceRing.AllocateRange(count);
+			if (!RunHasSlots(items, first, count))
+				return;
 			let offsets = mOffsetsRing.AllocateRange(count);
-			if (!instances.Ok || !offsets.Ok)
+			if (!offsets.Ok)
 			{
 				WarnInstanceRingFull("forward", count);
 				return;
 			}
 
-			let instanceData = (MeshInstanceData*)instances.Ptr;
 			let offsetData = (MeshDrawOffsets*)offsets.Ptr;
 
 			for (uint32 k = 0; k < count; k++)
 			{
 				let md = (MeshRenderData)items[first + (int)k].Data;
-				instanceData[k] = .(md.World,
-					context.NeedsMotion ? PrevWorldFor(md.Scene, md.EntityId, md.World) : md.World,
-					md.Color);
-
 				uint32 boneBase = 0;
 				uint32 prevBase = 0;
 				if (skinned && mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
@@ -1764,7 +1784,7 @@ class MeshRenderer : Renderer
 					boneBase = slot.Base;
 					prevBase = slot.PrevBase;
 				}
-				offsetData[k] = .(instances.SlotIndex + k, boneBase, prevBase, md.Fade);
+				offsetData[k] = .(md.InstanceSlot, boneBase, prevBase, md.Fade);
 			}
 
 			offsetsByteOffset = offsets.ByteOffset;
@@ -1873,32 +1893,27 @@ class MeshRenderer : Renderer
 		let skinned = (head.BoneMatrices != null) && (head.BoneCount > 0) && (head.Mesh != null)
 			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid)
 			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
-		let instances = mInstanceRing.AllocateRange(count);
+		if (!RunHasSlots(items, first, count))
+			return;
 		let offsets = mOffsetsRing.AllocateRange(count);
-		if (!instances.Ok || !offsets.Ok)
+		if (!offsets.Ok)
 		{
 			WarnInstanceRingFull("depth/shadow", count);
 			return;
 		}
 
-		let instanceData = (MeshInstanceData*)instances.Ptr;
 		// One ring entry per instance in either pass's layout (both sixteen bytes): the pick fill is
 		// the pass's own, never shared with the forward, which reads the previous bone base.
 		let offsetData = (MeshDrawOffsets*)offsets.Ptr;
 		let pickOffsetData = (MeshPickDrawOffsets*)offsets.Ptr;
 
-		// When this prepass FEEDS the forward, build the full instance data including the real
-		// previous world, so the forward can reuse it for the motion vectors. A shadow caster
-		// leaves the previous world as the current one, the depth shaders ignoring it.
+		// When this prepass FEEDS the forward, the forward reuses its draw offsets: each names
+		// the item's record in the instance table.
 		let feedsForward = context.FillInstanceCache;
 
 		for (uint32 k = 0; k < count; k++)
 		{
 			let md = (MeshRenderData)items[first + (int)k].Data;
-			let previous = (feedsForward && context.NeedsMotion)
-				? PrevWorldFor(md.Scene, md.EntityId, md.World)
-				: md.World;
-			instanceData[k] = .(md.World, previous, md.Color);
 
 			uint32 boneBase = 0;
 			uint32 prevBase = 0;
@@ -1908,9 +1923,9 @@ class MeshRenderer : Renderer
 				prevBase = slot.PrevBase;
 			}
 			if (pick)
-				pickOffsetData[k] = .(instances.SlotIndex + k, boneBase, EntityTag.Generation(md.EntityId), EntityTag.Index(md.EntityId) + 1);
+				pickOffsetData[k] = .(md.InstanceSlot, boneBase, EntityTag.Generation(md.EntityId), EntityTag.Index(md.EntityId) + 1);
 			else
-				offsetData[k] = .(instances.SlotIndex + k, boneBase, prevBase, 0.0f);
+				offsetData[k] = .(md.InstanceSlot, boneBase, prevBase, 0.0f);
 		}
 
 		if (feedsForward)
@@ -3145,36 +3160,6 @@ class MeshRenderer : Renderer
 	}
 
 	// ==================== Motion, sharing and detail ====================
-
-	/// Records this frame's world for an entity and answers its previous one.
-	///
-	/// Indexed by the entity's own index, so several views resolving the same object read a
-	/// STABLE previous: writing the current one never touches it, the two being separate
-	/// buffers. An entry never written reads back as the current world, which is no motion.
-	private Float4x4 PrevWorldFor(uint64 scene, uint64 entityId, Float4x4 current)
-	{
-		if ((scene != mMotionScene) || (mMotionLast == null))
-		{
-			if (!mMotion.TryGetValue(scene, out mMotionLast))
-			{
-				mMotionLast = new MotionHistory();
-				mMotion[scene] = mMotionLast;
-			}
-			mMotionScene = scene;
-		}
-		let history = mMotionLast;
-		history.LastUsed = mFrameClock;
-
-		// The identifier is a generation and an index; the index is the low half.
-		let index = (int)(uint32)entityId;
-
-		// Grows toward the highest live index and then stays put.
-		while (history.Cur.Count <= index)
-			history.Cur.Add(Float4x4.Identity());
-		history.Cur[index] = current;
-
-		return (index < history.Prev.Count) ? history.Prev[index] : current;
-	}
 
 	/// Keyed by the VIEW rather than its index: the main view's prepass and forward share one
 	/// view, but a probe capture reuses index nought with a different list entirely.

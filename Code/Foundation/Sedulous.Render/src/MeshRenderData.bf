@@ -18,6 +18,11 @@ class MeshRenderData : RenderData
 	public Float4x4 World = .Identity();
 	/// A per instance tint.
 	public Color Color = .(1.0f, 1.0f, 1.0f, 1.0f);
+	/// A slot no record holds yet.
+	public const uint32 cNoInstanceSlot = 0xFFFFFFFF;
+	/// Its record's slot in the mesh renderer's instance table, which the renderer sets each
+	/// frame before any pass resolves it; cNoInstanceSlot until then.
+	public uint32 InstanceSlot = cNoInstanceSlot;
 	/// The screen door fade, nought (solid) to one (gone). A faded mesh draws in the Masked
 	/// category (out of the depth prepass, whose depth would hide what shows through it) with
 	/// the DITHER variant, its fade riding the instance's MeshDrawOffsets.Fade or, drawn alone,
@@ -94,6 +99,7 @@ class MeshRenderData : RenderData
 		EntityId = other.EntityId;
 		World = other.World;
 		Color = other.Color;
+		InstanceSlot = other.InstanceSlot;
 		Fade = other.Fade;
 		Mesh = other.Mesh;
 		Material = other.Material;
