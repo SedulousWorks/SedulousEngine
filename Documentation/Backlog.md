@@ -288,6 +288,12 @@ as `Model@Clip`, or listed in the import's settings), root motion per clip as no
 clip file is ignored, and the import says so when it differs from the model's. A file of clips
 with no model of its own names the skeleton it animates.
 
+### The Validation layer checks a bound pipeline only for an invalid handle
+Left over from the RHI handles work: the Validation layer's encoders refuse an invalid pipeline
+(`ValidatedRenderPassEncoder.SetPipeline`, the compute pass's the same) but not a destroyed one,
+which every backend's own lookup reports. Bind groups and buffers bound through the encoders: the
+same check, to see.
+
 ## Documentation and content
 
 - Port Raptor's documentation (`Documentation/Systems`, `Guides`, `GETTING-STARTED.md`) doc by
