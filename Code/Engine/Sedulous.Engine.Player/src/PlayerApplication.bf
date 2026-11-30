@@ -109,6 +109,7 @@ class PlayerApplication : DefaultApplication
 		{
 			var desc = RenderWindowDesc();
 			desc.PreRotate = true;
+			desc.PresentMode = mOptions.PresentMode;
 			return desc;
 		}
 	}
@@ -328,6 +329,7 @@ class PlayerApplication : DefaultApplication
 		BindInputMap();
 		LoadUserSettings();
 		ApplyQuality(host);
+		ApplyPresentMode(host);
 		BindAudio();
 		BindUserAudioSettings();
 		BindGuiFontsAndSheets();
@@ -398,12 +400,46 @@ class PlayerApplication : DefaultApplication
 			});
 	}
 
+	/// How the window presents: --present-mode for this run, else the player's saved choice, else
+	/// the project's (an export preset's in a dist). The run offers the modes to its scripts
+	/// (Display): a choice presents at once and is kept for the next run.
+	private void ApplyPresentMode(IApplicationHost host)
+	{
+		let display = Instance.Display;
+		let start = DisplayModes.StartupPresentMode(mSettings, DisplayModes.Saved(mUserSettings), mOptions.PresentModeOverride);
+		if (!mOptions.PresentModeOverride.IsEmpty && (start != (StringView)mOptions.PresentModeOverride))
+			GlobalLog(.Warning, "Player: --present-mode '{}': no mode has that name (vsync, mailbox or immediate)", mOptions.PresentModeOverride);
+		DisplayModes.Offer(display, start);
+		let window = host.MainRenderWindow;
+		if (window != null)
+		{
+			if (PresentModes.Find(start, let mode) && (window.PresentMode != mode) && !window.SetPresentMode(mode))
+				GlobalLog(.Warning, "Player: the window cannot present as '{}'", start);
+			display.CurrentMode = PresentModes.Name(window.PresentMode);
+		}
+		GlobalLog(.Information, "Player: present mode '{}'", display.CurrentMode);
+		display.SetOnChoose(new [=this, =host] (name) =>
+			{
+				let shown = host.MainRenderWindow;
+				if (!PresentModes.Find(name, let mode) || ((shown != null) && !shown.SetPresentMode(mode)))
+				{
+					GlobalLog(.Warning, "Player: the window cannot present as '{}'; it keeps the mode it had", name);
+					return false;
+				}
+				DisplayModes.Keep(mUserSettings, name);
+				SaveUserSettings();
+				GlobalLog(.Information, "Player: present mode '{}' chosen", name);
+				return true;
+			});
+	}
+
 	/// The user's settings file, read once: <userdata>/<project>.user.settings.xml. Absent on a
 	/// first run.
 	private void LoadUserSettings()
 	{
 		AudioSettings.RegisterAll();
 		QualityUserSettings.RegisterAll();
+		DisplayUserSettingsTypes.RegisterAll();
 		let dataDir = scope String();
 		GetUserDataDirectory(dataDir);
 		let userFs = scope NativeFileSystem(dataDir);

@@ -77,6 +77,11 @@ static class DesktopPlayerMain
 				&& (ProjectManifest.Load(root, manifest, ProjectLayout.ManifestFile) case .Err))
 				GlobalLog(.Warning, "Player: no manifest in '{}', the default window", options.ProjectDir);
 		}
+		// The window is made in the mode it starts in, so the run's start has nothing to switch, unless
+		// the player saved another choice.
+		options.PresentMode = DisplayModes.PresentModeOf(manifest.PresentMode);
+		if (PresentModes.Find(options.PresentModeOverride, let asked))
+			options.PresentMode = asked;
 		// The application takes the game's mounts from the options at startup.
 		options.GameRoot = mounts.Game;
 		mounts.Game = null;
@@ -185,6 +190,8 @@ static class DesktopPlayerMain
 				options.SceneOverride.Set(args[i + 1]);
 			else if (args[i] == "--quality")
 				options.QualityOverride.Set(args[i + 1]); // start at that quality level; the choice is not kept
+			else if (args[i] == "--present-mode")
+				options.PresentModeOverride.Set(args[i + 1]); // vsync, mailbox or immediate; the choice is not kept
 			else if (args[i] == "--exit-after")
 				options.ExitAfterSeconds = float.Parse(args[i + 1]).GetValueOrDefault();
 		}

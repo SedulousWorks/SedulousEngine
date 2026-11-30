@@ -290,6 +290,7 @@ class GamePageTests
 			let page = bed.Page;
 			// What a start offers its scripts: the project's levels as they are then.
 			QualityLevels.Offer(run.Quality, settings, manager, .());
+			DisplayModes.Offer(run.Display, "vsync");
 			page.OnUpdate(bed.Host, 1.0f / 60.0f);
 			Test.Assert(run.Quality.Count() == 2);
 			Test.Assert(run.Quality.CurrentId == high, "the dropdown's preset entry: the project's starting level");
@@ -309,6 +310,7 @@ class GamePageTests
 		// The tab is gone: its run offers nothing, and a set reaches no page.
 		Test.Assert(run.Quality.Count() == 0);
 		Test.Assert(!run.Quality.Set("Low"));
+		Test.Assert(run.Display.PresentMode().IsEmpty, "nor present modes");
 	}
 
 	/// The Game tab plays at the project's starting quality level, as the player starts at it,

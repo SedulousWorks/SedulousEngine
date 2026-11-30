@@ -439,6 +439,7 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 			mApplicationRun.SetExitRequest(null); // it points at this page, which is going
 			mApplicationRun.Quality.SetOnChoose(null); // so does the choice's hook
 			mApplicationRun.Quality.Clear();
+			mApplicationRun.Display.Clear();
 		}
 		if ((mApp != null) && (mApplicationRun != null))
 			mApp.ReleaseInstance(mApplicationRun);

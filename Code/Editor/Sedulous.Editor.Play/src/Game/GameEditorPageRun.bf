@@ -48,6 +48,11 @@ extension GameEditorPage
 			// The project's levels as they are at this start, for the run's scripts.
 			QualityLevels.Offer(mApplicationRun.Quality, project.Settings, mContext.Resources, .());
 			SyncQualityChoice();
+			// How the game asks to present (Display): the project's mode at the first start, a
+			// script's choice kept for the session. Nothing presents in it: the tab draws in the
+			// editor's windows, which present as the editor's preferences say.
+			let previous = scope String(mApplicationRun.Display.CurrentMode);
+			DisplayModes.Offer(mApplicationRun.Display, DisplayModes.StartupPresentMode(project.Settings, previous));
 			EnableDebugging();
 			StartGameScriptFromProject();
 		}

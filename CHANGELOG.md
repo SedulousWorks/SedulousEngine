@@ -9,9 +9,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
-- Projects: a Present mode setting (Display: Vsync, the default, Mailbox or Immediate) says how the
-  player's window presents, and an export preset's own window carries its own. A project saved
-  before it reads Vsync.
+- Projects: a Present mode setting (Display: Vsync, the default, Mailbox or Immediate, which do not
+  wait for the display) says how the player's window presents, and an export preset's own window
+  carries its own. The player presents in it (it always waited for the display before), and
+  `--present-mode <name>` presents another for one run. A project saved before it reads Vsync.
+- Scripts: `Display.PresentModes(modes)`, `Display.PresentMode()` and `Display.SetPresentMode(name)`
+  for a game's options menu: the window presents in the choice at once, and the player keeps it for
+  the next run. In the Game tab a choice lasts the session and the editor's windows keep their own.
 - Editor: Preferences, Appearance, Frame rate chooses how the editor's windows present: VSync (the
   default), Uncapped, or Uncapped with tearing. A change applies to every editor window at once,
   with no restart; a device that cannot present in the chosen mode keeps the one it had.

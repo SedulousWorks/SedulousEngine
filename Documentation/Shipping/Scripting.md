@@ -489,7 +489,12 @@ string current = Display.PresentMode();
 Display.SetPresentMode("mailbox"); // false for a mode not offered, or one the window refused
 ```
 
-A run that offers none lists none, reads an empty name and refuses a set.
+- The game starts in the project's Present mode (Project Settings, Display), and `SetPresentMode`
+  switches at once. The player keeps the choice: the next run starts in it. A game does not need to
+  save it.
+- In the editor's Game tab a choice lasts the session; nothing presents in it, since the tab draws
+  in the editor's windows, which present as the editor's Preferences say.
+- A run that offers none lists none, reads an empty name and refuses a set.
 
 ## Editor properties
 
