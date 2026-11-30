@@ -352,12 +352,24 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 	/// Under the lock.
 	private String DestroyedLabel(Handle<TTag> handle)
 	{
+		FindDestroyed(handle, let label);
+		return label;
+	}
+
+	/// Whether `handle` is among the last cDestroyedLabels destroyed, and the label it had then:
+	/// null when it was made without one.
+	private bool FindDestroyed(Handle<TTag> handle, out String label)
+	{
+		label = null;
 		for (let destroyed in mDestroyed)
 		{
-			if ((destroyed.Key == handle.Key) && (destroyed.Label != null))
-				return destroyed.Label;
+			if ((destroyed.Key == handle.Key) && (destroyed.Key != 0))
+			{
+				label = destroyed.Label;
+				return true;
+			}
 		}
-		return null;
+		return false;
 	}
 
 	private void ReportStale(Handle<TTag> handle)
@@ -374,12 +386,16 @@ class ResourceTable<TTag, TImpl> where TImpl : class
 				mReported[mReportedCursor] = handle.Key;
 				mReportedCursor = (mReportedCursor + 1) % cReportedKept;
 			}
-			let destroyed = DestroyedLabel(handle);
-			line.AppendF($"[RHI] stale {mNoun} handle used (slot {handle.Index}, count {handle.Count}, pool {handle.PoolId}), last created as ");
-			if (destroyed != null)
-				line.AppendF($"'{destroyed}'");
+			line.AppendF($"[RHI] stale {mNoun} handle used (slot {handle.Index}, count {handle.Count}, pool {handle.PoolId})");
+			if (FindDestroyed(handle, let destroyed))
+			{
+				// Destroyed a moment ago: by the label it had, or as having none.
+				line.Append(", last created as '");
+				line.Append((destroyed != null) ? (StringView)destroyed : "(no label)");
+				line.Append('\'');
+			}
 			else
-				line.Append("(destroyed long ago, unlabelled, or another device's)");
+				line.Append(": destroyed long ago, or another device's");
 		}
 		RhiLog.Error(line);
 	}

@@ -295,6 +295,21 @@ class BufferLifetimeTests
 		Test.Assert(label == "label.probe.copied");
 		device.DestroyBuffer(ref copied);
 
+		// One made without a label is reported as that, not as long gone.
+		desc.Label = default;
+		var unlabelled = device.CreateBuffer(desc).Value;
+		let unlabelledKept = unlabelled;
+		device.DestroyBuffer(ref unlabelled);
+		lines.Needle.Set("last created as '(no label)'");
+		lines.Count = 0;
+		Test.Assert(device.Map(unlabelledKept) == null);
+		Test.Assert(lines.Count == 1, "named as having no label");
+		// One the table never knew (another slot of its pool) is long gone, or another device's.
+		lines.Needle.Set(": destroyed long ago, or another device's");
+		Test.Assert(device.Map(BufferHandle(40, kept.Generation)) == null);
+		Test.Assert(lines.Count == 2, "named as long gone");
+		lines.Count = 1; // as the view checks below expect
+
 		// Whether a view is live is a question that expects a stale one: never reported.
 		var textureDesc = TextureDesc.RenderTarget(.RGBA8Unorm, 4, 4);
 		var texture = device.CreateTexture(textureDesc).Value;
