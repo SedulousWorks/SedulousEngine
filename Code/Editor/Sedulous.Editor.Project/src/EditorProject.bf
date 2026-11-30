@@ -309,6 +309,15 @@ class EditorProject
 	}
 	/// Per user editor state: the dock layout, the open pages.
 	public void EditorStateRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.EditorDir, outPath);
+
+	/// Play in editor's saves: the `<project>.saves` folder in EditorStateRoot, apart from a
+	/// player's (in the user data directory), so testing never touches them. A Game tab's run reads
+	/// and writes it; the save tools and the Game menu show and clear it.
+	public void PlaySavesFolder(String outPath)
+	{
+		let name = ProjectLayout.SavesFolderName(Settings.Name, .. scope String());
+		PathJoin(EditorStateRoot(.. scope String()), name, outPath);
+	}
 	/// The picture the launcher shows a project by: its scene view, captured by the editor
 	/// (when the default scene opens without one, when it is saved, on Set as Project
 	/// Thumbnail) or an image the user chose, in the project's per machine editor folder (not

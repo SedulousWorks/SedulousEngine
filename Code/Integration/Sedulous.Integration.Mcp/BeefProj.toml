@@ -33,6 +33,7 @@ corlib = "*"
 "Sedulous.Shaders.Pipeline" = "*"
 "Sedulous.Editor.Project" = "*"
 "Sedulous.Settings" = "*"
+"Sedulous.Engine.Run" = "*"
 "Sedulous.Editor.Mcp" = "*"
 
 # A Web export's WGSL cook needs naga and tint beside the executable.

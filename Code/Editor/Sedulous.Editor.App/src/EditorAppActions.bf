@@ -66,6 +66,10 @@ class GameActions
 	public delegate void() Play ~ delete _;
 	/// Plays in a fresh Game page. Owned.
 	public delegate void() PlayNewInstance ~ delete _;
+	/// Shows play in editor's saves folder in the file manager. Owned.
+	public delegate void() OpenSaves ~ delete _;
+	/// Asks, then deletes play in editor's saves: a new game. Owned.
+	public delegate void() ClearSaves ~ delete _;
 }
 
 /// What View's actions run. Owned hooks, as FileActions'.
@@ -309,6 +313,8 @@ static class EditorAppActions
 		let context = run.Context;
 		Add(actions, NeedsProject(context, new EditorActionDeclaration("game.play", "Play", "Play the project in the Game page", "Game/Play", 100)), ref run.Play);
 		Add(actions, NeedsProject(context, new EditorActionDeclaration("game.playNewInstance", "Play New Instance", "Play the project in a fresh Game page", "Game/Play New Instance", 101)), ref run.PlayNewInstance);
+		Add(actions, NeedsProject(context, new EditorActionDeclaration("game.openSaves", "Open Saves Folder", "Show play in editor's saves (the global store and the slots) in the file manager", "Game/Open Saves Folder", 200)), ref run.OpenSaves);
+		Add(actions, NeedsProject(context, new EditorActionDeclaration("game.clearSaves", "Clear Saves...", "Delete play in editor's saves, so the next play starts a new game", "Game/Clear Saves...", 201)), ref run.ClearSaves);
 	}
 
 	/// View's actions. TAKES OWNERSHIP of `run`.

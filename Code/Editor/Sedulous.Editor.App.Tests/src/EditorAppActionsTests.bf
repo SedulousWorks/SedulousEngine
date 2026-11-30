@@ -211,6 +211,8 @@ class EditorAppActionsTests
 		game.Context = bench.Context;
 		game.Play = bench.Record("play");
 		game.PlayNewInstance = bench.Record("playNewInstance");
+		game.OpenSaves = bench.Record("openSaves");
+		game.ClearSaves = bench.Record("clearSaves");
 		EditorAppActions.RegisterGameActions(bench.Actions, game);
 
 		let view = new ViewActions();
@@ -324,7 +326,7 @@ class EditorAppActionsTests
 	{
 		let bench = scope Bench();
 		RegisterAll(bench);
-		Row[29] expected = .(
+		Row[31] expected = .(
 			.("file.save", "Save", "File/Save", 100, "ctrl-s"),
 			.("file.saveAs", "Save As...", "File/Save As...", 101),
 			.("file.saveLayout", "Save Layout", "File/Save Layout", 200),
@@ -345,6 +347,8 @@ class EditorAppActionsTests
 			.("build.rebuildAll", "Rebuild All", "Build/Rebuild All", 101),
 			.("game.play", "Play", "Game/Play", 100),
 			.("game.playNewInstance", "Play New Instance", "Game/Play New Instance", 101),
+			.("game.openSaves", "Open Saves Folder", "Game/Open Saves Folder", 200),
+			.("game.clearSaves", "Clear Saves...", "Game/Clear Saves...", 201),
 			.("view.resetLayout", "Reset Layout", "View/Reset Layout", 100),
 			.("view.assets", "Assets", "View/Assets", 150, "", "", true),
 			.("view.console", "Console", "View/Console", 160, "", "", true),
@@ -475,7 +479,8 @@ class EditorAppActionsTests
 		let bench = scope Bench();
 		RegisterAll(bench);
 		let actions = bench.Actions;
-		let gated = scope StringView[]("project.settings", "project.export", "build.cookAll", "build.rebuildAll", "game.play", "game.playNewInstance");
+		let gated = scope StringView[]("project.settings", "project.export", "build.cookAll", "build.rebuildAll", "game.play", "game.playNewInstance",
+			"game.openSaves", "game.clearSaves");
 		for (let id in gated)
 		{
 			Test.Assert(!actions.IsEnabled(id, null), scope $"'{id}' is off with no project");
@@ -495,6 +500,10 @@ class EditorAppActionsTests
 		Test.Assert(bench.Said("play"));
 		Test.Assert(actions.Execute("game.playNewInstance", null) case .Ok);
 		Test.Assert(bench.Said("playNewInstance"));
+		Test.Assert(actions.Execute("game.openSaves", null) case .Ok);
+		Test.Assert(bench.Said("openSaves"));
+		Test.Assert(actions.Execute("game.clearSaves", null) case .Ok);
+		Test.Assert(bench.Said("clearSaves"));
 
 		// Build asks the context for its cooks: incremental, then everything again.
 		Test.Assert(actions.Execute("build.cookAll", null) case .Ok);

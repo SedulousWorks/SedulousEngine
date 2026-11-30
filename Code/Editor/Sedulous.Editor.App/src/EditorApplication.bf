@@ -1119,6 +1119,48 @@ class EditorApplication : IApplication
 	}
 
 	/// The shell's native dialogs; null with no shell.
+	/// Play in editor's saves for the open project, in the file manager: made first, so it shows
+	/// even before the first play wrote it.
+	private void OpenPlaySaves()
+	{
+		let project = mContext.Project;
+		if (project == null)
+			return;
+		let folder = project.PlaySavesFolder(.. scope String());
+		CreateDirectory(folder);
+		if (let dialogs = ShellDialogs())
+			dialogs.OpenPath(folder);
+	}
+
+	/// Clear Saves asks first, and waits for a Game tab's run, which writes the saves as it stops.
+	private void AskClearPlaySaves()
+	{
+		let root = mWindow.Root;
+		let project = mContext.Project;
+		if ((root == null) || (project == null))
+			return;
+		if (GameRunPages.AnyHoldsPlaySaves(mContext))
+		{
+			mContext.Notify(.Warning, "Stop the Game tab first: its run writes the saves as it stops.");
+			return;
+		}
+		let folder = project.PlaySavesFolder(.. new String());
+		let question = new Sedulous.GUI.MessageBox();
+		question.Configure("Clear the saves?", "Play in editor's saves for this project are deleted: the global store (with the controls you rebound) and every slot, so the next play starts a new game. A player's saves are not touched.", .Ok);
+		question.ClearButtons();
+		question.AddButton("Cancel", "cancel", .Cancel);
+		question.AddButton("Clear", "clear", .Primary);
+		question.AddEventListener(.Changed, new [=question, =folder, =this] (e) =>
+			{
+				if (question.ResultName != "clear")
+					return;
+				if (DirectoryExists(folder) && !RemoveDirectoryRecursive(folder))
+					mContext.Notify(.Warning, "The saves could not be deleted.");
+			} ~ delete folder);
+		question.OpenModal(root);
+		question.ReleaseRef(); // the open modal holds it
+	}
+
 	private IDialogService ShellDialogs() => ((mHost != null) && (mHost.Shell != null)) ? mHost.Shell.Dialogs : null;
 
 	/// Export Templates over the main window (made the first time), the templates read again;
@@ -1610,6 +1652,8 @@ class EditorApplication : IApplication
 		game.Context = mContext;
 		game.Play = new () => { mPages.OpenGame(false); };
 		game.PlayNewInstance = new () => { mPages.OpenGame(true); };
+		game.OpenSaves = new () => { OpenPlaySaves(); };
+		game.ClearSaves = new () => { AskClearPlaySaves(); };
 		EditorAppActions.RegisterGameActions(actions, game);
 
 		let view = new ViewActions();

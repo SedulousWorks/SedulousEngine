@@ -44,7 +44,7 @@ class GameEditorPageServices
 ///
 /// The context, host and embedded application are borrowed. The application run is borrowed from
 /// the application and released back to it on close.
-class GameEditorPage : UIEditorPage, IPieInstancePage
+class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 {
 	/// The quality level the Game tab plays its game at: `chosen` (the tab's quality dropdown's, or
 	/// the previewed export preset's) when the project lists it, else the project's starting level,
@@ -253,6 +253,8 @@ class GameEditorPage : UIEditorPage, IPieInstancePage
 
 	public StringView PieId => mPieId;
 	public bool IsStarting => mPendingPlay;
+	/// Its run holds play in editor's saves from Play until it stops: it writes them as it stops.
+	public bool HoldsPlaySaves => mRunning || mPendingPlay;
 	public StringView SceneName => (mScene != null) ? mScene.Name : "";
 	public uint64 FrameCount => mFrameCount;
 	public double RunTime => (mRunning && (mApplicationRun != null)) ? mApplicationRun.RunTime : mStoppedRunTime;

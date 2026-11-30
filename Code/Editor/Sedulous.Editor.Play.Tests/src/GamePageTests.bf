@@ -139,12 +139,14 @@ class GamePageTests
 		Test.Assert(play.HandleActivate());
 		bed.Page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(bed.Page.IsStarting);
+		Test.Assert(bed.Page.HoldsPlaySaves, "from Play: the save tools wait while it waits on the cook");
 		Test.Assert(cook.Displayed);
 		Test.Assert(!play.Enabled);
 		Test.Assert(stop.Enabled);
 		Test.Assert(stop.HandleActivate());
 		bed.Page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(!bed.Page.IsStarting);
+		Test.Assert(!bed.Page.HoldsPlaySaves);
 		Test.Assert(!cook.Displayed);
 		Test.Assert(play.Enabled);
 		Test.Assert(state.Text == "Stopped");

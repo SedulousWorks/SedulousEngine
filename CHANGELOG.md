@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- MCP: `save_list`, `save_read`, `save_write` and `save_delete` read and write play in editor's saves
+  (the global store and the slots), so a test save, a story set just before a beat, is written by a
+  tool; the writes wait while a Game tab plays.
+- Editor: Game > Open Saves Folder shows play in editor's saves, and Game > Clear Saves... deletes
+  them (asking first), for a new game.
 - Scripts: `UnixNow()` (the wall clock in Unix seconds) and `FormatDate(seconds, pattern)` (a local
   date and time by `YYYY`, `MM`, `DD`, `hh`, `mm`, `ss`), globals beside `Print`.
 - MCP: `sequence_edit`'s `key` sets a key's interpolation and tangent mode by name (Flat for an

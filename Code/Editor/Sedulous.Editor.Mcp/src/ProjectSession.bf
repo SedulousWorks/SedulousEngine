@@ -36,5 +36,10 @@ class ProjectSession
 	/// and languages add. Null: log_read finds the project's files and assets itself. BORROWED.
 	public LogReferenceRecognizers LogRecognizers = null;
 
+	/// Whether a run is using play in editor's saves now (a Game tab playing), so the save tools
+	/// refuse to write what its run would write over as it stops. The editor host sets it; the
+	/// stdio host plays nothing and leaves it unset. Owned.
+	public delegate bool() SavesInUse ~ delete _;
+
 	public bool IsOpen => Project != null;
 }

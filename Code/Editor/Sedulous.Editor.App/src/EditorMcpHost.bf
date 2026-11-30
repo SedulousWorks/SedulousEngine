@@ -69,6 +69,9 @@ class EditorMcpHost
 		mSession.OnAssetWritten = new (assetId) => { context.NotifyAssetExternallyModified(assetId); };
 		delete mSession.OnSettingsChanged;
 		mSession.OnSettingsChanged = new () => { context.NotifyProjectSettingsChanged(); };
+		// A Game tab's run holds play in editor's saves until it stops: the save tools wait for it.
+		delete mSession.SavesInUse;
+		mSession.SavesInUse = new () => GameRunPages.AnyHoldsPlaySaves(context);
 		McpHostInfo.Register(mServer, buildStamp,
 			new (outState) =>
 			{
@@ -100,6 +103,7 @@ class EditorMcpHost
 		// The session outlives this host; what it announces to must not.
 		DeleteAndNullify!(mSession.OnAssetWritten);
 		DeleteAndNullify!(mSession.OnSettingsChanged);
+		DeleteAndNullify!(mSession.SavesInUse);
 	}
 
 	public bool IsRunning => mHttp.IsRunning;

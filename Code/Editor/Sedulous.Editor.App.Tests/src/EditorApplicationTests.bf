@@ -41,10 +41,10 @@ static class EditorApplicationTests
 	}
 
 	/// The editor-wide actions the lifecycle gives a hook to.
-	private static StringView[24] sRegistered = .("file.save", "file.saveAs", "file.exit", "edit.undo", "edit.redo", "page.discardChanges",
+	private static StringView[26] sRegistered = .("file.save", "file.saveAs", "file.exit", "edit.undo", "edit.redo", "page.discardChanges",
 		"edit.preferences", "edit.exportTemplates", "project.settings", "project.export", "project.reportResourceMemory", "build.cookAll",
-		"build.rebuildAll", "build.cookPage", "build.rebuildPage", "build.reimportPage", "game.play", "game.playNewInstance", "view.resetLayout",
-		"view.profiler", "profiler.record", "view.screenshot", "view.commandPalette", "help.about");
+		"build.rebuildAll", "build.cookPage", "build.rebuildPage", "build.reimportPage", "game.play", "game.playNewInstance", "game.openSaves", "game.clearSaves",
+		"view.resetLayout", "view.profiler", "profiler.record", "view.screenshot", "view.commandPalette", "help.about");
 	/// The ones a later layer brings: no hook yet, so not registered. Close Project is here because
 	/// a project given on the command line keeps its one project.
 	private static StringView[2] sLeftOut = .("file.saveLayout", "file.closeProject");
@@ -137,6 +137,8 @@ static class EditorApplicationTests
 		Test.Assert(Refused(actions, "project.export"));
 		Test.Assert(Refused(actions, "game.play"));
 		Test.Assert(Refused(actions, "game.playNewInstance"));
+		Test.Assert(Refused(actions, "game.openSaves"));
+		Test.Assert(Refused(actions, "game.clearSaves"));
 		Test.Assert(Refused(actions, "file.save"));
 		Test.Assert(app.Pages.Count == 0);
 		Test.Assert(actions.Execute("help.about") case .Ok);

@@ -15,7 +15,8 @@ namespace Sedulous.Editor.Mcp;
 /// Reflection (type_list, type_info), script_api, project_info, the asset tools (list, info,
 /// import, cook, uses, creators, create, delete, data read and write), project_health, the log tools (log_read, log_write, known_issues), the
 /// scene and prefab tools, script_validate and script_create, shader_validate, gui_validate, material_set_shader, the plugin
-/// tools (list, enable, disable, settings), export_presets and
+/// tools (list, enable, disable, settings), the save tools (list, read, write, delete: play in
+/// editor's saves), export_presets and
 /// export_preset_set, project_export, the docs://
 /// and project:// resources, and the generated scene format reference (docs://generated/*
 /// and component_schema). A host adds what only it can serve on top: the stdio host
@@ -25,7 +26,7 @@ static class EngineTools
 	/// How many tools Register registers. A new engine tool bumps this DELIBERATELY, and a
 	/// lost registration fails its test loudly. host_info and the stdio host's project_create
 	/// and project_open are not in it: each host registers its own.
-	public const int cEngineToolCount = 43;
+	public const int cEngineToolCount = 47;
 
 	/// The pipeline's types, builders and script surface must already be registered: the
 	/// script tools read that surface, the asset tools the two registries. The operations are
@@ -58,6 +59,7 @@ static class EngineTools
 		MaterialShaderTool.Register(server, session, paths.ShaderLibrary);
 		ScriptCreateTool.Register(server, session);
 		NativeBehaviorTools.Register(server, session);
+		SaveTools.Register(server, session); // save_list, save_read, save_write, save_delete
 		ExportPresetTools.Register(server, session, builders);
 		ProjectExportTool.Register(server, session, operations);
 
