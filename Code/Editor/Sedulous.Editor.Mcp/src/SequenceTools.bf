@@ -48,7 +48,7 @@ static class SequenceTools
 		editSchema.Str("guid", "the sequence's guid", true);
 		editSchema.Arr("edits", "object", "the edits, in order", true);
 		server.RegisterTool("sequence_edit",
-			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's name or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
+			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's name or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's), interpolation? (Constant, Linear, Cubic), tangent? (Auto, Smooth, Flat, Broken)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
 			editSchema.Build(), .Overwrites,
 			new (arguments, outResult, outError) =>
 			{
@@ -169,6 +169,8 @@ static class SequenceTools
 					let k = JsonValue.MakeObject();
 					k.Set("time", JsonValue.MakeNumber(key.Time));
 					k.Set("value", JsonValue.MakeNumber(key.Value));
+					k.Set("interpolation", JsonValue.MakeString(key.Interpolation.ToString(.. scope .())));
+					k.Set("tangent", JsonValue.MakeString(key.TangentMode.ToString(.. scope .())));
 					keys.Add(k);
 				}
 			}
@@ -357,7 +359,8 @@ static class SequenceTools
 				outError.Append("key: the channel takes no key");
 				return false;
 			}
-			if ((edit.Get("value") != null) && edit.Get("value").IsNumber)
+			let hasValue = (edit.Get("value") != null) && edit.Get("value").IsNumber;
+			if (hasValue || Given(edit, "interpolation") || Given(edit, "tangent"))
 			{
 				let curve = track.KeyCurve(channel);
 				if (curve == null)
@@ -365,7 +368,27 @@ static class SequenceTools
 					outError.Append("key: this channel's keys hold no number (set its fields instead)");
 					return false;
 				}
-				curve.Keys[index].Value = Number(edit, "value");
+				var key = ref curve.Keys[index];
+				if (hasValue)
+					key.Value = Number(edit, "value");
+				if (Given(edit, "interpolation"))
+				{
+					if (!(Enum.Parse<CurveKeyInterpolation>(Text(edit, "interpolation")) case .Ok(let interpolation)))
+					{
+						outError.Append("key: `interpolation` is one of: Constant, Linear, Cubic");
+						return false;
+					}
+					key.Interpolation = interpolation;
+				}
+				if (Given(edit, "tangent"))
+				{
+					if (!(Enum.Parse<CurveTangentMode>(Text(edit, "tangent")) case .Ok(let tangent)))
+					{
+						outError.Append("key: `tangent` is one of: Broken, Auto, Smooth, Flat");
+						return false;
+					}
+					key.TangentMode = tangent;
+				}
 				curve.ApplyTangentModes();
 			}
 			result.Set("key", JsonValue.MakeNumber(index));

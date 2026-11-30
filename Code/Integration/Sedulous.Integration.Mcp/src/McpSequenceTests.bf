@@ -90,6 +90,7 @@ static class McpSequenceTests
 		Test.Assert(light.Get("part").IsNull);
 		Test.Assert(light.Get("source").AsString() == "settings");
 		Test.Assert(light.Get("target").AsString() == "environment");
+
 		Test.Assert(Math.Abs(walk.Get("channels").At(0).Get("keys").At(1).Get("value").AsNumber() - 10.0) < 1e-4);
 		let clip = sequence.Get("tracks").At(1);
 		Test.Assert(clip.Get("kind").AsString() == "ClipSequenceTrack");
@@ -130,5 +131,21 @@ static class McpSequenceTests
 		let unknown = Which(guid);
 		unknown.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Juggle\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", unknown, .. scope .()).Contains("Camera Cut"));
+
+		// A key's interpolation and tangent are set by name and read back; a name that is neither is
+		// refused.
+		let eased = Which(guid);
+		eased.Set("edits", Edits("[{\"op\":\"key\",\"track\":3,\"time\":0,\"value\":0.3,\"tangent\":\"Flat\"},{\"op\":\"key\",\"track\":3,\"time\":2,\"value\":0.1,\"tangent\":\"Flat\",\"interpolation\":\"Constant\"}]"));
+		let flat = CallOk(server, "sequence_edit", eased);
+		defer delete flat;
+		let afterKeys = CallOk(server, "sequence_read", Which(guid));
+		defer delete afterKeys;
+		let keys = afterKeys.Get("tracks").At(3).Get("channels").At(0).Get("keys");
+		Test.Assert(keys.At(0).Get("tangent").AsString() == "Flat");
+		Test.Assert(keys.At(0).Get("interpolation").AsString() == "Cubic");
+		Test.Assert(keys.At(1).Get("interpolation").AsString() == "Constant");
+		let wobbly = Which(guid);
+		wobbly.Set("edits", Edits("[{\"op\":\"key\",\"track\":3,\"time\":1,\"tangent\":\"Wobbly\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", wobbly, .. scope .()).Contains("Auto, Smooth, Flat"));
 	}
 }
