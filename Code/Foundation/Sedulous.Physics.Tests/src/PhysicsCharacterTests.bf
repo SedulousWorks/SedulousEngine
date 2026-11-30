@@ -150,9 +150,18 @@ class PhysicsCharacterTests
 		Test.Assert(world.CharacterPosition(character) == Float3(0, 0, 0));
 		Test.Assert(world.GetCharacterGround(character) == .InAir);
 
-		// A slot freed is a slot REUSED, which is what keeps a churn of characters bounded.
+		// A slot freed is a slot REUSED, which is what keeps a churn of characters bounded, and the
+		// stale handle names nothing in it: not the character that took the slot.
+		desc.Position = .(4.0f, 1.0f, 0.0f);
 		let next = world.CreateCharacter(desc);
 		Test.Assert(next.IsValid);
-		Test.Assert(next.Value == character.Value);
+		Test.Assert(next.Index == character.Index);
+		Test.Assert(next != character);
+		world.SetCharacterPosition(character, .(9, 9, 9));
+		Test.Assert(world.CharacterPosition(character) == Float3(0, 0, 0));
+		Test.Assert(Near(world.CharacterPosition(next).X, 4.0f, 0.001f));
+		world.DestroyCharacter(character); // a stale destroy leaves the new one alone
+		Test.Assert(Near(world.CharacterPosition(next).X, 4.0f, 0.001f));
+		world.DestroyCharacter(next);
 	}
 }

@@ -30,7 +30,7 @@ class PhysicsWorld
 	private JPH_PhysicsUpdateError mSaidUpdateErrors = .JPH_PhysicsUpdateError_None;
 	private JPH_ContactListener* mContactListener = null;
 
-	/// A joint's id is its slot, and a freed slot is a null joint.
+	/// A joint's slot.
 	///
 	/// The two body ids ride the slot so a teardown can wake the SURVIVING bodies by id: the
 	/// constraint's own body pointers dangle when a connected body was destroyed first.
@@ -45,18 +45,19 @@ class PhysicsWorld
 	private struct CharacterSlot
 	{
 		public JPH_CharacterVirtual* Character;
+		/// Authored per character, so they ride the slot rather than being the world's.
 		public float StepUp;
 		public float StepDown;
+		/// The triggers it stood inside after its last sweep, owned by the slot: a character is a
+		/// swept capsule, not a body in the solver, so the contact listener never sees it enter
+		/// one; UpdateCharacter compares these and raises TriggerEnter and TriggerExit itself.
+		public List<BodyId> Sensors;
 	}
 
-	private List<JointSlot> mJoints = new .() ~ delete _;
+	private HandlePool<JointTag, JointSlot> mJoints = new .() ~ delete _;
 	/// Characters block each other: each is checked against the rest as it moves.
 	private JPH_CharacterVsCharacterCollision* mCharacterCollision = null;
-	private List<CharacterSlot> mCharacters = new .() ~ delete _;
-	/// The triggers each character stood inside after its last sweep, per slot: a character is
-	/// a swept capsule, not a body in the solver, so the contact listener never sees it enter
-	/// one; UpdateCharacter compares these and raises TriggerEnter and TriggerExit itself.
-	private List<List<BodyId>> mCharacterSensors = new .() ~ DeleteContainerAndItems!(_);
+	private HandlePool<CharacterTag, CharacterSlot> mCharacters = new .() ~ delete _;
 
 	/// The contacts buffered during a step. The backend's WORKER THREADS append to this, so
 	/// everything that touches it holds the lock; the fixed step driver drains it after.
@@ -106,22 +107,12 @@ class PhysicsWorld
 
 	public ~this()
 	{
-		for (var slot in mJoints)
-		{
-			if (slot.Joint != null)
+		mJoints.ForEach(scope (id, slot) =>
 			{
 				JPH_PhysicsSystem_RemoveConstraint(mSystem, slot.Joint);
 				JPH_Constraint_Destroy(slot.Joint);
-			}
-		}
-		for (var slot in mCharacters)
-		{
-			if (slot.Character != null)
-			{
-				JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(mCharacterCollision, slot.Character);
-				JPH_CharacterBase_Destroy((JPH_CharacterBase*)slot.Character);
-			}
-		}
+			});
+		mCharacters.ForEach(scope (id, slot) => DestroyCharacterSlot(slot));
 		if (mCharacterCollision != null)
 			JPH_CharacterVsCharacterCollision_Destroy(mCharacterCollision);
 
@@ -1234,63 +1225,50 @@ class PhysicsWorld
 		JPH_CharacterVirtual_SetCharacterVsCharacterCollision(character, mCharacterCollision);
 		JPH_CharacterVsCharacterCollisionSimple_AddCharacter(mCharacterCollision, character);
 
-		// The step settings are authored PER CHARACTER, so they ride the slot rather than
-		// being a property of the world.
 		let slot = CharacterSlot()
 			{
 				Character = character,
 				StepUp = desc.StepUp,
-				StepDown = desc.StepDown
+				StepDown = desc.StepDown,
+				Sensors = new .()
 			};
-
-		for (int i = 0; i < mCharacters.Count; i++)
-		{
-			if (mCharacters[i].Character == null)
-			{
-				mCharacters[i] = slot;
-				mCharacterSensors[i].Clear();
-				return CharacterId((uint32)i);
-			}
-		}
-		mCharacters.Add(slot);
-		mCharacterSensors.Add(new .());
-		return CharacterId((uint32)(mCharacters.Count - 1));
+		let id = mCharacters.Allocate(slot);
+		if (!id.IsValid)
+			DestroyCharacterSlot(slot);
+		return id;
 	}
 
 	public void DestroyCharacter(CharacterId id)
 	{
-		if (!ResolveCharacter(id, let index))
-			return;
-
-		// Destroying the character removes its inner body too.
-		JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(mCharacterCollision, mCharacters[index].Character);
-		JPH_CharacterBase_Destroy((JPH_CharacterBase*)mCharacters[index].Character);
-		mCharacters[index] = .();
-		mCharacterSensors[index].Clear();
+		if (mCharacters.Free(id, let slot))
+			DestroyCharacterSlot(slot);
 	}
 
-	private bool ResolveCharacter(CharacterId id, out int index)
+	/// Destroying the character removes its inner body too.
+	private void DestroyCharacterSlot(CharacterSlot slot)
 	{
-		index = (int)id.Value;
-		return id.IsValid && (index < mCharacters.Count)
-			&& (mCharacters[index].Character != null);
+		JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(mCharacterCollision, slot.Character);
+		JPH_CharacterBase_Destroy((JPH_CharacterBase*)slot.Character);
+		delete slot.Sensors;
 	}
 
 	/// The FULL velocity for the coming update: the caller folds gravity and jumping in.
 	public void SetCharacterVelocity(CharacterId id, Float3 velocity)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return;
 		var value = ToJolt(velocity);
-		JPH_CharacterVirtual_SetLinearVelocity(mCharacters[index].Character, &value);
+		JPH_CharacterVirtual_SetLinearVelocity(slot.Character, &value);
 	}
 
 	public Float3 CharacterVelocity(CharacterId id)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return .(0, 0, 0);
 		var value = JPH_Vec3();
-		JPH_CharacterVirtual_GetLinearVelocity(mCharacters[index].Character, &value);
+		JPH_CharacterVirtual_GetLinearVelocity(slot.Character, &value);
 		return FromJolt(value);
 	}
 
@@ -1298,19 +1276,20 @@ class PhysicsWorld
 	/// or inspector change takes effect; creating one seeds it too.
 	public void SetCharacterStrength(CharacterId id, float strength)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return;
-		JPH_CharacterVirtual_SetMaxStrength(mCharacters[index].Character, strength);
+		JPH_CharacterVirtual_SetMaxStrength(slot.Character, strength);
 	}
 
 	/// Sweeps the character against the world: sliding, stairs and sticking to the floor.
 	/// Once per fixed step, AFTER the step itself.
 	public void UpdateCharacter(CharacterId id, float deltaTime)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return;
 
-		let slot = mCharacters[index];
 		var settings = JPH_ExtendedUpdateSettings()
 			{
 				walkStairsStepUp = .() { x = 0.0f, y = slot.StepUp, z = 0.0f },
@@ -1328,7 +1307,7 @@ class PhysicsWorld
 		defer JPH_BodyFilter_Destroy(sweep);
 		JPH_CharacterVirtual_ExtendedUpdate(slot.Character, deltaTime, &settings,
 			PhysicsLayers.From(.Dynamic, 0), mSystem, sweep, null);
-		SenseTriggers(index);
+		SenseTriggers(slot);
 	}
 
 	/// After a character's sweep: the triggers it now stands inside against those of the last
@@ -1336,9 +1315,9 @@ class PhysicsWorld
 	/// trigger on side A, the character's user word on side B, at the character). A character
 	/// is not a body in the solver, so no contact reports them otherwise; they are drained with
 	/// the next step's contacts.
-	private void SenseTriggers(int index)
+	private void SenseTriggers(CharacterSlot* slot)
 	{
-		let character = mCharacters[index].Character;
+		let character = slot.Character;
 
 		// The triggers the capsule overlaps where the sweep left it, each body once.
 		let inside = scope List<BodyId>();
@@ -1359,7 +1338,7 @@ class PhysicsWorld
 		JPH_CharacterVirtual_GetPosition(character, &position);
 		let at = FromJolt(position);
 		let characterUser = JPH_CharacterVirtual_GetUserData(character);
-		let before = mCharacterSensors[index];
+		let before = slot.Sensors;
 		for (let sensor in inside)
 		{
 			if (!before.Contains(sensor))
@@ -1388,20 +1367,22 @@ class PhysicsWorld
 
 	public Float3 CharacterPosition(CharacterId id)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return .(0, 0, 0);
 		var value = JPH_Vec3();
-		JPH_CharacterVirtual_GetPosition(mCharacters[index].Character, &value);
+		JPH_CharacterVirtual_GetPosition(slot.Character, &value);
 		return FromJolt(value);
 	}
 
 	/// A teleport.
 	public void SetCharacterPosition(CharacterId id, Float3 position)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return;
 		var value = ToJolt(position);
-		JPH_CharacterVirtual_SetPosition(mCharacters[index].Character, &value);
+		JPH_CharacterVirtual_SetPosition(slot.Character, &value);
 	}
 
 	/// The normal of the ground the character stands on as of its last update (unit, world
@@ -1411,9 +1392,10 @@ class PhysicsWorld
 	public Float3 CharacterGroundNormal(CharacterId id)
 	{
 		let up = Float3(0.0f, 1.0f, 0.0f);
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return up;
-		let character = (JPH_CharacterBase*)mCharacters[index].Character;
+		let character = (JPH_CharacterBase*)slot.Character;
 		if (JPH_CharacterBase_GetGroundState(character) == .JPH_GroundState_InAir)
 			return up;
 		var value = JPH_Vec3();
@@ -1425,10 +1407,11 @@ class PhysicsWorld
 
 	public CharacterGround GetCharacterGround(CharacterId id)
 	{
-		if (!ResolveCharacter(id, let index))
+		let slot = mCharacters.Get(id);
+		if (slot == null)
 			return .InAir;
 
-		switch (JPH_CharacterBase_GetGroundState((JPH_CharacterBase*)mCharacters[index].Character))
+		switch (JPH_CharacterBase_GetGroundState((JPH_CharacterBase*)slot.Character))
 		{
 		case .JPH_GroundState_OnGround: return .OnGround;
 		case .JPH_GroundState_OnSteepGround: return .OnSteepGround;
@@ -1572,25 +1555,18 @@ class PhysicsWorld
 				BodyA = desc.BodyA.Value,
 				BodyB = desc.BodyB.IsValid ? desc.BodyB.Value : BodyId.Invalid
 			};
-		for (int i = 0; i < mJoints.Count; i++)
+		let id = mJoints.Allocate(slot);
+		if (!id.IsValid)
 		{
-			if (mJoints[i].Joint == null)
-			{
-				mJoints[i] = slot;
-				return JointId((uint32)i);
-			}
+			JPH_PhysicsSystem_RemoveConstraint(mSystem, joint);
+			JPH_Constraint_Destroy(joint);
 		}
-		mJoints.Add(slot);
-		return JointId((uint32)(mJoints.Count - 1));
+		return id;
 	}
 
 	public void DestroyJoint(JointId id)
 	{
-		if (!id.IsValid || ((int)id.Value >= mJoints.Count))
-			return;
-
-		let slot = mJoints[(int)id.Value];
-		if (slot.Joint == null)
+		if (!mJoints.Free(id, let slot))
 			return;
 
 		// The connected bodies are WOKEN: one held asleep by the joint must answer to gravity
@@ -1599,29 +1575,25 @@ class PhysicsWorld
 
 		JPH_PhysicsSystem_RemoveConstraint(mSystem, slot.Joint);
 		JPH_Constraint_Destroy(slot.Joint);
-		mJoints[(int)id.Value] = .();
 	}
 
 	/// Whether the joint holds `body`, at either end. False for a joint or body that is not there.
 	public bool JointHolds(JointId id, BodyId body)
 	{
-		if (!id.IsValid || !body.IsValid || ((int)id.Value >= mJoints.Count))
+		let slot = mJoints.Get(id);
+		if ((slot == null) || !body.IsValid)
 			return false;
-
-		let slot = mJoints[(int)id.Value];
-		return (slot.Joint != null) && ((slot.BodyA == body.Value) || (slot.BodyB == body.Value));
+		return (slot.BodyA == body.Value) || (slot.BodyB == body.Value);
 	}
 
 	/// Drives the velocity motor on a hinge or a slider, and does nothing on any other kind.
 	/// The target is radians per second for a hinge and metres per second for a slider.
 	public void SetJointMotor(JointId id, bool enabled, float targetVelocity)
 	{
-		if (!id.IsValid || ((int)id.Value >= mJoints.Count))
+		let slot = mJoints.Get(id);
+		if (slot == null)
 			return;
-
-		let joint = mJoints[(int)id.Value].Joint;
-		if (joint == null)
-			return;
+		let joint = slot.Joint;
 
 		let state = enabled ? JPH_MotorState.JPH_MotorState_Velocity : JPH_MotorState.JPH_MotorState_Off;
 		switch (JPH_Constraint_GetSubType(joint))
@@ -1647,7 +1619,7 @@ class PhysicsWorld
 		// once a connected body is destroyed before the joint, and this is called every fixed
 		// step. The same reason DestroyJoint wakes by id.
 		if (enabled && (targetVelocity != 0.0f))
-			WakeJointBodies(mJoints[(int)id.Value]);
+			WakeJointBodies(*slot);
 	}
 
 	/// Wakes a joint's surviving bodies. A dead id is refused by the interface rather than

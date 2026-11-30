@@ -199,4 +199,36 @@ class PhysicsJointTests
 		Test.Assert(Near(position.Y, 1.0f, 0.01f), "off axis, locked");
 		Test.Assert(Near(position.Z, 0.0f, 0.01f));
 	}
+
+	/// A destroyed joint's id stays stale when its slot is reused: a kept copy reaches neither the
+	/// joint that took the slot nor, by a second destroy or a motor write, tears that one down.
+	[Test]
+	public static void ADestroyedJointsIdStaysStaleWhenItsSlotIsReused()
+	{
+		let world = scope PhysicsWorld();
+		let a = world.CreateBody(BoxAt!(3.0f));
+		let b = world.CreateBody(BoxAt!(5.0f));
+
+		var pair = JointDesc();
+		pair.Kind = .Fixed;
+		pair.BodyA = a;
+		let first = world.CreateJoint(pair);
+		Test.Assert(first.IsValid);
+		world.DestroyJoint(first);
+
+		pair.BodyA = b;
+		let second = world.CreateJoint(pair);
+		Test.Assert(second.IsValid);
+		Test.Assert(second.Index == first.Index, "the slot came back");
+		Test.Assert(second != first);
+		Test.Assert(!world.JointHolds(first, b), "the old id does not reach the new joint");
+		Test.Assert(world.JointHolds(second, b));
+
+		world.SetJointMotor(first, true, 1.0f);
+		world.DestroyJoint(first); // a stale destroy leaves the new joint alone
+		Test.Assert(world.JointHolds(second, b));
+		Simulate(world, 60);
+		world.GetBodyTransform(b, let held, ?);
+		Test.Assert(Near(held.Y, 5.0f, 0.01f), "still held by the new joint");
+	}
 }

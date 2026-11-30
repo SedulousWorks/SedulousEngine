@@ -1,19 +1,11 @@
-using System;
+using Sedulous.Core;
 
 namespace Sedulous.Physics;
 
-/// A handle to a joint, which is its slot in the world's own table.
-struct JointId
+struct JointTag
 {
-	public const uint32 Invalid = 0xFFFFFFFF;
-
-	public uint32 Value = Invalid;
-
-	public this() {}
-	public this(uint32 value) { Value = value; }
-
-	public bool IsValid => Value != Invalid;
-
-	[Commutable]
-	public static bool operator==(JointId a, JointId b) => a.Value == b.Value;
 }
+
+/// A joint the world made: stale once destroyed, so a kept copy never names the next joint in its
+/// slot.
+typealias JointId = Handle<JointTag>;
