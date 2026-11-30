@@ -310,6 +310,41 @@ class DialogueCheckTests
 		Test.Assert((flagsRead.Count == 1) && (flagsRead[0] == "met"));
 	}
 
+	/// What a file tells the others' checks: its conversations, and each flag it writes (set or
+	/// clear) and reads (if), once each, whatever the order or the repeats.
+	[Test]
+	public static void AFilesFactsAreItsConversationsAndTheFlagsItSetsAndReadsOnceEach()
+	{
+		let parse = scope DialogueParse();
+		DialogueFormat.ParseDialogue("conversation gate\n" +
+			"set met\n" +
+			"if met\n" +
+			"@ keeper: Again.\n" +
+			"end\n" +
+			"clear met\n" +
+			"conversation farewell\n" +
+			"if met\n" +
+			"@ keeper: Bye.\n" +
+			"end\n" +
+			"if not asked\n" +
+			"set asked\n" +
+			"end\n", .(), parse);
+		Test.Assert(parse.Ok);
+		let conversations = scope List<String>();
+		let flagsSet = scope List<String>();
+		let flagsRead = scope List<String>();
+		defer
+		{
+			ClearAndDeleteItems!(conversations);
+			ClearAndDeleteItems!(flagsSet);
+			ClearAndDeleteItems!(flagsRead);
+		}
+		DialogueChecks.CollectDialogueFacts(parse, conversations, flagsSet, flagsRead);
+		Test.Assert((conversations.Count == 2) && (conversations[0] == "gate") && (conversations[1] == "farewell"));
+		Test.Assert((flagsSet.Count == 2) && (flagsSet[0] == "met") && (flagsSet[1] == "asked"), "met set, then cleared: once");
+		Test.Assert((flagsRead.Count == 2) && (flagsRead[0] == "met") && (flagsRead[1] == "asked"), "met read twice: once");
+	}
+
 	[Test]
 	public static void AProvidedFlagByNameOrByPrefix()
 	{
