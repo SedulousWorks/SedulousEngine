@@ -23,6 +23,11 @@ namespace Samples.RenderStressTest;
 /// Two axes of stress, each defeating one optimisation. Unique materials defeat BATCHING, one
 /// draw per sphere. The bob rewrites every transform each frame, so nothing can be cached as
 /// static. MultiMesh is the opposite end: the whole grid as one instanced set.
+///
+/// Measuring, for numbers that compare across builds: `--spheres N` starts with N spheres, `--bob`
+/// starts them moving, `--unique` gives each its own material (no batching), and the base app's
+/// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits.
+/// Measure a Release build; Debug says nothing about speed.
 class RenderStressTestApp : DefaultApplication
 {
 	private const int32 cSpheresPerBatch = 8000;
@@ -55,6 +60,9 @@ class RenderStressTestApp : DefaultApplication
 	private bool mBob = false;
 	private bool mMultiMesh = false;
 	private bool mShowStats = true;
+	/// --spheres and --bob: the scene a measure starts with.
+	private int32 mStartSpheres = 0;
+	private bool mStartBob = false;
 	private float mTime = 0.0f;
 	private float mFrameMs = 0.0f;
 
@@ -148,7 +156,19 @@ class RenderStressTestApp : DefaultApplication
 		}
 		PushCameraToEntity();
 
-		AddSphereBatch();
+		if (mStartSpheres > 0)
+		{
+			// The measured scene: whole batches, then the rest in one.
+			for (int32 left = mStartSpheres; left > 0; left -= cSpheresPerBatch)
+				AddSphereBatch(Math.Min(left, cSpheresPerBatch));
+			mBob = mStartBob;
+			mShowStats = !Measuring; // the HUD costs a frame something; a measure leaves it out
+			let label = scope String()..AppendF("{} spheres, bob {}, unique materials {}", mStartSpheres,
+				mBob ? "on" : "off", mUnique ? "on" : "off");
+			SetMeasureLabel(label);
+		}
+		else
+			AddSphereBatch(); // start with one batch
 
 		// The sky and sun together are bright enough that the tone mapper washes out at one.
 		if (let render = host.Subsystems.GetSubsystem<RenderSubsystem>())
@@ -318,20 +338,23 @@ class RenderStressTestApp : DefaultApplication
 		return .(x, cSphereHeight, z);
 	}
 
-	private void AddSphereBatch()
+	/// Spawns a batch of spheres (cSpheresPerBatch, or fewer for a small scene) on the auto sized
+	/// grid. A position depends only on a sphere's global index, so the existing spheres keep their
+	/// places when the grid widens.
+	private void AddSphereBatch(int32 count = cSpheresPerBatch)
 	{
-		let startIndex = mBatchCount * cSpheresPerBatch;
-		let newTotal = (mBatchCount + 1) * cSpheresPerBatch;
+		let startIndex = (int32)(mMultiMesh ? mInstanceTransforms.Count : mSpheres.Count);
+		let newTotal = startIndex + count;
 		mGridSize = (int32)Ceil(Sqrt((float)newTotal));
 
 		if (mMultiMesh)
 		{
-			for (int32 i < cSpheresPerBatch)
+			for (int32 i < count)
 				mInstanceTransforms.Add(Float4x4.Translation(SphereTranslation(startIndex + i)));
 		}
 		else if (let meshes = mScene.GetSystem<MeshComponentManager>())
 		{
-			for (int32 i < cSpheresPerBatch)
+			for (int32 i < count)
 			{
 				let index = startIndex + i;
 				let entity = mScene.CreateEntity("sphere");
@@ -353,6 +376,28 @@ class RenderStressTestApp : DefaultApplication
 		if (mMultiMesh)
 			PushMultiMesh();
 		PrintCounts();
+	}
+
+	/// The scene flags (see the class comment); --measure and the rest are the base's.
+	public void ReadSceneArguments(Span<String> args)
+	{
+		for (int i = 0; i < args.Length; i++)
+		{
+			let hasValue = i + 1 < args.Length;
+			if ((args[i] == "--spheres") && hasValue)
+				mStartSpheres = NumberArgument(args[++i]);
+			else if (args[i] == "--bob")
+				mStartBob = true;
+			else if (args[i] == "--unique")
+				mUnique = true; // a material per sphere: every sphere draws alone
+		}
+	}
+
+	private static int32 NumberArgument(StringView text)
+	{
+		if ((int32.Parse(text) case .Ok(let value)) && (value > 0))
+			return value;
+		return 0;
 	}
 
 	private void RemoveLastBatch()
