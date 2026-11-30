@@ -128,6 +128,17 @@ static class McpSequenceTests
 		let sourceless = Which(guid);
 		sourceless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"source\":\"weather\",\"target\":\"rain\",\"property\":\"Amount\",\"valueKind\":\"Float\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", sourceless, .. scope .()).Contains("no target source 'weather'"));
+		// A component named by its shown name is refused, pointed at its type name; one named by
+		// nothing too.
+		let shownName = Which(guid);
+		shownName.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"Light\",\"property\":\"Intensity\",\"valueKind\":\"Float\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", shownName, .. scope .()).Contains("'LightComponent'"));
+		let nameless = Which(guid);
+		nameless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"Lamp\",\"property\":\"Intensity\",\"valueKind\":\"Float\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", nameless, .. scope .()).Contains("no component 'Lamp'"));
+		let typeName = Which(guid);
+		typeName.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"LightComponent\",\"property\":\"Intensity\",\"valueKind\":\"Float\"}]"));
+		delete CallOk(server, "sequence_edit", typeName); // the type name is a component
 		let unknown = Which(guid);
 		unknown.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Juggle\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", unknown, .. scope .()).Contains("Camera Cut"));

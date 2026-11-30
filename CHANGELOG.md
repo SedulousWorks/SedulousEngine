@@ -191,6 +191,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: `sequence_edit` refuses a property track whose target names no component, and points a
+  component's shown name at its type name (`Light` is `LightComponent`).
 - Saves: a game's saves are a folder, `<project>.saves/` (in the user data directory for the player,
   in the project's `Editor/` folder for a Game tab), holding the global store (`global.save.xml`)
   and the game's slots. The `Save` service is replaced by `Saves`, which hands out stores a script

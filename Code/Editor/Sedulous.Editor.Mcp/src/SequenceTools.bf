@@ -11,6 +11,7 @@ using Sedulous.Scene;
 using Sedulous.PropertyAnimation;
 using Sedulous.Sequence;
 using Sedulous.Sequence.Pipeline;
+using Sedulous.Engine.Composition; // AddAllSceneManagers: every component a track can key, to check a target by
 
 namespace Sedulous.Editor.Mcp;
 
@@ -48,7 +49,7 @@ static class SequenceTools
 		editSchema.Str("guid", "the sequence's guid", true);
 		editSchema.Arr("edits", "object", "the edits, in order", true);
 		server.RegisterTool("sequence_edit",
-			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's name or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's), interpolation? (Constant, Linear, Cubic), tangent? (Auto, Smooth, Flat, Broken)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
+			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's type name, as LightComponent, or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's), interpolation? (Constant, Linear, Cubic), tangent? (Auto, Smooth, Flat, Broken)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
 			editSchema.Build(), .Overwrites,
 			new (arguments, outResult, outError) =>
 			{
@@ -537,7 +538,12 @@ static class SequenceTools
 			if (property.Property.Target.IsEmpty || property.Property.PropertyPath.IsEmpty)
 			{
 				delete track;
-				outError.Append("add_track: a property track needs `target` (a component's name or Transform; a settings id with source settings) and `property`");
+				outError.Append("add_track: a property track needs `target` (a component's type name or Transform; a settings id with source settings) and `property`");
+				return false;
+			}
+			if ((property.Property.Source == PropertyTargetSources.cComponent) && !CheckComponentTarget(property.Property.Target, outError))
+			{
+				delete track;
 				return false;
 			}
 			let transform = (property.Property.Source == PropertyTargetSources.cComponent)
@@ -697,4 +703,34 @@ static class SequenceTools
 		leaf.CopyValueData(address);
 		return true;
 	}
+
+	/// Whether a component source's `target` names a component (by its type name, as a scene finds
+	/// it) or the Transform. The reason otherwise, pointing a shown name ("Light") at its type name
+	/// ("LightComponent").
+	private static bool CheckComponentTarget(StringView target, String outError)
+	{
+		if (target == TrackTargets.cTransform)
+			return true;
+		let every = scope Sedulous.Scene.Scene("targets");
+		EngineSceneComposition.AddAllSceneManagers(every);
+		if (every.FindManagerByComponentName(target) != null)
+			return true;
+		let meant = scope String();
+		every.ForEachManager(scope (manager) =>
+			{
+				if (!meant.IsEmpty || (manager.ComponentType == null))
+					return;
+				if (manager.ComponentType.GetCustomAttribute<DisplayNameAttribute>() case .Ok(let shown))
+				{
+					if (shown.Name == target)
+						manager.ComponentType.GetName(meant);
+				}
+			});
+		if (!meant.IsEmpty)
+			outError.AppendF("add_track: no component '{}' by that name; a target names the component's type: '{}'", target, meant);
+		else
+			outError.AppendF("add_track: no component '{}' (a target names a component's type, as LightComponent, or Transform)", target);
+		return false;
+	}
+
 }
