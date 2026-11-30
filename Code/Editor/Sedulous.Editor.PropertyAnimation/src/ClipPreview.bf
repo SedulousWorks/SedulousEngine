@@ -44,9 +44,10 @@ class ClipPreview
 		if (!handle.IsAssigned)
 			return;
 		// Every entity has a transform (the scene's, not a reflected component): its TRS first.
-		outSeeds.Add(new AnimatablePropertyInfo(cTransformName, "Position", .Float3));
-		outSeeds.Add(new AnimatablePropertyInfo(cTransformName, "Rotation", .Quat));
-		outSeeds.Add(new AnimatablePropertyInfo(cTransformName, "Scale", .Float3));
+		let component = PropertyTargetSources.cComponent;
+		outSeeds.Add(new AnimatablePropertyInfo(component, cTransformName, "Position", .Float3));
+		outSeeds.Add(new AnimatablePropertyInfo(component, cTransformName, "Rotation", .Quat));
+		outSeeds.Add(new AnimatablePropertyInfo(component, cTransformName, "Scale", .Float3));
 		mScene.ForEachManager(scope [&] (manager) =>
 			{
 				if (manager.HasComponent(handle) && (manager.ComponentType != null))
@@ -54,11 +55,11 @@ class ClipPreview
 			});
 	}
 
-	/// A track target's value on `entity` now (empty: no such entity, component or property).
-	public PropertyValue Read(Guid entity, StringView componentType, StringView propertyPath)
+	/// A track target's value on `entity` now (empty: no such entity, target or property).
+	public PropertyValue Read(Guid entity, StringView source, StringView target, StringView propertyPath)
 	{
 		let handle = mScene.FindEntity(entity);
-		return handle.IsAssigned ? ReadTarget(handle, componentType, propertyPath) : .Empty;
+		return handle.IsAssigned ? ReadTarget(handle, source, target, propertyPath) : .Empty;
 	}
 
 	/// `entity` posed by `clip` at `time` (what it held first kept, to be put back).
@@ -74,7 +75,7 @@ class ClipPreview
 		let tracks = scope List<String>();
 		defer { ClearAndDeleteItems!(tracks); }
 		for (let track in clip.Tracks)
-			tracks.Add(new $"{track.ComponentType}|{track.PropertyPath}");
+			tracks.Add(new $"{track.Source}|{track.Target}|{track.PropertyPath}");
 		var same = mPosing && (mEntity == entity) && (tracks.Count == mTracks.Count);
 		for (int i = 0; same && (i < tracks.Count); i++)
 			same = tracks[i] == mTracks[i];
@@ -83,11 +84,12 @@ class ClipPreview
 			Stop();
 			for (let track in clip.Tracks)
 			{
-				let value = ReadTarget(handle, track.ComponentType, track.PropertyPath);
+				let value = ReadTarget(handle, track.Source, track.Target, track.PropertyPath);
 				if (!value.HasValue)
 					continue;
 				let kept = new PreviewSnapshotEntry();
-				kept.ComponentType.Set(track.ComponentType);
+				kept.Source.Set(track.Source);
+				kept.Target.Set(track.Target);
 				kept.PropertyPath.Set(track.PropertyPath);
 				kept.Value = value;
 				mKept.Add(kept);
@@ -100,8 +102,8 @@ class ClipPreview
 		for (let track in clip.Tracks)
 		{
 			// A channel with no keys keeps what the entity has (an X-only track leaves Y and Z be).
-			let current = ReadTarget(handle, track.ComponentType, track.PropertyPath);
-			WriteTarget(handle, track.ComponentType, track.PropertyPath, track.SampleMerged(time, current));
+			let current = ReadTarget(handle, track.Source, track.Target, track.PropertyPath);
+			WriteTarget(handle, track.Source, track.Target, track.PropertyPath, track.SampleMerged(time, current));
 		}
 	}
 
@@ -114,7 +116,7 @@ class ClipPreview
 		if (handle.IsAssigned)
 		{
 			for (let kept in mKept)
-				WriteTarget(handle, kept.ComponentType, kept.PropertyPath, kept.Value);
+				WriteTarget(handle, kept.Source, kept.Target, kept.PropertyPath, kept.Value);
 		}
 		ClearAndDeleteItems!(mKept);
 		ClearAndDeleteItems!(mTracks);
@@ -122,18 +124,18 @@ class ClipPreview
 		mPosing = false;
 	}
 
-	private PropertyValue ReadTarget(EntityHandle entity, StringView componentType, StringView propertyPath)
+	private PropertyValue ReadTarget(EntityHandle entity, StringView source, StringView target, StringView propertyPath)
 	{
-		let target = scope TrackTarget();
-		TrackTargets.Resolve(mScene, componentType, propertyPath, target);
-		return TrackTargets.Read(mScene, target, entity);
+		let resolved = scope TrackTarget();
+		TrackTargets.Resolve(mScene, source, target, propertyPath, resolved);
+		return TrackTargets.Read(mScene, resolved, entity);
 	}
 
-	private void WriteTarget(EntityHandle entity, StringView componentType, StringView propertyPath, PropertyValue value)
+	private void WriteTarget(EntityHandle entity, StringView source, StringView target, StringView propertyPath, PropertyValue value)
 	{
-		let target = scope TrackTarget();
-		TrackTargets.Resolve(mScene, componentType, propertyPath, target);
-		TrackTargets.Write(mScene, target, entity, value);
+		let resolved = scope TrackTarget();
+		TrackTargets.Resolve(mScene, source, target, propertyPath, resolved);
+		TrackTargets.Write(mScene, resolved, entity, value);
 	}
 }
 

@@ -80,7 +80,7 @@ class DialogueRunTests
 			walk.Sequence.Bindings.Add(new .("keeper"));
 			let move = new PropertySequenceTrack();
 			move.Binding = 0;
-			move.Property.ComponentType.Set(TrackTargets.cTransform);
+			move.Property.Target.Set(TrackTargets.cTransform);
 			move.Property.PropertyPath.Set("Position");
 			move.Property.Kind = .Float3;
 			move.Property.Channels[0].AddKey(.(0.0f, 0.0f));
@@ -90,7 +90,7 @@ class DialogueRunTests
 			walk.Sequence.Bindings.Add(new .("Cart"));
 			let roll = new PropertySequenceTrack();
 			roll.Binding = 1;
-			roll.Property.ComponentType.Set(TrackTargets.cTransform);
+			roll.Property.Target.Set(TrackTargets.cTransform);
 			roll.Property.PropertyPath.Set("Position");
 			roll.Property.Kind = .Float3;
 			roll.Property.Channels[0].AddKey(.(0.0f, 0.0f));

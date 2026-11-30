@@ -173,8 +173,8 @@ abstract class SequenceTrack : ISerializable
 	/// When the track runs within a step, lower first: properties, then what reads them
 	/// (animation, cameras), events last.
 	public virtual int32 Order => 0;
-	/// Whether the track does nothing without an entity (a property track); an event track reports
-	/// to the play instead.
+	/// Whether the track does nothing without an entity (a property track whose source needs one);
+	/// an event track reports to the play instead.
 	public virtual bool NeedsBinding => true;
 	/// The track's runner for one play, OWNED by the caller; null when it has nothing to do there
 	/// (a warning says why when that is a fault).
@@ -225,6 +225,10 @@ abstract class SequenceTrack : ISerializable
 		SerializeValue(ar, "binding", ref Binding);
 		SerializeValue(ar, "muted", ref Muted);
 	}
+
+	/// Reads the track as saved one data version back (the sequence asset's legacy reader); a kind
+	/// whose fields did not change reads them as now.
+	public virtual void ReadPreviousLayout(ISerializer ar) => Serialize(ar);
 }
 
 /// Evaluation orders of the kinds here; a domain's kind picks its own between them.
@@ -234,8 +238,8 @@ static class SequenceTrackOrder
 	public const int32 Event = 1000;
 }
 
-/// Any reflected property of a component on the bound entity, or its transform, as property
-/// animation's track (its keys, its target, its sampling).
+/// Any property a target source finds (a component on the bound entity, or its transform; a
+/// scene's settings), as property animation's track (its keys, its target, its sampling).
 [DisplayName("Property")]
 [Reflect(.All)]
 class PropertySequenceTrack : SequenceTrack
@@ -246,6 +250,16 @@ class PropertySequenceTrack : SequenceTrack
 
 	public override float Duration => Property.Duration;
 	public override int32 Order => SequenceTrackOrder.Property;
+	/// Bound to one of the cast when its target's source needs an entity (a component), to no one
+	/// otherwise (a scene's settings).
+	public override bool NeedsBinding
+	{
+		get
+		{
+			let source = PropertyTargetSources.Find(Property.Source);
+			return (source == null) || source.NeedsEntity;
+		}
+	}
 
 	// === Editing: a channel per curve (x, y, z; r, g, b, a), or the rotation's keys ===
 
@@ -366,13 +380,15 @@ class PropertySequenceTrack : SequenceTrack
 		{
 		case .Resolved:
 			return new PropertyRunner(context.Scene, context.Entity, Property, target);
-		case .UnknownComponent:
-			GlobalLog(.Warning, "Sequence: track '{}' targets unknown component type '{}' - skipped", Name, Property.ComponentType);
+		case .UnknownSource:
+			GlobalLog(.Warning, "Sequence: track '{}': no target source '{}' is registered - skipped", Name, Property.Source);
+		case .UnknownTarget:
+			GlobalLog(.Warning, "Sequence: track '{}': the scene has no {} '{}' - skipped", Name, Property.Source, Property.Target);
 		case .UnknownProperty:
 			GlobalLog(.Warning, "Sequence: track '{}': property '{}' not found on '{}' - skipped", Name, Property.PropertyPath,
-				Property.ComponentType);
+				Property.Target);
 		case .KindMismatch:
-			GlobalLog(.Warning, "Sequence: track '{}': '{}.{}' is not of the track's kind - skipped", Name, Property.ComponentType,
+			GlobalLog(.Warning, "Sequence: track '{}': '{}.{}' is not of the track's kind - skipped", Name, Property.Target,
 				Property.PropertyPath);
 		}
 		delete target;
@@ -385,8 +401,16 @@ class PropertySequenceTrack : SequenceTrack
 		PropertyTrackSerialization.Serialize(ar, Property);
 	}
 
-	/// Writes a property track on its entity each step. The value it found there before its first
-	/// write is kept, so a Restore finish (and the editor's preview) can put it back.
+	public override void ReadPreviousLayout(ISerializer ar)
+	{
+		base.Serialize(ar);
+		PropertyTrackSerialization.Serialize(ar, Property, true);
+	}
+
+	/// Writes a property track each step, on its entity when its source needs one. The value it
+	/// found before its first write is kept, so a Restore finish (and the editor's preview) can put
+	/// it back; what its source does around the writes (a scene's settings detached from their
+	/// profile) is told when it has.
 	private class PropertyRunner : SequenceTrackRunner
 	{
 		/// BORROWED, both.
@@ -394,6 +418,7 @@ class PropertySequenceTrack : SequenceTrack
 		private PropertyTrack mTrack;
 		private EntityHandle mEntity;
 		private TrackTarget mTarget ~ delete _;
+		private PropertyTargetWrites mWrites ~ delete _;
 		private PropertyValue mOriginal = .Empty;
 		private bool mChanged = false;
 
@@ -406,22 +431,33 @@ class PropertySequenceTrack : SequenceTrack
 			mTarget = target;
 		}
 
+		/// The entity is there, or the source needs none.
+		private bool HasPlace => !mTarget.Source.NeedsEntity || mScene.IsValid(mEntity);
+
 		public override void Evaluate(SequenceStep step)
 		{
-			if (!mScene.IsValid(mEntity))
+			if (!HasPlace)
 				return;
 			if (!mChanged)
 			{
 				mOriginal = TrackTargets.Read(mScene, mTarget, mEntity);
 				mChanged = true;
+				delete mWrites;
+				mWrites = mTarget.Source.BeginWrites(mScene, mTarget);
 			}
 			TrackTargets.Apply(mScene, mTarget, mEntity, mTrack, step.Time);
 		}
 
 		public override void Release(bool restore)
 		{
-			if (restore && mChanged && mOriginal.HasValue && mScene.IsValid(mEntity))
-				TrackTargets.Write(mScene, mTarget, mEntity, mOriginal);
+			if (restore && mChanged && HasPlace)
+			{
+				if (mOriginal.HasValue)
+					TrackTargets.Write(mScene, mTarget, mEntity, mOriginal);
+				if (mWrites != null)
+					mWrites.Restored();
+			}
+			DeleteAndNullify!(mWrites);
 			mChanged = false;
 		}
 	}

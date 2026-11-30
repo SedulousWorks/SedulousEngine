@@ -452,7 +452,7 @@ class SequencePanel
 		mSeeds.TrackSeeds(entity, seeds);
 		for (let seed in seeds)
 		{
-			if (HasPropertyTrack(sequence, part, seed.ComponentType, seed.PropertyPath))
+			if (HasPropertyTrack(sequence, part, seed))
 			{
 				delete seed;
 				continue;
@@ -461,7 +461,7 @@ class SequencePanel
 			offer.Kind = typeof(PropertySequenceTrack);
 			offer.Binding = part;
 			offer.Property = true;
-			offer.Label.AppendF("{}: {}.{}", partName, seed.ComponentType, seed.PropertyPath);
+			offer.Label.AppendF("{}: {}.{}", partName, seed.Target, seed.PropertyPath);
 			offer.Target = seed;
 			outOffers.Add(offer);
 		}
@@ -483,13 +483,15 @@ class SequencePanel
 				delete track;
 				return;
 			}
-			property.Property.ComponentType.Set(offer.Target.ComponentType);
+			property.Property.Source.Set(offer.Target.Source);
+			property.Property.Target.Set(offer.Target.Target);
 			property.Property.PropertyPath.Set(offer.Target.PropertyPath);
 			property.Property.Kind = offer.Target.Kind;
 			// It starts with what the part's entity shows now, keyed at the playhead.
 			let partName = mDocument.Sequence.Bindings[offer.Binding].Name;
 			mPreview.Stop(); // the entity as the scene has it, not as posed
-			let value = mSeeds.Read(mPreview.BoundEntity(partName), offer.Target.ComponentType, offer.Target.PropertyPath);
+			let value = mSeeds.Read(mPreview.BoundEntity(partName), offer.Target.Source, offer.Target.Target,
+				offer.Target.PropertyPath);
 			if (value.HasValue)
 				KeyFirst(property.Property, mTransport.Time, value);
 		}
@@ -850,14 +852,14 @@ class SequencePanel
 		return null;
 	}
 
-	private static bool HasPropertyTrack(Sedulous.Sequence.Sequence sequence, int32 binding, StringView componentType, StringView propertyPath)
+	private static bool HasPropertyTrack(Sedulous.Sequence.Sequence sequence, int32 binding, AnimatablePropertyInfo seed)
 	{
 		for (let track in sequence.Tracks)
 		{
 			if (let property = track as PropertySequenceTrack)
 			{
-				if ((track.Binding == binding) && (property.Property.ComponentType == componentType) &&
-					(property.Property.PropertyPath == propertyPath))
+				if ((track.Binding == binding) && (property.Property.Source == seed.Source)
+					&& (property.Property.Target == seed.Target) && (property.Property.PropertyPath == seed.PropertyPath))
 					return true;
 			}
 		}

@@ -23,7 +23,7 @@ class DocumentTests
 	{
 		let track = new PropertySequenceTrack();
 		track.Binding = 0;
-		track.Property.ComponentType.Set(TrackTargets.cTransform);
+		track.Property.Target.Set(TrackTargets.cTransform);
 		track.Property.PropertyPath.Set("Position");
 		track.Property.Kind = .Float3;
 		track.Property.Channels[0].AddKey(.(0.0f, 0.0f, .Linear));

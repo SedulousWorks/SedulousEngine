@@ -73,7 +73,7 @@ class ClipSource : ICurveSource, ITimelineSource
 	/// A track's channels' path ("Light.Tint"), into `outPath`.
 	public static void TrackPath(PropertyTrack track, String outPath)
 	{
-		outPath.AppendF("{}.{}", track.ComponentType, track.PropertyPath);
+		outPath.AppendF("{}.{}", track.Target, track.PropertyPath);
 	}
 
 	// === ITimelineSource ===

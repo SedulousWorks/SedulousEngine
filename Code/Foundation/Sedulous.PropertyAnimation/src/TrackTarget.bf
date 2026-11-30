@@ -8,24 +8,28 @@ namespace Sedulous.PropertyAnimation;
 enum TrackTargetStatus
 {
 	Resolved,
-	/// No component type of that name in the scene.
-	UnknownComponent,
+	/// No target source of the track's source id is registered (a plugin's, not loaded).
+	UnknownSource,
+	/// The source finds nothing of that name on the scene.
+	UnknownTarget,
 	/// The path names no property of it.
 	UnknownProperty,
 	/// The property's type is not the one the track's kind writes.
 	KindMismatch
 }
 
-/// A track's component and property path bound on one scene: the component's manager (stable for
-/// the scene's life; null for the transform) and the property chain. The component itself is found
-/// again on every read and write, never kept, since its pool moves components.
+/// A track's target bound on one scene by its source: what the source found (Object, stable for
+/// the scene's life: a component's manager, a scene system; null for the transform), the type its
+/// path walks and the property chain. A component itself is found again on every read and write,
+/// never kept, since its pool moves components.
 class TrackTarget
 {
-	/// BORROWED; null for the transform.
-	public ComponentManagerBase Manager = null;
+	/// BORROWED: the registered source that resolved it.
+	public PropertyTargetSource Source = null;
+	/// BORROWED, the source's to read.
+	public void* Object = null;
+	public Type Type = null;
 	public PropertyBinding Binding = new .() ~ delete _;
-	/// Targets the entity's own transform, which belongs to the scene rather than a component.
-	public bool IsTransform = false;
 	public TrackTargetStatus Status = .UnknownProperty;
 
 	public bool IsResolved => Status == .Resolved;
@@ -54,28 +58,28 @@ static class TrackTargets
 		}
 	}
 
-	/// Binds `componentType` and `propertyPath` on `scene` into `outTarget`. Not resolved when
-	/// either is unknown.
-	public static void Resolve(Sedulous.Scene.Scene scene, StringView componentType, StringView propertyPath, TrackTarget outTarget)
+	/// Binds `target` and `propertyPath` through the source `source` (`component` when empty) on
+	/// `scene` into `outTarget`. Not resolved when the source, the target or the path is unknown.
+	public static void Resolve(Sedulous.Scene.Scene scene, StringView source, StringView target, StringView propertyPath,
+		TrackTarget outTarget)
 	{
 		outTarget.Binding.Clear();
-		outTarget.Manager = null;
-		outTarget.IsTransform = componentType == cTransform;
-		Type type;
-		if (outTarget.IsTransform)
-			type = typeof(Transform);
-		else
+		outTarget.Object = null;
+		outTarget.Type = null;
+		outTarget.Source = PropertyTargetSources.Find(source.IsEmpty ? PropertyTargetSources.cComponent : source);
+		if (outTarget.Source == null)
 		{
-			outTarget.Manager = scene.FindManagerByComponentName(componentType);
-			if ((outTarget.Manager == null) || (outTarget.Manager.ComponentType == null))
-			{
-				outTarget.Manager = null;
-				outTarget.Status = .UnknownComponent;
-				return;
-			}
-			type = outTarget.Manager.ComponentType;
+			outTarget.Status = .UnknownSource;
+			return;
 		}
-		PropertyBindingResolver.Resolve(type, propertyPath, outTarget.Binding);
+		if (!outTarget.Source.Resolve(scene, target, outTarget) || (outTarget.Type == null))
+		{
+			outTarget.Object = null;
+			outTarget.Type = null;
+			outTarget.Status = .UnknownTarget;
+			return;
+		}
+		PropertyBindingResolver.Resolve(outTarget.Type, propertyPath, outTarget.Binding);
 		outTarget.Status = outTarget.Binding.IsResolved ? .Resolved : .UnknownProperty;
 	}
 
@@ -83,7 +87,7 @@ static class TrackTargets
 	/// writes (KindMismatch otherwise, since every write would fail).
 	public static void Resolve(Sedulous.Scene.Scene scene, PropertyTrack track, TrackTarget outTarget)
 	{
-		Resolve(scene, track.ComponentType, track.PropertyPath, outTarget);
+		Resolve(scene, track.Source, track.Target, track.PropertyPath, outTarget);
 		if (!outTarget.IsResolved)
 			return;
 		let chain = outTarget.Binding.Chain;
@@ -91,41 +95,22 @@ static class TrackTargets
 			outTarget.Status = .KindMismatch;
 	}
 
-	/// The target's value on `entity`; empty when it is not resolved, or the entity has no such
-	/// component.
+	/// The target's value (on `entity`, for a source that needs one); empty when it is not
+	/// resolved, or there is nothing to read (the entity has no such component).
 	public static PropertyValue Read(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity)
 	{
-		if (target.Status == .UnknownComponent || !target.Binding.IsResolved)
+		if ((target.Source == null) || !target.Binding.IsResolved)
 			return .Empty;
-		if (target.IsTransform)
-		{
-			var local = scene.GetLocalTransform(entity);
-			return PropertyBindingResolver.Read(target.Binding, &local, typeof(Transform));
-		}
-		let address = target.Manager.GetComponentAddress(entity);
-		if (address == null)
-			return .Empty;
-		return PropertyBindingResolver.Read(target.Binding, address, target.Manager.ComponentType);
+		return target.Source.Read(scene, target, entity);
 	}
 
-	/// Writes `value` to the target on `entity`; false when nothing was written. The transform goes
-	/// through SetLocalTransform, so its world matrix follows.
+	/// Writes `value` to the target; false when nothing was written. The transform goes through
+	/// SetLocalTransform, so its world matrix follows.
 	public static bool Write(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity, PropertyValue value)
 	{
-		if (target.Status == .UnknownComponent || !target.Binding.IsResolved)
+		if ((target.Source == null) || !target.Binding.IsResolved)
 			return false;
-		if (target.IsTransform)
-		{
-			var local = scene.GetLocalTransform(entity);
-			if (!(PropertyBindingResolver.Write(target.Binding, &local, typeof(Transform), value) case .Ok))
-				return false;
-			scene.SetLocalTransform(entity, local);
-			return true;
-		}
-		let address = target.Manager.GetComponentAddress(entity);
-		if (address == null)
-			return false;
-		return PropertyBindingResolver.Write(target.Binding, address, target.Manager.ComponentType, value) case .Ok;
+		return target.Source.Write(scene, target, entity, value);
 	}
 
 	/// Samples `track` at `time` over the target's live value (channels without keys keep it) and

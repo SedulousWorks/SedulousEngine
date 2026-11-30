@@ -30,7 +30,8 @@ extension PropertyTrack
 {
 	public void CopyTo(PropertyTrack other)
 	{
-		other.ComponentType.Set(ComponentType);
+		other.Source.Set(Source);
+		other.Target.Set(Target);
 		other.PropertyPath.Set(PropertyPath);
 		other.Kind = Kind;
 		for (int c < cMaxChannels)

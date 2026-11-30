@@ -32,7 +32,7 @@ class ClipTests
 	private static PropertyTrack Float3Track(StringView component, float x, float y, float z)
 	{
 		let track = new PropertyTrack();
-		track.ComponentType.Set(component);
+		track.Target.Set(component);
 		track.PropertyPath.Set("Position");
 		track.Kind = .Float3;
 		track.Channels[0].AddKey(Key(0.0f, x));
@@ -110,9 +110,9 @@ class ClipTests
 		defer { ClearAndDeleteItems!(seeds); }
 		preview.TrackSeeds(scene.GetEntityId(e), seeds);
 		Test.Assert(seeds.Count == 4);
-		Test.Assert(seeds[0].ComponentType == "Transform");
+		Test.Assert(seeds[0].Target == "Transform");
 		Test.Assert(seeds[1].Kind == .Quat);
-		Test.Assert(seeds[3].ComponentType == "PreviewComp");
+		Test.Assert(seeds[3].Target == "PreviewComp");
 		let none = scope List<AnimatablePropertyInfo>();
 		preview.TrackSeeds(.Empty, none);
 		Test.Assert(none.IsEmpty);
@@ -184,7 +184,7 @@ class ClipTests
 		bed.Document.OnChanged = new [=source] () => { source.Refresh(); };
 		bed.AddTrack(Float3Track("Transform", 1.0f, 2.0f, 3.0f));
 		let spin = new PropertyTrack();
-		spin.ComponentType.Set("Transform");
+		spin.Target.Set("Transform");
 		spin.PropertyPath.Set("Rotation");
 		spin.Kind = .Quat;
 		spin.QuatKeys.Add(QuatKey(0.0f, .Identity));
@@ -268,7 +268,7 @@ class ClipTests
 		preview.Pose(id, clip, 0.5f);
 		Test.Assert(preview.IsPosing);
 		Test.Assert(Near(manager.Get(e).Position.Y, 200.0f));
-		Test.Assert(Near(preview.Read(id, "PreviewComp", "Position").Vector.Z, 300.0f));
+		Test.Assert(Near(preview.Read(id, "component", "PreviewComp", "Position").Vector.Z, 300.0f));
 
 		// A transform track added: the preview keeps the transform as it was too.
 		clip.Tracks.Add(Float3Track("Transform", 9.0f, 9.0f, 9.0f));

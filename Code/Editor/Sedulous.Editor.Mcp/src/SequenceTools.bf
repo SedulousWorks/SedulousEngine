@@ -29,7 +29,7 @@ static class SequenceTools
 		let readSchema = scope SchemaBuilder();
 		readSchema.Str("guid", "the sequence's guid (asset_list: type SequenceAsset)", true);
 		server.RegisterTool("sequence_read",
-			"A sequence asset (a cutscene timeline): its length and frame rate, its parts (the cast's names, filled when it plays), its markers (a hold stops the playhead until the game resumes it), and each track by index: its kind (type name, and the name the editor shows), its part (null: the whole sequence), a property track's component and property, its key channels with their keys (a curve's with values), its sections, and its reflected `fields` (the paths sequence_edit's `set` takes, such as Sections.0.Clip). `kinds` lists every registered kind.",
+			"A sequence asset (a cutscene timeline): its length and frame rate, its parts (the cast's names, filled when it plays), its markers (a hold stops the playhead until the game resumes it), and each track by index: its kind (type name, and the name the editor shows), its part (null: the whole sequence), a property track's source, target and property, its key channels with their keys (a curve's with values), its sections, and its reflected `fields` (the paths sequence_edit's `set` takes, such as Sections.0.Clip). `kinds` lists every registered kind.",
 			readSchema.Build(), .ReadOnly,
 			new (arguments, outResult, outError) =>
 			{
@@ -48,7 +48,7 @@ static class SequenceTools
 		editSchema.Str("guid", "the sequence's guid", true);
 		editSchema.Arr("edits", "object", "the edits, in order", true);
 		server.RegisterTool("sequence_edit",
-			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track component (Transform, or a component's name), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
+			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's name or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
 			editSchema.Build(), .Overwrites,
 			new (arguments, outResult, outError) =>
 			{
@@ -151,7 +151,8 @@ static class SequenceTools
 		json.Set("muted", JsonValue.MakeBool(track.Muted));
 		if (let property = track as PropertySequenceTrack)
 		{
-			json.Set("component", JsonValue.MakeString(property.Property.ComponentType));
+			json.Set("source", JsonValue.MakeString(property.Property.Source));
+			json.Set("target", JsonValue.MakeString(property.Property.Target));
 			json.Set("property", JsonValue.MakeString(property.Property.PropertyPath));
 		}
 		let channels = JsonValue.MakeArray();
@@ -497,6 +498,46 @@ static class SequenceTools
 			outError.Append("add_track: the kind could not be made");
 			return false;
 		}
+		if (let property = track as PropertySequenceTrack)
+		{
+			let source = Text(edit, "source");
+			property.Property.Source.Set(source.IsEmpty ? PropertyTargetSources.cComponent : source);
+			property.Property.Target.Set(Text(edit, "target"));
+			property.Property.PropertyPath.Set(Text(edit, "property"));
+			if (PropertyTargetSources.Find(property.Property.Source) == null)
+			{
+				outError.AppendF("add_track: no target source '{}' (component, settings, or one a plugin registers)",
+					property.Property.Source);
+				delete track;
+				return false;
+			}
+			if (property.Property.Target.IsEmpty || property.Property.PropertyPath.IsEmpty)
+			{
+				delete track;
+				outError.Append("add_track: a property track needs `target` (a component's name or Transform; a settings id with source settings) and `property`");
+				return false;
+			}
+			let transform = (property.Property.Source == PropertyTargetSources.cComponent)
+				&& (property.Property.Target == TrackTargets.cTransform);
+			switch (Text(edit, "valueKind"))
+			{
+			case "Float": property.Property.Kind = .Float;
+			case "Float3": property.Property.Kind = .Float3;
+			case "Color": property.Property.Kind = .Color;
+			case "Quat": property.Property.Kind = .Quat;
+			default:
+				if (transform)
+					property.Property.Kind = (property.Property.PropertyPath == "Rotation") ? .Quat : .Float3;
+				else
+				{
+					delete track;
+					outError.Append("add_track: give `valueKind` (Float, Float3, Color or Quat) for the property");
+					return false;
+				}
+			}
+		}
+		// Whether it plays on a part is the kind's, and a property track's source's, so it is asked
+		// once the source is known.
 		if (Given(edit, "part"))
 		{
 			track.Binding = sequence.FindBinding(Text(edit, "part"));
@@ -512,34 +553,6 @@ static class SequenceTools
 			outError.AppendF("add_track: a {} track plays on a part: give `part`", KindLabel(kind, .. scope .()));
 			delete track;
 			return false;
-		}
-		if (let property = track as PropertySequenceTrack)
-		{
-			property.Property.ComponentType.Set(Text(edit, "component"));
-			property.Property.PropertyPath.Set(Text(edit, "property"));
-			if (property.Property.ComponentType.IsEmpty || property.Property.PropertyPath.IsEmpty)
-			{
-				delete track;
-				outError.Append("add_track: a property track needs `component` (or Transform) and `property`");
-				return false;
-			}
-			let transform = property.Property.ComponentType == TrackTargets.cTransform;
-			switch (Text(edit, "valueKind"))
-			{
-			case "Float": property.Property.Kind = .Float;
-			case "Float3": property.Property.Kind = .Float3;
-			case "Color": property.Property.Kind = .Color;
-			case "Quat": property.Property.Kind = .Quat;
-			default:
-				if (transform)
-					property.Property.Kind = (property.Property.PropertyPath == "Rotation") ? .Quat : .Float3;
-				else
-				{
-					delete track;
-					outError.Append("add_track: give `valueKind` (Float, Float3, Color or Quat) for a component's property");
-					return false;
-				}
-			}
 		}
 		if (Given(edit, "name"))
 			track.Name.Set(Text(edit, "name"));

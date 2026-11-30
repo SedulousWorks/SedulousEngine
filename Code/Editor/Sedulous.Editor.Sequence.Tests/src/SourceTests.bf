@@ -58,7 +58,7 @@ class SourceTests
 					s.Bindings.Add(new .("Hero"));
 					let walk = new PropertySequenceTrack();
 					walk.Binding = 0;
-					walk.Property.ComponentType.Set(TrackTargets.cTransform);
+					walk.Property.Target.Set(TrackTargets.cTransform);
 					walk.Property.PropertyPath.Set("Position");
 					walk.Property.Kind = .Float3;
 					walk.Property.Channels[0].AddKey(Linear(0.0f, 0.0f));

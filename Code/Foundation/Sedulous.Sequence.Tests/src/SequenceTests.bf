@@ -146,7 +146,7 @@ class SequenceTests
 		let track = new PropertySequenceTrack();
 		track.Name.Set("brightness");
 		track.Binding = binding;
-		track.Property.ComponentType.Set("SeqLamp");
+		track.Property.Target.Set("SeqLamp");
 		track.Property.PropertyPath.Set("Brightness");
 		track.Property.Kind = .Float;
 		track.Property.Channels[0].AddKey(.(0.0f, from));
@@ -159,7 +159,7 @@ class SequenceTests
 		let track = new PropertySequenceTrack();
 		track.Name.Set("position");
 		track.Binding = binding;
-		track.Property.ComponentType.Set(TrackTargets.cTransform);
+		track.Property.Target.Set(TrackTargets.cTransform);
 		track.Property.PropertyPath.Set("Position");
 		track.Property.Kind = .Float3;
 		track.Property.Channels[0].AddKey(.(0.0f, 0.0f));
@@ -486,7 +486,7 @@ class SequenceTests
 		Test.Assert(read.Tracks.Count == 3);
 		let position = read.Tracks[0] as PropertySequenceTrack;
 		Test.Assert(position != null);
-		Test.Assert(position.Property.ComponentType == TrackTargets.cTransform);
+		Test.Assert(position.Property.Target == TrackTargets.cTransform);
 		Test.Assert(Near(position.Property.Sample(0.5f).Vector.X, 5.0f));
 		Test.Assert(read.Tracks[1].Muted);
 		Test.Assert(read.Tracks[1].Binding == 1);
@@ -538,7 +538,7 @@ class SequenceTests
 	public static void APropertyTracksChannelsAreItsPartsKeysMoveSortDeleteAndInsert()
 	{
 		let track = scope PropertySequenceTrack();
-		track.Property.ComponentType.Set(TrackTargets.cTransform);
+		track.Property.Target.Set(TrackTargets.cTransform);
 		track.Property.PropertyPath.Set("Position");
 		track.Property.Kind = .Float3;
 		Test.Assert(track.KeyChannelCount == 3);
@@ -747,5 +747,19 @@ class SequenceTests
 		Test.Assert(play.IsHeld);
 		play.Stop();
 		Test.Assert(!play.IsHeld);
+	}
+
+	/// A property track plays on a part when its target's source needs an entity (a component), on
+	/// no part when it does not (a scene's settings); one whose source is not registered still asks
+	/// for one, as a component's would.
+	[Test]
+	public static void APropertyTrackNeedsAPartOnlyWhenItsSourceNeedsAnEntity()
+	{
+		let track = scope PropertySequenceTrack();
+		Test.Assert(track.NeedsBinding, "a component, by default");
+		track.Property.Source.Set(PropertyTargetSources.cSettings);
+		Test.Assert(!track.NeedsBinding, "a scene's settings");
+		track.Property.Source.Set("nobody");
+		Test.Assert(track.NeedsBinding);
 	}
 }

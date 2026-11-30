@@ -20,7 +20,7 @@ class PropertyAnimatorTests
 	{
 		let clip = new PropertyAnimationClip();
 		let track = new PropertyTrack();
-		track.ComponentType.Set("AnimTarget");
+		track.Target.Set("AnimTarget");
 		track.PropertyPath.Set("Position");
 		track.Kind = .Float3;
 		track.Channels[0].AddKey(CurveKey(0.0f, 0.0f));
@@ -46,7 +46,7 @@ class PropertyAnimatorTests
 		// A vector track pointed at the SCALAR, so the kind mismatches the leaf.
 		let clip = scope PropertyAnimationClip();
 		let track = new PropertyTrack();
-		track.ComponentType.Set("AnimTarget");
+		track.Target.Set("AnimTarget");
 		track.PropertyPath.Set("Value");
 		track.Kind = .Float3;
 		track.Channels[0].AddKey(CurveKey(0.0f, 0.0f));
@@ -82,7 +82,7 @@ class PropertyAnimatorTests
 
 		let clip = scope PropertyAnimationClip();
 		let track = new PropertyTrack();
-		track.ComponentType.Set("Transform");
+		track.Target.Set("Transform");
 		track.PropertyPath.Set("Position");
 		track.Kind = .Float3;
 		track.Channels[0].AddKey(CurveKey(0.0f, 0.0f));
@@ -179,7 +179,7 @@ class PropertyAnimatorTests
 		let clip = scope PropertyAnimationClip();
 		{
 			let good = new PropertyTrack();
-			good.ComponentType.Set("AnimTarget");
+			good.Target.Set("AnimTarget");
 			good.PropertyPath.Set("Value");
 			good.Kind = .Float;
 			good.Channels[0].AddKey(CurveKey(0.0f, 0.0f));
@@ -187,13 +187,13 @@ class PropertyAnimatorTests
 			clip.Tracks.Add(good);
 
 			let badProperty = new PropertyTrack();
-			badProperty.ComponentType.Set("AnimTarget");
+			badProperty.Target.Set("AnimTarget");
 			badProperty.PropertyPath.Set("nonesuch");
 			badProperty.Kind = .Float;
 			clip.Tracks.Add(badProperty);
 
 			let badComponent = new PropertyTrack();
-			badComponent.ComponentType.Set("NoSuchComponent");
+			badComponent.Target.Set("NoSuchComponent");
 			badComponent.PropertyPath.Set("x");
 			badComponent.Kind = .Float;
 			clip.Tracks.Add(badComponent);

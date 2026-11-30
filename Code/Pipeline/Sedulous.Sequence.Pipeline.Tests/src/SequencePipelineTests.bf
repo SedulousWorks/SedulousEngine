@@ -29,7 +29,7 @@ class SequencePipelineTests
 		let walk = new PropertySequenceTrack();
 		walk.Name.Set("walk");
 		walk.Binding = 0;
-		walk.Property.ComponentType.Set(TrackTargets.cTransform);
+		walk.Property.Target.Set(TrackTargets.cTransform);
 		walk.Property.PropertyPath.Set("Position");
 		walk.Property.Kind = .Float3;
 		walk.Property.Channels[0].AddKey(.(0.0f, 0.0f));

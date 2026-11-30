@@ -7,7 +7,8 @@ namespace Sedulous.Editor.PropertyAnimation;
 /// re-resolved each time, never a cached instance.
 class PreviewSnapshotEntry
 {
-	public String ComponentType = new .() ~ delete _;
+	public String Source = new .() ~ delete _;
+	public String Target = new .() ~ delete _;
 	public String PropertyPath = new .() ~ delete _;
 	public PropertyValue Value = .Empty;
 }

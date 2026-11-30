@@ -103,7 +103,7 @@ class PropertyAnimationPanel
 		mSource = new .(mDocument);
 		mPreview = new .(scene);
 		mDocument.OnChanged = new [=this] () => { Changed(); };
-		mSource.CurrentValue = new [=this] (track) => EntityValue(track.ComponentType, track.PropertyPath);
+		mSource.CurrentValue = new [=this] (track) => EntityValue(track.Source, track.Target, track.PropertyPath);
 
 		// One axis under the ruler, the dopesheet and the curve view; a scrub poses the entity.
 		mAxis = new .();
@@ -306,7 +306,7 @@ class PropertyAnimationPanel
 		mPreview.TrackSeeds(mEntity, seeds);
 		for (let seed in seeds)
 		{
-			if (HasTrack(mDocument.Clip, seed.ComponentType, seed.PropertyPath))
+			if (HasTrack(mDocument.Clip, seed))
 				delete seed;
 			else
 				outOffered.Add(seed);
@@ -316,15 +316,16 @@ class PropertyAnimationPanel
 	/// A track for `seed`, keyed at the playhead with what the entity shows (when it can be read).
 	public void AddTrack(AnimatablePropertyInfo seed)
 	{
-		if (!mDocument.HasClip || HasTrack(mDocument.Clip, seed.ComponentType, seed.PropertyPath))
+		if (!mDocument.HasClip || HasTrack(mDocument.Clip, seed))
 			return;
-		let value = EntityValue(seed.ComponentType, seed.PropertyPath);
+		let value = EntityValue(seed.Source, seed.Target, seed.PropertyPath);
 		let time = mTransport.Time;
 		mPreview.Stop(); // the tracks change: what the preview keeps is taken again
 		mDocument.Edit("propanim-add-track", scope [&] (clip) =>
 			{
 				let track = new PropertyTrack();
-				track.ComponentType.Set(seed.ComponentType);
+				track.Source.Set(seed.Source);
+				track.Target.Set(seed.Target);
 				track.PropertyPath.Set(seed.PropertyPath);
 				track.Kind = seed.Kind;
 				if (value.HasValue)
@@ -369,7 +370,7 @@ class PropertyAnimationPanel
 		for (let t in tracks)
 		{
 			let track = mDocument.Clip.Tracks[t];
-			let value = EntityValue(track.ComponentType, track.PropertyPath);
+			let value = EntityValue(track.Source, track.Target, track.PropertyPath);
 			values.Add(value);
 			keyed += value.HasValue ? 1 : 0;
 		}
@@ -641,16 +642,16 @@ class PropertyAnimationPanel
 		for (let seed in offered)
 		{
 			let pick = seed.Clone();
-			mTrackMenu.AddItem(scope $"{seed.ComponentType}.{seed.PropertyPath}", new [=this, =pick] () => { AddTrack(pick); } ~ delete pick);
+			mTrackMenu.AddItem(scope $"{seed.Target}.{seed.PropertyPath}", new [=this, =pick] () => { AddTrack(pick); } ~ delete pick);
 		}
 		if (offered.IsEmpty)
 			mTrackMenu.AddItem((mEntity == .Empty) ? "Bind an entity first" : "Every property has a track", new () => { }).Enabled = false;
 		mTrackMenu.OpenBelow(mAddTrack, mAddTrack);
 	}
 
-	private Sedulous.PropertyAnimation.PropertyValue EntityValue(StringView componentType, StringView propertyPath)
+	private Sedulous.PropertyAnimation.PropertyValue EntityValue(StringView source, StringView target, StringView propertyPath)
 	{
-		return mPreview.Read(mEntity, componentType, propertyPath);
+		return mPreview.Read(mEntity, source, target, propertyPath);
 	}
 
 	private ButtonBase Wire(StringView id, delegate void() click)
@@ -668,11 +669,11 @@ class PropertyAnimationPanel
 		return (mContent != null) ? (mContent.FindElement(id) as T) : null;
 	}
 
-	private static bool HasTrack(PropertyAnimationClip clip, StringView componentType, StringView propertyPath)
+	private static bool HasTrack(PropertyAnimationClip clip, AnimatablePropertyInfo seed)
 	{
 		for (let track in clip.Tracks)
 		{
-			if ((track.ComponentType == componentType) && (track.PropertyPath == propertyPath))
+			if ((track.Source == seed.Source) && (track.Target == seed.Target) && (track.PropertyPath == seed.PropertyPath))
 				return true;
 		}
 		return false;

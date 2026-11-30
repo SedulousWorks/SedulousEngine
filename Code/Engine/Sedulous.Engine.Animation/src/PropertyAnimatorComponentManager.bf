@@ -40,6 +40,7 @@ class PropertyAnimatorComponentManager : ResourceBindingComponentManager<Propert
 		EntityHandle entity)
 	{
 		component.Bindings = new List<TrackTarget>();
+		component.Written = new List<bool>();
 	}
 
 	protected override void OnComponentDestroyed(PropertyAnimatorComponent* component,
@@ -50,6 +51,7 @@ class PropertyAnimatorComponentManager : ResourceBindingComponentManager<Propert
 			ClearAndDeleteItems!(component.Bindings);
 			DeleteAndNullify!(component.Bindings);
 		}
+		DeleteAndNullify!(component.Written);
 		component.BoundClip = null;
 	}
 
@@ -103,8 +105,16 @@ class PropertyAnimatorComponentManager : ResourceBindingComponentManager<Propert
 			// does not teleport the rotation to identity; a component removed this frame is
 			// skipped and its target kept, since it may come back before the clip ends.
 			let target = animator.Bindings[i];
-			if (target.IsResolved)
-				TrackTargets.Apply(mScene, target, owner, clip.Tracks[i], evalTime);
+			if (!target.IsResolved)
+				continue;
+			if ((i < animator.Written.Count) && !animator.Written[i])
+			{
+				// A clip never puts back what it wrote, so what the source does around the writes (a
+				// scene's settings taken off their profile) is kept as it is.
+				delete target.Source.BeginWrites(mScene, target);
+				animator.Written[i] = true;
+			}
+			TrackTargets.Apply(mScene, target, owner, clip.Tracks[i], evalTime);
 		}
 	}
 
@@ -114,27 +124,31 @@ class PropertyAnimatorComponentManager : ResourceBindingComponentManager<Propert
 	private void BuildBindings(PropertyAnimatorComponent* animator, PropertyAnimationClip clip)
 	{
 		ClearAndDeleteItems!(animator.Bindings);
+		animator.Written.Clear();
 
 		for (let track in clip.Tracks)
 		{
 			let target = new TrackTarget();
 			animator.Bindings.Add(target);
+			animator.Written.Add(false);
 			TrackTargets.Resolve(mScene, track, target);
 			switch (target.Status)
 			{
 			case .Resolved:
-			case .UnknownComponent:
-				GlobalLog(.Warning,
-					"PropertyAnimation: the track targets the unknown component type '{}', so it is disabled",
-					track.ComponentType);
+			case .UnknownSource:
+				GlobalLog(.Warning, "PropertyAnimation: no target source '{}' is registered, so the track is disabled",
+					track.Source);
+			case .UnknownTarget:
+				GlobalLog(.Warning, "PropertyAnimation: the scene has no {} '{}', so the track is disabled",
+					track.Source, track.Target);
 			case .UnknownProperty:
 				GlobalLog(.Warning,
 					"PropertyAnimation: the track property '{}' was not found on '{}', so it is disabled",
-					track.PropertyPath, track.ComponentType);
+					track.PropertyPath, track.Target);
 			case .KindMismatch:
 				GlobalLog(.Warning,
 					"PropertyAnimation: the track '{}.{}' does not match the property's type, so it is disabled",
-					track.ComponentType, track.PropertyPath);
+					track.Target, track.PropertyPath);
 			}
 		}
 	}

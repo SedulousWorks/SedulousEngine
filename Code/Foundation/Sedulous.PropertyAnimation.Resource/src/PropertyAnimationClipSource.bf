@@ -15,13 +15,19 @@ namespace Sedulous.PropertyAnimation.Resource;
 /// Reconstruction walks the SAME order the writer used, and every index is bounded against
 /// the pool it reads from: a malformed record yields a partial but safe clip rather than a
 /// read past the end of an array.
-[Serializable]
-class PropertyAnimationClipSource
+///
+/// Described by hand rather than by [Serializable], for the clip asset's legacy reader: a wire saved
+/// before a track's target had a source keeps its targets under `trackComponent`, every one a
+/// component's name.
+class PropertyAnimationClipSource : ISerializable
 {
+	public static readonly uint64 TypeId = TypeIdOf("Sedulous.PropertyAnimation.Resource.PropertyAnimationClipSource");
+
 	public float Duration = 0.0f;
 
-	// Per track.
-	public List<String> TrackComponent = new .() ~ DeleteContainerAndItems!(_);
+	// Per track: its target's source and name, and its property path.
+	public List<String> TrackSource = new .() ~ DeleteContainerAndItems!(_);
+	public List<String> TrackTarget = new .() ~ DeleteContainerAndItems!(_);
 	public List<String> TrackPath = new .() ~ DeleteContainerAndItems!(_);
 	public List<uint8> TrackKind = new .() ~ delete _;
 
@@ -44,8 +50,66 @@ class PropertyAnimationClipSource
 
 	/// Per scalar key: its CurveTangentMode, what an editor keeps. Appended, so a clip saved
 	/// before modes reads with none, and each key Broken, its tangents as stored.
-	[Appended]
 	public List<uint8> KeyTangentMode = new .() ~ delete _;
+
+	public void Serialize(ISerializer ar) => SerializeFields(ar, false);
+
+	/// The wire, key by key. `previousLayout` reads one saved before a target had a source (its
+	/// targets under `trackComponent`): the clip asset's legacy reader, one data version back.
+	public void SerializeFields(ISerializer ar, bool previousLayout)
+	{
+		ar.BeginObject();
+		ar.Key("duration");
+		SerializeValue(ar, ref Duration);
+		if ((ar.Mode == .Read) && previousLayout)
+		{
+			ar.Key("trackComponent");
+			SerializeList(ar, TrackTarget);
+			ClearAndDeleteItems!(TrackSource);
+			for (int i < TrackTarget.Count)
+				TrackSource.Add(new String(PropertyTargetSources.cComponent));
+		}
+		else
+		{
+			ar.Key("trackSource");
+			SerializeList(ar, TrackSource);
+			ar.Key("trackTarget");
+			SerializeList(ar, TrackTarget);
+		}
+		ar.Key("trackPath");
+		SerializeList(ar, TrackPath);
+		ar.Key("trackKind");
+		SerializeList(ar, TrackKind);
+		ar.Key("channelKeyStart");
+		SerializeList(ar, ChannelKeyStart);
+		ar.Key("channelKeyCount");
+		SerializeList(ar, ChannelKeyCount);
+		ar.Key("keyTime");
+		SerializeList(ar, KeyTime);
+		ar.Key("keyValue");
+		SerializeList(ar, KeyValue);
+		ar.Key("keyTangentIn");
+		SerializeList(ar, KeyTangentIn);
+		ar.Key("keyTangentOut");
+		SerializeList(ar, KeyTangentOut);
+		ar.Key("keyInterp");
+		SerializeList(ar, KeyInterp);
+		ar.Key("trackQuatStart");
+		SerializeList(ar, TrackQuatStart);
+		ar.Key("trackQuatCount");
+		SerializeList(ar, TrackQuatCount);
+		ar.Key("quatTime");
+		SerializeList(ar, QuatTime);
+		ar.Key("quatValue");
+		SerializeList(ar, QuatValue);
+		// Appended: a keyed wire saved before modes has no key for it, and reads each key Broken.
+		if ((ar.Mode != .Read) || ar.HasKey("keyTangentMode"))
+		{
+			ar.Key("keyTangentMode");
+			SerializeList(ar, KeyTangentMode);
+		}
+		ar.EndObject();
+	}
 
 	/// Flattens a runtime clip into the wire, which is the cooking half. The channels are
 	/// appended in track then channel order, so the walk back reconstructs them identically.
@@ -53,7 +117,8 @@ class PropertyAnimationClipSource
 	{
 		outSource.Duration = clip.Duration;
 
-		ClearAndDeleteItems!(outSource.TrackComponent);
+		ClearAndDeleteItems!(outSource.TrackSource);
+		ClearAndDeleteItems!(outSource.TrackTarget);
 		ClearAndDeleteItems!(outSource.TrackPath);
 		outSource.TrackKind.Clear();
 		outSource.ChannelKeyStart.Clear();
@@ -71,7 +136,8 @@ class PropertyAnimationClipSource
 
 		for (let track in clip.Tracks)
 		{
-			outSource.TrackComponent.Add(new String(track.ComponentType));
+			outSource.TrackSource.Add(new String(track.Source));
+			outSource.TrackTarget.Add(new String(track.Target));
 			outSource.TrackPath.Add(new String(track.PropertyPath));
 			outSource.TrackKind.Add((uint8)track.Kind);
 
@@ -116,8 +182,10 @@ class PropertyAnimationClipSource
 		{
 			let track = new PropertyTrack();
 
-			if (i < TrackComponent.Count)
-				track.ComponentType.Set(TrackComponent[i]);
+			if ((i < TrackSource.Count) && !TrackSource[i].IsEmpty)
+				track.Source.Set(TrackSource[i]);
+			if (i < TrackTarget.Count)
+				track.Target.Set(TrackTarget[i]);
 			if (i < TrackPath.Count)
 				track.PropertyPath.Set(TrackPath[i]);
 

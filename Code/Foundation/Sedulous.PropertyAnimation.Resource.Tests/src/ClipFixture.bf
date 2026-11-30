@@ -13,7 +13,7 @@ static class ClipFixture
 		let clip = new PropertyAnimationClip();
 
 		let position = new PropertyTrack();
-		position.ComponentType.Set("Transform");
+		position.Target.Set("Transform");
 		position.PropertyPath.Set("Position");
 		position.Kind = .Float3;
 		position.Channels[0].AddKey(.(0.0f, 0.0f, .Cubic, 1.0f, 2.0f));
@@ -24,7 +24,7 @@ static class ClipFixture
 		clip.Tracks.Add(position);
 
 		let color = new PropertyTrack();
-		color.ComponentType.Set("Light");
+		color.Target.Set("Light");
 		color.PropertyPath.Set("Light.Tint");
 		color.Kind = .Color;
 		for (int32 c < 4)
@@ -35,7 +35,7 @@ static class ClipFixture
 		clip.Tracks.Add(color);
 
 		let rotation = new PropertyTrack();
-		rotation.ComponentType.Set("Transform");
+		rotation.Target.Set("Transform");
 		rotation.PropertyPath.Set("Rotation");
 		rotation.Kind = .Quat;
 		rotation.QuatKeys.Add(.(0.0f, Quaternion.Identity));

@@ -6,16 +6,17 @@ namespace Sedulous.PropertyAnimation;
 
 /// One animated property.
 ///
-/// The component type is the reflected type's name, which the engine resolves to a live
-/// component on the owning entity, and the path is dot joined for a nested property, such as
-/// "light.tint". A float drives the first channel, a vector the first three, a colour all
+/// Source names the target source that finds it (PropertyTargetSources: `component` by default);
+/// Target is what that source finds (a component type's reflected name, a settings id); the path
+/// is dot joined for a nested property, such as "light.tint". A float drives the first channel, a vector the first three, a colour all
 /// four, and a rotation its own keys instead.
 class PropertyTrack
 {
 	/// The widest a scalar kind needs, which is a colour's four.
 	public const int cMaxChannels = 4;
 
-	public String ComponentType = new .() ~ delete _;
+	public String Source = new .(PropertyTargetSources.cComponent) ~ delete _;
+	public String Target = new .() ~ delete _;
 	public String PropertyPath = new .() ~ delete _;
 	public TrackValueKind Kind = .Float;
 

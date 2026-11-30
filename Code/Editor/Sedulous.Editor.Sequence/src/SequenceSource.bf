@@ -89,9 +89,9 @@ class SequenceSource : ICurveSource, ITimelineSource
 		}
 		if (let property = track as PropertySequenceTrack)
 		{
-			if (!property.Property.ComponentType.IsEmpty)
+			if (!property.Property.Target.IsEmpty)
 			{
-				outLabel.AppendF("{}.{}", property.Property.ComponentType, property.Property.PropertyPath);
+				outLabel.AppendF("{}.{}", property.Property.Target, property.Property.PropertyPath);
 				return;
 			}
 		}

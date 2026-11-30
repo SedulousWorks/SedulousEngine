@@ -8,9 +8,16 @@ namespace Sedulous.PropertyAnimation.Resource;
 ///
 /// Without it an instance writes its clip source fine and reads it back as null, which looks
 /// like a missing asset rather than a missing call.
-[SerializableRegistry]
 static class PropertyAnimationResources
 {
+	/// Hand written rather than generated: the clip source describes ITSELF (the clip asset's
+	/// legacy reader), so a field walk would never see it.
+	public static void RegisterAll(SerializableRegistry registry = null)
+	{
+		let target = (registry != null) ? registry : GlobalSerializableRegistry;
+		target.Register(PropertyAnimationClipSource.TypeId, () => new PropertyAnimationClipSource());
+	}
+
 	/// This library's resource module: its type registration and the factory descriptions
 	/// the engine composition creates from, built on first use so no static
 	/// initialisation order matters. The factories belong here, with the resources they

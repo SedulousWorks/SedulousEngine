@@ -26,16 +26,23 @@ static class AnimatableProperties
 		return null;
 	}
 
-	/// Enumerates the animatable leaf properties of a component type. The list owns the
-	/// entries.
+	/// Enumerates the animatable leaf properties of `type`, as properties of `target` under the
+	/// source `source`. The list owns the entries.
+	public static void Collect(StringView source, StringView target, Type type, List<AnimatablePropertyInfo> outInfos)
+	{
+		CollectInto(source, target, type, type, "", outInfos);
+	}
+
+	/// Enumerates the animatable leaf properties of a component type, as its component's.
 	public static void Collect(Type componentType, List<AnimatablePropertyInfo> outInfos)
 	{
 		let name = scope String();
 		componentType.GetName(name);
-		CollectInto(componentType, name, componentType, "", outInfos);
+		Collect(PropertyTargetSources.cComponent, name, componentType, outInfos);
 	}
 
-	private static void CollectInto(Type componentType, StringView componentName, Type current, StringView prefix, List<AnimatablePropertyInfo> outInfos)
+	private static void CollectInto(StringView source, StringView target, Type type, Type current, StringView prefix,
+		List<AnimatablePropertyInfo> outInfos)
 	{
 		for (let field in current.GetFields())
 		{
@@ -52,16 +59,16 @@ static class AnimatableProperties
 			{
 				// Only properties the runtime can actually resolve and drive are seeded.
 				let binding = scope PropertyBinding();
-				PropertyBindingResolver.Resolve(componentType, path, binding);
+				PropertyBindingResolver.Resolve(type, path, binding);
 				if (!binding.IsResolved)
 					continue;
-				outInfos.Add(new AnimatablePropertyInfo(componentName, path, kind));
+				outInfos.Add(new AnimatablePropertyInfo(source, target, path, kind));
 				continue;
 			}
 			// A nested struct recurses; anything else (ints, strings, lists, references) is not
 			// animatable and not walked.
 			if (fieldType.IsStruct && !fieldType.IsPrimitive && !fieldType.IsEnum && !fieldType.IsPointer && !fieldType.IsSizedArray)
-				CollectInto(componentType, componentName, fieldType, path, outInfos);
+				CollectInto(source, target, type, fieldType, path, outInfos);
 		}
 	}
 }

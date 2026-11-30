@@ -14,8 +14,9 @@ class PropertyAnimationClipAssetBuilder : IAssetBuilder
 	public Type ProductType => typeof(PropertyAnimationClipSource);
 
 	/// Two, since the dead loop field went: looping is the animator component's business.
-	/// Three, since each key keeps its tangent mode (KeyTangentMode).
-	public int32 Version => 3;
+	/// Three, since each key keeps its tangent mode (KeyTangentMode). Four, since a track's target
+	/// has a source (TrackSource and TrackTarget).
+	public int32 Version => 4;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

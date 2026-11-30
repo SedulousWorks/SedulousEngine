@@ -55,6 +55,9 @@ struct PropertyAnimatorComponent : ISerializable, IComponentResources
 	/// OWNED BY THE MANAGER, like every other list a component points at.
 	[Hidden]
 	public List<TrackTarget> Bindings = null;
+	/// Per binding: its source told of the writes (BeginWrites). OWNED BY THE MANAGER.
+	[Hidden]
+	public List<bool> Written = null;
 
 	public this() {}
 

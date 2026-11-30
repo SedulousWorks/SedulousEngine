@@ -78,7 +78,9 @@ class Sequence
 	/// Reads or writes the sequence: its duration, frame rate, bindings, markers, and each track as
 	/// its kind's type name followed by its fields. A track kind this build cannot make fails the
 	/// payload: its fields cannot be skipped, and reading on would read out of step.
-	public void Serialize(ISerializer ar)
+	/// `previousLayout` reads a sequence saved one data version back (each track through
+	/// ReadPreviousLayout): the sequence asset's legacy reader.
+	public void Serialize(ISerializer ar, bool previousLayout = false)
 	{
 		let reading = ar.Mode == .Read;
 		SerializeValue(ar, "duration", ref Duration);
@@ -149,7 +151,10 @@ class Sequence
 					break;
 				}
 			}
-			track.Serialize(ar);
+			if (reading && previousLayout)
+				track.ReadPreviousLayout(ar);
+			else
+				track.Serialize(ar);
 			ar.EndObject();
 			if (reading)
 			{

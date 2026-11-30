@@ -43,7 +43,7 @@ class PropertyAnimationClipAssetTests
 
 			let clip = scope PropertyAnimationClip();
 			let track = new PropertyTrack();
-			track.ComponentType.Set("Transform");
+			track.Target.Set("Transform");
 			track.PropertyPath.Set("Position");
 			track.Kind = .Float3;
 			track.Channels[0].AddKey(.(0.0f, 0.0f));
@@ -84,7 +84,7 @@ class PropertyAnimationClipAssetTests
 		asset.FileName.Set("Clips/pulse.rasset");
 		asset.Source.Duration = 2.5f;
 		asset.Source.TrackKind.Add((uint8)TrackValueKind.Float);
-		asset.Source.TrackComponent.Add(new String("Light"));
+		asset.Source.TrackTarget.Add(new String("Light"));
 		asset.Source.TrackPath.Add(new String("Intensity"));
 
 		let stream = scope MemoryStream();

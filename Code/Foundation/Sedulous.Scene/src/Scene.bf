@@ -915,6 +915,20 @@ class Scene : IScriptWeaklyHeld
 		return null;
 	}
 
+	/// The system whose settings block has the id `settingsId` (`environment`), or null: for data
+	/// that names a scene's settings as text (a property track's target).
+	public SceneSystem FindSystemBySettingsId(StringView settingsId)
+	{
+		if (settingsId.IsEmpty)
+			return null;
+		for (let system in mSortedSystems)
+		{
+			if (system.SettingsId == settingsId)
+				return system;
+		}
+		return null;
+	}
+
 	/// The component manager whose component type's reflected name is `name`, or null: for data
 	/// that names a component as text (an animation track's target).
 	public ComponentManagerBase FindManagerByComponentName(StringView name)

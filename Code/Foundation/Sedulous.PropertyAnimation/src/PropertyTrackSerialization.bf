@@ -5,15 +5,28 @@ using Sedulous.Core.Serialization;
 
 namespace Sedulous.PropertyAnimation;
 
-/// One property track, keyed: its target, its kind, each channel's keys and the quaternion keys.
-/// For data that holds tracks one by one (a sequence's property tracks); a clip's cooked form is
-/// its own flat wire.
+/// One property track, keyed: its source and target, its kind, each channel's keys and the
+/// quaternion keys. For data that holds tracks one by one (a sequence's property tracks); a clip's
+/// cooked form is its own flat wire.
 static class PropertyTrackSerialization
 {
-	public static void Serialize(ISerializer ar, PropertyTrack track)
+	/// `previousLayout` reads a track saved before its target had a source (its target under
+	/// `component`, a component's name): the legacy reader of the assets that hold tracks, one data
+	/// version back.
+	public static void Serialize(ISerializer ar, PropertyTrack track, bool previousLayout = false)
 	{
 		let reading = ar.Mode == .Read;
-		Sedulous.Core.Serialization.Serialize(ar, "component", track.ComponentType);
+		if (reading && previousLayout)
+		{
+			// Before a target had a source, every target was a component's name.
+			track.Source.Set(PropertyTargetSources.cComponent);
+			Sedulous.Core.Serialization.Serialize(ar, "component", track.Target);
+		}
+		else
+		{
+			Sedulous.Core.Serialization.Serialize(ar, "source", track.Source);
+			Sedulous.Core.Serialization.Serialize(ar, "target", track.Target);
+		}
 		Sedulous.Core.Serialization.Serialize(ar, "path", track.PropertyPath);
 		uint8 kind = (uint8)track.Kind;
 		SerializeValue(ar, "kind", ref kind);

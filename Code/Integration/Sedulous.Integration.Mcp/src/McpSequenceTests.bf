@@ -57,7 +57,7 @@ static class McpSequenceTests
 		args.Set("edits", Edits("""
 			[
 			{"op":"add_part","name":"Hero"},
-			{"op":"add_track","kind":"Property","part":"Hero","component":"Transform","property":"Position"},
+			{"op":"add_track","kind":"Property","part":"Hero","target":"Transform","property":"Position"},
 			{"op":"key","track":0,"channel":"x","time":0,"value":0},
 			{"op":"key","track":0,"channel":"x","time":2,"value":10},
 			{"op":"add_track","kind":"Clip","part":"Hero"},
@@ -66,7 +66,8 @@ static class McpSequenceTests
 			{"op":"key","track":2,"time":1.5},
 			{"op":"set","track":2,"path":"Keys.0.Name","value":"cue"},
 			{"op":"set","track":2,"path":"Keys.0.Value","value":"gate"},
-			{"op":"marker","time":1,"name":"line","hold":true}
+			{"op":"marker","time":1,"name":"line","hold":true},
+			{"op":"add_track","kind":"Property","source":"settings","target":"environment","property":"AmbientIntensity","valueKind":"Float"}
 			]
 			"""));
 		let edited = CallOk(server, "sequence_edit", args);
@@ -78,10 +79,17 @@ static class McpSequenceTests
 		defer delete sequence;
 		Test.Assert(sequence.Get("parts").At(0).AsString() == "Hero");
 		Test.Assert(Math.Abs(sequence.Get("length").AsNumber() - 2.0) < 1e-4);
-		Test.Assert(sequence.Get("tracks").Count == 3);
+		Test.Assert(sequence.Get("tracks").Count == 4);
 		let walk = sequence.Get("tracks").At(0);
 		Test.Assert(walk.Get("kindName").AsString() == "Property");
 		Test.Assert(walk.Get("part").AsString() == "Hero");
+		Test.Assert(walk.Get("source").AsString() == "component");
+		Test.Assert(walk.Get("target").AsString() == "Transform");
+		// A scene's settings: a property track on no part.
+		let light = sequence.Get("tracks").At(3);
+		Test.Assert(light.Get("part").IsNull);
+		Test.Assert(light.Get("source").AsString() == "settings");
+		Test.Assert(light.Get("target").AsString() == "environment");
 		Test.Assert(Math.Abs(walk.Get("channels").At(0).Get("keys").At(1).Get("value").AsNumber() - 10.0) < 1e-4);
 		let clip = sequence.Get("tracks").At(1);
 		Test.Assert(clip.Get("kind").AsString() == "ClipSequenceTrack");
@@ -112,6 +120,13 @@ static class McpSequenceTests
 		let partless = Which(guid);
 		partless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Clip\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", partless, .. scope .()).Contains("give `part`"));
+		// So does a property track of a component; a source nobody registered is named.
+		let componentless = Which(guid);
+		componentless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"target\":\"Transform\",\"property\":\"Position\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", componentless, .. scope .()).Contains("give `part`"));
+		let sourceless = Which(guid);
+		sourceless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"source\":\"weather\",\"target\":\"rain\",\"property\":\"Amount\",\"valueKind\":\"Float\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", sourceless, .. scope .()).Contains("no target source 'weather'"));
 		let unknown = Which(guid);
 		unknown.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Juggle\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", unknown, .. scope .()).Contains("Camera Cut"));

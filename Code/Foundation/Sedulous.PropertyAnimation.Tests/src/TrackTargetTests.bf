@@ -35,16 +35,16 @@ class TrackTargetTests
 		Test.Assert(scene.FindManagerByComponentName("Nothing") == null);
 
 		let target = scope TrackTarget();
-		TrackTargets.Resolve(scene, "TrackLamp", "Intensity", target);
-		Test.Assert(target.IsResolved && (target.Manager === lamps) && !target.IsTransform);
-		TrackTargets.Resolve(scene, "Ghost", "Intensity", target);
-		Test.Assert(target.Status == .UnknownComponent);
-		TrackTargets.Resolve(scene, "TrackLamp", "Brightness", target);
+		TrackTargets.Resolve(scene, "component", "TrackLamp", "Intensity", target);
+		Test.Assert(target.IsResolved && (target.Object == Internal.UnsafeCastToPtr(lamps)) && (target.Type == typeof(TrackLamp)));
+		TrackTargets.Resolve(scene, "component", "Ghost", "Intensity", target);
+		Test.Assert(target.Status == .UnknownTarget);
+		TrackTargets.Resolve(scene, "component", "TrackLamp", "Brightness", target);
 		Test.Assert(target.Status == .UnknownProperty);
 
 		// The kind checked against the property: a Float3 track on a float property never writes.
 		let track = scope PropertyTrack();
-		track.ComponentType.Set("TrackLamp");
+		track.Target.Set("TrackLamp");
 		track.PropertyPath.Set("Intensity");
 		track.Kind = .Float3;
 		TrackTargets.Resolve(scene, track, target);
@@ -64,7 +64,7 @@ class TrackTargetTests
 		lamps.Add(lit).Intensity = 2.0f;
 
 		let intensity = scope TrackTarget();
-		TrackTargets.Resolve(scene, "TrackLamp", "Intensity", intensity);
+		TrackTargets.Resolve(scene, "component", "TrackLamp", "Intensity", intensity);
 		Test.Assert(Near(TrackTargets.Read(scene, intensity, lit).Scalar, 2.0f));
 		Test.Assert(TrackTargets.Write(scene, intensity, lit, .FromFloat(5.0f)));
 		Test.Assert(Near(lamps.Get(lit).Intensity, 5.0f));
@@ -73,8 +73,8 @@ class TrackTargetTests
 
 		// The transform is the scene's: written through SetLocalTransform, so its world follows.
 		let position = scope TrackTarget();
-		TrackTargets.Resolve(scene, TrackTargets.cTransform, "Position", position);
-		Test.Assert(position.IsResolved && position.IsTransform);
+		TrackTargets.Resolve(scene, "component", TrackTargets.cTransform, "Position", position);
+		Test.Assert(position.IsResolved && (position.Object == null) && (position.Type == typeof(Transform)));
 		Test.Assert(TrackTargets.Write(scene, position, bare, .FromFloat3(.(1.0f, 2.0f, 3.0f))));
 		scene.UpdateTransforms();
 		let world = scene.GetWorldPosition(bare);
@@ -90,7 +90,7 @@ class TrackTargetTests
 		let lit = scene.CreateEntity("lit");
 		lamps.Add(lit).Offset = .(7.0f, 8.0f, 9.0f);
 		let track = scope PropertyTrack();
-		track.ComponentType.Set("TrackLamp");
+		track.Target.Set("TrackLamp");
 		track.PropertyPath.Set("Offset");
 		track.Kind = .Float3;
 		track.Channels[0].AddKey(.(0.0f, 0.0f));

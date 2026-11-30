@@ -67,7 +67,7 @@ class PropertyAnimationClipSourceTests
 		Test.Assert(rebuilt.Tracks.Count == original.Tracks.Count);
 		Test.Assert(Near(rebuilt.Duration, original.Duration));
 
-		Test.Assert(rebuilt.Tracks[0].ComponentType == "Transform");
+		Test.Assert(rebuilt.Tracks[0].Target == "Transform");
 		Test.Assert(rebuilt.Tracks[0].PropertyPath == "Position");
 		Test.Assert(rebuilt.Tracks[0].Kind == .Float3);
 		Test.Assert(rebuilt.Tracks[1].PropertyPath == "Light.Tint");
@@ -151,7 +151,7 @@ class PropertyAnimationClipSourceTests
 	{
 		let source = scope PropertyAnimationClipSource();
 		source.TrackKind.Add((uint8)TrackValueKind.Float3);
-		source.TrackComponent.Add(new String("C"));
+		source.TrackTarget.Add(new String("C"));
 		source.TrackPath.Add(new String("p"));
 		source.ChannelKeyStart.Add(0);
 		source.ChannelKeyCount.Add(99);
@@ -171,8 +171,8 @@ class PropertyAnimationClipSourceTests
 		let source = scope PropertyAnimationClipSource();
 		source.TrackKind.Add(200);
 		source.TrackKind.Add((uint8)TrackValueKind.Float);
-		source.TrackComponent.Add(new String("A"));
-		source.TrackComponent.Add(new String("B"));
+		source.TrackTarget.Add(new String("A"));
+		source.TrackTarget.Add(new String("B"));
 		source.TrackPath.Add(new String("a"));
 		source.TrackPath.Add(new String("b"));
 
@@ -202,7 +202,7 @@ class PropertyAnimationClipSourceTests
 	{
 		let source = scope PropertyAnimationClipSource();
 		source.TrackKind.Add((uint8)TrackValueKind.Float);
-		source.TrackComponent.Add(new String("C"));
+		source.TrackTarget.Add(new String("C"));
 		source.TrackPath.Add(new String("p"));
 		source.ChannelKeyStart.Add(0);
 		source.ChannelKeyCount.Add(0);

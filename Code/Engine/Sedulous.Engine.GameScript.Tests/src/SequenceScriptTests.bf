@@ -32,7 +32,7 @@ class SequenceScriptTests
 		s.Bindings.Add(new .("Actor"));
 		let move = new PropertySequenceTrack();
 		move.Binding = 0;
-		move.Property.ComponentType.Set(TrackTargets.cTransform);
+		move.Property.Target.Set(TrackTargets.cTransform);
 		move.Property.PropertyPath.Set("Position");
 		move.Property.Kind = .Float3;
 		move.Property.Channels[0].AddKey(.(0.0f, 0.0f));
