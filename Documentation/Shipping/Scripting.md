@@ -391,9 +391,9 @@ int best = Save.GetInt("best.level2", 0);   // the fallback when there is none y
   key. A list does not read as a number through `GetFloat`.
 - The run writes what changed when it ends. Call `Save.Flush()` at the moment that matters (a
   level clear, leaving a settings screen) so a crash or a forced quit loses nothing.
-- The player keeps the file, `<project>.save.xml`, in the user's data directory; a Game tab
-  keeps its own in the project's ignored `Editor/` folder, so testing never touches a
-  player's save.
+- The player keeps the game's saves, a `<project>.saves` folder, in the user's data directory;
+  a Game tab keeps its own in the project's ignored `Editor/` folder, so testing never touches
+  a player's save. `Save` is the folder's global store.
 - The audio bus volumes a settings screen sets are saved by the player on its own; a game
   does not need to save them.
 

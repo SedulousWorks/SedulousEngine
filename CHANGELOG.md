@@ -184,6 +184,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- A game's saves are a folder, `<project>.saves/` (in the user data directory for the player, in the
+  project's `Editor/` folder for a Game tab), holding the global store (`global.save.xml`) and the
+  game's slots; `Save` is the global store. A save from before (`<project>.save.xml`) is not read.
 - MCP: `sequence_read` and `sequence_edit` give a property track's target as `source` and `target`
   (`target` in place of `component`).
 - Scripts: a `VoiceHandle`'s `Slot` is now `Index`, as on every other handle; `IsValid` is unchanged.

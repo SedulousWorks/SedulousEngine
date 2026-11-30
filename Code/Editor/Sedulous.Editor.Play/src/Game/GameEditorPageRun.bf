@@ -42,10 +42,10 @@ extension GameEditorPage
 		if (mApplicationRun != null)
 		{
 			mApplicationRun.ResetRunClock(); // run time counts from this start
-			// A Game tab keeps its own save in the project's ignored Editor/ folder, so testing
-			// never touches a player's save.
-			let saveName = ProjectLayout.SaveFileName(project.Settings.Name, .. scope String());
-			mApplicationRun.SetSaveFile(PathJoin(project.EditorStateRoot(.. scope String()), saveName, .. scope String()));
+			// A Game tab keeps its own saves in the project's ignored Editor/ folder, so testing
+			// never touches a player's saves.
+			let savesName = ProjectLayout.SavesFolderName(project.Settings.Name, .. scope String());
+			mApplicationRun.SetSavesFolder(PathJoin(project.EditorStateRoot(.. scope String()), savesName, .. scope String()));
 			// The project's levels as they are at this start, for the run's scripts.
 			QualityLevels.Offer(mApplicationRun.Quality, project.Settings, mContext.Resources, .());
 			SyncQualityChoice();

@@ -78,7 +78,7 @@ class ApplicationRun : RunBase, IRunInput
 
 	/// OWNED: this run's action state, so one instance's input never reaches another's.
 	private ActionRuntime mInputRuntime = new .() ~ delete _;
-	/// The player's rebinding of mInputRuntime, kept in mSave.
+	/// The player's rebinding of mInputRuntime, kept in mSaves' global store.
 	private PlayerBindings mBindings = new .() ~ delete _;
 	/// BORROWED: the viewport or the shell's devices. Null means no input at all.
 	private IInputSourceProvider mInputSource = null;
@@ -115,7 +115,7 @@ class ApplicationRun : RunBase, IRunInput
 	/// OWNED: `Input` to this run's scripts, over this run's action runtime alone.
 	private InputFacade mInputFacade = null ~ delete _;
 	/// OWNED: this run's save, and `Save` to its scripts over it.
-	private RunSave mSave = new .() ~ delete _;
+	private RunSaves mSaves = new .() ~ delete _;
 	private SaveFacade mSaveFacade = null ~ delete _;
 	/// OWNED: `Net` to this run's scripts, over the networking controller.
 	private NetFacade mNetFacade = null ~ delete _;
@@ -151,7 +151,7 @@ class ApplicationRun : RunBase, IRunInput
 		// the GROUP, so each scene has it as it is created, before its systems bind.
 		mSceneManager.SetSceneRun(this);
 		mInputFacade = new InputFacade(mInputRuntime, mBindings);
-		mSaveFacade = new SaveFacade(mSave);
+		mSaveFacade = new SaveFacade(mSaves);
 		mNetFacade = new NetFacade(mNetwork);
 		// Every context of this run finds this run's services through the run (Run, its input, its
 		// save, its HTTP, its networking), a behaviour's as much as a game script's.
@@ -172,9 +172,9 @@ class ApplicationRun : RunBase, IRunInput
 		Register<INetworkController>(mNetwork); // how the engine's network subsystem reaches it (below this library)
 		Register<ActionRuntime>(mInputRuntime);
 		Register<IRunInput>(this); // the input subsystem drives it as the frame begins
-		Register<RunSave>(mSave);
+		Register<RunSaves>(mSaves);
 		Register<PlayerBindings>(mBindings); // the Input facade's rebinding
-		mBindings.SetStore(mSave.Bindings, new () => { mSave.MarkChanged(); });
+		mBindings.SetStore(mSaves.Global.Bindings, new () => { mSaves.Global.MarkChanged(); });
 		Register<BehaviorRunHost>(mRunHost);
 		Register<HttpFacade>(mHttpFacade);
 		Register<RenderQualityFacade>(mQualityFacade);
@@ -727,7 +727,7 @@ class ApplicationRun : RunBase, IRunInput
 			ActionRuntime.ReleasePointerLock(mInputSource);
 		mInputRuntime.ResetPointerLock();
 		// What the game saved and did not write yet is kept: the run writes it as it ends.
-		mSave.Flush();
+		mSaves.Flush(); // a slot written at its save points keeps only what its own flush wrote
 		if (mGame != null)
 		{
 			InvokeGame(BehaviorSystem.cOnStop, default);
@@ -869,23 +869,23 @@ class ApplicationRun : RunBase, IRunInput
 
 	// ==================== Save ====================
 
-	/// Names this run's save file and reads it (the player's user data directory, a Game tab's
-	/// project Editor/ folder). The run's scripts reach it through the `Save` service, and the
-	/// run writes it when its script stops if anything changed. Empty: values kept for the run
-	/// only.
-	/// The player's bindings in it apply over the game's controls.
-	public void SetSaveFile(StringView path)
+	/// Names this run's saves folder and reads its global store (the player's user data directory,
+	/// a Game tab's project Editor/ folder; ProjectLayout.SavesFolderName names it). The run's
+	/// scripts reach the stores through their facades, and the run writes what changed when its
+	/// script stops. Empty: the global store is kept for the run only, and there are no slots.
+	/// The player's bindings in the global store apply over the game's controls.
+	public void SetSavesFolder(StringView folder)
 	{
-		mSave.Open(path);
-		mBindings.SetStore(mSave.Bindings, new () => { mSave.MarkChanged(); });
+		mSaves.Open(folder);
+		mBindings.SetStore(mSaves.Global.Bindings, new () => { mSaves.Global.MarkChanged(); });
 		mBindings.Reapply();
 	}
 
-	/// The player's bindings over the game's controls: rebinding, kept in the run's save.
+	/// The player's bindings over the game's controls: rebinding, kept in the run's global store.
 	public PlayerBindings Bindings => mBindings;
 
-	/// This run's save.
-	public RunSave Saves => mSave;
+	/// This run's saves.
+	public RunSaves Saves => mSaves;
 
 	// ==================== Input ====================
 
@@ -899,7 +899,7 @@ class ApplicationRun : RunBase, IRunInput
 	}
 
 	/// Installs the action map. Each instance has its own runtime and its own copy.
-	/// The player's own bindings saved with the run (SetSaveFile) lie over it.
+	/// The player's own bindings, in the run's global store (SetSavesFolder), lie over it.
 	public void SetInputMap(InputMap map) => mBindings.Install(mInputRuntime, map);
 
 	/// This run's action runtime.

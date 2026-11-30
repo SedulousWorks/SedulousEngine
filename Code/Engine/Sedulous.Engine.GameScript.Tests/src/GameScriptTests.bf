@@ -843,19 +843,19 @@ static class GameScriptTests
 		let scratch = "scratch_game_save";
 		RemoveDirectoryRecursive(scratch);
 		defer RemoveDirectoryRecursive(scratch);
-		let path = PathJoin(scratch, "game.xml", .. scope String());
+		let path = PathJoin(scratch, "game.saves", .. scope String());
 
 		for (int32 runIndex = 1; runIndex <= 2; runIndex++)
 		{
 			let run = scope GameRun(scope $"scratch_game_save_run{runIndex}");
-			run.Instance.SetSaveFile(path);
+			run.Instance.SetSavesFolder(path);
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", cCounter)));
-			Test.Assert(run.Instance.Saves.Values.GetInt("runs", 0) == runIndex);
+			Test.Assert(run.Instance.Saves.Global.Values.GetInt("runs", 0) == runIndex);
 			run.Instance.StopRunBehavior();
 		}
 
-		let reread = scope RunSave();
-		reread.Open(path);
+		let reread = scope SaveFile();
+		reread.Open(PathJoin(path, "global.save.xml", .. scope String()));
 		Test.Assert(reread.Values.GetInt("runs", 0) == 2);
 		Test.Assert(reread.Values.GetFloat("best", 0.0f) == 41.5f);
 		Test.Assert(reread.Values.GetBool("seen", false));
@@ -871,11 +871,11 @@ static class GameScriptTests
 		let scratch = "scratch_game_save_floats";
 		RemoveDirectoryRecursive(scratch);
 		defer RemoveDirectoryRecursive(scratch);
-		let path = PathJoin(scratch, "game.xml", .. scope String());
+		let path = PathJoin(scratch, "game.saves", .. scope String());
 
 		{
 			let run = scope GameRun("scratch_game_save_floats_a");
-			run.Instance.SetSaveFile(path);
+			run.Instance.SetSavesFolder(path);
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
 				class Game
 				{
@@ -891,15 +891,15 @@ static class GameScriptTests
 			run.Instance.StopRunBehavior();
 		}
 
-		let reread = scope RunSave();
-		reread.Open(path);
+		let reread = scope SaveFile();
+		reread.Open(PathJoin(path, "global.save.xml", .. scope String()));
 		let written = scope List<float>();
 		Test.Assert(reread.Values.GetFloats("ghost.Course", written));
 		Test.Assert((written.Count == 3) && (written[1] == -2.25f));
 
 		{
 			let run = scope GameRun("scratch_game_save_floats_b");
-			run.Instance.SetSaveFile(path);
+			run.Instance.SetSavesFolder(path);
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
 				class Game
 				{
@@ -938,11 +938,11 @@ static class GameScriptTests
 		let scratch = "scratch_game_save_flush";
 		RemoveDirectoryRecursive(scratch);
 		defer RemoveDirectoryRecursive(scratch);
-		let path = PathJoin(scratch, "game.xml", .. scope String());
+		let path = PathJoin(scratch, "game.saves", .. scope String());
 
 		{
 			let run = scope GameRun("scratch_game_save_flush_a");
-			run.Instance.SetSaveFile(path);
+			run.Instance.SetSavesFolder(path);
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
 				class Game
 				{
@@ -953,14 +953,14 @@ static class GameScriptTests
 				""")));
 			Test.Assert(run.PropBool("flushed"));
 			// Written at the flush, while the run is still going.
-			let reread = scope RunSave();
-			reread.Open(path);
+			let reread = scope SaveFile();
+			reread.Open(PathJoin(path, "global.save.xml", .. scope String()));
 			Test.Assert(reread.Values.GetInt("coins", 0) == 37);
 			run.Instance.StopRunBehavior();
 		}
 		{
 			let run = scope GameRun("scratch_game_save_flush_b");
-			run.Instance.SetSaveFile(path);
+			run.Instance.SetSavesFolder(path);
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
 				class Game
 				{
@@ -969,8 +969,8 @@ static class GameScriptTests
 				}
 				""")));
 			run.Instance.StopRunBehavior();
-			let reread = scope RunSave();
-			reread.Open(path);
+			let reread = scope SaveFile();
+			reread.Open(PathJoin(path, "global.save.xml", .. scope String()));
 			Test.Assert(reread.Values.Count == 0);
 		}
 		{
@@ -986,7 +986,7 @@ static class GameScriptTests
 				}
 				""")));
 			Test.Assert(run.PropInt("coins") == 5);
-			Test.Assert(!run.Instance.Saves.Flush());
+			Test.Assert(!run.Instance.Saves.Global.Flush(0), "no saves folder: written nowhere");
 			run.Instance.StopRunBehavior();
 		}
 	}

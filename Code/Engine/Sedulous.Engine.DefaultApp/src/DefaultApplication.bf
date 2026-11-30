@@ -118,7 +118,7 @@ class DefaultApplication : IApplication, ISceneObserver
 
 	/// `Save` to scripts outside every run (the editor's Simulate): every fallback read, nothing
 	/// written, rather than a fault on a missing service. On the application's services, since no
-	/// subsystem sits beside RunSave's owner (ApplicationRun, a run); a run's own comes first.
+	/// subsystem sits beside RunSaves' owner (ApplicationRun, a run); a run's own comes first.
 	private SaveFacade mIdleSave = new .(null) ~ delete _;
 	/// What a run's own code loads resources through: this application's manager, whichever it is
 	/// at the call.

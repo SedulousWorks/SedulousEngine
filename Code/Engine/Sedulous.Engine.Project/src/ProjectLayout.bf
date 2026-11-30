@@ -61,14 +61,14 @@ static class ProjectLayout
 			outId.Insert(0, "game_");
 	}
 
-	// ---- a game's save ---------------------------------------------------------------------
+	// ---- a game's saves --------------------------------------------------------------------
 
-	/// A game's save file, `<project>.save.xml`: the player keeps it in the user data directory
-	/// and a Game tab in the project's Editor/ folder, the same name in both, so a save copied
-	/// between them is found.
-	public static void SaveFileName(StringView projectName, String outName)
+	/// A game's saves folder, `<project>.saves`, holding its global store and its slots: the player
+	/// keeps it in the user data directory and a Game tab in the project's Editor/ folder, the same
+	/// name in both, so saves copied between them are found.
+	public static void SavesFolderName(StringView projectName, String outName)
 	{
 		outName.Set(projectName.IsEmpty ? "project" : projectName);
-		outName.Append(".save.xml");
+		outName.Append(".saves");
 	}
 }

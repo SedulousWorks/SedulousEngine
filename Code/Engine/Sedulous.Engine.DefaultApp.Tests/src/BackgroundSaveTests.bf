@@ -16,7 +16,7 @@ class BackgroundSaveTests
 		let scratch = "scratch_defaultapp_background";
 		RemoveDirectoryRecursive(scratch);
 		defer RemoveDirectoryRecursive(scratch);
-		let path = PathJoin(scratch, "save.xml", .. scope String());
+		let path = PathJoin(scratch, "game.saves", .. scope String());
 
 		let host = scope StubHost();
 		let app = scope DefaultApplication();
@@ -24,17 +24,18 @@ class BackgroundSaveTests
 		host.Subsystems.Startup();
 		app.OnStartup(host);
 
-		let save = app.Instance.Saves;
-		app.Instance.SetSaveFile(path);
+		app.Instance.SetSavesFolder(path);
+		let save = app.Instance.Saves.Global;
+		let file = PathJoin(path, "global.save.xml", .. scope String());
 		save.Values.SetInt("stars", 3);
 		save.MarkChanged();
-		Test.Assert(!FileExists(path), "the run is still going: nothing written yet");
+		Test.Assert(!FileExists(file), "the run is still going: nothing written yet");
 
 		app.OnEnterBackground(host);
-		Test.Assert(FileExists(path));
+		Test.Assert(FileExists(file));
 		Test.Assert(!save.HasChanges);
-		let reread = scope RunSave();
-		reread.Open(path);
+		let reread = scope SaveFile();
+		reread.Open(PathJoin(path, "global.save.xml", .. scope String()));
 		Test.Assert(reread.Values.GetInt("stars", 0) == 3);
 
 		host.Subsystems.Shutdown();

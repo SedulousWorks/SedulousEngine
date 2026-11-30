@@ -6,11 +6,11 @@ using Sedulous.Engine.Run;
 
 namespace Sedulous.Engine.Run.Tests;
 
-/// A run's save: the values a game keeps between runs, in a file the host names.
+/// One store of a run's saves: the values a game keeps between runs, in a file the host names.
 class RunSaveTests
 {
 	[Test]
-	public static void ARunSaveWritesWhatChangedReadsItBackAndSurvivesABadFile()
+	public static void ASaveFileWritesWhatChangedReadsItBackAndSurvivesABadFile()
 	{
 		let scratch = "scratch_run_save";
 		RemoveDirectoryRecursive(scratch);
@@ -18,22 +18,22 @@ class RunSaveTests
 		// The directory is the save's to make: a first write creates it.
 		let path = PathJoin(scratch, "run_save.xml", .. scope String());
 
-		let save = scope RunSave();
-		Test.Assert(!save.Flush(), "no file named: nowhere to write");
+		let save = scope SaveFile();
+		Test.Assert(!save.Flush(0), "no file named: nowhere to write");
 		save.Open(path); // absent: an empty save
 		Test.Assert(save.IsOpen);
 		Test.Assert(save.Values.Count == 0);
-		Test.Assert(save.Flush(), "nothing changed: nothing to write, and that is fine");
+		Test.Assert(save.Flush(0), "nothing changed: nothing to write, and that is fine");
 		Test.Assert(!FileExists(path));
 
 		save.Values.SetInt("best.level2", 4210);
 		save.Values.SetFloat("time.level2", 41.5f);
 		save.MarkChanged();
-		Test.Assert(save.Flush());
+		Test.Assert(save.Flush(0));
 		Test.Assert(!save.HasChanges);
 		Test.Assert(FileExists(path));
 
-		let reread = scope RunSave();
+		let reread = scope SaveFile();
 		reread.Open(path);
 		Test.Assert(reread.Values.GetInt("best.level2", 0) == 4210);
 		Test.Assert(reread.Values.GetFloat("time.level2", 0.0f) == 41.5f);
@@ -43,16 +43,16 @@ class RunSaveTests
 		let garbage = "not a save";
 		let aside = scope String(path)..Append(".unreadable");
 		Test.Assert(WriteFile(path, .((uint8*)garbage.Ptr, garbage.Length)) case .Ok);
-		let damaged = scope RunSave();
+		let damaged = scope SaveFile();
 		damaged.Open(path);
 		Test.Assert(damaged.Values.Count == 0);
 		damaged.Values.SetInt("best.level1", 99);
 		damaged.MarkChanged();
-		Test.Assert(damaged.Flush());
+		Test.Assert(damaged.Flush(0));
 		let bytes = scope List<uint8>();
 		Test.Assert(ReadFile(aside, bytes) case .Ok);
 		Test.Assert(bytes.Count == garbage.Length);
-		let after = scope RunSave();
+		let after = scope SaveFile();
 		after.Open(path);
 		Test.Assert(after.Values.GetInt("best.level1", 0) == 99);
 	}

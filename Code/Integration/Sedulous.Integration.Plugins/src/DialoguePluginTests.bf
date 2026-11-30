@@ -94,8 +94,8 @@ class DialoguePluginTests
 			Test.Assert(runner != null);
 			Test.Assert(!runner.IsPlaying);
 			runner.SetFlag("met_keeper", true);
-			Test.Assert(run.Saves.Values.GetBool("flag.met_keeper", false));
-			Test.Assert(run.Saves.HasChanges);
+			Test.Assert(run.Saves.Global.Values.GetBool("flag.met_keeper", false));
+			Test.Assert(run.Saves.Global.HasChanges);
 			Test.Assert(runner.Flag("met_keeper"));
 			Test.Assert(!runner.Resume(), "nothing saved to resume");
 			Test.Assert(!runner.Play(.(), "gate"), "no such file: refused");

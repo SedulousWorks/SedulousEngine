@@ -242,12 +242,13 @@ class PlayerApplication : DefaultApplication
 
 		ApplyProjectBindings(host);
 
-		// The game's save lives beside the user's settings, read before the game launches.
+		// The game's saves live beside the user's settings, the global store read before the game
+		// launches.
 		{
-			let savePath = scope String();
-			GetUserDataDirectory(savePath);
-			let saveName = ProjectLayout.SaveFileName(mSettings.Name, .. scope String());
-			Instance.SetSaveFile(PathJoin(savePath, saveName, .. scope String()));
+			let userData = scope String();
+			GetUserDataDirectory(userData);
+			let savesName = ProjectLayout.SavesFolderName(mSettings.Name, .. scope String());
+			Instance.SetSavesFolder(PathJoin(userData, savesName, .. scope String()));
 		}
 
 		// The run behavior launches FIRST: its onStart() may load the first level itself, and

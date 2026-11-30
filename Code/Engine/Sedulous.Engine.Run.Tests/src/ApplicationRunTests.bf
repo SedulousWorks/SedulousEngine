@@ -109,7 +109,7 @@ class ApplicationRunTests
 		RemoveDirectoryRecursive(scratch);
 		defer RemoveDirectoryRecursive(scratch);
 		Test.Assert(CreateDirectory(scratch));
-		let path = PathJoin(scratch, "game_bindings.xml", .. scope String());
+		let path = PathJoin(scratch, "game.saves", .. scope String());
 		var space = Binding();
 		space.Code = (uint32)KeyCode.Space;
 		var j = Binding();
@@ -126,11 +126,11 @@ class ApplicationRunTests
 		}
 		{
 			let run = scope ApplicationRun();
-			run.SetSaveFile(path);
+			run.SetSavesFolder(path);
 			run.SetInputMap(map);
-			run.Saves.Values.SetInt("runs", 1);
+			run.Saves.Global.Values.SetInt("runs", 1);
 			Test.Assert(run.Bindings.Set("", "Jump", j));
-			Test.Assert(run.Saves.HasChanges);
+			Test.Assert(run.Saves.Global.HasChanges);
 			Test.Assert(run.Saves.Flush());
 		}
 		{
@@ -138,9 +138,9 @@ class ApplicationRunTests
 			let run = scope ApplicationRun();
 			run.SetInputMap(map);
 			Test.Assert(run.InputRuntime.FindAction("Gameplay", "Jump").Bindings[0].Code == (uint32)KeyCode.Space);
-			run.SetSaveFile(path);
+			run.SetSavesFolder(path);
 			Test.Assert(run.InputRuntime.FindAction("Gameplay", "Jump").Bindings[0].Code == j.Code);
-			Test.Assert(run.Saves.Values.GetInt("runs", 0) == 1, "the values beside them");
+			Test.Assert(run.Saves.Global.Values.GetInt("runs", 0) == 1, "the values beside them");
 		}
 	}
 
@@ -309,7 +309,7 @@ class ApplicationRunTests
 		Test.Assert(RunServices.Get<ApplicationRun>(run) === instance);
 		Test.Assert(RunServices.Get<NetworkController>(run) === instance.Network);
 		Test.Assert(RunServices.Get<ActionRuntime>(run) === instance.InputRuntime);
-		Test.Assert(RunServices.Get<RunSave>(run) === instance.Saves);
+		Test.Assert(RunServices.Get<RunSaves>(run) === instance.Saves);
 		Test.Assert(RunServices.Get<Sedulous.Engine.Behavior.BehaviorRunHost>(run) === instance.RunHost);
 		Test.Assert(RunServices.Get<Sedulous.Http.Script.HttpFacade>(run) === instance.Http);
 

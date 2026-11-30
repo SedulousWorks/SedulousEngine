@@ -11,8 +11,8 @@ class ProjectLayoutTests
 	[Test]
 	public static void TheSaveFileIsNamedForTheProject()
 	{
-		Test.Assert(ProjectLayout.SaveFileName("Test Project", .. scope String()) == "Test Project.save.xml");
-		Test.Assert(ProjectLayout.SaveFileName("", .. scope String()) == "project.save.xml");
+		Test.Assert(ProjectLayout.SavesFolderName("Test Project", .. scope String()) == "Test Project.saves");
+		Test.Assert(ProjectLayout.SavesFolderName("", .. scope String()) == "project.saves");
 	}
 
 	/// A package's name gives a valid plugin id: lower cased, anything else an underscore, and

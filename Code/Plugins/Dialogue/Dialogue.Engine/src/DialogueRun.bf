@@ -218,9 +218,20 @@ class DialogueRunHost : IDialogueHost
 	}
 	public DialogueCastResource LoadCast(Guid id) => Load<DialogueCastResource>(id);
 
+	/// The run's global store, where the flags and a conversation's place are kept; null for a run
+	/// with no saves, which keeps them in scratch.
+	private SaveFile GlobalStore
+	{
+		get
+		{
+			let saves = mRun.Get<RunSaves>();
+			return (saves != null) ? saves.Global : null;
+		}
+	}
+
 	public bool ReadFlag(StringView key)
 	{
-		let save = mRun.Get<RunSave>();
+		let save = GlobalStore;
 		if (save == null)
 			return Scratch(key) == "true";
 		return save.Values.GetBool(key, false);
@@ -228,7 +239,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void WriteFlag(StringView key, bool on)
 	{
-		let save = mRun.Get<RunSave>();
+		let save = GlobalStore;
 		if (save == null)
 			WriteScratch(key, on ? "true" : "false");
 		else if (save.Values.SetBool(key, on))
@@ -237,7 +248,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void ReadText(StringView key, String outText)
 	{
-		if (let save = mRun.Get<RunSave>())
+		if (let save = GlobalStore)
 			outText.Append(save.Values.GetText(key, ""));
 		else
 			outText.Append(Scratch(key));
@@ -245,7 +256,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void WriteText(StringView key, StringView text)
 	{
-		let save = mRun.Get<RunSave>();
+		let save = GlobalStore;
 		if (save == null)
 		{
 			WriteScratch(key, text);
