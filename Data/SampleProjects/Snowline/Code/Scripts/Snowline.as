@@ -259,18 +259,18 @@ class Game : RunBehavior
 	// A course opens with a bronze or better on the one before it; the first is always open.
 	private bool unlocked(int i)
 	{
-		return i == 0 || Save.GetInt("medal." + courseName(i - 1), 0) >= 1;
+		return i == 0 || Saves.Global().GetInt("medal." + courseName(i - 1), 0) >= 1;
 	}
 
 	// The best medal and time won on a course, from the save.
 	private string bestLine(int i)
 	{
-		float best = Save.GetFloat("best." + courseName(i), -1.0f);
+		float best = Saves.Global().GetFloat("best." + courseName(i), -1.0f);
 		if (best < 0.0f)
 		{
 			return "Not ridden yet";
 		}
-		return medalTitle(Save.GetInt("medal." + courseName(i), 0)) + "   best " + clock(best);
+		return medalTitle(Saves.Global().GetInt("medal." + courseName(i), 0)) + "   best " + clock(best);
 	}
 
 	// A course from its top: everything the last run counted starts over, and the scene loads afresh
@@ -580,19 +580,19 @@ class Game : RunBehavior
 	private void keepBest(float total)
 	{
 		string course = Run.CurrentScene.Name;
-		m_previousBest = Save.GetFloat("best." + course, -1.0f);
+		m_previousBest = Saves.Global().GetFloat("best." + course, -1.0f);
 		if (m_previousBest < 0.0f || total < m_previousBest)
 		{
-			Save.SetFloat("best." + course, total);
+			Saves.Global().SetFloat("best." + course, total);
 			Run.Emit("NewBest", int(total * 100.0f + 0.5f));
 		}
 		int rank = medalRank(medalName(total));
-		if (rank > Save.GetInt("medal." + course, 0))
+		if (rank > Saves.Global().GetInt("medal." + course, 0))
 		{
-			Save.SetInt("medal." + course, rank);
+			Saves.Global().SetInt("medal." + course, rank);
 			m_endingDue = course == courseName(kCourseCount - 1);
 		}
-		Save.Flush();
+		Saves.Global().Flush();
 	}
 
 	// 3 gold, 2 silver, 1 bronze, 0 none.
@@ -655,7 +655,7 @@ class Game : RunBehavior
 		screens().Clear();
 		screens().Push(kEndingDoc);
 		string last = courseName(kCourseCount - 1);
-		setText("end-headline", medalTitle(Save.GetInt("medal." + last, 0)) + " on " + last);
+		setText("end-headline", medalTitle(Saves.Global().GetInt("medal." + last, 0)) + " on " + last);
 		float total = 0.0f;
 		bool allRidden = true;
 		int golds = 0;
@@ -663,8 +663,8 @@ class Game : RunBehavior
 		int bronzes = 0;
 		for (int i = 0; i < kCourseCount; ++i)
 		{
-			float best = Save.GetFloat("best." + courseName(i), -1.0f);
-			int rank = Save.GetInt("medal." + courseName(i), 0);
+			float best = Saves.Global().GetFloat("best." + courseName(i), -1.0f);
+			int rank = Saves.Global().GetInt("medal." + courseName(i), 0);
 			setMedal("end-" + i + "-medal", rank);
 			setText("end-" + i + "-best", best < 0.0f ? "not ridden" : medalTitle(rank) + "   " + clock(best));
 			if (best < 0.0f)

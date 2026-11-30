@@ -171,6 +171,7 @@ class SaveFile
 
 /// How a slot open for writing is written: as the game plays (when the run stops, when the
 /// application goes to the background, on a flush), or only at its save points (its own flush).
+[Scriptable]
 enum SlotWrites : uint8
 {
 	AsItPlays,
@@ -178,7 +179,8 @@ enum SlotWrites : uint8
 }
 
 /// A store a game holds: the serial of a store of the run's saves. Invalid (nought), or stale once
-/// its store is gone (a slot closed, deleted, replaced, or read again), it reaches nothing.
+/// its store is gone (a slot closed, deleted, replaced, or read again), it reaches nothing. Scripts
+/// hold it as a SaveStore, which names the run's saves too.
 struct SaveStoreHandle : IEquatable<SaveStoreHandle>
 {
 	public uint64 Serial = 0;
@@ -221,11 +223,23 @@ class RunSaves
 	private List<SlotRead> mReads = new .() ~ DeleteContainerAndItems!(_);
 	private uint64 mNextSerial = 1;
 	private Clock mClock = null;
+	/// The saves' place in the process's weak table, which the SaveStores scripts hold name.
+	private ScriptWeakSlot mScriptSlot;
+	private bool mWarnedStale = false;
+	private bool mWarnedReadOnly = false;
 
 	public this()
 	{
 		mGlobal.Serial = mNextSerial++;
 	}
+
+	public ~this()
+	{
+		mScriptSlot.Free(); // every SaveStore a script holds reaches nothing from here
+	}
+
+	/// The store `handle` reaches, as a script holds it.
+	public SaveStore StoreOf(SaveStoreHandle handle) => .(mScriptSlot.Take(this), handle);
 
 	/// Names the saves folder and reads the global store from it; any slot open or read before is
 	/// let go, unwritten. An empty folder keeps the global store for the run only, and has no slots.
@@ -434,6 +448,37 @@ class RunSaves
 		return null;
 	}
 
+	/// The store's name: a slot's (folded), empty for the global store or a stale handle.
+	public StringView NameOf(SaveStoreHandle handle)
+	{
+		if ((mSlot != null) && (handle.Serial == mSlot.Serial))
+			return mSlotName;
+		for (let read in mReads)
+		{
+			if (handle.Serial == read.File.Serial)
+				return read.Name;
+		}
+		return "";
+	}
+
+	/// One warning a run, for a store used after it was gone.
+	public void WarnStale()
+	{
+		if (mWarnedStale)
+			return;
+		mWarnedStale = true;
+		GlobalLog(.Warning, "Save: a save store was used after it was closed, deleted or replaced (or was never opened): its reads give their fallbacks and its writes go nowhere");
+	}
+
+	/// One warning a run, for a slot read written.
+	public void WarnReadOnly()
+	{
+		if (mWarnedReadOnly)
+			return;
+		mWarnedReadOnly = true;
+		GlobalLog(.Warning, "Save: a slot read (Saves.ReadSlot) is read only: write to the slot opened with Saves.OpenSlot");
+	}
+
 	/// Whether the handle reaches a slot read, whose values are not for writing.
 	public bool IsReadOnly(SaveStoreHandle handle)
 	{
@@ -535,105 +580,276 @@ class RunSaves
 	}
 }
 
-/// `Save`: the calling run's global store, as `Save.SetInt("best.level2", 4210)`,
-/// `Save.GetInt("best.level2", 0)`. The run writes what changed as it ends; `Flush` writes now. A
-/// script outside a run (an editor tool, Simulate) reads every fallback and writes nowhere.
-[Scriptable, ServiceFacade("Save")]
-class SaveFacade
+/// A store of a run's saves, as a script holds it (`SaveStore slot = Saves.OpenSlot("1");`): the
+/// saves, weakly, and the store's handle. A copy is the same store. Once the store is gone (a slot
+/// closed, deleted, replaced or read again) or was never there, its reads give their fallbacks and
+/// its writes go nowhere, with one warning a run. A script hands it to what keeps state for it
+/// (`Dialogue.UseSave(store)`).
+[Scriptable]
+struct SaveStore
+{
+	private uint32 mSavesSlot = 0;
+	/// Generation 0 names no saves.
+	private uint32 mSavesGeneration = 0;
+	private uint64 mSerial = 0;
+
+	public this() {}
+
+	public this(ScriptWeakRef saves, SaveStoreHandle handle)
+	{
+		if (handle.IsSet && (saves.Generation != 0))
+		{
+			mSavesSlot = saves.Slot;
+			mSavesGeneration = saves.Generation;
+			mSerial = handle.Serial;
+		}
+	}
+
+	/// The store's handle in its run's saves.
+	public SaveStoreHandle Handle => .(mSerial);
+	/// The run's saves it belongs to; null when they are gone or it names none.
+	public RunSaves Saves => (mSavesGeneration != 0) ? ScriptWeakTable.Shared.ResolveWeak(mSavesSlot, mSavesGeneration) as RunSaves : null;
+
+	/// Whether the store is still there.
+	[Scriptable]
+	public bool IsValid()
+	{
+		let saves = Saves;
+		return (saves != null) && (saves.Resolve(Handle) != null);
+	}
+
+	/// The slot's name (in lower case); empty for the global store, or a store that is gone.
+	[Scriptable]
+	public StringView Name()
+	{
+		let saves = Saves;
+		return (saves != null) ? saves.NameOf(Handle) : "";
+	}
+
+	[Scriptable]
+	public bool Has(StringView key)
+	{
+		let file = Store(false);
+		return (file != null) && file.Values.Has(key);
+	}
+
+	[Scriptable]
+	public void Remove(StringView key)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.Remove(key));
+	}
+
+	/// Forgets every value in the store.
+	[Scriptable]
+	public void Clear()
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.Clear());
+	}
+
+	[Scriptable]
+	public int32 GetInt(StringView key, int32 fallback)
+	{
+		let file = Store(false);
+		return (file != null) ? file.Values.GetInt(key, fallback) : fallback;
+	}
+
+	[Scriptable]
+	public void SetInt(StringView key, int32 value)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.SetInt(key, value));
+	}
+
+	/// A value saved as an int reads as a float too.
+	[Scriptable]
+	public float GetFloat(StringView key, float fallback)
+	{
+		let file = Store(false);
+		return (file != null) ? file.Values.GetFloat(key, fallback) : fallback;
+	}
+
+	[Scriptable]
+	public void SetFloat(StringView key, float value)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.SetFloat(key, value));
+	}
+
+	[Scriptable]
+	public bool GetBool(StringView key, bool fallback)
+	{
+		let file = Store(false);
+		return (file != null) ? file.Values.GetBool(key, fallback) : fallback;
+	}
+
+	[Scriptable]
+	public void SetBool(StringView key, bool value)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.SetBool(key, value));
+	}
+
+	[Scriptable]
+	public StringView GetString(StringView key, StringView fallback)
+	{
+		let file = Store(false);
+		return (file != null) ? file.Values.GetText(key, fallback) : fallback;
+	}
+
+	[Scriptable]
+	public void SetString(StringView key, StringView value)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && file.Values.SetText(key, value));
+	}
+
+	/// A list of numbers, saved whole (a recorded run): `store.SetFloats("ghost", samples)`.
+	[Scriptable]
+	public void SetFloats(StringView key, List<float> values)
+	{
+		let file = Store(true);
+		Changed(file, (file != null) && (values != null) && file.Values.SetFloats(key, values));
+	}
+
+	/// Fills `outValues` with the list under `key`; false, and empty, when there is none (or the
+	/// value under it is not a list).
+	[Scriptable]
+	public bool GetFloats(StringView key, List<float> outValues)
+	{
+		if (outValues == null)
+			return false;
+		outValues.Clear();
+		let file = Store(false);
+		return (file != null) && file.Values.GetFloats(key, outValues);
+	}
+
+	/// The store's own flush: writes it now if it changed (a save point, for a slot written at its
+	/// save points). False for a slot read, a store that is gone, or a failed write.
+	[Scriptable]
+	public bool Flush()
+	{
+		let saves = Saves;
+		if (saves == null)
+			return false;
+		if (saves.Resolve(Handle) == null)
+		{
+			saves.WarnStale();
+			return false;
+		}
+		return saves.Flush(Handle);
+	}
+
+	/// The store this reaches; null (and a warning once) when it is gone. `write`: refused for a
+	/// slot read.
+	private SaveFile Store(bool write)
+	{
+		let saves = Saves;
+		if (saves == null)
+			return null; // no run (an editor tool), or its saves are gone: every fallback
+		let file = saves.Resolve(Handle);
+		if (file == null)
+		{
+			saves.WarnStale();
+			return null;
+		}
+		if (write && saves.IsReadOnly(Handle))
+		{
+			saves.WarnReadOnly();
+			return null;
+		}
+		return file;
+	}
+
+	private static void Changed(SaveFile file, bool changed)
+	{
+		if ((file != null) && changed)
+			file.MarkChanged();
+	}
+}
+
+/// `Saves`: the calling run's saves, which hand out stores: `Saves.Global()` (the values every
+/// playthrough shares), `Saves.OpenSlot("1")` (one playthrough's, written as it plays, or at its save
+/// points), `Saves.ReadSlot("2")` (a slot's values for a Load menu, read only). A script outside a run
+/// (an editor tool, Simulate) gets stores that are not there, which read every fallback and write
+/// nothing.
+[Scriptable, ServiceFacade("Saves")]
+class SavesFacade
 {
 	/// BORROWED: the run's saves; null outside a run.
 	private RunSaves mSaves;
+	/// What Slots hands a script, held until the next call (the VM copies).
+	private List<String> mNames = new .() ~ DeleteContainerAndItems!(_);
 
 	public this(RunSaves saves)
 	{
 		mSaves = saves;
 	}
 
-	private SaveFile Store => (mSaves != null) ? mSaves.Global : null;
+	private SaveStore Of(SaveStoreHandle handle) => (mSaves != null) ? mSaves.StoreOf(handle) : .();
 
+	/// The global store: the values every playthrough shares.
 	[Scriptable]
-	public bool Has(StringView key) => (Store != null) && Store.Values.Has(key);
+	public SaveStore Global() => Of((mSaves != null) ? mSaves.GlobalHandle : .());
 
+	/// The slot `name` open for writing as the game plays (made when it has no file); the slot open
+	/// before is written and let go. A store that is not there when the name is not a slot name (1
+	/// to 32 letters, digits, '-' and '_') or the run keeps no saves.
 	[Scriptable]
-	public void Remove(StringView key)
+	public SaveStore OpenSlot(StringView name) => OpenSlot(name, .AsItPlays);
+
+	/// The same, written as `writes` says: `SlotWrites.AtSavePoints` writes it only at its own flush.
+	[Scriptable]
+	public SaveStore OpenSlot(StringView name, SlotWrites writes) => Of((mSaves != null) ? mSaves.OpenSlot(name, writes) : .());
+
+	/// The slot `name`'s values as they were last saved, read only, for a menu; reading it again
+	/// replaces this read. A store that is not there when the slot is not.
+	[Scriptable]
+	public SaveStore ReadSlot(StringView name) => Of((mSaves != null) ? mSaves.ReadSlot(name) : .());
+
+	/// The slot open for writing; a store that is not there when none is.
+	[Scriptable]
+	public SaveStore OpenedSlot() => Of((mSaves != null) ? mSaves.OpenedSlot : .());
+
+	/// Writes the open slot by its rule and lets it go.
+	[Scriptable]
+	public void CloseSlot() => mSaves?.CloseSlot();
+
+	/// Fills `outNames` with the slots, the one saved last first (Continue's), never-saved ones last.
+	[Scriptable]
+	public void Slots(List<StringView> outNames)
 	{
-		if ((Store != null) && Store.Values.Remove(key))
-			Store.MarkChanged();
-	}
-
-	/// Forgets every saved value.
-	[Scriptable]
-	public void Clear()
-	{
-		if ((Store != null) && Store.Values.Clear())
-			Store.MarkChanged();
-	}
-
-	[Scriptable]
-	public int32 GetInt(StringView key, int32 fallback) => (Store != null) ? Store.Values.GetInt(key, fallback) : fallback;
-
-	[Scriptable]
-	public void SetInt(StringView key, int32 value)
-	{
-		if ((Store != null) && Store.Values.SetInt(key, value))
-			Store.MarkChanged();
-	}
-
-	/// A value saved as an int reads as a float too.
-	[Scriptable]
-	public float GetFloat(StringView key, float fallback) => (Store != null) ? Store.Values.GetFloat(key, fallback) : fallback;
-
-	[Scriptable]
-	public void SetFloat(StringView key, float value)
-	{
-		if ((Store != null) && Store.Values.SetFloat(key, value))
-			Store.MarkChanged();
-	}
-
-	[Scriptable]
-	public bool GetBool(StringView key, bool fallback) => (Store != null) ? Store.Values.GetBool(key, fallback) : fallback;
-
-	[Scriptable]
-	public void SetBool(StringView key, bool value)
-	{
-		if ((Store != null) && Store.Values.SetBool(key, value))
-			Store.MarkChanged();
+		if (outNames == null)
+			return;
+		outNames.Clear();
+		ClearAndDeleteItems!(mNames);
+		if (mSaves == null)
+			return;
+		mSaves.Slots(mNames);
+		for (let name in mNames)
+			outNames.Add(name);
 	}
 
 	[Scriptable]
-	public StringView GetString(StringView key, StringView fallback) => (Store != null) ? Store.Values.GetText(key, fallback) : fallback;
+	public bool HasSlot(StringView name) => (mSaves != null) && mSaves.HasSlot(name);
 
+	/// Deletes the slot's file; the open slot is let go unwritten. False when there is none.
 	[Scriptable]
-	public void SetString(StringView key, StringView value)
-	{
-		if ((Store != null) && Store.Values.SetText(key, value))
-			Store.MarkChanged();
-	}
+	public bool DeleteSlot(StringView name) => (mSaves != null) && mSaves.DeleteSlot(name);
 
-	/// A list of numbers, saved whole (a recorded run): `Save.SetFloats("ghost", samples)`.
+	/// Copies a slot's file, its saved time with it (a backup is not the slot saved last). False
+	/// onto the open slot, or when there is no such slot.
 	[Scriptable]
-	public void SetFloats(StringView key, List<float> values)
-	{
-		if ((Store != null) && (values != null) && Store.Values.SetFloats(key, values))
-			Store.MarkChanged();
-	}
+	public bool CopySlot(StringView from, StringView to) => (mSaves != null) && mSaves.CopySlot(from, to);
 
-	/// Fills `outValues` with the saved list, answering whether there was one: false, the array
-	/// left empty, when the key is absent or holds another kind.
+	/// When the slot was last saved, in Unix seconds (UnixNow's clock); 0 when it never was or
+	/// there is none.
 	[Scriptable]
-	public bool GetFloats(StringView key, List<float> outValues)
-	{
-		if (outValues == null)
-			return false;
-		if (Store == null)
-		{
-			outValues.Clear();
-			return false;
-		}
-		return Store.Values.GetFloats(key, outValues);
-	}
+	public double SlotTime(StringView name) => (mSaves != null) ? (double)mSaves.SlotTime(name) : 0.0;
 
-	/// Writes now if anything changed; false if the write failed or the run has no saves folder.
+	/// Writes every store that changed, but a slot written at its save points (its own flush). False
+	/// when a write failed or the run keeps no saves.
 	[Scriptable]
 	public bool Flush() => (mSaves != null) && mSaves.Global.IsOpen && mSaves.Flush();
 }

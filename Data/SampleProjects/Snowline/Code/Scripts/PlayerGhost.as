@@ -29,7 +29,7 @@ class PlayerGhost : EntityBehavior
 	{
 		m_rider = scene.FindEntityByName("Rider");
 		m_model = self.GetFirstChild();
-		Save.GetFloats(key(), m_ghost);
+		Saves.Global().GetFloats(key(), m_ghost);
 		show(m_ghost.length() >= kSampleSize * 2);
 	}
 
@@ -59,8 +59,8 @@ class PlayerGhost : EntityBehavior
 	void onNewBest(int hundredths)
 	{
 		m_ghost = m_recording;
-		Save.SetFloats(key(), m_ghost);
-		Save.Flush();
+		Saves.Global().SetFloats(key(), m_ghost);
+		Saves.Global().Flush();
 	}
 
 	void onUpdate(float dt)

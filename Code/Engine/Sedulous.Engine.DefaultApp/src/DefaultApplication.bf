@@ -119,7 +119,7 @@ class DefaultApplication : IApplication, ISceneObserver
 	/// `Save` to scripts outside every run (the editor's Simulate): every fallback read, nothing
 	/// written, rather than a fault on a missing service. On the application's services, since no
 	/// subsystem sits beside RunSaves' owner (ApplicationRun, a run); a run's own comes first.
-	private SaveFacade mIdleSave = new .(null) ~ delete _;
+	private SavesFacade mIdleSaves = new .(null) ~ delete _;
 	/// What a run's own code loads resources through: this application's manager, whichever it is
 	/// at the call.
 	private ResourceSource mResourceSource ~ delete _;
@@ -426,7 +426,7 @@ class DefaultApplication : IApplication, ISceneObserver
 				// The services a script reaches by handle are found by type as it calls: its run
 				// host's, its run's, then the application's, which each subsystem offers itself.
 			};
-		host.Subsystems.RegisterService(mIdleSave);
+		host.Subsystems.RegisterService(mIdleSaves);
 		if (mResourceSource == null)
 			mResourceSource = new .(new () => Resources);
 		host.Subsystems.RegisterService(mResourceSource);
@@ -1041,7 +1041,7 @@ class DefaultApplication : IApplication, ISceneObserver
 		// The subsystems have shut down (and stopped listening): nothing reaches the runs through
 		// the subsystem manager after this. The runs themselves go with the app.
 		host.Subsystems.SetRunManager(null);
-		host.Subsystems.UnregisterService<SaveFacade>();
+		host.Subsystems.UnregisterService<SavesFacade>();
 		// Off the GUI's overlay layer and the profiler let go, while both are alive.
 		if (mProfilerOverlay != null)
 			mProfilerOverlay.Hide();

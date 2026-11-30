@@ -51,8 +51,9 @@ static class EngineScriptSurfaceTests
 		// + `RenderQuality` (RenderQualityFacade), the levels a run offers. 167 = + the sequences:
 		// `Sequences` (SequencesFacade), the SequencePlay it returns, and the SequenceNotice the
 		// run's bus carries ([ScriptPayload]). 168 = + SequenceComponent, which plays one from an
-		// entity.
-		Test.Assert(EngineScriptSurface.TypeCount == 168, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// entity. 170 = + the stores a script holds: `Save` becomes `Saves` (SavesFacade), with the
+		// SaveStore it hands out and the SlotWrites a slot opens with.
+		Test.Assert(EngineScriptSurface.TypeCount == 170, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -109,8 +110,12 @@ static class EngineScriptSurfaceTests
 		let input = s.Find("Sedulous.Engine.Input.InputFacade");
 		Test.Assert((input != null) && (input.Role == .Service) && (input.DisplayName == "Input"));
 		Test.Assert(s.Find("Sedulous.Engine.Run.ApplicationRun").Role == .Service, "Run");
-		let save = s.Find("Sedulous.Engine.Run.SaveFacade");
-		Test.Assert((save != null) && (save.Role == .Service) && (save.DisplayName == "Save"));
+		let saves = s.Find("Sedulous.Engine.Run.SavesFacade");
+		Test.Assert((saves != null) && (saves.Role == .Service) && (saves.DisplayName == "Saves"));
+		Test.Assert(s.Find("Sedulous.Engine.Run.SaveFacade") == null, "Save is gone: scripts hold stores");
+		let store = s.Find("Sedulous.Engine.Run.SaveStore");
+		Test.Assert((store != null) && (store.Kind == .Struct), "what Saves hands out");
+		Test.Assert(s.Find("Sedulous.Engine.Run.SlotWrites") != null);
 		Test.Assert(s.Find("Sedulous.Engine.UI.Script.UiScript") == null, "the old UI's Ui is gone");
 		let gui = s.Find("Sedulous.GUI.GuiFacade");
 		Test.Assert((gui != null) && (gui.Role == .Service) && (gui.DisplayName == "Gui"));

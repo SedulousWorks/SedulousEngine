@@ -601,7 +601,7 @@ class Game : RunBehavior
 		wire("settings-btn", "click", EventHandler(this.onSettings));
 		wire("quit-btn", "click", EventHandler(this.onQuit));
 		setText("title-stars", "" + savedStars() + " / " + (kLevelCount * 3));
-		int best = Save.GetInt("best.run", 0);
+		int best = Saves.Global().GetInt("best.run", 0);
 		setText("title-best", best > 0 ? "Best " + points(best) : "");
 		enter(Phase::Title);
 	}
@@ -624,7 +624,7 @@ class Game : RunBehavior
 		screens().Push(kGameOverDoc);
 		setText("gameover-reached", "Reached level " + (m_level + 1) + ", " + levelName(m_level));
 		setText("gameover-score", points(total));
-		setText("gameover-best", best ? "New best run!" : "Best " + points(Save.GetInt("best.run", 0)));
+		setText("gameover-best", best ? "New best run!" : "Best " + points(Saves.Global().GetInt("best.run", 0)));
 		wire("gameover-retry-btn", "click", EventHandler(this.onRetry));
 		wire("gameover-title-btn", "click", EventHandler(this.onQuitToTitle));
 		enter(Phase::GameOver);
@@ -640,7 +640,7 @@ class Game : RunBehavior
 			+ m_allFalls + "    Time " + clock(m_allTime));
 		setText("victory-score", points(m_score));
 		setText("victory-stars", "" + m_runStars + " / " + (kLevelCount * 3));
-		setText("victory-best", best ? "New best run!" : "Best " + points(Save.GetInt("best.run", 0)));
+		setText("victory-best", best ? "New best run!" : "Best " + points(Saves.Global().GetInt("best.run", 0)));
 		wire("victory-title-btn", "click", EventHandler(this.onQuitToTitle));
 		enter(Phase::Victory);
 	}
@@ -837,7 +837,7 @@ class Game : RunBehavior
 		}
 		else
 		{
-			setText("clear-best", "Best " + points(Save.GetInt("best.score." + m_level, 0)));
+			setText("clear-best", "Best " + points(Saves.Global().GetInt("best.score." + m_level, 0)));
 		}
 		enter(Phase::Cleared); // the hold before the next level starts now
 	}
@@ -867,28 +867,28 @@ class Game : RunBehavior
 	private bool saveLevel(int level, int score, int stars, float seconds)
 	{
 		string suffix = "." + level;
-		bool best = score > Save.GetInt("best.score" + suffix, 0);
+		bool best = score > Saves.Global().GetInt("best.score" + suffix, 0);
 		if (best)
 		{
-			Save.SetInt("best.score" + suffix, score);
+			Saves.Global().SetInt("best.score" + suffix, score);
 		}
-		Save.SetInt("best.stars" + suffix, Save.GetInt("best.stars" + suffix, 0) | stars);
-		float bestTime = Save.GetFloat("best.time" + suffix, 0.0f);
+		Saves.Global().SetInt("best.stars" + suffix, Saves.Global().GetInt("best.stars" + suffix, 0) | stars);
+		float bestTime = Saves.Global().GetFloat("best.time" + suffix, 0.0f);
 		if (bestTime <= 0.0f || seconds < bestTime)
 		{
-			Save.SetFloat("best.time" + suffix, seconds);
+			Saves.Global().SetFloat("best.time" + suffix, seconds);
 		}
-		Save.Flush(); // a clear is a moment worth keeping, whatever happens next
+		Saves.Global().Flush(); // a clear is a moment worth keeping, whatever happens next
 		return best;
 	}
 
 	private bool saveRun(int score)
 	{
-		bool best = score > Save.GetInt("best.run", 0);
+		bool best = score > Saves.Global().GetInt("best.run", 0);
 		if (best)
 		{
-			Save.SetInt("best.run", score);
-			Save.Flush();
+			Saves.Global().SetInt("best.run", score);
+			Saves.Global().Flush();
 		}
 		return best;
 	}
@@ -899,7 +899,7 @@ class Game : RunBehavior
 		int total = 0;
 		for (int level = 0; level < kLevelCount; level++)
 		{
-			int mask = Save.GetInt("best.stars." + level, 0);
+			int mask = Saves.Global().GetInt("best.stars." + level, 0);
 			for (int bit = 0; bit < 3; bit++)
 			{
 				if ((mask & (1 << bit)) != 0)

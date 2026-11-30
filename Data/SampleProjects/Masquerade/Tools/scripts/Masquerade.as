@@ -279,7 +279,7 @@ class Game : RunBehavior
 
 	private string bestLine(int map)
 	{
-		int best = Save.GetInt("best." + mapName(map), -100000);
+		int best = Saves.Global().GetInt("best." + mapName(map), -100000);
 		return best == -100000 ? "No round played yet" : "Best round: " + best + " points";
 	}
 
@@ -485,12 +485,12 @@ class Game : RunBehavior
 		sound(kFanfare);
 		int you = int(scores.X);
 		string key = "best." + mapName(m_map);
-		int best = Save.GetInt(key, -100000);
+		int best = Saves.Global().GetInt(key, -100000);
 		bool record = you > best;
 		if (record)
 		{
-			Save.SetInt(key, you);
-			Save.Flush();
+			Saves.Global().SetInt(key, you);
+			Saves.Global().Flush();
 		}
 		int rank = 1;
 		if (scores.Y > scores.X) ++rank;

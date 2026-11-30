@@ -44,6 +44,11 @@ class DialogueFacade
 	public bool Done() => Runner?.Done() ?? false;
 	[Scriptable]
 	public void Stop() => Runner?.Stop();
+	/// Keeps the flags and a conversation's place in `store`, the game's (a slot it opened with
+	/// Saves.OpenSlot, or Saves.Global() for a game with one save). Until it is given one they last
+	/// the run only. False for a slot read or a store that is not there.
+	[Scriptable]
+	public bool UseSave(SaveStore store) => Runner?.UseSave(store) ?? false;
 	/// Goes on with the conversation the save holds a place in (after a load, or back from a
 	/// command that left).
 	[Scriptable]

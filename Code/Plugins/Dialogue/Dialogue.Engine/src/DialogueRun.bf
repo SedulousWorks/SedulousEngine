@@ -87,7 +87,10 @@ class DialogueRunHost : IDialogueHost
 	private ScriptWeakRef mScene;
 	private bool mHasScene = false;
 	private bool mShowBox = false;
-	/// The store of a run with no save.
+	/// The store the game gave (UseSave), in the run's saves.
+	private SaveStoreHandle mStore;
+	private bool mWarnedNoStore = false;
+	/// The flags while no store is given.
 	private Dictionary<String, String> mScratch = new .() ~ DeleteDictionaryAndKeysAndValues!(_);
 
 	public this(DialogueSettings settings, RunBase run)
@@ -218,20 +221,58 @@ class DialogueRunHost : IDialogueHost
 	}
 	public DialogueCastResource LoadCast(Guid id) => Load<DialogueCastResource>(id);
 
-	/// The run's global store, where the flags and a conversation's place are kept; null for a run
-	/// with no saves, which keeps them in scratch.
-	private SaveFile GlobalStore
+	/// Keeps the flags and a conversation's place in `store` (the game's: a slot it opened, or the
+	/// global store). Until it is given one, or once that store is gone, they are kept in scratch
+	/// for the run, with one warning. Giving a store drops the scratch. False, and nothing changed,
+	/// for a slot read (read only) or a store that is not there (or not this run's).
+	public bool UseSave(SaveStore store)
+	{
+		let saves = mRun.Get<RunSaves>();
+		if ((saves == null) || (store.Saves !== saves) || (saves.Resolve(store.Handle) == null))
+		{
+			GlobalLog(.Warning, "Dialogue: UseSave: that store is not there (closed, deleted, or never opened); the flags stay where they were");
+			return false;
+		}
+		if (saves.IsReadOnly(store.Handle))
+		{
+			GlobalLog(.Warning, "Dialogue: UseSave: a slot read (Saves.ReadSlot) is read only; give the slot opened with Saves.OpenSlot");
+			return false;
+		}
+		mStore = store.Handle;
+		mWarnedNoStore = false;
+		// What played before the store belongs to no playthrough.
+		for (let entry in mScratch)
+		{
+			delete entry.key;
+			delete entry.value;
+		}
+		mScratch.Clear();
+		return true;
+	}
+
+	/// The store UseSave was given, as its handle.
+	public SaveStoreHandle UsedSave => mStore;
+
+	/// The store the game gave, where the flags and a conversation's place are kept; null (told
+	/// once) when there is none or it is gone, which keeps them in scratch.
+	private SaveFile Store
 	{
 		get
 		{
 			let saves = mRun.Get<RunSaves>();
-			return (saves != null) ? saves.Global : null;
+			let file = (saves != null) ? saves.Resolve(mStore) : null;
+			if ((file == null) && !mWarnedNoStore)
+			{
+				mWarnedNoStore = true;
+				GlobalLog(.Warning, "Dialogue: no save store to keep the flags in (Dialogue.UseSave with the game's slot or global store); they last this run only");
+			}
+			return file;
 		}
 	}
 
 	public bool ReadFlag(StringView key)
 	{
-		let save = GlobalStore;
+		let save = Store;
 		if (save == null)
 			return Scratch(key) == "true";
 		return save.Values.GetBool(key, false);
@@ -239,7 +280,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void WriteFlag(StringView key, bool on)
 	{
-		let save = GlobalStore;
+		let save = Store;
 		if (save == null)
 			WriteScratch(key, on ? "true" : "false");
 		else if (save.Values.SetBool(key, on))
@@ -248,7 +289,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void ReadText(StringView key, String outText)
 	{
-		if (let save = GlobalStore)
+		if (let save = Store)
 			outText.Append(save.Values.GetText(key, ""));
 		else
 			outText.Append(Scratch(key));
@@ -256,7 +297,7 @@ class DialogueRunHost : IDialogueHost
 
 	public void WriteText(StringView key, StringView text)
 	{
-		let save = GlobalStore;
+		let save = Store;
 		if (save == null)
 		{
 			WriteScratch(key, text);
@@ -564,6 +605,9 @@ class DialogueRunService : DialogueRunner
 	public DialogueStockBox Box => mRunHost.Box;
 	/// The run's host, for a preview's hooks (SetDialogue, SetScene, ShowStockBox).
 	public DialogueRunHost Host => mRunHost;
+
+	/// The store the flags and a conversation's place are kept in (DialogueRunHost.UseSave).
+	public bool UseSave(SaveStore store) => mRunHost.UseSave(store);
 
 	/// Plays the speaker `speaker` as `entity` (invalid: the cast's entity again).
 	public void Bind(StringView speaker, EntityHandle entity) => mRunHost.Bind(speaker, entity);

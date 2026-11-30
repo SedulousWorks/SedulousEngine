@@ -829,13 +829,13 @@ static class GameScriptTests
 			{
 				void onStart()
 				{
-					int runs = Save.GetInt("runs", 0);
-					Save.SetInt("runs", runs + 1);
-					if (Save.GetFloat("best", 999.0f) > 41.5f) { Save.SetFloat("best", 41.5f); }
-					Save.SetBool("seen", Save.Has("runs"));
-					Save.SetString("name", "Hopper");
-					Save.SetInt("scratch", 1);
-					Save.Remove("scratch");
+					int runs = Saves.Global().GetInt("runs", 0);
+					Saves.Global().SetInt("runs", runs + 1);
+					if (Saves.Global().GetFloat("best", 999.0f) > 41.5f) { Saves.Global().SetFloat("best", 41.5f); }
+					Saves.Global().SetBool("seen", Saves.Global().Has("runs"));
+					Saves.Global().SetString("name", "Hopper");
+					Saves.Global().SetInt("scratch", 1);
+					Saves.Global().Remove("scratch");
 				}
 				void onUpdate(float dt) {}
 			}
@@ -882,8 +882,8 @@ static class GameScriptTests
 					void onStart()
 					{
 						array<float> ghost = {1.5f, -2.25f, 30.0f};
-						Save.SetFloats("ghost.Course", ghost);
-						Save.SetInt("best", 3);
+						Saves.Global().SetFloats("ghost.Course", ghost);
+						Saves.Global().SetInt("best", 3);
 					}
 					void onUpdate(float dt) {}
 				}
@@ -911,11 +911,11 @@ static class GameScriptTests
 					void onStart()
 					{
 						array<float> ghost;
-						had = Save.GetFloats("ghost.Course", ghost);
+						had = Saves.Global().GetFloats("ghost.Course", ghost);
 						count = ghost.length();
 						last = ghost[2];
 						array<float> other = {9.0f};
-						notList = Save.GetFloats("best", other);
+						notList = Saves.Global().GetFloats("best", other);
 						notListCount = other.length();
 					}
 					void onUpdate(float dt) {}
@@ -932,6 +932,91 @@ static class GameScriptTests
 
 	/// Flush writes while the run goes on, Clear forgets everything, and a run with no file
 	/// keeps its values for the run alone.
+	private static int64 sTick = 0;
+	/// Each write one second after the last, so the slots' order does not hang on the wall clock.
+	private static int64 Tick() => ++sTick;
+
+	/// The Saves facade and the SaveStore a script holds, as a title menu uses them: New Game opens
+	/// a slot and writes it, a second slot is written only at its save point, Continue is the slot
+	/// saved last, Load reads a slot's values without opening it, a store held past its slot's
+	/// closing reaches nothing, and the global store keeps what every slot shares.
+	[Test]
+	public static void AScriptPlaysATitleMenusNewGameSavePointContinueAndLoad()
+	{
+		let folder = "scratch_saves_facade";
+		RemoveDirectoryRecursive(folder);
+		defer RemoveDirectoryRecursive(folder);
+		sTick = 0;
+		{
+			let run = scope GameRun("scratch_saves_facade_run");
+			run.Instance.SetSavesFolder(folder);
+			run.Instance.Saves.SetClock(=> Tick);
+			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
+				class Game
+				{
+					void onStart()
+					{
+						SaveStore one = Saves.OpenSlot("1");
+						one.SetString("place", "mill");
+						one.SetInt("errands", 2);
+						Saves.Flush();
+						SaveStore two = Saves.OpenSlot("2", SlotWrites::AtSavePoints);
+						two.SetString("place", "square");
+						two.Flush();
+						two.SetInt("errands", 9);
+						Saves.CloseSlot();
+						SaveStore everyone = Saves.Global();
+						everyone.SetBool("stale", !one.IsValid() && !two.IsValid());
+						one.SetInt("x", 1);
+						everyone.SetInt("staleRead", one.GetInt("place", 7));
+						array<string> names;
+						Saves.Slots(names);
+						everyone.SetInt("count", names.length());
+						everyone.SetString("continue", names[0]);
+						SaveStore read = Saves.ReadSlot("1");
+						everyone.SetString("place", read.GetString("place", "?"));
+						everyone.SetInt("errands", read.GetInt("errands", 0));
+						everyone.SetInt("unsaved", Saves.ReadSlot("2").GetInt("errands", 0));
+						read.SetInt("errands", 5);
+						everyone.SetInt("readAfter", read.GetInt("errands", 0));
+						everyone.SetString("globalName", everyone.Name());
+						everyone.SetString("slotName", read.Name());
+						everyone.SetBool("time", Saves.SlotTime("2") > Saves.SlotTime("1") && Saves.SlotTime("1") > 0);
+					}
+					void onUpdate(float dt) {}
+				}
+				""")));
+			run.Instance.StopRunBehavior();
+		}
+
+		let everyone = scope SaveFile();
+		everyone.Open(PathJoin(folder, "global.save.xml", .. scope String()));
+		let seen = everyone.Values;
+		Test.Assert(seen.GetInt("count", -1) == 2);
+		Test.Assert(seen.GetText("continue", "") == "2", "saved last");
+		Test.Assert(seen.GetText("place", "") == "mill", "a slot's values read without opening it");
+		Test.Assert(seen.GetInt("errands", -1) == 2);
+		Test.Assert(seen.GetInt("unsaved", -1) == 0, "the save point's slot kept what its flush wrote");
+		Test.Assert(seen.GetInt("readAfter", -1) == 2, "a slot read is read only");
+		Test.Assert(seen.GetBool("stale", false), "a store held past its slot's closing");
+		Test.Assert(seen.GetInt("staleRead", -1) == 7, "reads its fallback");
+		Test.Assert(seen.GetText("globalName", "x") == "");
+		Test.Assert(seen.GetText("slotName", "") == "1");
+		Test.Assert(seen.GetBool("time", false), "SlotTime is the time inside the slot");
+
+		// The slots hold their own values, never the global store's.
+		let one = scope SaveFile();
+		one.Open(PathJoin(folder, "slot-1.save.xml", .. scope String()));
+		Test.Assert(one.Values.GetText("place", "") == "mill");
+		Test.Assert(!one.Values.Has("count"));
+		Test.Assert(!one.Values.Has("x"), "the stale write went nowhere");
+		Test.Assert(one.Values.GetInt("errands", 0) == 2, "nor did the read's");
+		let two = scope SaveFile();
+		two.Open(PathJoin(folder, "slot-2.save.xml", .. scope String()));
+		Test.Assert(two.Values.GetText("place", "") == "square");
+		Test.Assert(!two.Values.Has("errands"));
+	}
+
 	[Test]
 	public static void SaveFlushesOnRequestAndClearsAndARunWithNoFileWritesNowhere()
 	{
@@ -947,7 +1032,7 @@ static class GameScriptTests
 				class Game
 				{
 					bool flushed = false;
-					void onStart() { Save.SetInt("coins", 37); flushed = Save.Flush(); }
+					void onStart() { Saves.Global().SetInt("coins", 37); flushed = Saves.Global().Flush(); }
 					void onUpdate(float dt) {}
 				}
 				""")));
@@ -964,7 +1049,7 @@ static class GameScriptTests
 			Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", """
 				class Game
 				{
-					void onStart() { Save.Clear(); }
+					void onStart() { Saves.Global().Clear(); }
 					void onUpdate(float dt) {}
 				}
 				""")));
@@ -981,7 +1066,7 @@ static class GameScriptTests
 				class Game
 				{
 					int coins = 0;
-					void onStart() { Save.SetInt("coins", 5); coins = Save.GetInt("coins", 0); }
+					void onStart() { Saves.Global().SetInt("coins", 5); coins = Saves.Global().GetInt("coins", 0); }
 					void onUpdate(float dt) {}
 				}
 				""")));
@@ -992,7 +1077,7 @@ static class GameScriptTests
 	}
 
 	/// A run's behaviours get its services with no game script at all: the run's own Input
-	/// (its action runtime, with the project's map), its Save and Run, before the idle ones the
+	/// (its action runtime, with the project's map), its Saves and Run, before the idle ones the
 	/// application offers scripts outside a run; a type only the application offers is the
 	/// application's; and once the run is gone its scripts find the application's alone.
 	[Test]
@@ -1001,7 +1086,7 @@ static class GameScriptTests
 		let run = scope GameRun("scratch_game_services");
 		let surface = run.Surface;
 		let idleInput = scope InputFacade(null);
-		let idleSave = scope SaveFacade(null);
+		let idleSave = scope SavesFacade(null);
 		let appOnly = scope RandomFacade();
 		// What the subsystems do: offer the idle services on the application's.
 		let application = scope SubsystemManager();
@@ -1022,14 +1107,14 @@ static class GameScriptTests
 		Test.Assert(runtime != null);
 		let context = runtime.Context;
 		Test.Assert(context.FindService(typeof(InputFacade)) === run.Instance.[Friend]mInputFacade, "the run's Input");
-		Test.Assert(context.FindService(typeof(SaveFacade)) === run.Instance.[Friend]mSaveFacade, "the run's Save");
+		Test.Assert(context.FindService(typeof(SavesFacade)) === run.Instance.[Friend]mSavesFacade, "the run's Saves");
 		Test.Assert(context.FindService(typeof(ApplicationRun)) === run.Instance, "and Run");
 		Test.Assert(context.FindService(typeof(RandomFacade)) === run.Instance.RunHost.Random, "the context's own first");
 
 		// The run gone (disposed: its services with it), its scripts find the application's.
 		run.Instance.Dispose();
 		Test.Assert(context.FindService(typeof(InputFacade)) === idleInput, "the application's, the run's gone");
-		Test.Assert(context.FindService(typeof(SaveFacade)) === idleSave);
+		Test.Assert(context.FindService(typeof(SavesFacade)) === idleSave);
 		Test.Assert(context.FindService(typeof(ApplicationRun)) == null);
 	}
 

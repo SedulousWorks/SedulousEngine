@@ -114,9 +114,9 @@ class ApplicationRun : RunBase, IRunInput
 	private BehaviorRunHost mRunHost = new .() ~ delete _;
 	/// OWNED: `Input` to this run's scripts, over this run's action runtime alone.
 	private InputFacade mInputFacade = null ~ delete _;
-	/// OWNED: this run's save, and `Save` to its scripts over it.
+	/// OWNED: this run's saves, and `Saves` to its scripts over them.
 	private RunSaves mSaves = new .() ~ delete _;
-	private SaveFacade mSaveFacade = null ~ delete _;
+	private SavesFacade mSavesFacade = null ~ delete _;
 	/// OWNED: `Net` to this run's scripts, over the networking controller.
 	private NetFacade mNetFacade = null ~ delete _;
 	/// The orchestrator: an instance of the game script's class. Null when no script runs.
@@ -151,7 +151,7 @@ class ApplicationRun : RunBase, IRunInput
 		// the GROUP, so each scene has it as it is created, before its systems bind.
 		mSceneManager.SetSceneRun(this);
 		mInputFacade = new InputFacade(mInputRuntime, mBindings);
-		mSaveFacade = new SaveFacade(mSaves);
+		mSavesFacade = new SavesFacade(mSaves);
 		mNetFacade = new NetFacade(mNetwork);
 		// Every context of this run finds this run's services through the run (Run, its input, its
 		// save, its HTTP, its networking), a behaviour's as much as a game script's.
@@ -166,7 +166,7 @@ class ApplicationRun : RunBase, IRunInput
 		// borrowed, fields all.
 		Register<ApplicationRun>(this);
 		Register<InputFacade>(mInputFacade);
-		Register<SaveFacade>(mSaveFacade);
+		Register<SavesFacade>(mSavesFacade);
 		Register<NetFacade>(mNetFacade);
 		Register<NetworkController>(mNetwork);
 		Register<INetworkController>(mNetwork); // how the engine's network subsystem reaches it (below this library)

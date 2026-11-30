@@ -89,7 +89,7 @@ each has the ones its scope needs:
 Engine verbs live on facades, in script shape: `scene.Physics.RayCast(...)`,
 `scene.Audio.Play(...)`, `scene.Render`, `scene.Animation`, `scene.Particles`,
 `scene.Splines`, `scene.Prefabs.Spawn(...)`, `scene.Sequences.Play(...)`, `scene.Debug`; the services `Audio`, `Input`,
-`Save`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
+`Saves`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
 free functions. `script_api` lists exactly what each one binds.
 
 ## Numbers from text
@@ -283,8 +283,11 @@ asset is: a property tagged `"asset:DialogueResource"`.
 - A line waits for `Dialogue.Advance()`, a choice for `Dialogue.Choose(i)` (from 0), and a command
   that waits for `Dialogue.Done()`. `Stop()` ends it; `IsPlaying()` says whether one plays.
 - Flags are what `if`, `set` and `clear` read and write: `Dialogue.Flag(name)` and
-  `SetFlag(name, on)`. They live in the game's save (under the `flag.` prefix the plugin's
-  settings give), so they last between runs.
+  `SetFlag(name, on)`. They live in the store the game gives (`UseSave`, below; under the `flag.`
+  prefix the plugin's settings give), so they last between runs.
+- `Dialogue.UseSave(store)` keeps the flags and a conversation's place in a store the game holds:
+  the slot it opened, or `Saves.Global()` for a game with one save. Until it is given one they last
+  the run only (with a warning), so give it the store before the first conversation.
 - `Dialogue.Bind(speaker, entity)` plays a speaker as an entity (a `play`, a `sound` at them, the
   parts of a `sequence` named for them); without one, the level entity the cast names.
 - `Dialogue.Resume()` goes on with the conversation the save holds a place in: after a load, or
@@ -378,28 +381,55 @@ Offline every call does nothing.
 
 ## Saving
 
-The `Save` service keeps values between runs: a best time, a high score, an unlocked level, the
-game's own options. Values are typed (int, float, bool, string, a list of floats) and keyed by any string you
-choose:
+A game keeps values between runs in stores: a best time, an unlocked level, its own options, a
+playthrough's progress. A store is a `SaveStore` the script holds, a value like a `SequencePlay` (a
+copy is the same store), with typed values (int, float, bool, string, a list of floats) keyed by
+any string:
 
 ```
-Save.SetInt("best.level2", 4210);
-int best = Save.GetInt("best.level2", 0);   // the fallback when there is none yet
+SaveStore save = Saves.Global();
+save.SetInt("best.level2", 4210);
+int best = save.GetInt("best.level2", 0);   // the fallback when there is none yet
 ```
 
-- `Has`, `Remove` and `Clear` do what they say. A value read as another kind than it was
-  written answers the fallback, except that an int reads as a float.
+`Saves` hands the stores out:
+
+- **`Saves.Global()`**, the global store: always there, one per game. A game with one save keeps
+  everything in it; a game with save slots keeps in it what every slot shares (options, a best
+  time over every playthrough).
+- **`Saves.OpenSlot(name)`**, a slot: one playthrough's values, opened for writing (one at a time;
+  opening another writes the first and lets it go). A new name makes the slot at once, empty and
+  never saved. `Saves.OpenSlot(name, SlotWrites::AtSavePoints)` opens one written only by its own
+  `Flush()`, so quitting without saving loses what changed since, as save-point games intend.
+- **`Saves.ReadSlot(name)`**, a slot as it is on disk, read only: a Load menu's summary of each
+  slot without opening it. A snapshot: it does not follow later writes.
+- `Saves.Slots(names)` fills an `array<string>` with the slots, the one saved last first (Continue
+  opens `names[0]`; a slot never saved comes last); `HasSlot`, `DeleteSlot`, `CopySlot(from, to)`
+  (a backup, keeping the source's time; refused onto the open slot), `CloseSlot`, and
+  `SlotTime(name)`, when it was last saved in Unix seconds, shown against `UnixNow()` ("2 hours
+  ago") or with `FormatDate(seconds, "YYYY-MM-DD hh:mm")`. Slot names are 1 to 32 letters,
+  digits, `-` and `_`, and case does not count, so they are not for showing: keep a name the
+  player gave as a value.
+
+A store handed out is the game's to hand on: the dialogue plugin keeps its flags in the store it
+is given (`Dialogue.UseSave(store)`), never one it picks. A store held after its slot is closed,
+deleted or replaced reaches nothing (`IsValid()` is false): its reads give their fallbacks and its
+writes go nowhere.
+
+- `Has`, `Remove` and `Clear` do what they say on the store. A value read as another kind than it
+  was written answers the fallback, except that an int reads as a float.
 - A list of numbers (a recorded run, a ghost) is saved and read whole:
-  `Save.SetFloats("ghost.Course1", samples)` and `Save.GetFloats("ghost.Course1", samples)`,
+  `save.SetFloats("ghost.Course1", samples)` and `save.GetFloats("ghost.Course1", samples)`,
   which fills the array and answers false, leaving it empty, when there is no list under that
   key. A list does not read as a number through `GetFloat`.
-- The run writes what changed when it ends. Call `Save.Flush()` at the moment that matters (a
-  level clear, leaving a settings screen) so a crash or a forced quit loses nothing.
-- The player keeps the game's saves, a `<project>.saves` folder, in the user's data directory;
-  a Game tab keeps its own in the project's ignored `Editor/` folder, so testing never touches
-  a player's save. `Save` is the folder's global store.
-- The audio bus volumes a settings screen sets are saved by the player on its own; a game
-  does not need to save them.
+- The run writes what changed when it ends and when the application goes to the background. Call
+  `Flush()` on a store (or `Saves.Flush()` for all of them) at the moment that matters (a level
+  clear, leaving a settings screen) so a crash or a forced quit loses nothing.
+- The player keeps the game's saves (a `<project>.saves` folder: `global.save.xml` and a file per
+  slot) in the user's data directory; a Game tab keeps its own in the project's ignored `Editor/`
+  folder, so testing never touches a player's saves.
+- The player's control bindings and audio bus volumes are kept by the engine; a game does not
+  need to save them.
 
 ## Web requests
 

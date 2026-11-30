@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Runtime;
 using Sedulous.Engine.Project;
@@ -87,16 +88,41 @@ class DialoguePluginTests
 		Test.Assert(SourceRegistered());
 		Test.Assert(SequenceTracks.IsRegistered(typeof(DialogueLineTrack)), "its track kind");
 
-		// Every run gets a runner, its flags in the run's save under the settings' prefix.
+		// Every run gets a runner. Its flags go in the store the game gives it, under the settings'
+		// prefix, and nowhere else: before it is given one they last the run only.
 		{
 			let run = scope ApplicationRun();
+			let folder = "scratch_dialogue_saves";
+			RemoveDirectoryRecursive(folder);
+			defer RemoveDirectoryRecursive(folder);
+			run.SetSavesFolder(folder);
+			let saves = run.Saves;
 			let runner = run.Get<DialogueRunService>();
 			Test.Assert(runner != null);
 			Test.Assert(!runner.IsPlaying);
+			runner.SetFlag("before", true);
+			Test.Assert(runner.Flag("before"), "kept for the run");
+			Test.Assert(!saves.Global.Values.Has("flag.before"));
+
+			let slot = saves.OpenSlot("1");
+			Test.Assert(!runner.UseSave(saves.StoreOf(saves.ReadSlot("1"))), "a slot read is refused");
+			Test.Assert(!runner.UseSave(scope RunSaves().StoreOf(.(1))), "another run's store is refused");
+			Test.Assert(runner.UseSave(saves.StoreOf(slot)));
+			Test.Assert(!runner.Flag("before"), "the run's scratch is no playthrough's");
 			runner.SetFlag("met_keeper", true);
-			Test.Assert(run.Saves.Global.Values.GetBool("flag.met_keeper", false));
-			Test.Assert(run.Saves.Global.HasChanges);
+			Test.Assert(saves.Resolve(slot).Values.GetBool("flag.met_keeper", false));
+			Test.Assert(!saves.Global.Values.Has("flag.met_keeper"));
 			Test.Assert(runner.Flag("met_keeper"));
+
+			// A slot closed leaves the runner with no store: scratch again, never the global store.
+			saves.CloseSlot();
+			Test.Assert(!runner.Flag("before"), "the scratch went when the store was given");
+			runner.SetFlag("after", true);
+			Test.Assert(!saves.Global.Values.Has("flag.after"));
+			Test.Assert(runner.UseSave(saves.StoreOf(saves.GlobalHandle)), "a game with one save");
+			runner.SetFlag("met_keeper", true);
+			Test.Assert(saves.Global.Values.GetBool("flag.met_keeper", false));
+			Test.Assert(saves.Global.HasChanges);
 			Test.Assert(!runner.Resume(), "nothing saved to resume");
 			Test.Assert(!runner.Play(.(), "gate"), "no such file: refused");
 		}

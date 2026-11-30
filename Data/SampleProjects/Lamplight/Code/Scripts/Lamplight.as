@@ -93,7 +93,7 @@ class Game : RunBehavior
 		{
 			return false;
 		}
-		return i == 0 || Save.GetInt("done." + levelName(i - 1), 0) == 1;
+		return i == 0 || Saves.Global().GetInt("done." + levelName(i - 1), 0) == 1;
 	}
 
 	private string bestLine(int i)
@@ -106,13 +106,13 @@ class Game : RunBehavior
 		{
 			return "Locked: get away from " + levelTitle(i - 1);
 		}
-		float best = Save.GetFloat("best." + levelName(i), -1.0f);
+		float best = Saves.Global().GetFloat("best." + levelName(i), -1.0f);
 		if (best < 0.0f)
 		{
 			return "Not yet done";
 		}
-		string line = "best " + clock(best) + "   loot " + Save.GetInt("loot." + levelName(i), 0);
-		return Save.GetInt("ghost." + levelName(i), 0) == 1 ? line + "   ghost" : line;
+		string line = "best " + clock(best) + "   loot " + Saves.Global().GetInt("loot." + levelName(i), 0);
+		return Saves.Global().GetInt("ghost." + levelName(i), 0) == 1 ? line + "   ghost" : line;
 	}
 
 	// ---- the title ----
@@ -312,21 +312,21 @@ class Game : RunBehavior
 		Run.TimeScale = 0.0f;
 		string level = levelName(m_level);
 		bool ghost = m_seen == 0;
-		float previous = Save.GetFloat("best." + level, -1.0f);
-		Save.SetInt("done." + level, 1);
+		float previous = Saves.Global().GetFloat("best." + level, -1.0f);
+		Saves.Global().SetInt("done." + level, 1);
 		if (previous < 0.0f || m_time < previous)
 		{
-			Save.SetFloat("best." + level, m_time);
+			Saves.Global().SetFloat("best." + level, m_time);
 		}
-		if (m_loot > Save.GetInt("loot." + level, 0))
+		if (m_loot > Saves.Global().GetInt("loot." + level, 0))
 		{
-			Save.SetInt("loot." + level, m_loot);
+			Saves.Global().SetInt("loot." + level, m_loot);
 		}
 		if (ghost)
 		{
-			Save.SetInt("ghost." + level, 1);
+			Saves.Global().SetInt("ghost." + level, 1);
 		}
-		Save.Flush();
+		Saves.Global().Flush();
 
 		screens().Push(kResultsDoc);
 		bool last = m_level + 1 >= kLevelCount;
@@ -337,8 +337,8 @@ class Game : RunBehavior
 		setText("res-seen", "Seen " + m_seen + (m_seen == 1 ? " time" : " times") + ", caught " + m_caught);
 		setText("res-medal", last ? "The Lamplight heist is done" + (ghost ? ". Ghost: never seen" : "")
 											  : (ghost ? "Ghost: never seen" : ""));
-		setText("res-best", "Best on " + levelTitle(m_level) + ": " + clock(Save.GetFloat("best." + level, m_time))
-										+ ", loot " + Save.GetInt("loot." + level, m_loot));
+		setText("res-best", "Best on " + levelTitle(m_level) + ": " + clock(Saves.Global().GetFloat("best." + level, m_time))
+										+ ", loot " + Saves.Global().GetInt("loot." + level, m_loot));
 		bool next = m_level + 1 < kLevelCount && unlocked(m_level + 1);
 		find("next-btn").Enabled = next;
 		wire("next-btn", EventHandler(this.onNext));
