@@ -41,6 +41,7 @@ class Program
 		// --screenshot <png> [--screenshot-frame N | --screenshot-after S] [--screenshot-exit]:
 		// a capture with no hand on F11.
 		app.SetScreenshotOptions(ScreenshotOptions.FromArguments(args));
+		app.SetMeasureArguments(args); // --measure <frames> [--measure-out <file>]
 		return DesktopRunner.RunApplication(app, shell, graphics);
 	}
 }

@@ -126,6 +126,13 @@ static class DesktopPlayerMain
 		// [--screenshot-exit]: a capture with no hand on F11, which is how a run proves what it
 		// drew; with a count, that many consecutive frames as <png stem>-<i>.png.
 		app.SetScreenshotOptions(ScreenshotOptions.FromArguments(args));
+		// --measure <frames> [--measure-out <file>]: average that many frames after a warm-up,
+		// report them and exit; the report names the project and the scene.
+		app.SetMeasureArguments(args);
+		let measureLabel = scope String(options.ProjectDir);
+		if (!options.SceneOverride.IsEmpty)
+			measureLabel.AppendF(", scene {}", options.SceneOverride);
+		app.SetMeasureLabel(measureLabel);
 		// The engine data: the host's mount when it gave one, else --data-root when given, else
 		// the discovery walk.
 		if (mounts.Data != null)

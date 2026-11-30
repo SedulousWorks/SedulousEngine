@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- The player and the samples take `--measure <frames>`: after a warm-up they average that many
+  frames from the profiler (every CPU scope and GPU pass), print them (and write them with
+  `--measure-out <file>`), and exit, for numbers that compare across builds.
 - A GPU resource used after it was destroyed is logged once, naming the label it was made with.
   In gdb, `Code/Tools/debug/handles_gdb.py` shows a handle with its label and whether it is live,
   and the Beef IDE shows a handle's slot, count and pool.

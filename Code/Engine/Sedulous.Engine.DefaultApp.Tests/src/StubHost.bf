@@ -21,5 +21,12 @@ class StubHost : IApplicationHost
 		null;
 
 	public void CloseWindow(RenderWindow window) {}
-	public void RequestExit(int code = 0) {}
+	/// Whether, and with what code, the application asked to exit.
+	public bool ExitRequested;
+	public int ExitCode;
+	public void RequestExit(int code = 0)
+	{
+		ExitRequested = true;
+		ExitCode = code;
+	}
 }

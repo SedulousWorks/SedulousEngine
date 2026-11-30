@@ -521,8 +521,10 @@ same two files. A debug editor is slower than an exported game, so measure the g
 timing in its player: `<dist>/<player> --profile-capture <seconds>` writes the same two files
 under `<user-data>/profiles` (F9 in any running game does too), and `--profile-overlay` shows
 the profiler overlay (frame times, the longest scopes and passes, the counters) in its window
-and so in its `--screenshot` (F3 toggles it). A ShippingRelease build has no profiler, and says
-so.
+and so in its `--screenshot` (F3 toggles it). `--measure <frames>` averages that many frames after
+a warm-up (every CPU scope and GPU pass, per frame), prints them, writes them with
+`--measure-out <file>`, and exits: numbers that compare across builds. A ShippingRelease build has
+no profiler, and says so.
 
 **Screenshots**: four ways in, by what the picture is of. Each writes a PNG, by default under
 `<user-data>/screenshots` (`~/.local/share/Sedulous/screenshots` on Linux), and answers its path;

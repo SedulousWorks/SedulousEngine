@@ -665,6 +665,10 @@ class DefaultApplication : IApplication, ISceneObserver
 
 	public virtual void OnUpdate(IApplicationHost host, float deltaTime)
 	{
+#if !SHIPPING
+		if (mMeasureFrames > 0)
+			MeasureStep(host);
+#endif
 		// A back button nothing in the game handled (no GUI used it, no action binds it) is the
 		// platform's: a phone puts the app in the background.
 		if ((mGui != null) && mGui.BackUnhandled && (host.Shell != null))
