@@ -74,6 +74,10 @@ static
 	[Scriptable]
 	[Inline]
 	public static float Round(float x) => System.Math.Round(x);
+	/// For counts and averages past 2^24, which a float cannot hold every integer of. Scripts
+	/// keep the float one, as for Abs.
+	[Inline]
+	public static double Round(double x) => System.Math.Round(x);
 
 	[Scriptable]
 	[Inline] public static float DegreesToRadians(float degrees) => degrees * DegToRad;

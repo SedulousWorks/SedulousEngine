@@ -38,6 +38,8 @@ class MathTests
 		Test.Assert(Round(3.3f) == 3.0f);
 		Test.Assert(Round(3.5f) == 4.0f);
 		Test.Assert(Round(-3.5f) == -4.0f);
+		// Past 2^24 a float cannot hold every integer; the double overload keeps the count.
+		Test.Assert(Round(82000001.4) == 82000001.0);
 	}
 
 	/// A delegated Round that used banker's rounding would send 3.5 to 4 and 2.5 to 2,
