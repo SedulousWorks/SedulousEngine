@@ -115,8 +115,12 @@ plays them:
   `SequencePlay`, already at time 0. `Play(sequence, finish)` ends it as `"release"` (the default:
   what it moved stays where it is), `"hold"` (everything stays as its last frame left it until
   `Stop()`) or `"restore"` (every value it changed goes back).
+- A sequence with parts to fill is made, bound, then started: `scene.Sequences.Make(sequence)` (or
+  `Make(sequence, finish)`) returns its play, not started; `Bind(name, entity)` fills each part;
+  `Start()` starts it at time 0 with them filled. `Play()` is `Make` and `Start` at once, for a
+  sequence with no parts, since a part bound after the start misses time 0 (and is warned of).
 - On the play: `Bind(name, entity)` fills a name, during the play too (an actor spawned for the
-  scene); `Pause()`, `Resume()` (also what lets a hold go), `Seek(time)`, `SetSpeed(speed)`,
+  scene); `Start()` (again from the start, on a play under way); `Pause()`, `Resume()` (also what lets a hold go), `Seek(time)`, `SetSpeed(speed)`,
   `Stop()`, `Time()`, `Duration()`, `IsPlaying()`, `IsHeld()`, and `Id()`. A play that has ended,
   or whose scene is gone, is harmless: its calls do nothing and `IsPlaying()` is false.
 - `scene.Sequences.StopAll()` ends every play in the scene (a skip).

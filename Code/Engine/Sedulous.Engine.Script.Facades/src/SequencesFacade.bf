@@ -13,7 +13,8 @@ class SequencesFacade : SceneFacade
 	private SequenceSystem System => Scene.GetSystem<SequenceSystem>();
 
 	/// Starts the sequence asset `sequence` and returns its play, already at time 0; it ends as
-	/// "release" (what it moved stays where it is).
+	/// "release" (what it moved stays where it is). For a sequence with no parts to fill: a part
+	/// bound after the start misses time 0, so one with parts is made, bound, then started (Make).
 	[Scriptable]
 	public SequencePlay Play(Guid sequence) => Play(sequence, "release");
 
@@ -25,7 +26,24 @@ class SequencesFacade : SceneFacade
 		let system = System;
 		if (system == null)
 			return .();
-		return .(Scene, system.Play(sequence, SequenceSystem.ParseFinish(finish)));
+		let play = Make(sequence, finish);
+		play.Start();
+		return play;
+	}
+
+	/// Makes a play of the sequence asset `sequence` that waits for its parts: Bind them, then
+	/// Start() starts it at time 0 with them filled. It ends as "release".
+	[Scriptable]
+	public SequencePlay Make(Guid sequence) => Make(sequence, "release");
+
+	/// The same, ending as `finish` ("release", "hold" or "restore").
+	[Scriptable]
+	public SequencePlay Make(Guid sequence, StringView finish)
+	{
+		let system = System;
+		if (system == null)
+			return .();
+		return .(Scene, system.Make(sequence, SequenceSystem.ParseFinish(finish)));
 	}
 
 	/// The play `entity`'s Sequence component is running, or an ended one when it runs none.

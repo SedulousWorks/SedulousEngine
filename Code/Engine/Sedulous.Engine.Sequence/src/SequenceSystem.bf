@@ -74,8 +74,21 @@ class SequenceSystem : SceneSystem
 	}
 
 	/// Starts a play of the asset `sequence`, loaded through the manager the scene was resolved
-	/// with. 0 when there is no manager or no such sequence.
+	/// with. 0 when there is no manager or no such sequence. For a sequence with no parts to fill:
+	/// one with parts is made, bound, then started (Make).
 	public uint32 Play(Guid sequence, Sedulous.Sequence.SequenceFinish finish = .Release, EntityHandle owner = .Invalid)
+	{
+		let id = Make(sequence, finish, owner);
+		if (id != 0)
+			Start(id);
+		return id;
+	}
+
+	/// A play of the asset `sequence` made and not started: its parts are filled
+	/// (Find(id).Bind) before Start begins it at time 0, so time 0 is applied on them. It waits,
+	/// stepping nothing, until Start or Stop. Its id, or 0 when there is no manager or no such
+	/// sequence.
+	public uint32 Make(Guid sequence, Sedulous.Sequence.SequenceFinish finish = .Release, EntityHandle owner = .Invalid)
 	{
 		if ((mResources == null) || (sequence == Guid.Empty))
 			return 0;
@@ -86,7 +99,18 @@ class SequenceSystem : SceneSystem
 			GlobalLog(.Warning, "Sequence: no sequence asset with id {}", sequence);
 			return 0;
 		}
-		return Start(resource, sequence, proxy.Handle, finish, owner, null);
+		return Add(resource, sequence, proxy.Handle, finish, owner);
+	}
+
+	/// Starts the play numbered `id` at time 0 (again from the start when it has begun). False
+	/// once it has ended.
+	public bool Start(uint32 id)
+	{
+		let play = Find(id);
+		if (play == null)
+			return false;
+		play.Play();
+		return true;
 	}
 
 	/// Starts a play of `resource` (BORROWED: it must outlive the play), named `id` in notices.
@@ -96,7 +120,15 @@ class SequenceSystem : SceneSystem
 	/// it fills. The play is at time 0 when this returns. Its id, or 0 when there is no sequence.
 	public uint32 Play(SequenceResource resource, Guid id, Sedulous.Sequence.SequenceFinish finish = .Release,
 		EntityHandle owner = .Invalid, ResourceHandle hold = null, delegate void(Sedulous.Sequence.SequencePlay) prepare = null)
-		=> Start(resource, id, hold, finish, owner, prepare);
+	{
+		let playId = Add(resource, id, hold, finish, owner);
+		if (playId == 0)
+			return 0;
+		if (prepare != null)
+			prepare(Find(playId));
+		Start(playId);
+		return playId;
+	}
 
 	/// The play numbered `id`, or null once it has ended.
 	public Sedulous.Sequence.SequencePlay Find(uint32 id)
@@ -164,8 +196,9 @@ class SequenceSystem : SceneSystem
 		return .Release;
 	}
 
-	private uint32 Start(SequenceResource resource, Guid id, ResourceHandle handle, Sedulous.Sequence.SequenceFinish finish,
-		EntityHandle owner, delegate void(Sedulous.Sequence.SequencePlay) prepare)
+	/// A play of `resource` added, not started.
+	private uint32 Add(SequenceResource resource, Guid id, ResourceHandle handle, Sedulous.Sequence.SequenceFinish finish,
+		EntityHandle owner)
 	{
 		if ((Scene == null) || (resource == null))
 			return 0;
@@ -178,10 +211,7 @@ class SequenceSystem : SceneSystem
 		running.Play = new .(Scene, resource.Sequence);
 		running.Play.Finish = finish;
 		running.Play.SetListener(running.Reporter);
-		if (prepare != null)
-			prepare(running.Play);
 		mPlays.Add(running);
-		running.Play.Play();
 		return running.Id;
 	}
 

@@ -1,5 +1,6 @@
 using System;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.PropertyAnimation;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
@@ -11,8 +12,9 @@ using Sedulous.Engine.Sequence;
 
 namespace Sedulous.Engine.GameScript.Tests;
 
-/// `scene.Sequences` from a script: a behaviour plays a stored sequence, binds itself to its cast,
-/// and hears the play's cue and its end on the run's bus as SequenceNotices naming its play.
+/// `scene.Sequences` from a script: a behaviour makes a play of a stored sequence, binds itself to
+/// its cast and starts it, so time 0 is played on it and no part is found empty, and hears the
+/// play's cue and its end on the run's bus as SequenceNotices naming its play.
 class SequenceScriptTests
 {
 	private const String cGame = """
@@ -67,8 +69,9 @@ class SequenceScriptTests
 				bool done = false;
 				void onStart()
 				{
-					play = scene.Sequences.Play(Guid::FromString("{{walk}}"));
+					play = scene.Sequences.Make(Guid::FromString("{{walk}}"));
 					play.Bind("Actor", self);
+					play.Start();
 				}
 				void onSequenceEvent(SequenceNotice notice)
 				{
@@ -91,8 +94,21 @@ class SequenceScriptTests
 		level.Start();
 		level.SetSimulationEnabled(true);
 
-		// A second and a half: the play starts, runs to its end, and its reports are delivered.
+		// A second and a half: the play starts, runs to its end, and its reports are delivered. What
+		// the sequences warn is kept.
+		let ring = scope RingLogger(32, .Warning);
+		bool previousOwned = false;
+		let previous = DetachGlobalLogger(out previousOwned);
+		InitGlobalLogger(ring);
 		run.Step(6, 0.25f);
+		bool ringOwned = false;
+		DetachGlobalLogger(out ringOwned); // the ring is the test's
+		InitGlobalLogger(previous, previousOwned);
+		for (int i < ring.Count)
+		{
+			let message = ring.GetMessage(i, .. scope .());
+			Test.Assert(!message.Contains("has no entity"), scope $"bound before it started: no part found empty ({message})");
+		}
 
 		let instance = level.GetSystem<BehaviorComponentManager>().Get(actor).Behaviors[0].Instance;
 		Test.Assert(instance != null, "the director runs");

@@ -41,6 +41,15 @@ struct SequencePlay
 		return (play != null) && play.Bind(name, entity);
 	}
 
+	/// Starts a play made with `scene.Sequences.Make` once its parts are bound, at time 0 on them;
+	/// on a play under way, from the start again. False once the play has ended.
+	[Scriptable]
+	public bool Start()
+	{
+		let system = System();
+		return (system != null) && system.Start(mPlay);
+	}
+
 	/// Ends the play (its finish decides what it puts back).
 	[Scriptable]
 	public void Stop()
