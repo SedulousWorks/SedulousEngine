@@ -87,32 +87,6 @@ struct MeshViewData
 	public this() {}
 }
 
-/// A single object's per draw block, cbuffer Object (object_block.hlsli; set one binding nought,
-/// at a dynamic offset): one declaration the forward, shadow depth and pick vertex stages all
-/// include, each pass writing and reading the fields it uses, by name.
-[CRepr]
-struct MeshObjectData
-{
-	public Float4x4 World = .Identity();
-	public Float4x4 PrevWorld = .Identity();
-	public Color Tint = .(1, 1, 1, 1);
-	public uint32 BoneBase = 0;
-	public uint32 PrevBoneBase = 0;
-	/// The pick pass alone reads these: the entity index plus one, nought being nothing, and
-	/// the generation.
-	public uint32 PickIndex = 0;
-	public uint32 PickGeneration = 0;
-	/// The screen door fade, nought being solid: the forward pass's DITHER variant reads it on
-	/// the single path, as the instanced one reads MeshDrawOffsets.Fade.
-	public float Fade = 0.0f;
-	/// Scalars, not a three wide vector: WGSL aligns a vec3 to sixteen bytes, which would move it.
-	public uint32 ObjectPad0 = 0;
-	public uint32 ObjectPad1 = 0;
-	public uint32 ObjectPad2 = 0;
-
-	public this() {}
-}
-
 /// One element of the per instance structured buffer.
 [CRepr]
 struct MeshInstanceData

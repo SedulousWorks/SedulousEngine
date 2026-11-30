@@ -130,7 +130,7 @@ class WindTests
 		let context = RenderRecordContext();
 		let plain = MaterialPresets.CreatePbr("plain");
 		defer delete plain;
-		let builtIn = MeshRenderer.DepthLikeFor(context, plain, false, false);
+		let builtIn = MeshRenderer.DepthLikeFor(context, plain, false);
 		Test.Assert(builtIn.Config.ShaderName == "shadow_depth");
 		Test.Assert(!builtIn.MaterialSet, "opaque, still: no set two");
 		Test.Assert(builtIn.Config.DepthOnly);
@@ -140,23 +140,23 @@ class WindTests
 		waves.DepthShaderName.Set("waves.depth");
 		waves.PickShaderName.Set("waves.pick");
 		waves.Pipeline.CullMode = .None;
-		let depth = MeshRenderer.DepthLikeFor(context, waves, true, false);
+		let depth = MeshRenderer.DepthLikeFor(context, waves, false);
 		Test.Assert(depth.Config.ShaderName == "waves.depth");
 		Test.Assert(depth.MaterialSet);
 		Test.Assert(depth.Config.ShaderFlags.HasFlag(.Instanced));
 		Test.Assert(depth.Config.DepthOnly, "opaque: its vertex stage alone");
-		let pick = MeshRenderer.DepthLikeFor(context, waves, false, true);
+		let pick = MeshRenderer.DepthLikeFor(context, waves, true);
 		Test.Assert(pick.Config.ShaderName == "waves.pick");
 		Test.Assert(pick.Config.CullMode == .None, "as the material draws");
 
 		// Masked: the cut-out's fragment runs, over the material's set two.
 		waves.Pipeline.BlendMode = .Masked;
-		let masked = MeshRenderer.DepthLikeFor(context, waves, false, false);
+		let masked = MeshRenderer.DepthLikeFor(context, waves, false);
 		Test.Assert(!masked.Config.DepthOnly);
 		Test.Assert(masked.Config.ShaderFlags.HasFlag(.AlphaTest));
 
 		// No material: the built-in.
-		Test.Assert(MeshRenderer.DepthLikeFor(context, null, false, true).Config.ShaderName == "pick_ids");
+		Test.Assert(MeshRenderer.DepthLikeFor(context, null, true).Config.ShaderName == "pick_ids");
 	}
 
 	/// The effect's block is in the material's set (b1), so the shadow and the pick of a swaying
@@ -170,7 +170,7 @@ class WindTests
 		let card = MaterialPresets.CreatePbr("card");
 		defer delete card;
 		card.AddEffectGroup(wind);
-		let still = MeshRenderer.DepthLikeFor(context, card, false, false);
+		let still = MeshRenderer.DepthLikeFor(context, card, false);
 		Test.Assert(!still.MaterialSet);
 		Test.Assert(!still.Config.ShaderFlags.HasFlag(.Wind));
 
@@ -178,7 +178,7 @@ class WindTests
 		for (int pass < 2)
 		{
 			let pick = pass == 1;
-			let sway = MeshRenderer.DepthLikeFor(context, card, true, pick);
+			let sway = MeshRenderer.DepthLikeFor(context, card, pick);
 			Test.Assert(sway.MaterialSet);
 			Test.Assert(sway.Config.ShaderFlags.HasFlag(.Wind));
 			Test.Assert(sway.Config.ShaderName == (pick ? "pick_ids" : "shadow_depth"));
@@ -204,11 +204,11 @@ class WindTests
 		for (int pass < 2)
 		{
 			let pick = pass == 1;
-			MeshRenderer.DepthLikeRanges(context, bark, &slots[0], 2, .(&subs[0], 2), false, false, pick, ranges);
+			MeshRenderer.DepthLikeRanges(context, bark, &slots[0], 2, .(&subs[0], 2), false, pick, ranges);
 			Test.Assert(ranges.Count == 2);
 			Test.Assert((ranges[0].Material === bark) && (ranges[1].Material === leaves));
 			Test.Assert(!ranges[1].Whole && (ranges[1].StartIndex == 300) && (ranges[1].IndexCount == 120));
-			let cut = MeshRenderer.DepthLikeFor(context, ranges[1].Material, false, pick);
+			let cut = MeshRenderer.DepthLikeFor(context, ranges[1].Material, pick);
 			Test.Assert(cut.Config.ShaderFlags.HasFlag(.AlphaTest));
 			Test.Assert(cut.MaterialSet);
 		}
@@ -217,24 +217,24 @@ class WindTests
 		let trim = MaterialPresets.CreatePbr("trim");
 		defer delete trim;
 		Material[2] opaque = .(bark, trim);
-		MeshRenderer.DepthLikeRanges(context, bark, &opaque[0], 2, .(&subs[0], 2), false, true, false, ranges);
+		MeshRenderer.DepthLikeRanges(context, bark, &opaque[0], 2, .(&subs[0], 2), false, false, ranges);
 		Test.Assert((ranges.Count == 1) && ranges[0].Whole);
 
 		// One masked material in every slot: one whole draw with it.
 		Material[2] allLeaves = .(leaves, leaves);
-		MeshRenderer.DepthLikeRanges(context, leaves, &allLeaves[0], 2, .(&subs[0], 2), false, false, false, ranges);
+		MeshRenderer.DepthLikeRanges(context, leaves, &allLeaves[0], 2, .(&subs[0], 2), false, false, ranges);
 		Test.Assert((ranges.Count == 1) && ranges[0].Whole && (ranges[0].Material === leaves));
 
 		// No submeshes: the whole mesh with slot zero. A slot out of range draws as slot zero.
-		MeshRenderer.DepthLikeRanges(context, leaves, null, 0, default, false, false, false, ranges);
+		MeshRenderer.DepthLikeRanges(context, leaves, null, 0, default, false, false, ranges);
 		Test.Assert((ranges.Count == 1) && ranges[0].Whole && (ranges[0].Material === leaves));
 		subs[1].MaterialIndex = 7;
-		MeshRenderer.DepthLikeRanges(context, bark, &slots[0], 2, .(&subs[0], 2), false, false, false, ranges);
+		MeshRenderer.DepthLikeRanges(context, bark, &slots[0], 2, .(&subs[0], 2), false, false, ranges);
 		Test.Assert((ranges.Count == 1) && (ranges[0].Material === bark), "both bark now: alike");
 
 		// A detail chain's level keeps its ranges even when they draw alike (the buffer holds
 		// every level).
-		MeshRenderer.DepthLikeRanges(context, bark, &opaque[0], 2, .(&subs[0], 2), true, false, false, ranges);
+		MeshRenderer.DepthLikeRanges(context, bark, &opaque[0], 2, .(&subs[0], 2), true, false, ranges);
 		Test.Assert(ranges.Count == 2);
 	}
 
@@ -263,12 +263,12 @@ class WindTests
 		item.Category = RenderCategories.Opaque;
 		item.CategorySlots = true;
 		let ranges = scope List<MeshRenderer.DepthLikeRange>();
-		MeshRenderer.DepthLikeRanges(context, frame, &slots[0], 2, .(&subs[0], 2), false, false, false, ranges, item);
+		MeshRenderer.DepthLikeRanges(context, frame, &slots[0], 2, .(&subs[0], 2), false, false, ranges, item);
 		Test.Assert((ranges.Count == 1) && (ranges[0].Material === frame));
 		Test.Assert(!ranges[0].Whole && (ranges[0].IndexCount == 60), "the frame's indices, not the whole mesh's");
 
 		item.CategorySlots = false; // not split: the plain program for both, so one whole draw
-		MeshRenderer.DepthLikeRanges(context, frame, &slots[0], 2, .(&subs[0], 2), false, false, false, ranges, item);
+		MeshRenderer.DepthLikeRanges(context, frame, &slots[0], 2, .(&subs[0], 2), false, false, ranges, item);
 		Test.Assert((ranges.Count == 1) && ranges[0].Whole);
 	}
 
@@ -288,13 +288,15 @@ class WindTests
 		item.Material = frame;
 		item.Category = RenderCategories.Transparent;
 		item.CategorySlots = true;
-		let meshConfig = MeshRenderer.ConfigFor(item, frame, context, false);
+		let meshConfig = MeshRenderer.ConfigFor(item, frame, context);
+		// Every mesh draws instanced, a lone one as an instanced draw of one.
+		Test.Assert(meshConfig.Instanced && meshConfig.ShaderFlags.HasFlag(.Instanced));
 		Test.Assert(meshConfig.ColorTargetCount == 5);
-		let own = MeshRenderer.SlotConfigFor(item, meshConfig, glass, context, false);
+		let own = MeshRenderer.SlotConfigFor(item, meshConfig, glass, context);
 		Test.Assert((own.BlendMode == .AlphaBlend) && (own.ColorTargetCount == 1));
 
 		item.CategorySlots = false;
-		let kept = MeshRenderer.SlotConfigFor(item, meshConfig, glass, context, false);
+		let kept = MeshRenderer.SlotConfigFor(item, meshConfig, glass, context);
 		Test.Assert(kept.ColorTargetCount == 5);
 	}
 
@@ -311,7 +313,7 @@ class WindTests
 		for (let masked in bool[2](false, true))
 		{
 			let material = masked ? leaves : null;
-			var shadow = MeshRenderer.DepthLikeFor(context, material, true, false).Config;
+			var shadow = MeshRenderer.DepthLikeFor(context, material, false).Config;
 			Test.Assert(MeshRenderer.ChooseDepthLikeStream(ref shadow, false, true, false));
 			Test.Assert(shadow.VertexLayout == .DepthStream);
 			Test.Assert(shadow.ShaderFlags.HasFlag(.DepthStream));
@@ -319,23 +321,23 @@ class WindTests
 		}
 
 		// A skinned mesh deforms from its full vertex and its skinning stream.
-		var skinned = MeshRenderer.DepthLikeFor(context, null, true, false).Config;
+		var skinned = MeshRenderer.DepthLikeFor(context, null, false).Config;
 		Test.Assert(!MeshRenderer.ChooseDepthLikeStream(ref skinned, true, true, false));
 		Test.Assert(skinned.VertexLayout == .SkinnedMesh);
 		Test.Assert(!skinned.ShaderFlags.HasFlag(.DepthStream));
 
 		// The pick, a material's own depth program (a surface shader reads the normal and
 		// tangent), and a mesh with no depth stream all take the full vertex.
-		var pick = MeshRenderer.DepthLikeFor(context, null, false, true).Config;
+		var pick = MeshRenderer.DepthLikeFor(context, null, true).Config;
 		Test.Assert(!MeshRenderer.ChooseDepthLikeStream(ref pick, false, true, true));
 		Test.Assert(pick.VertexLayout == .Mesh);
 		let waves = MaterialPresets.CreatePbr("waves");
 		defer delete waves;
 		waves.DepthShaderName.Set("waves.depth");
-		var own = MeshRenderer.DepthLikeFor(context, waves, false, false).Config;
+		var own = MeshRenderer.DepthLikeFor(context, waves, false).Config;
 		Test.Assert(!MeshRenderer.ChooseDepthLikeStream(ref own, false, true, false));
 		Test.Assert(own.VertexLayout == .Mesh);
-		var none = MeshRenderer.DepthLikeFor(context, null, false, false).Config;
+		var none = MeshRenderer.DepthLikeFor(context, null, false).Config;
 		Test.Assert(!MeshRenderer.ChooseDepthLikeStream(ref none, false, false, false));
 		Test.Assert(none.VertexLayout == .Mesh);
 	}

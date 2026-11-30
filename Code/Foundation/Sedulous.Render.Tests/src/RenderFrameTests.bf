@@ -874,9 +874,9 @@ class RenderFrameTests
 		defer delete solid;
 		for (let pick in bool[2](false, true))
 		{
-			Test.Assert(MeshRenderer.DepthLikeFor(context, card, false, pick).Config.CullMode == .None, "both faces");
-			Test.Assert(MeshRenderer.DepthLikeFor(context, inside, true, pick).Config.CullMode == .Front);
-			Test.Assert(MeshRenderer.DepthLikeFor(context, solid, false, pick).Config.CullMode == .Back);
+			Test.Assert(MeshRenderer.DepthLikeFor(context, card, pick).Config.CullMode == .None, "both faces");
+			Test.Assert(MeshRenderer.DepthLikeFor(context, inside, pick).Config.CullMode == .Front);
+			Test.Assert(MeshRenderer.DepthLikeFor(context, solid, pick).Config.CullMode == .Back);
 		}
 
 		// Through a frame: the card's prepass is a pipeline of its own, not the solid one's.

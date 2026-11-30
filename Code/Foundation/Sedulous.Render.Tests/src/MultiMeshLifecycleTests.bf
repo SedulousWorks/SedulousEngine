@@ -384,6 +384,11 @@ class MultiMeshLifecycleTests
 		renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);
 		renderer.FinishFrame();
 		Test.Assert(draws.Count == 1, scope $"{draws.Count} draws");
+		// A lone mesh draws as an instanced draw of one: its record in the instance ring at set
+		// one, its slot in the draw offsets stream; there is no per object path.
+		Test.Assert(draws[0].InstanceCount == 1);
+		Test.Assert(!draws[0].DrawDynamic);
+		Test.Assert(draws[0].VertexBuffer1.IsValid);
 
 		// The capture frame: the main view, three runs of it, then six faces, each its own camera.
 		const uint32 cFaces = 6;

@@ -16,16 +16,15 @@ namespace Sedulous.Render;
 /// It owns the forward shader's permutations, the GPU rings and the mesh cache, and records
 /// draws for the mesh items it is handed.
 ///
-/// HYBRID INSTANCING. A run of consecutive draws sharing one mesh and material is issued as a
-/// single instanced draw; a lone draw takes the simpler per object path. Both read the view
-/// from a shared per view block. The per object path adds a per object block at a dynamic
-/// offset; the instanced path adds a per instance structured buffer indexed by an instance
-/// stepped vertex attribute, which is the PORTABLE addressing: the built in instance index
-/// has a different base on different backends. A transparent draw is never instanced, because
-/// its back to front order has to dominate.
+/// EVERY MESH DRAWS INSTANCED. A run of consecutive draws sharing one mesh and material is issued
+/// as one instanced draw, and a lone draw as an instanced draw of one. Each reads the view from a
+/// shared per view block and its instances from a per instance structured buffer indexed by an
+/// instance stepped vertex attribute, which is the PORTABLE addressing: the built in instance
+/// index has a different base on different backends. A transparent draw is never batched with
+/// another, because its back to front order has to dominate.
 class MeshRenderer : Renderer
 {
-	/// The dynamic offset alignment, which is what an object or shadow view slot costs.
+	/// The dynamic offset alignment, which is what a shadow view slot costs.
 	private const uint64 cViewSlot = 256;
 	/// The view block is larger than one alignment unit, the cascades seeing to that.
 	private const uint64 cViewDataSlot = 1024;
@@ -171,12 +170,10 @@ class MeshRenderer : Renderer
 
 
 	private BindGroupLayoutHandle mViewLayout = .Invalid;
-	private BindGroupLayoutHandle mObjectLayout = .Invalid;
 	private BindGroupLayoutHandle mInstanceLayout = .Invalid;
 	private BindGroupLayoutHandle mClusterLayout = .Invalid;
 	private BindGroupLayoutHandle mShadowViewLayout = .Invalid;
 
-	private PipelineLayoutHandle mShadowPipelineLayoutSingle = .Invalid;
 	private PipelineLayoutHandle mShadowPipelineLayoutInstanced = .Invalid;
 
 	/// Built on demand per material set layout, so each material's own layout drives its
@@ -196,7 +193,6 @@ class MeshRenderer : Renderer
 	/// One slot per distinct view block a frame: a view's runs and passes share one.
 	private ViewUniformRing mViewRing ~ delete _;
 	private DynamicUniformRing mShadowViewRing ~ delete _;
-	private DynamicUniformRing mObjectRing ~ delete _;
 	private DynamicUniformRing mInstanceRing ~ delete _;
 	private DynamicUniformRing mOffsetsRing ~ delete _;
 	private DynamicUniformRing mLightRing ~ delete _;
@@ -275,11 +271,9 @@ class MeshRenderer : Renderer
 	private BindGroupHandle mShadowViewBindGroup = .Invalid;
 	private uint32 mShadowViewBindGroupGeneration = 0;
 	private uint32 mShadowViewBindGroupBoneGeneration = 0;
-	private BindGroupHandle mObjectBindGroup = .Invalid;
 	private BindGroupHandle mInstanceBindGroup = .Invalid;
 	/// The InstanceSet a per frame instanced batch binds: no fade, each instance its own id.
 	private BufferHandle mNoFadeSetBuffer = .Invalid;
-	private uint32 mObjectBindGroupGeneration = 0;
 	private uint32 mInstanceBindGroupGeneration = 0;
 
 	private SamplerHandle mShadowSampler = .Invalid;
@@ -365,7 +359,6 @@ class MeshRenderer : Renderer
 		mViewRing = new .(device, framesInFlight, cViewDataSlot, cMinViewSlots, "mesh.view");
 		mShadowViewRing = new .(device, framesInFlight, cViewSlot, .Uniform | .CopyDst,
 			"mesh.shadowView");
-		mObjectRing = new .(device, framesInFlight, cViewSlot, .Uniform | .CopyDst, "mesh.object");
 		mInstanceRing = new .(device, framesInFlight, sizeof(MeshInstanceData),
 			.StorageRead | .CopyDst, "mesh.instances");
 		mOffsetsRing = new .(device, framesInFlight, sizeof(MeshDrawOffsets),
@@ -427,14 +420,7 @@ class MeshRenderer : Renderer
 			return .Err;
 		mViewLayout = viewLayout;
 
-		// Set one, the per object form: the object block at a dynamic offset.
-		var objectEntry = BindGroupLayoutEntry.UniformBuffer(0, .Vertex);
-		objectEntry.HasDynamicOffset = true;
-		mObjectLayout = MakeLayout(objectEntry);
-		if (!mObjectLayout.IsValid)
-			return .Err;
-
-		// Set one, the instanced form: the per instance structured buffer and the draw's
+		// Set one: the per instance structured buffer and the draw's
 		// InstanceSet block (its fade window, instance count and set pick id).
 		{
 			BindGroupLayoutEntry[2] instanceEntries = .(
@@ -498,9 +484,8 @@ class MeshRenderer : Renderer
 			return .Err;
 		mShadowViewLayout = shadowViewLayout;
 
-		mShadowPipelineLayoutSingle = MakePipelineLayout2(mShadowViewLayout, mObjectLayout);
 		mShadowPipelineLayoutInstanced = MakePipelineLayout2(mShadowViewLayout, mInstanceLayout);
-		if ((!mShadowPipelineLayoutSingle.IsValid) || (!mShadowPipelineLayoutInstanced.IsValid))
+		if (!mShadowPipelineLayoutInstanced.IsValid)
 			return .Err;
 
 		mDefaultMaterial = MaterialPresets.CreatePbr("__default_pbr");
@@ -636,7 +621,7 @@ class MeshRenderer : Renderer
 		let shadowViewCap = cMaxShadowPasses + mPickPasses;
 
 		if (!mShadowViewRing.Reserve(shadowViewCap)
-			|| !mObjectRing.Reserve(drawCap) || !mInstanceRing.Reserve(drawCap)
+			|| !mInstanceRing.Reserve(drawCap)
 			|| !mOffsetsRing.Reserve(drawCap) || !mLightRing.Reserve(Math.Max(cMaxLights, mSceneLights))
 			|| !mLocalShadowRing.Reserve(cMaxLocalShadows) || !mBoneRing.Reserve(mBoneSlotsWanted))
 			return;
@@ -645,8 +630,6 @@ class MeshRenderer : Renderer
 			return;
 
 		if (!EnsureShadowViewBindGroup()
-			|| !EnsureRingBindGroup(mObjectRing, mObjectLayout, sizeof(MeshObjectData),
-				ref mObjectBindGroup, ref mObjectBindGroupGeneration, false)
 			|| !EnsureRingBindGroup(mInstanceRing, mInstanceLayout, 0, ref mInstanceBindGroup,
 				ref mInstanceBindGroupGeneration, true, mNoFadeSetBuffer))
 			return;
@@ -657,7 +640,6 @@ class MeshRenderer : Renderer
 			return;
 		mFrameIndex = frameIndex;
 		mShadowViewRing.BeginFrame(frameIndex);
-		mObjectRing.BeginFrame(frameIndex);
 		mInstanceRing.BeginFrame(frameIndex);
 		mOffsetsRing.BeginFrame(frameIndex);
 		mLightRing.BeginFrame(frameIndex);
@@ -678,7 +660,6 @@ class MeshRenderer : Renderer
 		// Split so the report names WHICH ring rather than just the total.
 		using (ProfileScope("Finish.ViewRing")) { mViewRing.EndFrame(); }
 		using (ProfileScope("Finish.ShadowViewRing")) { mShadowViewRing.EndFrame(); }
-		using (ProfileScope("Finish.ObjectRing")) { mObjectRing.EndFrame(); }
 		using (ProfileScope("Finish.InstanceRing")) { mInstanceRing.EndFrame(); }
 		using (ProfileScope("Finish.BoneRing")) { mBoneRing.EndFrame(); }
 		using (ProfileScope("Finish.OffsetsRing")) { mOffsetsRing.EndFrame(); }
@@ -1545,8 +1526,8 @@ class MeshRenderer : Renderer
 			}
 
 			// Skinned and faded meshes batch like any other: identical instances collapse into
-			// one instanced draw, and a lone one draws by the single path, which carries the same
-			// bones and fade per object.
+			// one instanced draw, and a lone one into an instanced draw of one, each instance with
+			// its own bones and fade.
 			let headFaded = head.Fade > 0.0f;
 			// A run draws skinned or not by its head: an item that is the other breaks it.
 			let headSkinned = (head.BoneMatrices != null) && (head.BoneCount > 0);
@@ -1575,11 +1556,9 @@ class MeshRenderer : Renderer
 
 			if (mMeshes.GetOrUpload(head.Mesh) case .Ok(let gpuMesh))
 			{
-				if (runLength >= 2)
-					ResolveInstanced(context, viewOffset, clusterBindGroup, items, i, runLength,
-						head, gpuMesh, outDraws);
-				else
-					ResolveSingle(context, viewOffset, clusterBindGroup, head, gpuMesh, outDraws);
+				// A run of one draws as an instanced draw of one: one path for every mesh.
+				ResolveInstanced(context, viewOffset, clusterBindGroup, items, i, runLength, head,
+					gpuMesh, outDraws);
 			}
 
 			i = j;
@@ -1661,9 +1640,8 @@ class MeshRenderer : Renderer
 				continue;
 			}
 
-			// Skinned casters batch like static ones; a lone one draws by the single path, its
-			// bone base riding the object block there. A run draws skinned or not by its head, so
-			// an item that is the other breaks it.
+			// Skinned casters batch like static ones, a lone one as a run of one. A run draws
+			// skinned or not by its head, so an item that is the other breaks it.
 			let headSkinned = (head.BoneMatrices != null) && (head.BoneCount > 0);
 			var j = i + 1;
 			while (j < items.Length)
@@ -1680,83 +1658,12 @@ class MeshRenderer : Renderer
 
 			if (mMeshes.GetOrUpload(head.Mesh) case .Ok(let gpuMesh))
 			{
-				if (runLength >= 2)
-					ResolveDepthInstanced(context, shadowViewOffset, items, i, runLength, gpuMesh,
-						outDraws, pick);
-				else
-					ResolveDepthSingle(context, shadowViewOffset, head, gpuMesh, outDraws, pick);
+				ResolveDepthInstanced(context, shadowViewOffset, items, i, runLength, gpuMesh,
+					outDraws, pick);
 			}
 
 			i = j;
 		}
-	}
-
-	/// The per object path: one draw, its transform in a block at a dynamic offset.
-	private void ResolveSingle(RenderRecordContext context, uint32 viewOffset,
-		BindGroupHandle clusterBindGroup, MeshRenderData md, GpuMesh mesh, List<ResolvedDraw> outDraws)
-	{
-		let material = (md.Material != null) ? md.Material : mDefaultMaterial;
-		var config = ConfigFor(md, context, false);
-
-		// A skinned mesh draws the skinned permutation, binds the skin stream, and reads its
-		// bones from the shared device pool at the base worked out once this frame. Nothing is
-		// uploaded here.
-		uint32 boneBase = 0;
-		uint32 prevBoneBase = 0;
-		var skinned = (md.BoneMatrices != null) && (md.BoneCount > 0) && (md.Mesh != null)
-			&& md.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid);
-
-		if (skinned)
-		{
-			if (mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
-			{
-				boneBase = slot.Base;
-				// Last frame's pose: the skinned motion vectors.
-				prevBoneBase = slot.PrevBase;
-				config.VertexLayout = .SkinnedMesh;
-				config.ShaderFlags |= .Skinned;
-			}
-			else
-			{
-				// Not uploaded, the pool having overflowed: draw the bind pose rather than
-				// whatever happens to be at index nought.
-				skinned = false;
-			}
-		}
-
-		let object = mObjectRing.Allocate();
-		if (!object.Ok)
-			return;
-
-		var objectData = MeshObjectData();
-		objectData.World = md.World;
-		objectData.PrevWorld = context.NeedsMotion ? PrevWorldFor(md.Scene, md.EntityId, md.World) : md.World;
-		objectData.Tint = md.Color;
-		objectData.BoneBase = boneBase;
-		objectData.PrevBoneBase = prevBoneBase;
-		objectData.Fade = md.Fade;
-		*(MeshObjectData*)object.Ptr = objectData;
-
-		var template = ResolvedDraw();
-		template.ViewSet = mViewBindGroup;
-		template.ViewOffset = viewOffset;
-		template.ViewDynamic = true;
-		template.DrawSet = mObjectBindGroup;
-		template.DrawOffset = object.ByteOffset;
-		template.DrawDynamic = true;
-		template.ClusterSet = clusterBindGroup;
-		template.VertexBuffer0 = mesh.VertexBuffer;
-		template.VertexOffset0 = mesh.VertexOffset;
-		if (skinned)
-		{
-			template.VertexBuffer1 = mesh.SkinBuffer;
-			template.VertexOffset1 = mesh.SkinOffset;
-		}
-		template.IndexBuffer = mesh.IndexBuffer;
-		template.IndexFormat = mesh.IndexFormat;
-		template.InstanceCount = 1;
-
-		EmitForward(context, config, template, material, md, mesh, false, outDraws);
 	}
 
 	/// The instanced path: one draw for a run sharing a mesh and material.
@@ -1765,12 +1672,14 @@ class MeshRenderer : Renderer
 		MeshRenderData head, GpuMesh mesh, List<ResolvedDraw> outDraws)
 	{
 		let material = (head.Material != null) ? head.Material : mDefaultMaterial;
-		var config = ConfigFor(head, context, true);
+		var config = ConfigFor(head, context);
 
 		// The skin stream is per MESH; each instance's bone base rides in its offsets, which is
-		// what lets one draw skin many characters.
-		let skinned = (head.BoneMatrices != null) && (head.Mesh != null) && head.Mesh.IsSkinned
-			&& (mesh.SkinBuffer.IsValid);
+		// what lets one draw skin many characters. A skeleton the bone pool could not take (it
+		// overflowed) draws in its bind pose, not with another skeleton's bones.
+		let skinned = (head.BoneMatrices != null) && (head.BoneCount > 0) && (head.Mesh != null)
+			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid)
+			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
 		if (skinned)
 		{
 			config.VertexLayout = .SkinnedMesh;
@@ -1849,7 +1758,7 @@ class MeshRenderer : Renderer
 		template.IndexFormat = mesh.IndexFormat;
 		template.InstanceCount = count;
 
-		EmitForward(context, config, template, material, head, mesh, true, outDraws);
+		EmitForward(context, config, template, material, head, mesh, outDraws);
 	}
 
 	/// Emits the forward draws for one item: one per submesh where the mesh has its own
@@ -1858,7 +1767,7 @@ class MeshRenderer : Renderer
 	/// A CHAIN ROUTES BOTH BRANCHES through the selected level's submesh table: the whole
 	/// buffer path would draw every level's concatenated indices at once.
 	private void EmitForward(RenderRecordContext context, PipelineConfig config,
-		ResolvedDraw template, Material fallback, MeshRenderData md, GpuMesh mesh, bool instanced,
+		ResolvedDraw template, Material fallback, MeshRenderData md, GpuMesh mesh,
 		List<ResolvedDraw> outDraws)
 	{
 		// `slot`: the material slot drawn, whose own instance the mesh uses when it overrides
@@ -1867,11 +1776,11 @@ class MeshRenderer : Renderer
 		{
 			let use = (candidate != null) ? candidate : fallback;
 			let set2 = mMaterials.GetOrCreateLayout(use);
-			let layout = GetOrCreatePipelineLayout(set2, instanced);
+			let layout = GetOrCreatePipelineLayout(set2);
 			if (!layout.IsValid)
 				return;
 
-			let own = SlotConfigFor(md, config, candidate, context, instanced);
+			let own = SlotConfigFor(md, config, candidate, context);
 			let pipeline = mPsoCache.GetPipeline(own, layout, context.ColorFormat);
 			if (!pipeline.IsValid)
 				return;
@@ -1918,66 +1827,15 @@ class MeshRenderer : Renderer
 		Emit(fallback, 0, mesh.IndexOffset, mesh.IndexCount);
 	}
 
-	private void ResolveDepthSingle(RenderRecordContext context, uint32 shadowViewOffset,
-		MeshRenderData md, GpuMesh mesh, List<ResolvedDraw> outDraws, bool pick)
-	{
-		uint32 boneBase = 0;
-		var skinned = (md.BoneMatrices != null) && (md.BoneCount > 0) && (md.Mesh != null)
-			&& md.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid);
-
-		if (skinned)
-		{
-			if (mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
-				boneBase = slot.Base;
-			else
-				skinned = false;
-		}
-
-		let object = mObjectRing.Allocate();
-		if (!object.Ok)
-			return;
-
-		var objectData = MeshObjectData();
-		objectData.World = md.World;
-		// A depth pass ignores the previous world.
-		objectData.PrevWorld = md.World;
-		objectData.Tint = md.Color;
-		objectData.BoneBase = boneBase;
-		// The pick pass reads these; nought is nothing.
-		objectData.PickIndex = EntityTag.Index(md.EntityId) + 1;
-		objectData.PickGeneration = EntityTag.Generation(md.EntityId);
-		*(MeshObjectData*)object.Ptr = objectData;
-
-		var draw = ResolvedDraw();
-		draw.ViewSet = mShadowViewBindGroup;
-		draw.ViewOffset = shadowViewOffset;
-		draw.ViewDynamic = true;
-		draw.DrawSet = mObjectBindGroup;
-		draw.DrawOffset = object.ByteOffset;
-		draw.DrawDynamic = true;
-		draw.VertexBuffer0 = mesh.VertexBuffer;
-		draw.VertexOffset0 = mesh.VertexOffset;
-		if (skinned)
-		{
-			draw.VertexBuffer1 = mesh.SkinBuffer;
-			draw.VertexOffset1 = mesh.SkinOffset;
-		}
-		draw.IndexBuffer = mesh.IndexBuffer;
-		draw.IndexOffset = mesh.IndexOffset;
-		draw.IndexFormat = mesh.IndexFormat;
-		draw.IndexCount = mesh.IndexCount;
-		draw.InstanceCount = 1;
-
-		EmitDepthRanges(context, draw, md, mesh, false, pick, skinned, outDraws);
-	}
-
 	private void ResolveDepthInstanced(RenderRecordContext context, uint32 shadowViewOffset,
 		Span<DrawItem> items, int first, uint32 count, GpuMesh mesh, List<ResolvedDraw> outDraws,
 		bool pick)
 	{
 		let head = (MeshRenderData)items[first].Data;
-		let skinned = (head.BoneMatrices != null) && (head.Mesh != null) && head.Mesh.IsSkinned
-			&& (mesh.SkinBuffer.IsValid);
+		// A skeleton the bone pool could not take (it overflowed) draws in its bind pose.
+		let skinned = (head.BoneMatrices != null) && (head.BoneCount > 0) && (head.Mesh != null)
+			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid)
+			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
 		let instances = mInstanceRing.AllocateRange(count);
 		let offsets = mOffsetsRing.AllocateRange(count);
 		if (!instances.Ok || !offsets.Ok)
@@ -2050,7 +1908,7 @@ class MeshRenderer : Renderer
 		draw.IndexCount = mesh.IndexCount;
 		draw.InstanceCount = count;
 
-		EmitDepthRanges(context, draw, head, mesh, true, pick, skinned, outDraws);
+		EmitDepthRanges(context, draw, head, mesh, pick, skinned, outDraws);
 	}
 
 	/// The submeshes a depth like draw of `md` resolves per slot: the view's level of a detail
@@ -2094,7 +1952,7 @@ class MeshRenderer : Renderer
 	/// set for all). For `only`, an item of a mesh split by category (CategorySlots), its
 	/// category's ranges alone.
 	public static void DepthLikeRanges(RenderRecordContext context, Material slot0, Material* slots, uint32 slotCount,
-		Span<SubMesh> subMeshes, bool chain, bool instanced, bool pick, List<DepthLikeRange> outRanges,
+		Span<SubMesh> subMeshes, bool chain, bool pick, List<DepthLikeRange> outRanges,
 		MeshRenderData only = null)
 	{
 		let filter = (only != null) && only.CategorySlots;
@@ -2119,13 +1977,13 @@ class MeshRenderer : Renderer
 			return; // a level is its ranges (the buffer holds every level), as is a filtered mesh's
 		// One draw of the whole mesh when every range draws alike: one material, or the plain
 		// program with no material set for all (opaque slots), as most meshes' shadows are.
-		let first = DepthLikeFor(context, outRanges[0].Material, instanced, pick);
+		let first = DepthLikeFor(context, outRanges[0].Material, pick);
 		var alike = true;
 		for (int i = 1; (i < outRanges.Count) && alike; i++)
 		{
 			if (outRanges[i].Material === outRanges[0].Material)
 				continue;
-			let other = DepthLikeFor(context, outRanges[i].Material, instanced, pick);
+			let other = DepthLikeFor(context, outRanges[i].Material, pick);
 			alike = !first.MaterialSet && !other.MaterialSet && (other.Config == first.Config);
 		}
 		if (alike)
@@ -2164,26 +2022,26 @@ class MeshRenderer : Renderer
 	/// false when no pipeline is had. With `depthStream` (the mesh has one), a shadow or depth
 	/// prepass draw of the built in program reads it, and `usesDepthStream` says so: the caller
 	/// binds the stream.
-	private bool DepthLikeDraw(RenderRecordContext context, Material material, bool instanced, bool pick,
+	private bool DepthLikeDraw(RenderRecordContext context, Material material, bool pick,
 		bool skinned, bool depthStream, ref ResolvedDraw draw, out bool usesDepthStream)
 	{
-		let choice = DepthLikeFor(context, material, instanced, pick);
+		let choice = DepthLikeFor(context, material, pick);
 		var config = choice.Config;
 		usesDepthStream = ChooseDepthLikeStream(ref config, skinned, depthStream, pick);
-		let plain = instanced ? mShadowPipelineLayoutInstanced : mShadowPipelineLayoutSingle;
+		let plain = mShadowPipelineLayoutInstanced;
 		var layout = plain;
 		BindGroupHandle materialSet = .Invalid;
 		if (choice.MaterialSet && (material != null))
 		{
 			let set2 = mMaterials.GetOrCreateLayout(material);
-			layout = GetOrCreateShadowMaskedLayout(set2, instanced);
+			layout = GetOrCreateShadowMaskedLayout(set2);
 			materialSet = mMaterials.PrepareInstance(InstanceFor(material), set2);
 			if (!layout.IsValid)
 			{
 				// No layout over the material's set: the built-in program, without it.
 				layout = plain;
 				materialSet = .Invalid;
-				config = pick ? PickConfigFor(context, instanced, false) : ShadowConfigFor(context, instanced, false);
+				config = pick ? PickConfigFor(context, false) : ShadowConfigFor(context, false);
 				config.CullMode = material.Pipeline.CullMode; // still the material's faces
 				usesDepthStream = ChooseDepthLikeStream(ref config, skinned, depthStream, pick);
 			}
@@ -2235,14 +2093,14 @@ class MeshRenderer : Renderer
 	/// Appends `template` once per range, each with its range's pipeline, material set and
 	/// indices.
 	private void EmitDepthLike(RenderRecordContext context, ResolvedDraw template, GpuMesh mesh,
-		List<DepthLikeRange> ranges, bool instanced, bool pick, bool skinned, List<ResolvedDraw> outDraws)
+		List<DepthLikeRange> ranges, bool pick, bool skinned, List<ResolvedDraw> outDraws)
 	{
 		let stride = (mesh.IndexFormat == .UInt16) ? 2UL : 4UL;
 		let depthStream = mesh.DepthBuffer.IsValid;
 		for (let range in ranges)
 		{
 			var draw = template;
-			if (!DepthLikeDraw(context, range.Material, instanced, pick, skinned, depthStream, ref draw, let usesDepthStream))
+			if (!DepthLikeDraw(context, range.Material, pick, skinned, depthStream, ref draw, let usesDepthStream))
 				continue;
 			if (usesDepthStream)
 			{
@@ -2261,12 +2119,12 @@ class MeshRenderer : Renderer
 	/// Each submesh of `md` with its own slot's material, as the forward draws it (a masked slot
 	/// cuts its holes in the prepass and the shadows), in the view's level for a detail chain.
 	private void EmitDepthRanges(RenderRecordContext context, ResolvedDraw template, MeshRenderData md, GpuMesh mesh,
-		bool instanced, bool pick, bool skinned, List<ResolvedDraw> outDraws)
+		bool pick, bool skinned, List<ResolvedDraw> outDraws)
 	{
 		let chain = (md.Mesh != null) && (md.Mesh.LodCount > 1);
 		DepthLikeRanges(context, md.Material, md.SubmeshMaterials, md.SubmeshMaterialCount,
-			DepthLikeSubMeshes(context, md, chain), chain, instanced, pick, mDepthRanges, md);
-		EmitDepthLike(context, template, mesh, mDepthRanges, instanced, pick, skinned, outDraws);
+			DepthLikeSubMeshes(context, md, chain), chain, pick, mDepthRanges, md);
+		EmitDepthLike(context, template, mesh, mDepthRanges, pick, skinned, outDraws);
 	}
 
 	/// The forward draw for an instanced set: this set's own persistent instances and the
@@ -2289,7 +2147,7 @@ class MeshRenderer : Renderer
 			return;
 
 		let material = (multiMesh.Material != null) ? multiMesh.Material : mDefaultMaterial;
-		var config = ConfigFor(multiMesh, context, true);
+		var config = ConfigFor(multiMesh, context);
 		if (skinned)
 		{
 			config.VertexLayout = .SkinnedMesh;
@@ -2321,7 +2179,7 @@ class MeshRenderer : Renderer
 		template.IndexFormat = mesh.IndexFormat;
 		template.InstanceCount = set.Count;
 
-		EmitForward(context, config, template, material, multiMesh, mesh, true, outDraws);
+		EmitForward(context, config, template, material, multiMesh, mesh, outDraws);
 	}
 
 	/// The depth only draw for an instanced caster, in the camera prepass and in every cascade:
@@ -2370,7 +2228,7 @@ class MeshRenderer : Renderer
 		draw.IndexCount = mesh.IndexCount;
 		draw.InstanceCount = set.Count;
 
-		EmitDepthRanges(context, draw, multiMesh, mesh, true, pick, skinned, outDraws);
+		EmitDepthRanges(context, draw, multiMesh, mesh, pick, skinned, outDraws);
 	}
 
 	// ==================== Pipeline configuration ====================
@@ -2387,9 +2245,9 @@ class MeshRenderer : Renderer
 
 	/// The built-in program, or the material's own when its shader has one for this pass (it
 	/// moves its vertices, or cuts out with its own alpha): drawn with it, over the material's
-	/// set two it was generated for. One choice for the single, instanced and MultiMesh casters.
+	/// set two it was generated for. One choice for the instanced and MultiMesh casters.
 	/// The config names the material's program by view: the material outlives the draw.
-	public static DepthLikeChoice DepthLikeFor(RenderRecordContext context, Material material, bool instanced, bool pick)
+	public static DepthLikeChoice DepthLikeFor(RenderRecordContext context, Material material, bool pick)
 	{
 		// A masked caster casts a HOLEY shadow through the alpha test, which needs its material.
 		let masked = (material != null) && (material.Pipeline.BlendMode == .Masked);
@@ -2397,7 +2255,7 @@ class MeshRenderer : Renderer
 		// set (b1).
 		let effects = MaterialEffectFlags(material);
 		var choice = DepthLikeChoice();
-		choice.Config = pick ? PickConfigFor(context, instanced, masked, effects) : ShadowConfigFor(context, instanced, masked, effects);
+		choice.Config = pick ? PickConfigFor(context, masked, effects) : ShadowConfigFor(context, masked, effects);
 		let own = (material == null) ? StringView() : (pick ? StringView(material.PickShaderName) : StringView(material.DepthShaderName));
 		if (!own.IsEmpty)
 			choice.Config.ShaderName = own;
@@ -2410,17 +2268,16 @@ class MeshRenderer : Renderer
 	}
 
 	/// The depth only configuration for a shadow pass.
-	private static PipelineConfig ShadowConfigFor(RenderRecordContext context, bool instanced,
-		bool masked = false, ShaderFlags effects = .None)
+	private static PipelineConfig ShadowConfigFor(RenderRecordContext context, bool masked = false,
+		ShaderFlags effects = .None)
 	{
 		var config = PipelineConfig();
 		config.ShaderName = "shadow_depth";
 		// The caster sways with the card it casts from.
 		config.ShaderFlags |= effects; // it moves as the mesh does (a swaying card's shadow and pick)
 		config.VertexLayout = .Mesh;
-		config.Instanced = instanced;
-		if (instanced)
-			config.ShaderFlags |= .Instanced;
+		config.Instanced = true;
+		config.ShaderFlags |= .Instanced;
 
 		// A masked caster runs the alpha test fragment so its shadow has holes; an opaque one
 		// stays vertex only, with no fragment stage at all.
@@ -2467,17 +2324,16 @@ class MeshRenderer : Renderer
 	/// The pick id configuration: the depth only layouts with the pick_ids fragment writing the
 	/// RG32Uint id target, single sampled, no bias, a masked material alpha tested. Callers
 	/// override the cull mode from the material.
-	private static PipelineConfig PickConfigFor(RenderRecordContext context, bool instanced,
-		bool masked, ShaderFlags effects = .None)
+	private static PipelineConfig PickConfigFor(RenderRecordContext context, bool masked,
+		ShaderFlags effects = .None)
 	{
 		var config = PipelineConfig();
 		config.ShaderName = "pick_ids";
 		// The pick follows the swayed card.
 		config.ShaderFlags |= effects; // it moves as the mesh does (a swaying card's shadow and pick)
 		config.VertexLayout = .Mesh;
-		config.Instanced = instanced;
-		if (instanced)
-			config.ShaderFlags |= .Instanced;
+		config.Instanced = true;
+		config.ShaderFlags |= .Instanced;
 		// A cutout is not a pickable hole.
 		if (masked)
 			config.ShaderFlags |= .AlphaTest;
@@ -2498,8 +2354,8 @@ class MeshRenderer : Renderer
 
 	/// The forward configuration for one item, taken from its material and specialised for the
 	/// pass it is drawing into.
-	private static PipelineConfig ConfigFor(MeshRenderData md, RenderRecordContext context,
-		bool instanced) => ConfigFor(md, md.Material, context, instanced);
+	private static PipelineConfig ConfigFor(MeshRenderData md, RenderRecordContext context) =>
+		ConfigFor(md, md.Material, context);
 
 	/// A submesh's pipeline: its slot material's when that differs from the mesh's and draws in
 	/// the same pass (the same colour targets), or always for an item of a mesh split by
@@ -2508,11 +2364,11 @@ class MeshRenderer : Renderer
 	/// group to a layout it was not made for: a custom shader on any slot but the first drew
 	/// wrongly or, on WebGPU, not at all.
 	public static PipelineConfig SlotConfigFor(MeshRenderData md, PipelineConfig meshConfig, Material slot,
-		RenderRecordContext context, bool instanced)
+		RenderRecordContext context)
 	{
 		if ((slot == null) || (slot === md.Material))
 			return meshConfig;
-		var config = ConfigFor(md, slot, context, instanced);
+		var config = ConfigFor(md, slot, context);
 		// A slot of another blend class (a transparent slot on an opaque mesh) belongs to another
 		// pass, whose targets this one does not have: it keeps the mesh's pipeline. An item of a
 		// mesh split by category draws its own pass's slots alone, each with its own pipeline.
@@ -2528,8 +2384,7 @@ class MeshRenderer : Renderer
 
 	/// The forward configuration of `material` (null: the default opaque one) for one item: a
 	/// slot draws with its own program over the item's per draw state (its fade).
-	public static PipelineConfig ConfigFor(MeshRenderData md, Material material, RenderRecordContext context,
-		bool instanced)
+	public static PipelineConfig ConfigFor(MeshRenderData md, Material material, RenderRecordContext context)
 	{
 		var config = (material != null)
 			? material.Pipeline
@@ -2539,9 +2394,8 @@ class MeshRenderer : Renderer
 		// The opaque pass records at the view's sample count and the blended one at a single
 		// sample, so the pipeline matches the attachments of the pass it is recorded into.
 		config.SampleCount = context.SampleCount;
-		config.Instanced = instanced;
-		if (instanced)
-			config.ShaderFlags |= .Instanced;
+		config.Instanced = true;
+		config.ShaderFlags |= .Instanced;
 		// Its active effects (the Wind group sways it).
 		config.ShaderFlags |= MaterialEffectFlags(material);
 		// The screen door fade (a cutaway).
@@ -2619,22 +2473,15 @@ class MeshRenderer : Renderer
 		return layout;
 	}
 
-	/// Keyed by the material's set layout and whether the draw is instanced.
-	private static uint64 LayoutKey(BindGroupLayoutHandle set2, bool instanced)
+	/// The forward layout for a material's set layout: the view, the instances, the material,
+	/// then the clusters.
+	private PipelineLayoutHandle GetOrCreatePipelineLayout(BindGroupLayoutHandle set2)
 	{
-		return ((uint64)set2.GetHashCode() * 2) + (instanced ? 1 : 0);
-	}
-
-	/// The forward layout for a material's set layout: the view, the object or instances, the
-	/// material, then the clusters.
-	private PipelineLayoutHandle GetOrCreatePipelineLayout(BindGroupLayoutHandle set2, bool instanced)
-	{
-		let key = LayoutKey(set2, instanced);
+		let key = set2.Key;
 		if (mPipelineLayouts.TryGetValue(key, let cached))
 			return cached;
 
-		let set1 = instanced ? mInstanceLayout : mObjectLayout;
-		let layout = MakePipelineLayout4(mViewLayout, set1, set2, mClusterLayout);
+		let layout = MakePipelineLayout4(mViewLayout, mInstanceLayout, set2, mClusterLayout);
 		if (!layout.IsValid)
 			return .Invalid;
 
@@ -2642,18 +2489,17 @@ class MeshRenderer : Renderer
 		return layout;
 	}
 
-	/// The masked caster's layout: the light's view, the object or instances, and the material
-	/// the alpha test samples.
-	private PipelineLayoutHandle GetOrCreateShadowMaskedLayout(BindGroupLayoutHandle set2, bool instanced)
+	/// The masked caster's layout: the light's view, the instances, and the material the alpha
+	/// test samples.
+	private PipelineLayoutHandle GetOrCreateShadowMaskedLayout(BindGroupLayoutHandle set2)
 	{
-		let key = LayoutKey(set2, instanced);
+		let key = set2.Key;
 		if (mShadowMaskedLayouts.TryGetValue(key, let cached))
 			return cached;
 
-		let set1 = instanced ? mInstanceLayout : mObjectLayout;
 		// The built in programs' cut-out threshold (GpuCutoutPush) is the fragment's push block;
 		// a material's own program ignores it.
-		var layouts = BindGroupLayoutHandle[3](mShadowViewLayout, set1, set2);
+		var layouts = BindGroupLayoutHandle[3](mShadowViewLayout, mInstanceLayout, set2);
 		var cutout = PushConstantRange();
 		cutout.Stages = .Fragment;
 		cutout.Offset = 0;
@@ -3373,8 +3219,6 @@ class MeshRenderer : Renderer
 
 		if (mShadowViewBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mShadowViewBindGroup);
-		if (mObjectBindGroup.IsValid)
-			mDevice.DestroyBindGroup(ref mObjectBindGroup);
 		if (mInstanceBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
 		if (mNoFadeSetBuffer.IsValid)
@@ -3472,15 +3316,11 @@ class MeshRenderer : Renderer
 		}
 		mShadowMaskedLayouts.Clear();
 
-		if (mShadowPipelineLayoutSingle.IsValid)
-			mDevice.DestroyPipelineLayout(ref mShadowPipelineLayoutSingle);
 		if (mShadowPipelineLayoutInstanced.IsValid)
 			mDevice.DestroyPipelineLayout(ref mShadowPipelineLayoutInstanced);
 
 		if (mViewLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mViewLayout);
-		if (mObjectLayout.IsValid)
-			mDevice.DestroyBindGroupLayout(ref mObjectLayout);
 		if (mInstanceLayout.IsValid)
 			mDevice.DestroyBindGroupLayout(ref mInstanceLayout);
 		if (mClusterLayout.IsValid)

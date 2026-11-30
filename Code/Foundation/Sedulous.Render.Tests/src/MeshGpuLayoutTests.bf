@@ -12,12 +12,6 @@ namespace Sedulous.Render.Tests;
 class MeshGpuLayoutTests
 {
 	[Test]
-	public static void TheObjectBlockIsWhatTheShaderDeclares()
-	{
-		Test.Assert(sizeof(MeshObjectData) == 176);
-	}
-
-	[Test]
 	public static void TheInstanceElementIsWhatTheShaderDeclares()
 	{
 		Test.Assert(sizeof(MeshInstanceData) == 144);
@@ -56,7 +50,6 @@ class MeshGpuLayoutTests
 	public static void EveryBlockIsSixteenByteAligned()
 	{
 		Test.Assert((sizeof(MeshViewData) % 16) == 0);
-		Test.Assert((sizeof(MeshObjectData) % 16) == 0);
 		Test.Assert((sizeof(MeshInstanceData) % 16) == 0);
 		Test.Assert((sizeof(MeshShadowViewData) % 16) == 0);
 		Test.Assert((sizeof(MeshPickViewData) % 16) == 0);
@@ -86,11 +79,11 @@ class MeshGpuLayoutTests
 		Test.Assert(sizeof(GpuSpriteView) == 128);
 	}
 
-	/// The object block is handed out at a dynamic offset, whose alignment is the slot size.
+	/// A shadow or pick view block is handed out at a dynamic offset, whose alignment is the slot
+	/// size.
 	[Test]
-	public static void TheObjectBlockFitsItsDynamicSlot()
+	public static void AViewBlockFitsItsDynamicSlot()
 	{
-		Test.Assert(sizeof(MeshObjectData) <= 256);
 		Test.Assert(sizeof(MeshShadowViewData) <= 256);
 		Test.Assert(sizeof(MeshPickViewData) <= 256);
 	}
