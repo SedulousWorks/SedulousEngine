@@ -328,4 +328,68 @@ class PropertyAnimatorTests
 		scene.Update(0.4f);
 		Test.Assert(Near(target.Position.X, 5.0f));
 	}
+
+	/// A clip keys a scene's settings, the profile's values taken as the scene's own first: the
+	/// entity plays the clip, and the fog is the scene's.
+	[Test]
+	public static void AClipKeysASceneSettingsTakingAProfilesValuesAsTheScenesOwnFirst()
+	{
+		let scene = scope Scene();
+		let fog = scene.AddSystem<AnimFogSystem>();
+		fog.Shared.Density = 0.3f;
+		fog.Profile = Guid.Create();
+		let animators = scene.AddSystem<PropertyAnimatorComponentManager>();
+		let lamp = scene.CreateEntity("Lamp");
+
+		let clip = scope PropertyAnimationClip();
+		let track = new PropertyTrack();
+		track.Source.Set(PropertyTargetSources.cSettings);
+		track.Target.Set("animfog");
+		track.PropertyPath.Set("Density");
+		track.Kind = .Float;
+		track.Channels[0].AddKey(CurveKey(0.0f, 0.0f));
+		track.Channels[0].AddKey(CurveKey(1.0f, 1.0f));
+		clip.Tracks.Add(track);
+		clip.Duration = clip.ComputeDuration();
+
+		let animator = animators.Add(lamp);
+		animator.Clip.SetDirect(clip);
+		animator.AutoPlay = true;
+		animator.LoopMode = .Once;
+
+		scene.Update(0.0f);
+		Test.Assert(animator.Bindings.Count == 1);
+		Test.Assert(animator.Bindings[0].IsResolved);
+		Test.Assert(fog.Profile.IsNil, "the scene's own values now, the profile's copied in");
+		scene.Update(0.5f);
+		Test.Assert(Near(fog.Own.Density, 0.5f));
+	}
+}
+
+/// A scene's settings block on a shared profile, as the environment's can be.
+[Reflect(.All)]
+struct AnimFog
+{
+	public float Density = 0.0f;
+
+	public this() {}
+}
+
+class AnimFogSystem : SceneSystem
+{
+	public AnimFog Own = .();
+	public AnimFog Shared = .();
+	public Guid Profile = .();
+
+	public override Type SettingsType => typeof(AnimFog);
+	public override void* SettingsInstance => &Own;
+	public override StringView SettingsId => "animfog";
+	public override void* EffectiveSettingsInstance => Profile.IsNil ? &Own : &Shared;
+	public override Guid SettingsProfile => Profile;
+	public override void UseSettingsProfile(Guid profile) => Profile = profile;
+	public override void CopySettingsProfileIntoScene()
+	{
+		Own = Shared;
+		Profile = .();
+	}
 }
