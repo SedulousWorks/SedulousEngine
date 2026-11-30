@@ -268,6 +268,14 @@ class MeshRenderer : Renderer
 	/// The CURRENT view's, borrowed from its slot.
 	private BindGroupHandle mViewBindGroup = .Invalid;
 
+	/// The frame's writes for the GPU as profiler counters, registered on first use.
+	private bool mFrameBytesCounters = false;
+	private uint32 mOffsetsBytesCounter = 0;
+	private uint32 mInstanceBytesCounter = 0;
+	private uint32 mViewBytesCounter = 0;
+	private uint32 mLightBytesCounter = 0;
+	private uint32 mBoneBytesCounter = 0;
+
 	private BindGroupHandle mShadowViewBindGroup = .Invalid;
 	private uint32 mShadowViewBindGroupGeneration = 0;
 	private uint32 mShadowViewBindGroupBoneGeneration = 0;
@@ -653,8 +661,37 @@ class MeshRenderer : Renderer
 		mReady = true;
 	}
 
+	/// What this frame wrote for the GPU, per kind, as profiler counters (a measurement reads
+	/// them): the rings are mapped memory the device's own counters never see.
+	private void PublishFrameBytes()
+	{
+		if (!HasGlobalProfiler())
+			return;
+		let profiler = GlobalProfiler();
+		if (!profiler.Armed)
+			return;
+		if (!mFrameBytesCounters)
+		{
+			mOffsetsBytesCounter = profiler.RegisterCounter("mesh.offsets bytes", .Bytes);
+			mInstanceBytesCounter = profiler.RegisterCounter("mesh.instances bytes", .Bytes);
+			mViewBytesCounter = profiler.RegisterCounter("mesh.views bytes", .Bytes);
+			mLightBytesCounter = profiler.RegisterCounter("mesh.lights bytes", .Bytes);
+			mBoneBytesCounter = profiler.RegisterCounter("mesh.bones bytes", .Bytes);
+			mFrameBytesCounters = true;
+		}
+		profiler.SetCounter(mOffsetsBytesCounter, RingBytes(mOffsetsRing));
+		profiler.SetCounter(mInstanceBytesCounter, RingBytes(mInstanceRing));
+		profiler.SetCounter(mViewBytesCounter, (double)mViewRing.FrameSlots * (double)cViewDataSlot
+			+ RingBytes(mShadowViewRing));
+		profiler.SetCounter(mLightBytesCounter, RingBytes(mLightRing) + RingBytes(mLocalShadowRing));
+		profiler.SetCounter(mBoneBytesCounter, RingBytes(mBoneRing));
+	}
+
+	private static double RingBytes(DynamicUniformRing ring) => (double)ring.FrameAllocatedSlots * (double)ring.SlotSize;
+
 	public override void FinishFrame()
 	{
+		PublishFrameBytes();
 		// Scoped per ring: unmapping is where the backend flushes its shadow, and on a
 		// backend that emulates mapping that is the most expensive thing in the frame.
 		// Split so the report names WHICH ring rather than just the total.
