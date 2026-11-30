@@ -163,4 +163,24 @@ class InstancedSkinningTests
 		Test.Assert(skinning.Targets.Count == 1);
 		Test.Assert(skinning.Targets[0].Id == partId);
 	}
+
+	/// The clips reflect as a list of clip references, as an instanced mesh's materials do, so the
+	/// inspector's list editor, the MCP tools and the reference walks read them by element.
+	[Test]
+	public static void ItsClipsReflectAsAListOfClipReferences()
+	{
+		let type = typeof(InstancedSkinningComponent);
+		Test.Assert(type.GetField("Clips") case .Ok(let field));
+		var skinning = InstancedSkinningComponent();
+		skinning.Clips = scope .();
+		skinning.Clips.Add(.(Guid()));
+		skinning.Clips.Add(.(Guid(0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x22)));
+		let list = *(Object*)((uint8*)&skinning + field.MemberOffset) as IReflectedList;
+		Test.Assert(list != null);
+		Test.Assert(ReferenceShape.IsBound(list.ElementType));
+		Test.Assert(ReferenceShape.Target(list.ElementType) == typeof(AnimationClip));
+		Test.Assert(list.Count == 2);
+		Test.Assert(ReferenceShape.Id(list.ElementType, list.ElementAddress(1)) case .Ok(let id));
+		Test.Assert(id == Guid(0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x22));
+	}
 }
