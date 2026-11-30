@@ -300,8 +300,19 @@ class AudioEngineSceneTests
 		parameters.Loop = true;
 		let voice = engine.Play(clip, parameters);
 		Test.Assert(voice.IsValid);
-		// The stream slots sit after the in memory pool.
-		Test.Assert(voice.Slot == 2);
+		// The stream pool is its own: both in memory voices still play beside the stream.
+		var tone = AudioPlayParams();
+		tone.Loop = true;
+		let toneA = MakeToneClip(1.0f);
+		let toneB = MakeToneClip(1.0f, 4000, 1);
+		defer { delete toneA; delete toneB; }
+		let mainA = engine.Play(toneA, tone);
+		let mainB = engine.Play(toneB, tone);
+		Test.Assert(mainA.IsValid);
+		Test.Assert(mainB.IsValid);
+		Test.Assert(engine.IsPlaying(voice));
+		engine.Stop(mainA);
+		engine.Stop(mainB);
 		Test.Assert(engine.IsPlaying(voice));
 		engine.Update(0.1f);
 		Test.Assert(engine.IsPlaying(voice));

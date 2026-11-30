@@ -984,6 +984,9 @@ static class EngineSurfaceScriptTests
 				music = Audio.MusicVoice();
 				Audio.SetVoicePitch(music, 1.5f, 0.5f);
 				Audio.SetVoiceVolume(music, 0.25f);
+				// A voice's slot reads as Index, as on every other handle.
+				if (music.Index == 0xFFFFFFFF)
+					return false;
 				return Audio.IsVoicePlaying(music);
 			}
 			void finish()

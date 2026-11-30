@@ -140,7 +140,8 @@ class AudioEngine
 	private class VoiceSlot
 	{
 		public mab_sound* Sound = null;
-		public uint32 Generation = 1;
+		/// While it plays; invalid when free.
+		public VoiceHandle Handle = .();
 		public VoiceState State = .Free;
 		public uint8 Priority = 0;
 		/// When it was played (mPlaySerial): the oldest of a tie is taken.
@@ -274,6 +275,8 @@ class AudioEngine
 		.(new .(), new .(), new .(), new .()) ~ { for (var list in _) delete list; };
 
 	private List<VoiceSlot> mVoices = new .() ~ DeleteContainerAndItems!(_);
+	/// A playing voice's handle, to its index in mVoices.
+	private HandlePool<VoiceTag, uint32> mHandles = new .() ~ delete _;
 	private uint32 mVoiceCount = 0;
 	private uint32 mStreamVoiceCount = 0;
 	/// Counts voices played (VoiceSlot.Started).
@@ -608,7 +611,6 @@ class AudioEngine
 		slot.Sound = mab_sound_create_from_file(mEngine, mNameScratch, flags, group);
 		if (slot.Sound == null)
 		{
-			slot.Generation++;
 			Console.Error.WriteLine("Audio: a voice failed to start for a clip");
 			return .();
 		}
@@ -642,7 +644,9 @@ class AudioEngine
 		if (!parameters.StartPaused)
 			mab_sound_start(slot.Sound);
 
-		let handle = VoiceHandle((uint32)slotIndex, slot.Generation);
+		let made = mHandles.Allocate((uint32)slotIndex);
+		slot.Handle = .(made.Index, made.Generation);
+		let handle = slot.Handle;
 		if (parameters.AllowDedupe)
 			mRecentPlays[clipKey] = .() { Time = mTimeSeconds, Handle = handle };
 		return handle;
@@ -804,7 +808,7 @@ class AudioEngine
 		for (int i < mVoices.Count)
 		{
 			if (mVoices[i].State != .Free)
-				Stop(.((uint32)i, mVoices[i].Generation));
+				Stop(mVoices[i].Handle);
 		}
 	}
 
@@ -963,7 +967,7 @@ class AudioEngine
 		for (int i < mVoices.Count)
 		{
 			if (mVoices[i].State != .Free)
-				outVoices.Add(.((uint32)i, mVoices[i].Generation));
+				outVoices.Add(mVoices[i].Handle);
 		}
 	}
 
@@ -989,15 +993,15 @@ class AudioEngine
 
 	// ==================== the pool ====================
 
+	/// Through the pool, which is what tells a playing voice from one stopped or stolen since, or
+	/// another engine's.
 	private VoiceSlot Resolve(VoiceHandle handle)
 	{
-		if (!handle.IsValid || (handle.Slot >= (uint32)mVoices.Count))
+		let index = mHandles.Get(Handle<VoiceTag>(handle.Index, handle.Generation));
+		if (index == null)
 			return null;
-
-		let slot = mVoices[(int)handle.Slot];
-		if ((slot.State == .Free) || (slot.Generation != handle.Generation))
-			return null;
-		return slot;
+		let slot = mVoices[(int)*index];
+		return (slot.State != .Free) ? slot : null;
 	}
 
 	/// The squared distance to the listener, which is all an ordering needs.
@@ -1154,7 +1158,7 @@ class AudioEngine
 		ClearSlot(slot);
 	}
 
-	/// Frees the slot and BUMPS ITS GENERATION, which is what makes every handle to what was
+	/// Frees the slot and its handle, which is what makes every copy of the handle to what was
 	/// there answer no from now on.
 	private void ClearSlot(VoiceSlot slot)
 	{
@@ -1166,7 +1170,8 @@ class AudioEngine
 		slot.SceneGroup = 0;
 		slot.RunGroup = 0;
 		slot.CustomBusName.Clear();
-		slot.Generation++;
+		mHandles.Free(Handle<VoiceTag>(slot.Handle.Index, slot.Handle.Generation));
+		slot.Handle = .();
 	}
 
 	private uint64 FadeMilliseconds =>
@@ -2519,7 +2524,7 @@ class AudioEngine
 		for (int i = 0; i < mVoices.Count; i++)
 		{
 			if ((mVoices[i].State != .Free) && (mVoices[i].SceneGroup == sceneGroup))
-				Stop(VoiceHandle((uint32)i, mVoices[i].Generation));
+				Stop(mVoices[i].Handle);
 		}
 	}
 

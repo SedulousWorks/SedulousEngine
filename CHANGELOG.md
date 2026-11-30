@@ -170,6 +170,7 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Scripts: a `VoiceHandle`'s `Slot` is now `Index`, as on every other handle; `IsValid` is unchanged.
 - Rendering (native code): every GPU object a device makes is named by a handle: buffers,
   textures, texture views and samplers (`BufferHandle`, `TextureHandle`, `TextureViewHandle`,
   `SamplerHandle`), shader modules, bind group layouts and bind groups, pipeline layouts, caches

@@ -42,6 +42,25 @@ class AudioEngineTests
 		engine.Update(0.1f);
 	}
 
+	/// One engine's voice names nothing in another, though both sit in the same slot.
+	[Test]
+	public static void AVoiceOfOneEngineIsNotAnothers()
+	{
+		let engine = scope AudioEngine(HeadlessSettings!());
+		let other = scope AudioEngine(HeadlessSettings!());
+		let clip = MakeToneClip(1.0f);
+		defer delete clip;
+
+		let mine = engine.Play(clip);
+		let theirs = other.Play(clip);
+		Test.Assert(mine.IsValid && theirs.IsValid);
+		Test.Assert(mine.Index == theirs.Index, "the same slot in each engine");
+		Test.Assert(!other.IsValidHandle(mine));
+		Test.Assert(!engine.IsValidHandle(theirs));
+		other.Stop(mine); // not its voice: its own plays on
+		Test.Assert(other.IsPlaying(theirs));
+	}
+
 	/// A one shot runs out and reaps, and the NEXT play lands in the same slot with a new
 	/// generation: the old handle stays dead, which is the whole point of the generation.
 	[Test]
@@ -63,8 +82,9 @@ class AudioEngineTests
 
 		let second = engine.Play(clip);
 		Test.Assert(second.IsValid);
-		Test.Assert(second.Slot == first.Slot);
-		Test.Assert(second.Generation != first.Generation);
+		// The freed slot comes back under a new handle: the old one stays dead.
+		Test.Assert(second.Index == first.Index);
+		Test.Assert(second != first);
 		Test.Assert(!engine.IsValidHandle(first));
 		Test.Assert(engine.IsPlaying(second));
 	}
