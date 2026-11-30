@@ -491,4 +491,18 @@ class GraphicsHostTests
 		Test.Assert((window.Swap as NullSwapChain).PresentMode == .Mailbox);
 	}
 
+
+	[Test]
+	public static void APresentModeIsFoundByItsNameAndNamedBack()
+	{
+		Test.Assert(PresentModes.Find("vsync", let vsync) && (vsync == .Fifo));
+		Test.Assert(PresentModes.Find("mailbox", let mailbox) && (mailbox == .Mailbox));
+		Test.Assert(PresentModes.Find("immediate", let immediate) && (immediate == .Immediate));
+		Test.Assert(!PresentModes.Find("uncapped", ?));
+		Test.Assert(!PresentModes.Find("VSync", ?), "names are kept as written");
+		for (let entry in PresentModes.Named)
+			Test.Assert(PresentModes.Name(entry.Mode) == entry.Name);
+		Test.Assert(PresentModes.Name(.FifoRelaxed) == "vsync", "not offered by name");
+	}
+
 }

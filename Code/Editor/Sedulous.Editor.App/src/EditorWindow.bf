@@ -38,19 +38,6 @@ struct EditorAccent
 	}
 }
 
-/// A present mode Preferences offers, by the name the settings file keeps.
-struct EditorPresentMode
-{
-	public StringView Name;
-	public Sedulous.RHI.PresentMode Mode;
-
-	public this(StringView name, Sedulous.RHI.PresentMode mode)
-	{
-		Name = name;
-		Mode = mode;
-	}
-}
-
 /// The user's appearance inputs (Preferences): the scheme, the accent, the density, less motion,
 /// the UI scale and how the windows present. The defaults are the editor's. A class: it owns its text;
 /// Set copies another.
@@ -73,24 +60,6 @@ class EditorLook
 	public bool ReduceMotion = false;
 	public float UiScale = 1.0f;
 	public Sedulous.RHI.PresentMode PresentMode = .Fifo; // vsync
-
-	/// The present modes Preferences offers, by the name the settings file keeps, in their order:
-	/// vsync first, the default.
-	public static readonly EditorPresentMode[3] PresentModes = .(
-		.("vsync", .Fifo),
-		.("mailbox", .Mailbox),
-		.("immediate", .Immediate));
-
-	/// The name the settings file keeps for `mode`; vsync's for a mode Preferences does not offer.
-	public static StringView PresentModeName(Sedulous.RHI.PresentMode mode)
-	{
-		for (let entry in PresentModes)
-		{
-			if (entry.Mode == mode)
-				return entry.Name;
-		}
-		return PresentModes[0].Name;
-	}
 
 	public void Set(EditorLook other)
 	{
@@ -121,11 +90,8 @@ class EditorLook
 		}
 		ReduceMotion = ui.ReduceMotion;
 		UiScale = Math.Clamp(ui.UiScale, EditorUiSettings.MinUiScale, EditorUiSettings.MaxUiScale);
-		for (let entry in PresentModes)
-		{
-			if (entry.Name == (StringView)ui.PresentMode)
-				PresentMode = entry.Mode;
-		}
+		if (PresentModes.Find(ui.PresentMode, let named))
+			PresentMode = named;
 	}
 
 	/// The look into the user's settings, the section's other fields kept.
@@ -136,7 +102,7 @@ class EditorLook
 		ui.Density.Set(Density);
 		ui.ReduceMotion = ReduceMotion;
 		ui.UiScale = UiScale;
-		ui.PresentMode.Set(PresentModeName(PresentMode));
+		ui.PresentMode.Set(PresentModes.Name(PresentMode));
 	}
 
 	/// Whether `text` is a colour as #rrggbb.
@@ -353,7 +319,7 @@ class EditorWindow
 		let refused = PresentWindowsIn(windows, mLook.PresentMode);
 		if (refused > 0)
 			GlobalLog(.Warning, "Editor: {} window(s) cannot present as '{}' on this device; they keep the mode they had",
-				refused, EditorLook.PresentModeName(mLook.PresentMode));
+				refused, PresentModes.Name(mLook.PresentMode));
 	}
 
 	/// The look in effect. The window's.

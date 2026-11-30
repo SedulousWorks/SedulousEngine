@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Graphics; // the present modes by name
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Settings;
@@ -232,7 +233,7 @@ class EditorPreferencesDialog
 		}
 		if (let motion = Find<Sedulous.GUI.CheckBox>("pref-motion"))
 			motion.SetOnToggled(new (on) => { mLook.ReduceMotion = on; Changed(); });
-		for (let entry in EditorLook.PresentModes)
+		for (let entry in PresentModes.Named)
 		{
 			let mode = entry.Mode;
 			if (let segment = Find<Sedulous.GUI.Button>(scope $"pref-present-{entry.Name}"))
@@ -644,7 +645,7 @@ class EditorPreferencesDialog
 		}
 		if (let motion = Find<Sedulous.GUI.CheckBox>("pref-motion"))
 			motion.Checked = mLook.ReduceMotion;
-		for (let entry in EditorLook.PresentModes)
+		for (let entry in PresentModes.Named)
 		{
 			if (let segment = Find<Sedulous.GUI.Button>(scope $"pref-present-{entry.Name}"))
 				segment.Checked = mLook.PresentMode == entry.Mode;
