@@ -16,7 +16,7 @@ class RGResourceTests
 		Test.Assert(!resource.FirstWriter.IsValid);
 		Test.Assert(!resource.LastReader.IsValid);
 		Test.Assert((resource.FirstUsePass == -1) && (resource.LastUsePass == -1));
-		Test.Assert(resource.Generation == 1, "a fresh resource starts at one");
+		Test.Assert(!resource.Handle.IsValid, "no graph's until one adds it");
 	}
 
 	[Test]

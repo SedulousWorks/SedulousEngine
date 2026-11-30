@@ -20,7 +20,8 @@ class RGTypeTests
 	public static void AnInvalidHandleSaysSo()
 	{
 		Test.Assert(!RGHandle.Invalid.IsValid);
-		Test.Assert(RGHandle(0, 0).IsValid, "index zero is a real resource");
+		Test.Assert(RGHandle(0, 1).IsValid, "index zero is a real resource");
+		Test.Assert(!RGHandle(0, 0).IsValid, "a zeroed handle names nothing");
 		Test.Assert(!PassHandle.Invalid.IsValid);
 		Test.Assert(PassHandle(0).IsValid);
 	}

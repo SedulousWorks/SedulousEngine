@@ -21,9 +21,8 @@ class RenderGraph
 	private RenderGraphConfig mConfig;
 
 	private List<RenderGraphResource> mResources = new .() ~ delete _;
-	private List<int32> mFreeResourceSlots = new .() ~ delete _;
-	/// By slot: how many resources it has held (kept as slots are reused).
-	private List<uint32> mSlotGenerations = new .() ~ delete _;
+	/// Names the resources; a handle's slot is its resource's place in mResources.
+	private HandlePool<RGResourceTag, RenderGraphResource> mHandles = new .() ~ delete _;
 	private List<RenderGraphPass> mPasses = new .() ~ delete _;
 	private List<int32> mExecutionOrder = new .() ~ delete _;
 	/// Per resource: the execution position it takes its final state after, or -1.
@@ -449,7 +448,7 @@ class RenderGraph
 		{
 			let resource = mResources[i];
 			if ((resource != null) && (resource.Name == name))
-				return .((uint32)i, resource.Generation);
+				return resource.Handle;
 		}
 		return .Invalid;
 	}
@@ -518,18 +517,14 @@ class RenderGraph
 		deletions.Clear();
 	}
 
-	/// Bounds AND generation, which is what tells a live handle from one whose slot has since
-	/// been reused.
+	/// Through the pool, which is what tells a live handle from one whose slot has since been
+	/// reused, or another graph's.
 	private Result<RenderGraphResource> ResolveChecked(RGHandle handle)
 	{
-		if (!handle.IsValid || (handle.Index >= (uint32)mResources.Count))
+		let resource = mHandles.Get(handle);
+		if (resource == null)
 			return .Err;
-
-		let resource = mResources[(int)handle.Index];
-		if ((resource == null) || (resource.Generation != handle.Generation))
-			return .Err;
-
-		return .Ok(resource);
+		return .Ok(*resource);
 	}
 
 	/// Bounds only, for the mutators: a caller changing a resource it just declared should not
@@ -546,25 +541,22 @@ class RenderGraph
 		return .Ok(resource);
 	}
 
-	/// A slot's generation moves each time it takes a resource, so a handle to what held it before
-	/// (a pass's handle kept from an earlier frame) no longer resolves to its successor. Every
-	/// resource was generation 1, so such a handle reached whatever took the slot.
+	/// The pool names the resource; its slot is the resource's place in mResources, so the compile
+	/// walks a dense list and a handle kept past a recycle resolves to nothing.
 	private RGHandle AddResource(RenderGraphResource resource)
 	{
-		int index;
-		if (!mFreeResourceSlots.IsEmpty)
+		let handle = mHandles.Allocate(resource);
+		if (!handle.IsValid)
 		{
-			index = mFreeResourceSlots.PopBack();
-			mResources[index] = resource;
+			// Every slot taken: the declaration fails as a missing resource does.
+			delete resource;
+			return .Invalid;
 		}
-		else
-		{
-			index = mResources.Count;
-			mResources.Add(resource);
-			mSlotGenerations.Add(0);
-		}
-		resource.Generation = ++mSlotGenerations[index];
-		return .((uint32)index, resource.Generation);
+		while (mResources.Count <= (int)handle.Index)
+			mResources.Add(null);
+		mResources[(int)handle.Index] = resource;
+		resource.Handle = handle;
+		return handle;
 	}
 
 	private PassHandle AddPassOfType(StringView name, RGPassType type,
@@ -596,7 +588,7 @@ class RenderGraph
 
 			if (resource.Lifetime != .Persistent)
 			{
-				mFreeResourceSlots.Add((int32)i);
+				mHandles.Free(resource.Handle);
 				delete resource;
 				mResources[i] = null;
 				continue;

@@ -59,7 +59,7 @@ class RGBarrierTests
 	}
 
 	private static RGResourceAccess Access(uint32 index, RGAccessType type,
-		RGSubresourceRange subresource = .()) => .(RGHandle(index, 0), type, subresource);
+		RGSubresourceRange subresource = .()) => .(RGHandle(index, 1), type, subresource);
 
 	/// A pass carrying one access. THE CALLER OWNS it.
 	private static RenderGraphPass PassWith(StringView name, RGResourceAccess access)

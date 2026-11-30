@@ -2206,7 +2206,7 @@ class RenderFrame
 		if (resource.TextureDesc.SampleCount > 1)
 			return;
 
-		let handle = RGHandle((uint32)foundIndex, resource.Generation);
+		let handle = resource.Handle;
 		mDebugBlit.DeclareDebugBlit(mGraph, handle, colorHandle, view.TargetFormat,
 			view.ViewportX, view.ViewportY, view.ViewportWidth, view.ViewportHeight, mFrameIndex,
 			viewIndex, (float)resource.TextureDesc.Width, (float)resource.TextureDesc.Height,

@@ -16,7 +16,8 @@ class RenderGraphResource
 	public String Name = new .() ~ delete _;
 	public RGResourceType ResourceType;
 	public RGResourceLifetime Lifetime;
-	public uint32 Generation = 1;
+	/// The graph's handle to it, set when the graph adds it.
+	public RGHandle Handle = .Invalid;
 
 	// ---- reference tracking, worked out during compile ----
 	public int32 RefCount = 0;

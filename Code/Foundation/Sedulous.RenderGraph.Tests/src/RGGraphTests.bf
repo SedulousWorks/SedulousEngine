@@ -237,4 +237,29 @@ class RGGraphTests
 		graph.SwapPingPong(handle);
 		Test.Assert(graph.GetTexture(handle) == first, "two slots, so it comes back around");
 	}
+
+	/// A handle reaches nothing once the graph recycles its resource, nor in another graph, though
+	/// both name the same slot.
+	[Test]
+	public static void AHandleReachesNothingOnceRecycledNorInAnotherGraph()
+	{
+		let graph = scope RenderGraph(null);
+		let other = scope RenderGraph(null);
+		let bufferA = BufferHandle(3, 1);
+		let bufferB = BufferHandle(5, 1);
+		graph.BeginFrame(0);
+		other.BeginFrame(0);
+		let mine = graph.ImportBuffer("Mine", bufferA);
+		let theirs = other.ImportBuffer("Theirs", bufferB);
+		Test.Assert(mine.Index == theirs.Index, "the same slot in each graph");
+		Test.Assert(graph.GetBuffer(mine) == bufferA);
+		Test.Assert(!graph.GetBuffer(theirs).IsValid, "another graph's handle: its pool differs");
+
+		graph.Reset();
+		graph.BeginFrame(1);
+		let next = graph.ImportBuffer("Next", bufferB);
+		Test.Assert(next.Index == mine.Index);
+		Test.Assert(!graph.GetBuffer(mine).IsValid, "kept past the recycle: names nothing");
+		Test.Assert(graph.GetBuffer(next) == bufferB);
+	}
 }
