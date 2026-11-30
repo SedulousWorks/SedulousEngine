@@ -500,6 +500,7 @@ static class ExportDriver
 			dist.WindowHeight = preset.WindowHeight;
 			dist.WindowMode = preset.WindowMode;
 			dist.WindowResizable = preset.WindowResizable;
+			dist.PresentMode = preset.PresentMode;
 		}
 		if (preset.OverridesOrientation)
 			dist.Orientation = preset.Orientation;

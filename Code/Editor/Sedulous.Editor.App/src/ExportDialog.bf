@@ -739,6 +739,7 @@ class ExportDialog
 		SizeRow("windowHeight", preset.WindowHeight, "Window height", 1.0);
 		EnumRow("windowMode", typeof(WindowMode), (int64)preset.WindowMode, "Window mode", cDisplay);
 		Row("windowResizable", .Bool, Sedulous.GUI.Variant(preset.WindowResizable), "Resizable", cDisplay);
+		EnumRow("presentMode", typeof(WindowPresentMode), (int64)preset.PresentMode, "Present mode", cDisplay);
 		Row("overridesOrientation", .Bool, Sedulous.GUI.Variant(preset.OverridesOrientation), "Own orientation", cDisplay,
 			"This platform is held its own way.");
 		EnumRow("orientation", typeof(ScreenOrientation), (int64)preset.Orientation, "Orientation", cDisplay);
@@ -821,6 +822,7 @@ class ExportDialog
 		Show("windowHeight", preset.OverridesWindow);
 		Show("windowMode", preset.OverridesWindow);
 		Show("windowResizable", preset.OverridesWindow);
+		Show("presentMode", preset.OverridesWindow);
 		Show("orientation", preset.OverridesOrientation);
 		// A field of one platform's (the Android app's) shows for a preset of that platform.
 		let fields = scope List<System.Reflection.FieldInfo>();
@@ -912,6 +914,7 @@ class ExportDialog
 		preset.WindowHeight = NumberAt("windowHeight");
 		preset.WindowMode = (WindowMode)ChoiceAt("windowMode");
 		preset.WindowResizable = FlagAt("windowResizable");
+		preset.PresentMode = (WindowPresentMode)ChoiceAt("presentMode");
 		preset.OverridesOrientation = FlagAt("overridesOrientation");
 		preset.Orientation = (ScreenOrientation)ChoiceAt("orientation");
 		TextAt("androidApplicationId", preset.AndroidApplicationId);

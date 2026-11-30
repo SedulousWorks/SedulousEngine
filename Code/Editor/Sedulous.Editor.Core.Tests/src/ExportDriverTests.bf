@@ -814,6 +814,7 @@ static class ExportDriverTests
 		preset.RenderHeight = 800;
 		preset.RenderFit = .Crop;
 		preset.WindowMode = .Fullscreen; // not overridden, so not applied
+		preset.PresentMode = .Immediate;
 		Test.Assert(ExportDriver.ApplyPresetOverrides(dir, preset) case .Ok);
 
 		let dist = scope ProjectSettings();
@@ -821,6 +822,7 @@ static class ExportDriverTests
 		Test.Assert((dist.RenderWidth == 1280) && (dist.RenderHeight == 800) && (dist.RenderFit == .Crop), "the preset's render resolution");
 		Test.Assert((dist.WindowWidth == 1600) && (dist.WindowHeight == 900) && (dist.WindowMode == .Windowed), "the project's window");
 		Test.Assert(dist.Orientation == .Any, "not overridden: the project's");
+		Test.Assert(dist.PresentMode == .Vsync, "the project's present mode, with its window");
 
 		// And the orientation: a phone-facing preset holds the game landscape.
 		preset.OverridesRender = false;
@@ -831,6 +833,15 @@ static class ExportDriverTests
 		Test.Assert(ProjectManifest.Load(scope NativeFileSystem(dir), turned, ProjectLayout.DistManifestFile) case .Ok);
 		Test.Assert(turned.Orientation == .Landscape, "the preset's orientation");
 		Test.Assert(turned.RenderHeight == 800, "the render size applied before stays");
+
+		// A handheld's own window, uncapped: its present mode with it.
+		preset.OverridesOrientation = false;
+		preset.OverridesWindow = true;
+		preset.WindowMode = .Windowed;
+		Test.Assert(ExportDriver.ApplyPresetOverrides(dir, preset) case .Ok);
+		let handheld = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(scope NativeFileSystem(dir), handheld, ProjectLayout.DistManifestFile) case .Ok);
+		Test.Assert(handheld.PresentMode == .Immediate, "the preset's present mode");
 	}
 
 	/// A preset's quality level becomes the dist's default, the level its player starts at; it

@@ -167,6 +167,8 @@ class ExportPreset
 	public WindowMode WindowMode = .Windowed;
 	[Appended, Setting("Window resizable")]
 	public bool WindowResizable = true;
+	[Appended, Setting("Present mode")]
+	public WindowPresentMode PresentMode = .Vsync;
 
 	/// This platform is held its own way (a phone-facing Web preset says Landscape, so a game
 	/// that takes any shape on a desktop is presented turned on a phone held upright).
@@ -268,6 +270,7 @@ class ExportPreset
 		other.WindowHeight = WindowHeight;
 		other.WindowMode = WindowMode;
 		other.WindowResizable = WindowResizable;
+		other.PresentMode = PresentMode;
 		other.OverridesOrientation = OverridesOrientation;
 		other.Orientation = Orientation;
 		other.IncludeShaderSource = IncludeShaderSource;

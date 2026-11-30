@@ -190,12 +190,14 @@ class ProjectManifestTests
 		from.WindowMode = .Fullscreen;
 		from.WindowResizable = false;
 		from.Orientation = .Landscape;
+		from.PresentMode = .Immediate;
 
 		let to = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Copy(from, to) case .Ok);
 		Test.Assert((to.GuiLoadingDocumentId == from.GuiLoadingDocumentId) && (to.MsaaSamplesBeforeLevels == 0));
 		Test.Assert((to.UiFontIds.Count == 1) && (to.RenderFit == .Crop) && (to.WindowMode == .Fullscreen) && !to.WindowResizable);
 		Test.Assert(to.Orientation == .Landscape);
+		Test.Assert(to.PresentMode == .Immediate);
 
 		// Field by field, whatever fields there are: both saved, the documents the same.
 		let fs = scope NativeFileSystem(kScratch);
@@ -432,6 +434,41 @@ class ProjectManifestTests
 			let read = scope ProjectSettings();
 			Test.Assert(ProjectManifest.Load(fs, read) case .Ok, "an older manifest loads");
 			Test.Assert((read.Name == "Turned") && (read.Orientation == .Any));
+		}
+	}
+
+	/// A manifest saved before the present mode reads vsync, and one that says otherwise keeps it.
+	[Test]
+	public static void AnOlderManifestReadsVsync()
+	{
+		FreshScratch();
+		let fs = scope NativeFileSystem(kScratch);
+		let written = scope ProjectSettings();
+		Test.Assert(written.PresentMode == .Vsync, "the default");
+		written.Name.Set("Uncapped");
+		written.PresentMode = .Mailbox;
+		Test.Assert(ProjectManifest.Save(fs, written) case .Ok);
+		{
+			let read = scope ProjectSettings();
+			Test.Assert(ProjectManifest.Load(fs, read) case .Ok);
+			Test.Assert(read.PresentMode == .Mailbox);
+		}
+
+		// The same manifest without its present mode element.
+		let path = scope $"{kScratch}/{ProjectLayout.ManifestFile}";
+		let text = scope String();
+		Test.Assert(File.ReadAllText(path, text) case .Ok);
+		let start = text.IndexOf("name=\"presentMode\"");
+		Test.Assert(start >= 0, text);
+		let open = text.LastIndexOf('<', start);
+		let end = text.IndexOf('>', text.IndexOf("</", start)) + 1;
+		text.Remove(open, end - open);
+		Test.Assert(!text.Contains("presentMode"), text);
+		Test.Assert(File.WriteAllText(path, text) case .Ok);
+		{
+			let read = scope ProjectSettings();
+			Test.Assert(ProjectManifest.Load(fs, read) case .Ok, "an older manifest loads");
+			Test.Assert((read.Name == "Uncapped") && (read.PresentMode == .Vsync));
 		}
 	}
 

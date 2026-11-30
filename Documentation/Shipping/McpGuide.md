@@ -239,7 +239,8 @@ order over its built-in theme, each over those before it (its fonts are the UI's
 instead of the engine's own (its load progress the GUI's data value `bootProgress`, 0 to 1); the
 display: `renderWidth`/`renderHeight`, the resolution the game draws at, 0 for its output's
 size, `renderFit`, and the player's
-`windowWidth`, `windowHeight`, `windowMode` and `windowResizable`; `orientation` (`Any`,
+`windowWidth`, `windowHeight`, `windowMode`, `windowResizable` and `presentMode` (`Vsync`, the
+default, `Mailbox` or `Immediate`: whether it waits for the display); `orientation` (`Any`,
 `Landscape` or `Portrait`: the shape the game is made for, presented turned a quarter on a
 window of the other shape, a landscape game on a phone held upright); and
 the quality: `qualityLevelIds`, the game's `Render Quality` levels in the order an options menu
@@ -636,7 +637,7 @@ A project with its own native packages does not export to Android yet.
 name that is no preset field is refused with the list). A preset for another device names
 that device's template by `templateId`, and can override the project's render resolution and
 window for it (`overridesRender` with `renderWidth`, `renderHeight` and `renderFit`;
-`overridesWindow` with `windowWidth`, `windowHeight`, `windowMode` and `windowResizable`;
+`overridesWindow` with `windowWidth`, `windowHeight`, `windowMode`, `windowResizable` and `presentMode`;
 `overridesOrientation` with `orientation`, a phone-facing Web preset's `Landscape` say; a
 choice by its value's name, `Fullscreen`). A template the machine lacks is kept, since presets travel with the
 project and templates do not; the preset's `template` comes back null until one is installed.

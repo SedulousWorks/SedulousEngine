@@ -97,6 +97,9 @@ class ProjectSettings
 	public WindowMode WindowMode = .Windowed;
 	[Appended, Setting("Window resizable", "Display")]
 	public bool WindowResizable = true;
+	/// How the window presents. [Appended], so a manifest saved before it reads vsync.
+	[Appended, Setting("Present mode", "Display")]
+	public WindowPresentMode PresentMode = .Vsync;
 	/// The shape the game is made for: Any takes the window's; Landscape or Portrait is
 	/// presented turned on a window of the other shape (a landscape game on a phone held
 	/// upright). An export preset overrides it per platform.
