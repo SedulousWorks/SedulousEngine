@@ -12,8 +12,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - Sequences and property animation clips can key a scene's settings (the environment's ambient,
   image light and sky, the post-process): a property track's target now has a source, `component`
   (an entity's component or its transform, as before) or `settings` (a scene system's settings, by
-  its id, played on no part). A track writes the scene's own settings, never a shared profile, and
-  a restoring finish gives the profile back. Clips and sequences saved before read as they were.
+  its id, played on no part). The sequence and clip panels offer them as `Scene:` tracks, and a
+  plugin can add targets of its own. A track writes the scene's own settings, never a shared
+  profile, and a restoring finish gives the profile back. Clip and sequence assets are saved at
+  data version 1; ones saved before still read, and are written as version 1.
 - The player and the samples take `--measure <frames>`: after a warm-up they average that many
   frames from the profiler (every CPU scope and GPU pass), print them (and write them with
   `--measure-out <file>`), and exit, for numbers that compare across builds.

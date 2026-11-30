@@ -294,6 +294,15 @@ Left over from the RHI handles work: the Validation layer's encoders refuse an i
 which every backend's own lookup reports. Bind groups and buffers bound through the encoders: the
 same check, to see.
 
+### Keying a baked environment field re-bakes the image light every frame
+Left over from the property targets work: a sequence or clip that keys a field the image light is
+baked from (`IBLSystem.PrecomputeEqual`: the sky's mode, intensity and rotation, the procedural
+sky's colours, `SunIntensity`, `Turbidity`) re-bakes the whole prefilter chain every frame the
+track moves it, so a sequence that dims the sky over a few seconds pays a bake a frame. The sun's
+direction already re-bakes only past an angle (`cSunRebakeCos`); the same throttle for the sky's
+fields, or keying them as live multipliers where they can be, would let them animate. Key the
+live fields (the ambient, the image light's intensities) meanwhile.
+
 ## Documentation and content
 
 - Port Raptor's documentation (`Documentation/Systems`, `Guides`, `GETTING-STARTED.md`) doc by
