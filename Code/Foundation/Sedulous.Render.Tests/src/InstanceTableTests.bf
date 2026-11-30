@@ -1,0 +1,281 @@
+using System;
+using Sedulous.Core;
+using Sedulous.RHI;
+using Sedulous.RHI.Null;
+using Sedulous.Render;
+
+namespace Sedulous.Render.Tests;
+
+/// The instance table: each mesh's record written once per frame at most, and only when it
+/// changed; slots found by scene and entity, freed when the entity is no longer drawn; the copy
+/// into the table recorded between two transitions.
+class InstanceTableTests
+{
+	private const uint64 cSceneA = 11;
+	private const uint64 cSceneB = 12;
+	private static readonly Color cWhite = .(1, 1, 1, 1);
+
+	private static uint64 Entity(uint32 index, uint32 generation) => ((uint64)generation << 32) | index;
+
+	private static Float4x4 At(float x) => Float4x4.Translation(.(x, 0, 0));
+
+	private static bool Same(Float4x4 a, Float4x4 b)
+	{
+		var a, b;
+		return Internal.MemCmp(&a, &b, sizeof(Float4x4)) == 0;
+	}
+
+	/// A Null device, the table, and one encoder each frame records into.
+	private class Bed
+	{
+		public NullDevice Device = new .() ~ delete _;
+		public InstanceTable Table;
+		private ICommandPool mPool;
+		private ICommandEncoder mEncoder;
+		private uint32 mFrame = 0;
+
+		public this()
+		{
+			Table = new .(Device, 2);
+			mPool = Device.CreateCommandPool(.Graphics).Value;
+		}
+
+		public ~this()
+		{
+			delete Table;
+			Table = null;
+			Device.DestroyCommandPool(ref mPool);
+		}
+
+		public void Begin()
+		{
+			mEncoder = mPool.CreateEncoder().Value;
+			Table.BeginFrame(mFrame % 2);
+		}
+
+		/// Ends the frame's writes and records the upload.
+		public InstanceTableFrameStats End()
+		{
+			Table.EndScenes();
+			Table.Upload(mEncoder);
+			mPool.DestroyEncoder(ref mEncoder);
+			mFrame++;
+			return Table.FrameStats;
+		}
+	}
+
+	[Test]
+	public static void ARecordAtRestUploadsNothingAndRecordsNoTransition()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		let slot = bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+		let first = bed.End();
+		Test.Assert(first.Written == 1);
+		Test.Assert(first.Copies == 1);
+		Test.Assert(first.Transitions == 2);
+		Test.Assert(Same(bed.Table.Record(slot).PrevWorld, At(1)), "a new slot: no motion on its first frame");
+
+		for (int i < 3)
+		{
+			bed.Begin();
+			Test.Assert(bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite) == slot);
+			let rest = bed.End();
+			Test.Assert(rest.Written == 0);
+			Test.Assert(rest.Copies == 0);
+			Test.Assert(rest.Transitions == 0);
+		}
+	}
+
+	[Test]
+	public static void AMovedRecordUploadsOnItsFrameAndOnceMoreAsItsPreviousCatchesUp()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		let slot = bed.Table.Write(cSceneA, Entity(3, 1), At(1), cWhite);
+		bed.End();
+
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(3, 1), At(2), cWhite);
+		Test.Assert(bed.End().Written == 1);
+		Test.Assert(Same(bed.Table.Record(slot).World, At(2)));
+		Test.Assert(Same(bed.Table.Record(slot).PrevWorld, At(1)));
+
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(3, 1), At(2), cWhite);
+		Test.Assert(bed.End().Written == 1, "its previous world catches up");
+		Test.Assert(Same(bed.Table.Record(slot).PrevWorld, At(2)));
+
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(3, 1), At(2), cWhite);
+		Test.Assert(bed.End().Written == 0, "at rest");
+	}
+
+	[Test]
+	public static void TheSlotOfAnEntityNoLongerDrawnIsFreedAndReused()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		let gone = bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+		bed.Table.Write(cSceneA, Entity(1, 1), At(2), cWhite);
+		bed.End();
+		Test.Assert(bed.Table.LiveSlots == 2);
+
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(1, 1), At(2), cWhite); // entity 0 not drawn
+		bed.End();
+		Test.Assert(bed.Table.LiveSlots == 1);
+
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(1, 1), At(2), cWhite);
+		Test.Assert(bed.Table.Write(cSceneA, Entity(5, 1), At(3), cWhite) == gone);
+		bed.End();
+	}
+
+	[Test]
+	public static void AnEntityTakingAFreedIndexGetsItsOwnSlotWithoutTheOldMotion()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(4, 1), At(1), cWhite);
+		bed.End();
+
+		// The same frame destroyed the entity and made another at its index (a new generation).
+		bed.Begin();
+		let fresh = bed.Table.Write(cSceneA, Entity(4, 2), At(9), cWhite);
+		bed.End();
+		Test.Assert(Same(bed.Table.Record(fresh).PrevWorld, At(9)), "not the old entity's matrix");
+		Test.Assert(bed.Table.LiveSlots == 1);
+	}
+
+	[Test]
+	public static void TheItemsOneEntityIsSplitIntoShareItsSlotAndFirstWrite()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(2, 1), At(1), cWhite);
+		bed.End();
+
+		bed.Begin();
+		let frame = bed.Table.Write(cSceneA, Entity(2, 1), At(2), cWhite);
+		let glass = bed.Table.Write(cSceneA, Entity(2, 1), At(2), cWhite);
+		Test.Assert(glass == frame);
+		bed.End();
+		Test.Assert(Same(bed.Table.Record(frame).PrevWorld, At(1)), "the second write kept the true previous");
+	}
+
+	[Test]
+	public static void TwoScenesWithTheSameEntityIndexStayApart()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		let a = bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+		let b = bed.Table.Write(cSceneB, Entity(0, 1), At(2), cWhite);
+		bed.End();
+		Test.Assert(a != b);
+		Test.Assert(Same(bed.Table.Record(a).World, At(1)));
+		Test.Assert(Same(bed.Table.Record(b).World, At(2)));
+	}
+
+	[Test]
+	public static void ASceneNotDrawnKeepsItsSlotsAndOneGoneLongEnoughDropsThem()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+		let hidden = bed.Table.Write(cSceneB, Entity(0, 1), At(2), cWhite);
+		bed.End();
+
+		// Scene B is a hidden editor page: frames go by without it.
+		for (int i < 3)
+		{
+			bed.Begin();
+			bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+			bed.End();
+		}
+		Test.Assert(bed.Table.LiveSlots == 2);
+		bed.Begin();
+		Test.Assert(bed.Table.Write(cSceneB, Entity(0, 1), At(2), cWhite) == hidden);
+		Test.Assert(bed.End().Written == 0, "back as it was left");
+
+		for (uint32 i <= InstanceTable.cSceneDropFrames + 1)
+		{
+			bed.Begin();
+			bed.Table.Write(cSceneA, Entity(0, 1), At(1), cWhite);
+			bed.End();
+		}
+		Test.Assert(bed.Table.LiveSlots == 1);
+	}
+
+	[Test]
+	public static void GrowthMakesTheTableAgainAndFillsItWhole()
+	{
+		let bed = scope Bed();
+		let count = InstanceTable.cInitialSlots + 10;
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(i), cWhite);
+		let grown = bed.End();
+		Test.Assert(grown.Grew);
+		Test.Assert(bed.Table.Capacity >= count);
+		Test.Assert(grown.Bytes == (uint64)count * (uint64)sizeof(MeshInstanceData));
+		let generation = bed.Table.Generation;
+
+		bed.Begin();
+		uint32 last = 0;
+		for (uint32 i < count)
+			last = bed.Table.Write(cSceneA, Entity(i, 1), At(i), cWhite);
+		let steady = bed.End();
+		Test.Assert(!steady.Grew);
+		Test.Assert(steady.Written == 0);
+		Test.Assert(bed.Table.Generation == generation);
+		Test.Assert(Same(bed.Table.Record(last).World, At(count - 1)));
+	}
+
+	[Test]
+	public static void ScatteredChangesCopyAsOneSpanAndNeighboursAsOneRun()
+	{
+		let bed = scope Bed();
+		uint32 count = 1000;
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+		bed.End();
+		bed.Begin(); // nothing moved: no writes
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+		Test.Assert(bed.End().Written == 0);
+
+		// Ten neighbours move: one run, one copy.
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(((i >= 100) && (i < 110)) ? 1 : 0), cWhite);
+		let run = bed.End();
+		Test.Assert(run.Written == 10);
+		Test.Assert(run.Copies == 1);
+
+		// Every other slot moves: more runs than cMaxCopyRuns, one span.
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(((i % 2) == 0) ? 3 : 0), cWhite);
+		let scattered = bed.End();
+		Test.Assert(scattered.Copies == 1);
+		Test.Assert(scattered.Bytes == 999 * (uint64)sizeof(MeshInstanceData), "first to last changed slot");
+	}
+
+	[Test]
+	public static void AnItemWithNoEntityHasASlotForItsFrameAlone()
+	{
+		let bed = scope Bed();
+		bed.Begin();
+		let slot = bed.Table.Write(cSceneA, 0, At(5), cWhite);
+		Test.Assert(Same(bed.Table.Record(slot).PrevWorld, At(5)));
+		bed.End();
+		Test.Assert(bed.Table.LiveSlots == 1);
+
+		bed.Begin(); // the next frame frees it before anything is written
+		Test.Assert(bed.Table.LiveSlots == 0);
+		Test.Assert(bed.Table.Write(cSceneA, 0, At(6), cWhite) == slot);
+		bed.End();
+	}
+}
