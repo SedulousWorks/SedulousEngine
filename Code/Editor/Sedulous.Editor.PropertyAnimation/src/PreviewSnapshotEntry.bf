@@ -11,4 +11,6 @@ class PreviewSnapshotEntry
 	public String Target = new .() ~ delete _;
 	public String PropertyPath = new .() ~ delete _;
 	public PropertyValue Value = .Empty;
+	/// What the target's source does around the preview's writes, told once the value is back.
+	public PropertyTargetWrites Writes ~ delete _;
 }

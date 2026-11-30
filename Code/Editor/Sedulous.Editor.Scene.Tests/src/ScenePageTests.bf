@@ -3053,4 +3053,111 @@ class ScenePageTests
 		Test.Assert(Payload(.. scope .()) != before);
 		page.OnClose();
 	}
+
+	/// The scene's ambient as the page's scene has it.
+	private static float Ambient(Sedulous.Scene.Scene scene)
+	{
+		let target = scope TrackTarget();
+		TrackTargets.Resolve(scene, PropertyTargetSources.cSettings, "environment", "AmbientIntensity", target);
+		return TrackTargets.Read(scene, target, .Invalid).Scalar;
+	}
+
+	/// A sequence keys the scene's settings on no part: offered with no part cast and labelled for
+	/// the scene, keyed first with what the scene shows, posed, saved as it is, put back on close.
+	[Test]
+	public static void ASequenceKeysTheScenesSettingsOnNoPartPosedSavedAsItIsPutBackOnClose()
+	{
+		let bed = scope Bed();
+		SequenceResources.RegisterAll();
+		SequencePipeline.RegisterAll();
+		let asset = SequenceCreators.CreateSequence(bed.Project.SourceDb.RootGroup, "Dusk");
+		Test.Assert(asset != null);
+		let page = bed.Open(bed.Level);
+		defer delete page;
+		let panel = page.SequencePanelView;
+		Test.Assert(panel != null);
+		page.SetSequencePanelShown(true);
+		page.EditSequence(asset.Id, .Empty);
+		let before = Ambient(page.ScenePtr);
+
+		{
+			let offers = scope List<SequenceTrackOffer>();
+			defer { ClearAndDeleteItems!(offers); }
+			panel.OfferedTracks(offers);
+			SequenceTrackOffer ambient = null;
+			for (let offer in offers)
+			{
+				if (offer.Property && (offer.Target.Source == PropertyTargetSources.cSettings) && (offer.Target.Target == "environment")
+					&& (offer.Target.PropertyPath == "AmbientIntensity"))
+					ambient = offer;
+			}
+			Test.Assert(ambient != null);
+			Test.Assert(ambient.Binding == -1);
+			Test.Assert(ambient.Label == "Scene: environment.AmbientIntensity");
+			panel.AddTrack(ambient);
+		}
+		Test.Assert(panel.Document.Sequence.Tracks.Count == 1);
+		Test.Assert(panel.Document.Sequence.Tracks[0].Binding == -1);
+		// Its first key is what the scene shows; moving it poses the scene.
+		Test.Assert(Math.Abs(panel.Document.Sequence.Tracks[0].KeyCurve(0).Keys[0].Value - before) < 1e-3f);
+		panel.Document.Edit("test", scope [&] (s) => { s.Tracks[0].KeyCurve(0).Keys[0].Value = before + 2.0f; });
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(Math.Abs(Ambient(page.ScenePtr) - (before + 2.0f)) < 1e-3f);
+
+		// Saving writes the scene's settings as they are, not as posed.
+		page.EditContext.CreateEntity("Barrel");
+		Test.Assert(page.Save() case .Ok);
+		{
+			let stored = scope Sedulous.Scene.Scene("stored");
+			let composition = EngineSceneComposition.Build();
+			defer delete composition;
+			composition.Instantiate(stored);
+			Test.Assert(SceneStorage.LoadScene(bed.Level, stored) case .Ok);
+			Test.Assert(Math.Abs(Ambient(stored) - before) < 1e-3f);
+		}
+
+		// Closing the panel puts the light back.
+		Test.Assert(panel.RequestClose != null);
+		panel.RequestClose();
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(Math.Abs(Ambient(page.ScenePtr) - before) < 1e-3f);
+		page.OnClose();
+	}
+
+	/// An entity's clip keys the scene's settings, posed and put back.
+	[Test]
+	public static void AnEntitysClipKeysTheScenesSettingsPosedAndPutBack()
+	{
+		let bed = scope Bed();
+		PropertyAnimationPipeline.RegisterAll();
+		let clip = PropertyAnimationCreators.CreateClip(bed.Project.SourceDb.RootGroup, "Flicker");
+		Test.Assert(clip != null);
+		let page = bed.Open(bed.Level);
+		defer delete page;
+		let panel = page.AnimationPanel;
+		Test.Assert(panel != null);
+		page.EditAnimationClip(clip.Id, bed.Crate);
+		let before = Ambient(page.ScenePtr);
+		{
+			let offered = scope List<AnimatablePropertyInfo>();
+			defer { ClearAndDeleteItems!(offered); }
+			panel.OfferedTracks(offered);
+			AnimatablePropertyInfo ambient = null;
+			for (let seed in offered)
+			{
+				if ((seed.Source == PropertyTargetSources.cSettings) && (seed.Target == "environment") && (seed.PropertyPath == "AmbientIntensity"))
+					ambient = seed;
+			}
+			Test.Assert(ambient != null);
+			panel.AddTrack(ambient);
+		}
+		panel.Document.Edit("test", scope [&] (c) => { c.Tracks[0].Channels[0].Keys[0].Value = before + 1.5f; });
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(Math.Abs(Ambient(page.ScenePtr) - (before + 1.5f)) < 1e-3f);
+
+		page.SetAnimationPanelShown(false); // hiding the panel ends its preview
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(Math.Abs(Ambient(page.ScenePtr) - before) < 1e-3f);
+		page.OnClose();
+	}
 }

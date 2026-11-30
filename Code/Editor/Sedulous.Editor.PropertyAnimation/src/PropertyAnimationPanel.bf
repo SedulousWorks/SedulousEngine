@@ -304,6 +304,9 @@ class PropertyAnimationPanel
 	{
 		let seeds = scope List<AnimatablePropertyInfo>();
 		mPreview.TrackSeeds(mEntity, seeds);
+		// The scene's own (its settings), once an entity plays the clip.
+		if (mEntity != .Empty)
+			mPreview.SceneSeeds(seeds);
 		for (let seed in seeds)
 		{
 			if (HasTrack(mDocument.Clip, seed))
@@ -642,7 +645,11 @@ class PropertyAnimationPanel
 		for (let seed in offered)
 		{
 			let pick = seed.Clone();
-			mTrackMenu.AddItem(scope $"{seed.Target}.{seed.PropertyPath}", new [=this, =pick] () => { AddTrack(pick); } ~ delete pick);
+			let source = PropertyTargetSources.Find(seed.Source);
+			let label = ((source != null) && !source.NeedsEntity)
+				? scope:: $"Scene: {seed.Target}.{seed.PropertyPath}"
+				: scope:: $"{seed.Target}.{seed.PropertyPath}";
+			mTrackMenu.AddItem(label, new [=this, =pick] () => { AddTrack(pick); } ~ delete pick);
 		}
 		if (offered.IsEmpty)
 			mTrackMenu.AddItem((mEntity == .Empty) ? "Bind an entity first" : "Every property has a track", new () => { }).Enabled = false;

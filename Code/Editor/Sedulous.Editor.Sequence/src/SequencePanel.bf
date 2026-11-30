@@ -444,6 +444,24 @@ class SequencePanel
 				offer.Label.Set(kindName);
 			outOffers.Add(offer);
 		}
+		// A property track for each of the scene's own (its settings), on no part.
+		let sceneSeeds = scope List<AnimatablePropertyInfo>();
+		mSeeds.SceneSeeds(sceneSeeds);
+		for (let seed in sceneSeeds)
+		{
+			if (HasPropertyTrack(sequence, -1, seed))
+			{
+				delete seed;
+				continue;
+			}
+			let offer = new SequenceTrackOffer();
+			offer.Kind = typeof(PropertySequenceTrack);
+			offer.Binding = -1;
+			offer.Property = true;
+			offer.Label.AppendF("Scene: {}.{}", seed.Target, seed.PropertyPath);
+			offer.Target = seed;
+			outOffers.Add(offer);
+		}
 		// A property track for each of the part's animatable properties without one.
 		let entity = (part >= 0) ? mPreview.BoundEntity(partName) : Guid.Empty;
 		if (entity == .Empty)
@@ -478,7 +496,7 @@ class SequencePanel
 		if (offer.Property)
 		{
 			let property = track as PropertySequenceTrack;
-			if ((property == null) || (offer.Target == null) || (offer.Binding < 0))
+			if ((property == null) || (offer.Target == null))
 			{
 				delete track;
 				return;
@@ -487,11 +505,10 @@ class SequencePanel
 			property.Property.Target.Set(offer.Target.Target);
 			property.Property.PropertyPath.Set(offer.Target.PropertyPath);
 			property.Property.Kind = offer.Target.Kind;
-			// It starts with what the part's entity shows now, keyed at the playhead.
-			let partName = mDocument.Sequence.Bindings[offer.Binding].Name;
-			mPreview.Stop(); // the entity as the scene has it, not as posed
-			let value = mSeeds.Read(mPreview.BoundEntity(partName), offer.Target.Source, offer.Target.Target,
-				offer.Target.PropertyPath);
+			// It starts with what the part's entity, or the scene, shows now, keyed at the playhead.
+			let entity = (offer.Binding >= 0) ? mPreview.BoundEntity(mDocument.Sequence.Bindings[offer.Binding].Name) : Guid.Empty;
+			mPreview.Stop(); // the scene as it has it, not as posed
+			let value = mSeeds.Read(entity, offer.Target.Source, offer.Target.Target, offer.Target.PropertyPath);
 			if (value.HasValue)
 				KeyFirst(property.Property, mTransport.Time, value);
 		}

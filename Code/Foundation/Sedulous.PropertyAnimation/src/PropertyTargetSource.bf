@@ -38,6 +38,10 @@ abstract class PropertyTargetSource
 	/// The target's value through its binding; empty when there is none to read (the entity lacks
 	/// the component).
 	public abstract PropertyValue Read(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity);
+	/// The value as the scene shows it, where that is not what Read gives (a settings block on a
+	/// shared profile shows the profile's): what an editor keys a new track with. Read by default.
+	public virtual PropertyValue ReadShown(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity) =>
+		Read(scene, target, entity);
 	/// Writes `value` to the target; false when nothing was written.
 	public abstract bool Write(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity, PropertyValue value);
 	/// What happens around a player's writes to `target` (see PropertyTargetWrites), which the
@@ -233,6 +237,16 @@ class SettingsTargetSource : PropertyTargetSource
 	{
 		let system = (SceneSystem)Internal.UnsafeCastToObject(target.Object);
 		let block = system.SettingsInstance;
+		if (block == null)
+			return .Empty;
+		return PropertyBindingResolver.Read(target.Binding, block, target.Type);
+	}
+
+	/// The values in effect: the profile's while the system is on one.
+	public override PropertyValue ReadShown(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity)
+	{
+		let system = (SceneSystem)Internal.UnsafeCastToObject(target.Object);
+		let block = system.EffectiveSettingsInstance;
 		if (block == null)
 			return .Empty;
 		return PropertyBindingResolver.Read(target.Binding, block, target.Type);

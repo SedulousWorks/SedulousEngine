@@ -36,8 +36,8 @@ class ClipPreview
 	public bool IsPosing => mPosing;
 	public Guid PosedEntity => mEntity;
 
-	/// What Add Track offers on `entity`: its transform's, then each component's; appended (the list
-	/// owns them).
+	/// What Add Track offers on `entity`: its transform's, then each component's, then what any other
+	/// source that needs an entity offers on it; appended (the list owns them).
 	public void TrackSeeds(Guid entity, List<AnimatablePropertyInfo> outSeeds)
 	{
 		let handle = mScene.FindEntity(entity);
@@ -53,13 +53,47 @@ class ClipPreview
 				if (manager.HasComponent(handle) && (manager.ComponentType != null))
 					AnimatableProperties.Collect(manager.ComponentType, outSeeds);
 			});
+		CollectFromSources(true, handle, outSeeds);
 	}
 
-	/// A track target's value on `entity` now (empty: no such entity, target or property).
+	/// What Add Track offers on the scene itself, from every source that needs no entity (the
+	/// scene's settings); appended (the list owns them).
+	public void SceneSeeds(List<AnimatablePropertyInfo> outSeeds) => CollectFromSources(false, .Invalid, outSeeds);
+
+	/// The seeds of every source that needs an entity (`entity`'s), or of every one that needs none;
+	/// the components are offered above, the transform first.
+	private void CollectFromSources(bool needsEntity, EntityHandle entity, List<AnimatablePropertyInfo> outSeeds)
+	{
+		let sources = scope List<PropertyTargetSource>();
+		PropertyTargetSources.All(sources);
+		let targets = scope List<PropertyTargetInfo>();
+		defer { ClearAndDeleteItems!(targets); }
+		for (let source in sources)
+		{
+			if ((source.NeedsEntity != needsEntity) || (source.Id == PropertyTargetSources.cComponent))
+				continue;
+			ClearAndDeleteItems!(targets);
+			source.Targets(mScene, entity, targets);
+			for (let target in targets)
+			{
+				if (target.Type != null)
+					AnimatableProperties.Collect(source.Id, target.Name, target.Type, outSeeds);
+			}
+		}
+	}
+
+	/// A track target's value as the scene shows it now (on `entity`, for a source that needs one;
+	/// empty: no such entity, target or property).
 	public PropertyValue Read(Guid entity, StringView source, StringView target, StringView propertyPath)
 	{
-		let handle = mScene.FindEntity(entity);
-		return handle.IsAssigned ? ReadTarget(handle, source, target, propertyPath) : .Empty;
+		let resolved = scope TrackTarget();
+		TrackTargets.Resolve(mScene, source, target, propertyPath, resolved);
+		if (!resolved.IsResolved)
+			return .Empty;
+		let handle = (entity == .Empty) ? EntityHandle.Invalid : mScene.FindEntity(entity);
+		if (resolved.Source.NeedsEntity && !handle.IsAssigned)
+			return .Empty;
+		return resolved.Source.ReadShown(mScene, resolved, handle);
 	}
 
 	/// `entity` posed by `clip` at `time` (what it held first kept, to be put back).
@@ -93,6 +127,12 @@ class ClipPreview
 				kept.PropertyPath.Set(track.PropertyPath);
 				kept.Value = value;
 				mKept.Add(kept);
+				// After the value is kept: a scene's settings on a profile take its values as their
+				// own here.
+				let resolved = scope TrackTarget();
+				TrackTargets.Resolve(mScene, track.Source, track.Target, track.PropertyPath, resolved);
+				if (resolved.IsResolved)
+					kept.Writes = resolved.Source.BeginWrites(mScene, resolved);
 			}
 			for (let track in tracks)
 				mTracks.Add(new String(track));
@@ -113,10 +153,16 @@ class ClipPreview
 		if (!mPosing)
 			return;
 		let handle = mScene.FindEntity(mEntity);
-		if (handle.IsAssigned)
+		// Last first, so a target two tracks wrote ends as it was before both, and a profile given back
+		// after every value of its system.
+		for (int i = mKept.Count - 1; i >= 0; i--)
 		{
-			for (let kept in mKept)
+			let kept = mKept[i];
+			let source = PropertyTargetSources.Find(kept.Source);
+			if (handle.IsAssigned || ((source != null) && !source.NeedsEntity))
 				WriteTarget(handle, kept.Source, kept.Target, kept.PropertyPath, kept.Value);
+			if (kept.Writes != null)
+				kept.Writes.Restored();
 		}
 		ClearAndDeleteItems!(mKept);
 		ClearAndDeleteItems!(mTracks);
