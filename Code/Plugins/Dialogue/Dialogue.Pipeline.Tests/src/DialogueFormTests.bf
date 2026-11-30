@@ -79,6 +79,7 @@ class DialogueFormTests
 			"wave [at <who:entity>", // a group not closed
 			"wave at <who:entity>]", // a close with nothing open
 			"wave [at [<who:entity>]]", // a group in a group
+			"wave [at [<who:entity>]", // a group in a group, with every bracket matched but one
 			"wave []", // an empty group
 			"wave <who>", // no kind
 			"wave <who:person>", // an unknown kind
