@@ -412,4 +412,83 @@ class GraphicsHostTests
 		Test.Assert(RenderOne(device, window), "the next frame tries again, succeeds, and renders");
 		Test.Assert(swap.Width == 1600);
 	}
+
+	/// A preference for vsync or an uncapped frame rate applies without a restart: the swap chain is
+	/// made again in the new mode, and the window keeps rendering.
+	[Test]
+	public static void AWindowsPresentModeChangesAtOnceItsSwapChainMadeAgainInIt()
+	{
+		let shell = scope NullShell();
+		Test.Assert(NullGraphics.CreateDevice(2) case .Ok(let device));
+		defer delete device;
+		Test.Assert(device.CreateRenderWindow(shell.MainWindow, .()) case .Ok(let window));
+		defer delete window;
+		Test.Assert(RenderOne(device, window));
+		Test.Assert(window.PresentMode == .Fifo);
+
+		Test.Assert(window.SetPresentMode(.Immediate));
+		Test.Assert(window.PresentMode == .Immediate);
+		let swap = window.Swap as NullSwapChain;
+		Test.Assert(swap != null);
+		Test.Assert(swap.PresentMode == .Immediate);
+		Test.Assert(swap.Width == shell.MainWindow.PixelWidth);
+		Test.Assert(RenderOne(device, window));
+
+		// Marked, since a chain made again may land where the old one was.
+		swap.NextResizeFails = true;
+		Test.Assert(window.SetPresentMode(.Immediate));
+		Test.Assert((window.Swap === swap) && swap.NextResizeFails, "the same mode again leaves the swap chain as it is");
+		swap.NextResizeFails = false;
+
+		Test.Assert(window.SetPresentMode(.Fifo));
+		Test.Assert((window.Swap as NullSwapChain).PresentMode == .Fifo);
+		Test.Assert(RenderOne(device, window));
+	}
+
+	/// A surface without the mode (or a driver without tearing) refuses the swap chain: the window
+	/// must not be left dark, so it is made again in its old mode.
+	[Test]
+	public static void APresentModeTheDeviceRefusesLeavesTheWindowInTheModeItHad()
+	{
+		let shell = scope NullShell();
+		Test.Assert(NullGraphics.CreateDevice(2) case .Ok(let device));
+		defer delete device;
+		let raw = device.Raw as NullDevice;
+		Test.Assert(device.CreateRenderWindow(shell.MainWindow, .()) case .Ok(let window));
+		defer delete window;
+
+		raw.RefusePresentMode = true;
+		raw.RefusedPresentMode = .Immediate;
+		Test.Assert(!window.SetPresentMode(.Immediate));
+		Test.Assert(window.PresentMode == .Fifo);
+		Test.Assert(window.Swap != null);
+		Test.Assert((window.Swap as NullSwapChain).PresentMode == .Fifo);
+		Test.Assert(RenderOne(device, window));
+	}
+
+	/// No swap chain can be made for a window with no pixels, so the mode waits for the next frame
+	/// that has some.
+	[Test]
+	public static void AMinimizedWindowTakesANewPresentModeWhenItIsShownAgain()
+	{
+		let shell = scope NullShell();
+		Test.Assert(NullGraphics.CreateDevice(2) case .Ok(let device));
+		defer delete device;
+		let native = shell.MainWindow as NullWindow;
+		Test.Assert(device.CreateRenderWindow(native, .()) case .Ok(let window));
+		defer delete window;
+		let width = native.Width;
+		let height = native.Height;
+
+		native.Resize(0, 0);
+		Test.Assert(window.SetPresentMode(.Mailbox));
+		Test.Assert(window.PresentMode == .Mailbox);
+		Test.Assert(!RenderOne(device, window), "nothing to draw into yet");
+
+		native.Resize(width, height);
+		Test.Assert(RenderOne(device, window));
+		Test.Assert(window.Swap != null);
+		Test.Assert((window.Swap as NullSwapChain).PresentMode == .Mailbox);
+	}
+
 }

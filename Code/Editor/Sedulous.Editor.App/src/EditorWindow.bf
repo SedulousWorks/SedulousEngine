@@ -38,8 +38,21 @@ struct EditorAccent
 	}
 }
 
-/// The user's appearance inputs (Preferences): the scheme, the accent, the density, less motion
-/// and the UI scale. The defaults are the editor's. A class: it owns its text;
+/// A present mode Preferences offers, by the name the settings file keeps.
+struct EditorPresentMode
+{
+	public StringView Name;
+	public Sedulous.RHI.PresentMode Mode;
+
+	public this(StringView name, Sedulous.RHI.PresentMode mode)
+	{
+		Name = name;
+		Mode = mode;
+	}
+}
+
+/// The user's appearance inputs (Preferences): the scheme, the accent, the density, less motion,
+/// the UI scale and how the windows present. The defaults are the editor's. A class: it owns its text;
 /// Set copies another.
 class EditorLook
 {
@@ -59,6 +72,25 @@ class EditorLook
 	public String Density = new .("compact") ~ delete _;
 	public bool ReduceMotion = false;
 	public float UiScale = 1.0f;
+	public Sedulous.RHI.PresentMode PresentMode = .Fifo; // vsync
+
+	/// The present modes Preferences offers, by the name the settings file keeps, in their order:
+	/// vsync first, the default.
+	public static readonly EditorPresentMode[3] PresentModes = .(
+		.("vsync", .Fifo),
+		.("mailbox", .Mailbox),
+		.("immediate", .Immediate));
+
+	/// The name the settings file keeps for `mode`; vsync's for a mode Preferences does not offer.
+	public static StringView PresentModeName(Sedulous.RHI.PresentMode mode)
+	{
+		for (let entry in PresentModes)
+		{
+			if (entry.Mode == mode)
+				return entry.Name;
+		}
+		return PresentModes[0].Name;
+	}
 
 	public void Set(EditorLook other)
 	{
@@ -69,6 +101,7 @@ class EditorLook
 		Density.Set(other.Density);
 		ReduceMotion = other.ReduceMotion;
 		UiScale = other.UiScale;
+		PresentMode = other.PresentMode;
 	}
 
 	/// The look the user's settings ask for (null: none, the defaults); what they leave unset or
@@ -88,6 +121,11 @@ class EditorLook
 		}
 		ReduceMotion = ui.ReduceMotion;
 		UiScale = Math.Clamp(ui.UiScale, EditorUiSettings.MinUiScale, EditorUiSettings.MaxUiScale);
+		for (let entry in PresentModes)
+		{
+			if (entry.Name == (StringView)ui.PresentMode)
+				PresentMode = entry.Mode;
+		}
 	}
 
 	/// The look into the user's settings, the section's other fields kept.
@@ -98,6 +136,7 @@ class EditorLook
 		ui.Density.Set(Density);
 		ui.ReduceMotion = ReduceMotion;
 		ui.UiScale = UiScale;
+		ui.PresentMode.Set(PresentModeName(PresentMode));
 	}
 
 	/// Whether `text` is a colour as #rrggbb.
@@ -125,12 +164,13 @@ class EditorWindow
 		BindCodeEditorKeys(keymap);
 	}
 
-	/// How every editor window presents: vsync with two swapchain images, as a game does. A third
-	/// image would hide a compositor late returning one, at a frame more of latency.
-	public static RenderWindowDesc EditorRenderWindowDesc()
+	/// How every editor window presents: in `mode` (Preferences' choice; vsync until the user's
+	/// settings are read) with two swap chain images. A third image would hide a compositor late
+	/// returning one, at a frame more of latency.
+	public static RenderWindowDesc EditorRenderWindowDesc(Sedulous.RHI.PresentMode mode = .Fifo)
 	{
 		var desc = RenderWindowDesc();
-		desc.PresentMode = .Fifo;
+		desc.PresentMode = mode;
 		desc.BufferCount = 2;
 		return desc;
 	}
@@ -228,7 +268,7 @@ class EditorWindow
 		{
 			// A float in an OS window of its own: the runtime host's.
 			let opener = new GuiHost.WindowOpener();
-			opener.Open = new (settings) => host.OpenWindow(settings, EditorRenderWindowDesc());
+			opener.Open = new [=host, =this] (settings) => host.OpenWindow(settings, EditorRenderWindowDesc(mLook.PresentMode));
 			opener.Close = new (opened) => host.CloseWindow(opened);
 			mHost.SetWindowOpener(opener);
 		}
@@ -270,7 +310,8 @@ class EditorWindow
 	}
 
 	/// The look (copied): the sheets for the density, the accent as an input, the scheme and
-	/// motion through the media, the UI scale through the host.
+	/// motion through the media, the UI scale through the host, and the present mode to every
+	/// window, at once.
 	public void SetLook(EditorLook look)
 	{
 		mLook.Set(look);
@@ -280,6 +321,39 @@ class EditorWindow
 		mHost.Context.DarkScheme = mLook.Dark;
 		mHost.Context.ReducedMotion = mLook.ReduceMotion;
 		ApplySheet();
+		ApplyPresentMode();
+	}
+
+	/// Presents each of `windows` in `mode`, their swap chains made again at once. Returns how many
+	/// refused it (a surface without the mode, a driver without tearing); those go on as they were.
+	public static int PresentWindowsIn(Span<Sedulous.Graphics.RenderWindow> windows, Sedulous.RHI.PresentMode mode)
+	{
+		var refused = 0;
+		for (let window in windows)
+		{
+			if ((window != null) && !window.SetPresentMode(mode))
+				refused++;
+		}
+		return refused;
+	}
+
+	/// Presents every window in the look's mode: the main one (attached to the GUI only once the
+	/// frame is built, after the first look) and each floating panel's. New panels' windows are
+	/// made in it by the opener.
+	private void ApplyPresentMode()
+	{
+		let windows = scope System.Collections.List<Sedulous.Graphics.RenderWindow>();
+		windows.Add(mWindow);
+		let main = mWindow;
+		mHost.ForEachWindow(scope [&] (window) =>
+			{
+				if (window !== main)
+					windows.Add(window);
+			});
+		let refused = PresentWindowsIn(windows, mLook.PresentMode);
+		if (refused > 0)
+			GlobalLog(.Warning, "Editor: {} window(s) cannot present as '{}' on this device; they keep the mode they had",
+				refused, EditorLook.PresentModeName(mLook.PresentMode));
 	}
 
 	/// The look in effect. The window's.

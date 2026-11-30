@@ -369,6 +369,37 @@ static class PreferencesDialogTests
 	}
 
 	[Test]
+	public static void TheFrameRateShowsAsTheStoreHasItAppliesAtOnceSaveKeepsItAndCancelPutsItBack()
+	{
+		let bed = scope Bed();
+		bed.Store.Section<EditorUiSettings>().PresentMode.Set("mailbox");
+		Test.Assert(bed.Dialog.Open(bed.Root));
+		let window = bed.Window;
+		let vsync = Find<Sedulous.GUI.Button>(window, "pref-present-vsync");
+		let uncapped = Find<Sedulous.GUI.Button>(window, "pref-present-mailbox");
+		let tearing = Find<Sedulous.GUI.Button>(window, "pref-present-immediate");
+		Test.Assert((vsync != null) && (uncapped != null) && (tearing != null));
+		Test.Assert(!vsync.Checked);
+		Test.Assert(uncapped.Checked);
+		Test.Assert(!tearing.Checked);
+
+		Test.Assert(tearing.HandleActivate());
+		Test.Assert(bed.Shown.Count == 1);
+		Test.Assert(bed.Last.PresentMode == .Immediate, "shown at once: the windows change now");
+		Test.Assert(!uncapped.Checked);
+		Test.Assert(Find<Sedulous.GUI.Button>(window, "pref-cancel").HandleActivate());
+		Test.Assert(bed.Last.PresentMode == .Mailbox, "put back");
+		Test.Assert(bed.Ui.PresentMode == "mailbox");
+
+		Test.Assert(bed.Dialog.Open(bed.Root));
+		Test.Assert(Find<Sedulous.GUI.Button>(bed.Window, "pref-present-vsync").HandleActivate());
+		Test.Assert(bed.Last.PresentMode == .Fifo);
+		Test.Assert(bed.Dialog.Save());
+		Test.Assert(bed.Ui.PresentMode == "vsync");
+		Test.Assert(bed.Last.PresentMode == .Fifo, "saved: nothing is put back");
+	}
+
+	[Test]
 	public static void CancelEscapeItsCloseButtonOrGoingWhileOpenPutTheLookBackTheStoreUnchanged()
 	{
 		let bed = scope Bed();

@@ -120,12 +120,67 @@ static class EditorWindowTests
 	}
 
 	[Test]
-	public static void ItsWindowsPresentWithVsyncAndTwoImagesAsAGameDoes()
+	public static void ItsWindowsPresentWithVsyncAndTwoImagesUntilPreferencesSaysOtherwise()
 	{
 		let desc = EditorWindow.EditorRenderWindowDesc();
 		Test.Assert(desc.BufferCount == 2);
 		Test.Assert(desc.PresentMode == .Fifo);
 		Test.Assert(desc.BufferCount == RenderWindowDesc().BufferCount);
+		// A floating panel's window is made in the mode the look has.
+		Test.Assert(EditorWindow.EditorRenderWindowDesc(.Immediate).PresentMode == .Immediate);
+	}
+
+	[Test]
+	public static void ThePresentModeFromTheUsersSettingsByNameVsyncForNoneOrAWrongOneAndBack()
+	{
+		let none = scope EditorLook();
+		none.PresentMode = .Immediate;
+		none.ReadFrom(null);
+		Test.Assert(none.PresentMode == .Fifo);
+		let ui = scope EditorUiSettings();
+		Test.Assert(ui.PresentMode == "vsync", "the default a settings file without the field reads as");
+		let look = scope EditorLook();
+		look.ReadFrom(ui);
+		Test.Assert(look.PresentMode == .Fifo);
+		ui.PresentMode.Set("mailbox");
+		look.ReadFrom(ui);
+		Test.Assert(look.PresentMode == .Mailbox);
+		ui.PresentMode.Set("immediate");
+		look.ReadFrom(ui);
+		Test.Assert(look.PresentMode == .Immediate);
+		ui.PresentMode.Set("turbo"); // no such mode
+		look.ReadFrom(ui);
+		Test.Assert(look.PresentMode == .Fifo);
+
+		look.PresentMode = .Mailbox;
+		look.StoreInto(ui);
+		Test.Assert(ui.PresentMode == "mailbox");
+		look.PresentMode = .FifoRelaxed; // not offered: kept as vsync
+		look.StoreInto(ui);
+		Test.Assert(ui.PresentMode == "vsync");
+	}
+
+	[Test]
+	public static void APresentModeAppliesToEveryWindowAtOnceWithoutARestart()
+	{
+		let shell = scope Sedulous.Shell.Null.NullShell();
+		Test.Assert(Sedulous.Graphics.Null.NullGraphics.CreateDevice(2) case .Ok(let device));
+		defer delete device;
+		Test.Assert(shell.WindowManager.CreateWindow(.()) case .Ok(let second));
+		Test.Assert(device.CreateRenderWindow(shell.MainWindow, EditorWindow.EditorRenderWindowDesc()) case .Ok(let main));
+		defer delete main;
+		Test.Assert(device.CreateRenderWindow(second, EditorWindow.EditorRenderWindowDesc()) case .Ok(let panel));
+		defer delete panel;
+		Sedulous.Graphics.RenderWindow[3] windows = .(main, panel, null);
+
+		Test.Assert(EditorWindow.PresentWindowsIn(windows, .Immediate) == 0);
+		Test.Assert(main.PresentMode == .Immediate);
+		Test.Assert(panel.PresentMode == .Immediate);
+		Test.Assert(main.Swap != null, "made again at once, not left for a restart");
+
+		Test.Assert(EditorWindow.PresentWindowsIn(windows, .Fifo) == 0);
+		Test.Assert(main.PresentMode == .Fifo);
+		Test.Assert(panel.PresentMode == .Fifo);
 	}
 
 	[Test]

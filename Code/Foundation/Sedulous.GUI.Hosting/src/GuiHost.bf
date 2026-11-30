@@ -387,6 +387,14 @@ class GuiHost
 	/// Gives `window` the root `root` (made with Context) over all of it: its canvas, renderer,
 	/// targets and input. Attaching again replaces the window's panes. The host takes a reference
 	/// to the root of its own (the caller keeps its).
+	/// Calls `visit` with each window the host draws in, in the order they were attached (the main
+	/// window first, then each floating panel's own).
+	public void ForEachWindow(delegate void(Sedulous.Graphics.RenderWindow window) visit)
+	{
+		for (let attached in mAttached)
+			visit(attached.Window);
+	}
+
 	public void AttachWindow(Sedulous.Graphics.RenderWindow window, SceneRoot root)
 	{
 		if ((root == null) || (mDevice.Raw == null) || !mShaders.IsUsable)

@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Editor: Preferences, Appearance, Frame rate chooses how the editor's windows present: VSync (the
+  default), Uncapped, or Uncapped with tearing. A change applies to every editor window at once,
+  with no restart; a device that cannot present in the chosen mode keeps the one it had.
 - Scripts: `scene.Sequences.Make(sequence)` makes a play that waits for its parts; `Bind` them, then
   `Start()` plays time 0 on them. A part bound after `Play()` missed time 0 and was warned of.
 - MCP: `save_list`, `save_read`, `save_write` and `save_delete` read and write play in editor's saves

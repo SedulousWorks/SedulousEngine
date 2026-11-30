@@ -40,6 +40,10 @@ class EditorUiSettings
 	/// What moves, still. Added 2026-10-27.
 	[Appended]
 	public bool ReduceMotion = false;
+	/// How the editor's windows present: "vsync" (paced to the display), "mailbox" (uncapped,
+	/// without tearing) or "immediate" (uncapped, tearing). Added 2026-11-30.
+	[Appended]
+	public String PresentMode = new .("vsync") ~ delete _;
 
 	/// The user's auto orthographic preference, on when there is no store or no section yet.
 	public static bool AutoOrthographicViews(Settings user)

@@ -232,6 +232,12 @@ class EditorPreferencesDialog
 		}
 		if (let motion = Find<Sedulous.GUI.CheckBox>("pref-motion"))
 			motion.SetOnToggled(new (on) => { mLook.ReduceMotion = on; Changed(); });
+		for (let entry in EditorLook.PresentModes)
+		{
+			let mode = entry.Mode;
+			if (let segment = Find<Sedulous.GUI.Button>(scope $"pref-present-{entry.Name}"))
+				segment.SetOnToggled(new [=mode, =this] (on) => { if (on) { mLook.PresentMode = mode; Changed(); } });
+		}
 		// A committed change (a drag let go, a key): the whole editor relayouts at a new scale, so
 		// not under every step of a drag.
 		if (let scale = Find<Sedulous.GUI.Slider>("pref-scale"))
@@ -638,6 +644,11 @@ class EditorPreferencesDialog
 		}
 		if (let motion = Find<Sedulous.GUI.CheckBox>("pref-motion"))
 			motion.Checked = mLook.ReduceMotion;
+		for (let entry in EditorLook.PresentModes)
+		{
+			if (let segment = Find<Sedulous.GUI.Button>(scope $"pref-present-{entry.Name}"))
+				segment.Checked = mLook.PresentMode == entry.Mode;
+		}
 		if (let scale = Find<Sedulous.GUI.Slider>("pref-scale"))
 			scale.Value = mLook.UiScale;
 		ShowScaleValue(mLook.UiScale);

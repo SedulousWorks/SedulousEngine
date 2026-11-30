@@ -129,6 +129,10 @@ class NullDevice : IDevice
 	/// natural orientation (a test sets it): a swap chain asked to pre-rotate takes it, its images
 	/// the window's size turned; one not asked is drawn as the window stands.
 	public ContentRotation DisplayTurn = .None;
+	/// A present mode the device refuses a swap chain in, as a surface without it (or a driver
+	/// without tearing) would. A test sets it; off, every mode is taken.
+	public bool RefusePresentMode = false;
+	public PresentMode RefusedPresentMode = .Immediate;
 
 	public DeviceType Type => .Null;
 	public DeviceFeatures Features { get; set; } = .();
@@ -411,6 +415,8 @@ class NullDevice : IDevice
 
 	public Result<ISwapChain> CreateSwapChain(ISurface surface, SwapChainDesc desc)
 	{
+		if (RefusePresentMode && (desc.PresentMode == RefusedPresentMode))
+			return .Err;
 		let swapChain = new NullSwapChain();
 		swapChain.Initialize(this, desc, desc.PreRotate ? DisplayTurn : .None);
 		return .Ok(swapChain);

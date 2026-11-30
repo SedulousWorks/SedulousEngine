@@ -102,6 +102,46 @@ class RenderWindow
 
 	public bool IsSuspended => mSwapChain == null;
 
+	/// The present mode its swap chain is made in (vsync, or uncapped with or without tearing).
+	public PresentMode PresentMode => mDesc.PresentMode;
+
+	/// Makes the swap chain again in `mode`, at once, so a preference applies without a restart.
+	/// False when the device would not make one in it (a surface without the mode, a driver without
+	/// tearing): the window goes on in the mode it had. A suspended or zero-sized window takes the
+	/// mode when its swap chain is next made.
+	public bool SetPresentMode(PresentMode mode)
+	{
+		if (mode == mDesc.PresentMode)
+			return true;
+		let previous = mDesc.PresentMode;
+		mDesc.PresentMode = mode;
+		// Suspended, or a window with no pixels (minimized) that no swap chain can be made for: the
+		// next frame makes it in the new mode when it can.
+		if ((mSwapChain == null) || (mWindow.PixelWidth == 0) || (mWindow.PixelHeight == 0))
+		{
+			Suspend();
+			return true;
+		}
+		Suspend(); // waits for the GPU, then lets the old chain and its surface go
+		if (mDevice.MakePresentation(mWindow, mDesc, out mSurface, out mSwapChain))
+		{
+			mWidth = mWindow.PixelWidth;
+			mHeight = mWindow.PixelHeight;
+			mRebuild = false;
+			return true;
+		}
+		// Refused: made again in the mode it had. Should that fail too, the window is left suspended
+		// and the next frame tries again, as after the app returns to view.
+		mDesc.PresentMode = previous;
+		if (mDevice.MakePresentation(mWindow, mDesc, out mSurface, out mSwapChain))
+		{
+			mWidth = mWindow.PixelWidth;
+			mHeight = mWindow.PixelHeight;
+			mRebuild = false;
+		}
+		return false;
+	}
+
 	/// The typed payload, OWNED: setting a second one deletes the first, and the window
 	/// deletes what it holds.
 	public IRenderWindowData Data

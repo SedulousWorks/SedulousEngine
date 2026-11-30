@@ -27,6 +27,8 @@ class NullSwapChain : ISwapChain
 	private uint32 mHeight = 0;
 	private uint32 mBufferCount = 2;
 	private uint32 mImageIndex = 0;
+	/// As it was asked for, for a test to read.
+	private PresentMode mPresentMode = .Fifo;
 	/// The device's display turn, when asked to pre-rotate.
 	private ContentRotation mRotation = .None;
 
@@ -46,6 +48,7 @@ class NullSwapChain : ISwapChain
 	{
 		mDevice = device;
 		mRotation = rotation;
+		mPresentMode = desc.PresentMode;
 		mFormat = desc.Format;
 		// Nothing to refuse: a twin request is honoured, as a capable device would.
 		mAlternate = (desc.AlternateViewFormat == TextureFormats.SrgbTwin(desc.Format))
@@ -77,6 +80,8 @@ class NullSwapChain : ISwapChain
 	}
 
 	public TextureFormat Format => mFormat;
+	/// The present mode it was made in.
+	public PresentMode PresentMode => mPresentMode;
 	public uint32 Width => mWidth;
 	public uint32 Height => mHeight;
 	public uint32 BufferCount => mBufferCount;
