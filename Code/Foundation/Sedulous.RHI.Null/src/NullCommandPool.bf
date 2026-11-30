@@ -18,11 +18,13 @@ class NullCommandPool : ICommandPool
 	private SubmissionTracker mTracker;
 	private SubmissionTracker.Recording mBundle = 0;
 
-	/// `counters` and `tracker` are the device's, BORROWED: the pool's encoder counts its work
-	/// there, and its recordings are reported to the tracker.
-	public this(DeviceCounterBlock counters, SubmissionTracker tracker)
+	/// `counters`, `tracker` and `pipelines` are the device's, BORROWED: the pool's encoder counts
+	/// its work there and looks its bound pipelines up there, and its recordings are reported to
+	/// the tracker.
+	public this(DeviceCounterBlock counters, SubmissionTracker tracker,
+		ResourceTable<RenderPipelineTag, NullRenderPipeline> pipelines = null)
 	{
-		mEncoder = new .(counters);
+		mEncoder = new .(counters, pipelines);
 		mTracker = tracker;
 	}
 

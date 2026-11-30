@@ -17,10 +17,14 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	/// The device's counts, BORROWED; null counts nothing.
 	private DeviceCounterBlock mCounters;
 
-	public this(DeviceCounterBlock counters = null)
+	/// `pipelines` is the device's table, BORROWED, which the render pass looks bound pipelines
+	/// up in; null looks nothing up.
+	public this(DeviceCounterBlock counters = null,
+		ResourceTable<RenderPipelineTag, NullRenderPipeline> pipelines = null)
 	{
 		mCounters = counters;
 		mRenderPass.Counters = counters;
+		mRenderPass.Pipelines = pipelines;
 		mComputePass.Counters = counters;
 	}
 	private NullCommandBuffer mCommandBuffer = new .() ~ delete _;

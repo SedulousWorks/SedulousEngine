@@ -243,7 +243,7 @@ class BufferLifetimeTests
 		// The device frees both as it goes; the leak checker would say otherwise.
 	}
 	/// The lines the device reports a stale use with that name `needle`.
-	class StaleLines
+	public class StaleLines
 	{
 		public String Needle = new .() ~ delete _;
 		public int Count;

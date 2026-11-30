@@ -393,7 +393,7 @@ class NullDevice : IDevice
 	}
 
 	public Result<ICommandPool> CreateCommandPool(QueueType queueType)
-		=> .Ok(new NullCommandPool(mCounters, mTracker));
+		=> .Ok(new NullCommandPool(mCounters, mTracker, mRenderPipelines));
 
 	public Result<IFence> CreateFence(uint64 initialValue)
 	{

@@ -124,4 +124,44 @@ class ObjectLifetimeTests
 		a.DestroyBindGroup(ref fromA);
 		b.DestroyBindGroup(ref fromB);
 	}
+
+	/// Binding a destroyed pipeline is reported, as every GPU backend reports it: the pass looks
+	/// the handle up in the device's table, which says so once, by the label it had.
+	[Test]
+	public static void BindingADestroyedPipelineIsReportedOnceByItsLabel()
+	{
+		let backend = NullRhi.CreateBackend();
+		defer delete backend;
+		let device = MakeDevice(backend);
+		uint8[4] code = .(1, 2, 3, 4);
+		var moduleDesc = ShaderModuleDesc();
+		moduleDesc.Code = code;
+		moduleDesc.EntryPoint = "VSMain";
+		var module = device.CreateShaderModule(moduleDesc).Value;
+		var pipelineLayout = device.CreatePipelineLayout(.()).Value;
+		var renderDesc = RenderPipelineDesc();
+		renderDesc.Layout = pipelineLayout;
+		renderDesc.Vertex.Shader = .(module, .Vertex);
+		renderDesc.Label = "probe.pipeline";
+		var pipeline = device.CreateRenderPipeline(renderDesc).Value;
+		let kept = pipeline;
+		device.DestroyRenderPipeline(ref pipeline);
+		device.DestroyPipelineLayout(ref pipelineLayout);
+		device.DestroyShaderModule(ref module);
+
+		var pool = device.CreateCommandPool(.Graphics).Value;
+		defer device.DestroyCommandPool(ref pool);
+		var encoder = pool.CreateEncoder().Value;
+		defer pool.DestroyEncoder(ref encoder);
+
+		let lines = scope BufferLifetimeTests.StaleLines();
+		lines.Needle.Set("probe.pipeline");
+		RhiLog.SetSink(scope => lines.Take);
+		defer RhiLog.SetSink(null);
+		let pass = encoder.BeginRenderPass(.());
+		pass.SetPipeline(kept);
+		pass.SetPipeline(kept);
+		pass.End();
+		Test.Assert(lines.Count == 1, scope $"reported once, got {lines.Count}");
+	}
 }

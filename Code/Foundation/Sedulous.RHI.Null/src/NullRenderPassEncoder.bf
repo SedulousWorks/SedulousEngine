@@ -10,8 +10,16 @@ class NullRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 {
 	/// The device's counts, BORROWED, set by the command encoder; null counts nothing.
 	public DeviceCounterBlock Counters;
+	/// The device's pipelines, BORROWED, when a pool of a device made it: a bound pipeline is
+	/// looked up as a GPU backend looks it up, so a stale one is reported here too.
+	public ResourceTable<RenderPipelineTag, NullRenderPipeline> Pipelines;
 
-	public void SetPipeline(RenderPipelineHandle pipeline) => Counters?.PipelineBinds();
+	public void SetPipeline(RenderPipelineHandle pipeline)
+	{
+		Counters?.PipelineBinds();
+		if (Pipelines != null)
+			Pipelines.Get(pipeline);
+	}
 	public void SetBindGroup(uint32 index, BindGroupHandle group, Span<uint32> dynamicOffsets) => Counters?.BindGroupBinds();
 	public void SetPushConstants(ShaderStage stages, uint32 offset, uint32 size, void* data) {}
 	public void SetVertexBuffer(uint32 slot, BufferHandle buffer, uint64 offset) {}
