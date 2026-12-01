@@ -1,6 +1,5 @@
 using System;
 using Sedulous.Engine.Domain;
-using Sedulous.Heightfield.Resource;
 using Sedulous.Resource;
 using Sedulous.Terrain.Resource;
 
@@ -12,7 +11,6 @@ static class TerrainDomain
 {
 	public static DomainModule Module => sModule ?? (sModule = new .("terrain", => TerrainScene.AddTerrainSceneManagers,
 		new .(
-			TerrainResources.Module,
-			HeightfieldResources.Module)));
+			TerrainResources.Module)));
 	private static DomainModule sModule ~ delete _;
 }

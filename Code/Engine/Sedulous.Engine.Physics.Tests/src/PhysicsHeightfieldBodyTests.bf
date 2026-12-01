@@ -92,4 +92,15 @@ class PhysicsHeightfieldBodyTests
 		Test.Assert(GroundAt(play, 50.0f, 50.0f, out y), "ground past the unscaled extent");
 		Test.Assert(Near(y, 6.0f, 0.06f), scope $"surface at {y}");
 	}
+
+	/// A heightfield collider's surface is a Ref<Heightfield>: physics' domain registers its
+	/// resource module, so it resolves in a project without terrain.
+	[Test]
+	public static void ThePhysicsDomainRegistersTheHeightfieldResourceItsColliderNames()
+	{
+		var found = false;
+		for (let module in PhysicsDomain.Module.Resources)
+			found = found || (module == Sedulous.Heightfield.Resource.HeightfieldResources.Module);
+		Test.Assert(found);
+	}
 }
