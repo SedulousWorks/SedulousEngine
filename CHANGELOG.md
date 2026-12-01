@@ -333,6 +333,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Scenes: a prefab instance's change to a component of a plugin the project does not load is kept
+  in a text scene too, written back on save and applied once the plugin loads; before, opening
+  and saving the scene without the plugin lost it. A binary save made without the plugin still
+  drops it, with a warning, as it does that plugin's other components.
 - Editor: what a page shows or changes in a frame is laid out before that frame draws, so
   something a page shows (a badge, a label as a run starts) no longer flashes in its bar's corner
   for a frame before moving to its place.

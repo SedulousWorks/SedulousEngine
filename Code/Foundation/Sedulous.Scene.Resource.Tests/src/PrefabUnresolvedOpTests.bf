@@ -5,6 +5,8 @@ using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
+using Sedulous.Xml;
+using Sedulous.Xml.Serialization;
 
 namespace Sedulous.Scene.Resource.Tests;
 
@@ -163,5 +165,210 @@ class PrefabUnresolvedOpTests
 		Test.Assert(health != null);
 		Test.Assert(health.Value == 50.0f, "the override, over the prefab's 200");
 		Test.Assert(health.Target.Id == state.LiveIds[0], "the reference names the instance's member");
+	}
+
+	/// A scene saved in `encoding` with the instance's root overridden to a health of 50, its
+	/// prefab's own 200 underneath.
+	private static void SaveOverridden(MemoryStream payload, MemoryStream outBuffer, SceneStreamEncoding encoding)
+	{
+		let scene = scope Scene();
+		let manager = scene.AddSystem<HealthManager>();
+		let spawned = PrefabSpawn.Spawn(scene, payload, PrefabId);
+		manager.Get(spawned).Value = 50.0f;
+		Save(scene, outBuffer, encoding);
+	}
+
+	/// The scene in `encoding` into `outBuffer`: text as a source scene is stored, its XML.
+	private static void Save(Scene scene, MemoryStream outBuffer, SceneStreamEncoding encoding)
+	{
+		if (encoding == .Text)
+		{
+			let serializer = scope XmlSerializer();
+			SceneSerializer.SerializeScene(serializer, scene, .Referenced, true, .Text);
+			Test.Assert(serializer.IsOk);
+			let text = serializer.GetOutput(.. scope String());
+			outBuffer.Write(Span<uint8>((uint8*)text.Ptr, text.Length));
+		}
+		else
+		{
+			let writer = scope BinarySerializer(outBuffer, .Write);
+			SceneSerializer.SerializeScene(writer, scene, .Referenced, true, encoding);
+		}
+		outBuffer.Seek(0, .Begin);
+	}
+
+	private static void Load(MemoryStream buffer, Scene scene, SceneStreamEncoding encoding)
+	{
+		if (encoding == .Text)
+		{
+			let text = scope String();
+			text.Append(StringView((char8*)buffer.Bytes.Ptr, buffer.Bytes.Length));
+			let document = scope XmlDocument();
+			Test.Assert(document.Parse(text) == .Ok);
+			let reader = scope XmlSerializer(document);
+			SceneSerializer.SerializeScene(reader, scene, .Referenced, true, .Text);
+			return;
+		}
+		let reader = scope BinarySerializer(buffer, .Read);
+		SceneSerializer.SerializeScene(reader, scene, .Referenced, true, encoding);
+	}
+
+	private static int OpsOf(Scene scene, StringView typeId)
+	{
+		int count = 0;
+		scene.ForEachPendingPrefabInstance(scope [&](descriptor) =>
+		{
+			for (let op in descriptor.ComponentOps)
+			{
+				if (op.TypeId == typeId)
+					count++;
+			}
+		});
+		return count;
+	}
+
+	/// An override of a type whose plugin is absent, saved and read back in `encoding` by a
+	/// build without it, then read by a build with it: the override still lands. Text keeps the
+	/// override's fields inline, which only the manager can decode, so a build without it keeps
+	/// the element verbatim instead.
+	private static void CheckOverridePreservation(SceneStreamEncoding encoding)
+	{
+		let payload = scope MemoryStream();
+		CapturePayload(payload);
+		let typeId = scope String();
+		{
+			let probe = scope Scene();
+			typeId.Set(probe.AddSystem<HealthManager>().SerializationTypeId);
+		}
+		let first = scope MemoryStream();
+		SaveOverridden(payload, first, encoding);
+
+		// A build without the plugin opens the scene and saves it again.
+		let bare = scope Scene();
+		Load(first, bare, encoding);
+		Test.Assert(OpsOf(bare, typeId) == 1, "the override kept, not dropped");
+		let second = scope MemoryStream();
+		Save(bare, second, encoding);
+
+		// A build with the plugin: the override is still there, and lands on the instance.
+		let full = scope Scene();
+		let manager = full.AddSystem<HealthManager>();
+		Load(second, full, encoding);
+		Test.Assert(OpsOf(full, typeId) == 1, "the override survived the save without its plugin");
+		ScenePrefabs.PayloadResolver resolver = scope [&](prefabId) =>
+		{
+			if (prefabId != PrefabId)
+				return null;
+			let copy = new MemoryStream();
+			copy.Write(payload.Bytes);
+			copy.Seek(0, .Begin);
+			return (IStream)copy;
+		};
+		ScenePrefabs.ResolveScenePrefabs(full, resolver);
+		Test.Assert(full.PrefabInstanceCount == 1);
+		var root = EntityHandle.Invalid;
+		for (let state in full.PrefabInstances)
+			root = full.FindEntity(state.LiveIds[0]);
+		Test.Assert(root.IsAssigned);
+		Test.Assert(manager.Get(root).Value == 50.0f, "the override, over the prefab's 200");
+	}
+
+	[Test]
+	public static void AnOverrideOfAnAbsentTypeSurvivesASaveWithoutItInBinary()
+	{
+		CheckOverridePreservation(.Binary);
+	}
+
+	[Test]
+	public static void AnOverrideOfAnAbsentTypeSurvivesASaveWithoutItInText()
+	{
+		CheckOverridePreservation(.Text);
+	}
+
+	/// Kept as text while its plugin is absent, the override is applied when the plugin's
+	/// manager joins the live scene; a binary save cannot re-encode it meanwhile, and drops it
+	/// as it does a whole record of an absent type.
+	[Test]
+	public static void AnOverrideKeptAsTextIsAppliedWhenItsManagerJoinsAndDroppedFromABinarySave()
+	{
+		let payload = scope MemoryStream();
+		CapturePayload(payload);
+		let typeId = scope String();
+		{
+			let probe = scope Scene();
+			typeId.Set(probe.AddSystem<HealthManager>().SerializationTypeId);
+		}
+		let saved = scope MemoryStream();
+		SaveOverridden(payload, saved, .Text);
+
+		let bare = scope Scene();
+		Load(saved, bare, .Text);
+		var kept = false;
+		bare.ForEachPendingPrefabInstance(scope [&](descriptor) =>
+		{
+			for (let op in descriptor.ComponentOps)
+				kept = kept || ((op.TypeId == typeId) && op.Text);
+		});
+		Test.Assert(kept, "kept as its text");
+
+		// Saved as binary while the plugin is still absent: the override cannot be encoded.
+		let asBinary = scope MemoryStream();
+		Save(bare, asBinary, .Binary);
+		let reread = scope Scene();
+		Load(asBinary, reread, .Binary);
+		Test.Assert(OpsOf(reread, typeId) == 0, "dropped from the binary save");
+
+		ScenePrefabs.PayloadResolver resolver = scope [&](prefabId) =>
+		{
+			if (prefabId != PrefabId)
+				return null;
+			let copy = new MemoryStream();
+			copy.Write(payload.Bytes);
+			copy.Seek(0, .Begin);
+			return (IStream)copy;
+		};
+
+		// Its plugin arrives before the instance spawns: a binary save re-encodes what was kept
+		// as text.
+		let late = scope Scene();
+		Load(saved, late, .Text);
+		late.AddSystem<HealthManager>();
+		let lateBinary = scope MemoryStream();
+		Save(late, lateBinary, .Binary);
+		let lateRead = scope Scene();
+		let lateManager = lateRead.AddSystem<HealthManager>();
+		Load(lateBinary, lateRead, .Binary);
+		Test.Assert(OpsOf(lateRead, typeId) == 1);
+
+		ScenePrefabs.ResolveScenePrefabs(lateRead, resolver);
+		var lateRoot = EntityHandle.Invalid;
+		for (let instance in lateRead.PrefabInstances)
+			lateRoot = lateRead.FindEntity(instance.LiveIds[0]);
+		Test.Assert(lateManager.Get(lateRoot).Value == 50.0f, "re-encoded as binary, the override lands");
+
+		// Spawned without the plugin: parked on the instance. Its manager joins: applied.
+		ScenePrefabs.ResolveScenePrefabs(bare, resolver);
+		Test.Assert(bare.PrefabInstanceCount == 1);
+		PrefabInstanceState state = null;
+		for (let instance in bare.PrefabInstances)
+			state = instance;
+		Test.Assert((state.UnresolvedComponentOps.Count == 1) && state.UnresolvedComponentOps[0].Text);
+		let manager = bare.AddSystem<HealthManager>();
+		SceneResolve.ResolveAllUnresolvedRecords(bare);
+		Test.Assert(state.UnresolvedComponentOps.IsEmpty, "applied, no longer pending");
+		let root = bare.FindEntity(state.LiveIds[0]);
+		Test.Assert(manager.Get(root).Value == 50.0f, "the override, over the prefab's 200");
+
+		// The manager here now, a binary save re-encodes what was kept as text.
+		let live = scope MemoryStream();
+		Save(bare, live, .Binary);
+		let again = scope Scene();
+		let againManager = again.AddSystem<HealthManager>();
+		Load(live, again, .Binary);
+		ScenePrefabs.ResolveScenePrefabs(again, resolver);
+		var againRoot = EntityHandle.Invalid;
+		for (let instance in again.PrefabInstances)
+			againRoot = again.FindEntity(instance.LiveIds[0]);
+		Test.Assert(againManager.Get(againRoot).Value == 50.0f);
 	}
 }

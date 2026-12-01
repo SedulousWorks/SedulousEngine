@@ -14,4 +14,7 @@ class PendingPrefabComponentOp
 	public Kind Op = .Modify;
 	/// The payload for a modify or an add; empty for a remove.
 	public List<uint8> Blob = new .() ~ delete _;
+	/// The payload is the record's <data> element as text: read from a text scene while the type
+	/// had no manager (its plugin absent), so it waits verbatim for that manager.
+	public bool Text = false;
 }

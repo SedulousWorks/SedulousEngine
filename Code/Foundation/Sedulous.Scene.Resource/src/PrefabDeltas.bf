@@ -214,7 +214,7 @@ static class PrefabDeltas
 					manager.RemoveComponent(entity);
 				continue;
 			}
-			SceneStreamFormat.ComponentFromBlob(manager, entity, op.Blob);
+			SceneResolve.ComponentFromOp(manager, entity, op);
 			PrefabEntityRefs.Remap(manager, entity, liveBySource);
 		}
 	}
@@ -226,6 +226,7 @@ static class PrefabDeltas
 		copy.TypeId.Set(source.TypeId);
 		copy.Op = source.Op;
 		copy.Blob.AddRange(source.Blob);
+		copy.Text = source.Text;
 		return copy;
 	}
 }

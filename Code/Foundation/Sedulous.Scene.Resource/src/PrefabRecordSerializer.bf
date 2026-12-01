@@ -201,7 +201,22 @@ static class PrefabRecordSerializer
 	private static void WriteComponentOps(ISerializer ar, Scene scene,
 		PendingPrefabInstance record, bool text)
 	{
-		uint32 count = (uint32)record.ComponentOps.Count;
+		// An op kept as text whose type still has no manager cannot be re-encoded as binary: it
+		// drops from a binary write, as an unresolved component record does.
+		bool Unwritable(PendingPrefabComponentOp op) =>
+			!text && op.Text && (scene.FindManagerBySerializationId(op.TypeId) == null);
+		uint32 count = 0;
+		for (let op in record.ComponentOps)
+		{
+			if (!Unwritable(op))
+				count++;
+		}
+		if (count != (uint32)record.ComponentOps.Count)
+		{
+			GlobalLog(.Warning,
+				"PrefabRecordSerializer: dropping {} prefab override(s) kept as text (their plugin was not loaded; load it and re-save to convert)",
+				record.ComponentOps.Count - (int)count);
+		}
 		ar.Key("componentOps");
 		ar.BeginArray(ref count);
 
@@ -216,6 +231,8 @@ static class PrefabRecordSerializer
 
 		for (let op in record.ComponentOps)
 		{
+			if (Unwritable(op))
+				continue;
 			var source = op.SourceEntity;
 			var kind = (uint8)op.Op;
 
@@ -224,7 +241,22 @@ static class PrefabRecordSerializer
 				SerializeValue(ar, "src", ref source);
 				Sedulous.Core.Serialization.Serialize(ar, "type", op.TypeId);
 				SerializeValue(ar, "op", ref kind);
-				SceneSerializer.[Friend]SerializeBlob(ar, "blob", op.Blob);
+				if (op.Text)
+				{
+					// Kept as text, its manager has arrived since: re-encoded as binary.
+					let manager = scene.FindManagerBySerializationId(op.TypeId);
+					if (!scratch.IsAssigned)
+						scratch = scene.CreateEntity("__op_write");
+					SceneResolve.ComponentFromOp(manager, scratch, op);
+					let blob = scope List<uint8>();
+					SceneStreamFormat.ComponentToBlob(manager, scratch, blob);
+					manager.RemoveComponent(scratch);
+					SceneSerializer.[Friend]SerializeBlob(ar, "blob", blob);
+				}
+				else
+				{
+					SceneSerializer.[Friend]SerializeBlob(ar, "blob", op.Blob);
+				}
 				continue;
 			}
 
@@ -240,14 +272,18 @@ static class PrefabRecordSerializer
 				// Form one is the component's own fields, which only a manager can write.
 				// Form zero is the raw blob, so an override of an absent type still
 				// survives a transcode.
-				var form = (manager != null) ? (uint8)1 : (uint8)0;
+				var form = ((manager != null) || op.Text) ? (uint8)1 : (uint8)0;
 				SerializeValue(ar, "form", ref form);
 
-				if (manager != null)
+				if ((manager == null) && op.Text)
+				{
+					ar.RawRemainder(op.Blob); // re-injects the kept <data> element
+				}
+				else if (manager != null)
 				{
 					if (!scratch.IsAssigned)
 						scratch = scene.CreateEntity("__op_write");
-					SceneStreamFormat.ComponentFromBlob(manager, scratch, op.Blob);
+					SceneResolve.ComponentFromOp(manager, scratch, op);
 					ar.Key("data");
 					ar.BeginObject();
 					manager.WriteComponent(ar, scratch);
@@ -330,12 +366,17 @@ static class PrefabRecordSerializer
 					}
 					else
 					{
-						// Inline fields need the manager to decode them, so an unknown type
-						// cannot be preserved here the way a blob record can.
-						GlobalLog(.Warning,
-							"PrefabRecordSerializer: dropping an override of unknown component type '{}'",
-							op.TypeId);
-						keep = false;
+						// Inline fields need the manager to decode: the <data> element is kept
+						// verbatim, as an unknown type's whole record is, and read once its
+						// plugin loads.
+						op.Text = true;
+						keep = ar.RawRemainder(op.Blob);
+						if (!keep)
+						{
+							GlobalLog(.Warning,
+								"PrefabRecordSerializer: dropping an override of unknown component type '{}'",
+								op.TypeId);
+						}
 					}
 				}
 				else

@@ -67,22 +67,36 @@ static class SceneResolve
 				SceneStreamFormat.ComponentFromBlob(manager, owner, record.Payload);
 				continue;
 			}
-
-			let document = scope XmlDocument();
-			if (!ReparseFragment(document, record.Payload))
-			{
-				GlobalLog(.Warning,
-					"SceneResolve: an unresolved component of type '{}' would not re-parse",
-					record.TypeId);
-				continue;
-			}
-
-			let ar = scope XmlSerializer(document);
-			ar.Key("data");
-			ar.BeginObject();
-			manager.ReadComponent(ar, owner);
-			ar.EndObject();
+			ComponentFromText(manager, owner, record.Payload);
 		}
+	}
+
+	/// A record kept as text while its type had no manager: the captured <data> element,
+	/// replayed through the XML serializer now that the manager exists.
+	public static bool ComponentFromText(ComponentManagerBase manager, EntityHandle owner, List<uint8> payload)
+	{
+		let document = scope XmlDocument();
+		if (!ReparseFragment(document, payload))
+		{
+			GlobalLog(.Warning, "SceneResolve: a kept record of type '{}' would not re-parse",
+				manager.SerializationTypeId);
+			return false;
+		}
+		let ar = scope XmlSerializer(document);
+		ar.Key("data");
+		ar.BeginObject();
+		manager.ReadComponent(ar, owner);
+		ar.EndObject();
+		return true;
+	}
+
+	/// A modify or add op's payload read onto `owner`, in whichever form it was kept.
+	public static void ComponentFromOp(ComponentManagerBase manager, EntityHandle owner, PendingPrefabComponentOp op)
+	{
+		if (op.Text)
+			ComponentFromText(manager, owner, op.Blob);
+		else
+			SceneStreamFormat.ComponentFromBlob(manager, owner, op.Blob);
 	}
 
 	/// The same for a system's settings block. At most one record per system, so this
@@ -156,7 +170,7 @@ static class SceneResolve
 					}
 					else
 					{
-						SceneStreamFormat.ComponentFromBlob(manager, entity, op.Blob);
+						ComponentFromOp(manager, entity, op);
 						PrefabEntityRefs.Remap(manager, entity, liveBySource);
 					}
 				}
