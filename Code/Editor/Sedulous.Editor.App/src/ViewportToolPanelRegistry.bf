@@ -31,6 +31,19 @@ class ViewportToolPanelRegistry
 		mProviders.Add(provider);
 	}
 
+	/// Removes a provider (a plugin's, as it unloads): its tool shows no panel after.
+	public void Unregister(IViewportToolPanelProvider provider)
+	{
+		for (int i < mProviders.Count)
+		{
+			if (mProviders[i] === provider)
+			{
+				mProviders.RemoveAt(i);
+				return;
+			}
+		}
+	}
+
 	/// The provider for a tool id, or null when that tool has no panel.
 	public IViewportToolPanelProvider FindByToolId(StringView toolId)
 	{

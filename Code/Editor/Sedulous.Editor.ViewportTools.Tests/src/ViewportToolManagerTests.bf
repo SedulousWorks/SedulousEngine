@@ -113,6 +113,14 @@ static class ViewportToolManagerTests
 		Test.Assert(provided != null);
 		Test.Assert(manager.ActiveTool.Id == "select", "provider tools never default");
 		Test.Assert(log.Activations == 0);
+
+		// Its plugin unloads: a page built after offers none of its tools.
+		ViewportToolProviderRegistry.Unregister(provider);
+		Test.Assert(ViewportToolProviderRegistry.Count == before);
+		let later = scope ViewportToolManager();
+		later.Add(new TestTool("select", defaultLog));
+		ViewportToolProviderRegistry.CreateAll(later, .());
+		Test.Assert(later.FindById("provided") == null);
 	}
 
 	/// The palette grouping: a category with two or more tools is one group, a lone tool or

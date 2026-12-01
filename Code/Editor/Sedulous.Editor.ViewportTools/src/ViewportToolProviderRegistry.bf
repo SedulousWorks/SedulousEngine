@@ -24,6 +24,20 @@ static class ViewportToolProviderRegistry
 		sProviders.Add(provider);
 	}
 
+	/// Removes a provider (a plugin's, as it unloads): pages built after it offer none of its
+	/// tools. A page already open keeps the tools it made.
+	public static void Unregister(IViewportToolProvider provider)
+	{
+		for (int i < sProviders.Count)
+		{
+			if (sProviders[i] === provider)
+			{
+				sProviders.RemoveAt(i);
+				return;
+			}
+		}
+	}
+
 	public static void CreateAll(ViewportToolManager manager, in ViewportToolHostContext context)
 	{
 		for (let provider in sProviders)

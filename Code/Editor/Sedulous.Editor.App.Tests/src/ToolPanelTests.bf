@@ -90,6 +90,13 @@ static class ToolPanelTests
 		Test.Assert(registry.FindByToolId("nope") == null);
 		registry.Register(null); // tolerated
 		Test.Assert(registry.Count == 2);
+
+		// A plugin's panel goes as it unloads; another provider may then take the tool id.
+		registry.Unregister(anim);
+		Test.Assert(registry.Count == 1);
+		Test.Assert(registry.FindByToolId("anim") == null);
+		registry.Register(animAgain);
+		Test.Assert(registry.FindByToolId("anim") === animAgain);
 	}
 
 	[Test]
