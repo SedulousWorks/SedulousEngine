@@ -42,6 +42,39 @@ class RendererRegistryTests
 		Test.Assert(registry.ById(1) == sprites);
 	}
 
+	/// A plugin's renderer removed as it unloads: the others keep their ids, so data stamped
+	/// with them still routes, and the next registration takes the freed id.
+	[Test]
+	public static void ARemovedRenderersIdIsFreedAndTheOthersKeepTheirs()
+	{
+		let registry = scope RendererRegistry();
+		let meshes = scope TestRenderer(RenderCategories.Opaque);
+		let plugin = scope TestRenderer(RenderCategories.Transparent);
+		let after = scope TestRenderer(RenderCategories.Transparent);
+		registry.Register(meshes);
+		registry.Register(plugin);
+		registry.Register(after);
+		let pluginId = plugin.RendererId;
+		let afterId = after.RendererId;
+
+		registry.Unregister(plugin);
+		Test.Assert(registry.ById(pluginId) == null);
+		Test.Assert(registry.ById(afterId) == after);
+		Test.Assert(registry.ById(meshes.RendererId) == meshes);
+		Test.Assert(registry.Count == 2);
+		registry.Unregister(plugin); // not registered: nothing changes
+		Test.Assert(registry.Count == 2);
+
+		let reloaded = scope TestRenderer(RenderCategories.Transparent);
+		registry.Register(reloaded);
+		Test.Assert(reloaded.RendererId == pluginId);
+		Test.Assert(registry.ById(pluginId) == reloaded);
+		Test.Assert(registry.Count == 3);
+		let fourth = scope TestRenderer(RenderCategories.Opaque);
+		registry.Register(fourth);
+		Test.Assert(fourth.RendererId == 3);
+	}
+
 	/// Two renderers can share a CATEGORY and still be routed apart, which is exactly what
 	/// the dispatch id is for.
 	[Test]

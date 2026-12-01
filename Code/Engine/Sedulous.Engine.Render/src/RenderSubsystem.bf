@@ -197,11 +197,40 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		return renderer.RendererId;
 	}
 
+	/// Removes a renderer registered above (a plugin's part, as it unloads). The caller frees
+	/// its GPU resources only once the frames in flight that used them have finished.
+	public void UnregisterRenderer(Renderer renderer)
+	{
+		mRegistry.Unregister(renderer);
+	}
+
 	/// Registers a render data provider FOR a scene, BORROWED. It is invoked during that
 	/// scene's extraction and dropped when the scene is destroyed.
 	public void RegisterProvider(Scene scene, IRenderDataProvider provider)
 	{
 		mProviders.Add(SceneProvider(scene, provider));
+	}
+
+	/// Removes `provider` from every scene it was registered for (its plugin unloading while
+	/// the scenes live on).
+	public void UnregisterProvider(IRenderDataProvider provider)
+	{
+		for (int i = mProviders.Count - 1; i >= 0; i--)
+		{
+			if (mProviders[i].Provider === provider)
+				mProviders.RemoveAt(i);
+		}
+	}
+
+	/// Whether `provider` is registered for `scene` (its extraction will call it).
+	public bool HasProvider(Scene scene, IRenderDataProvider provider)
+	{
+		for (let entry in mProviders)
+		{
+			if ((entry.Scene === scene) && (entry.Provider === provider))
+				return true;
+		}
+		return false;
 	}
 
 	// ---- frame -----------------------------------------------------------------------------

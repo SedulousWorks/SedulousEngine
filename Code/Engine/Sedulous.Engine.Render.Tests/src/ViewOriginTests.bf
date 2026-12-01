@@ -78,4 +78,31 @@ class ViewOriginTests
 		Test.Assert((probe.Origin.X == 3.0f) && (probe.Origin.Y == 4.0f) && (probe.Origin.Z == 5.0f),
 			scope $"at the camera, got ({probe.Origin.X}, {probe.Origin.Y}, {probe.Origin.Z})");
 	}
+
+	/// A provider removed as its plugin unloads leaves every scene it was in; the others stay.
+	[Test]
+	public static void AProviderRemovedAsItsPluginUnloadsLeavesEverySceneItWasIn()
+	{
+		let dataRoot = FindDataRoot(.. scope String());
+		if (dataRoot.IsEmpty)
+			return;
+		let mount = scope NativeFileSystem(dataRoot);
+		let backend = NullRhi.CreateBackend();
+		defer { backend.Destroy(); delete backend; }
+		let device = backend.EnumerateAdapters()[0].CreateDevice(.()).Value;
+		defer device.Destroy();
+		let subsystem = scope RenderSubsystem(device, 2, mount);
+
+		let first = scope Scene("first");
+		let second = scope Scene("second");
+		let plugin = scope OriginProbe();
+		let other = scope OriginProbe();
+		subsystem.RegisterProvider(first, plugin);
+		subsystem.RegisterProvider(second, plugin);
+		subsystem.RegisterProvider(first, other);
+		subsystem.UnregisterProvider(plugin);
+		Test.Assert(!subsystem.HasProvider(first, plugin));
+		Test.Assert(!subsystem.HasProvider(second, plugin));
+		Test.Assert(subsystem.HasProvider(first, other)); // the others stay
+	}
 }
