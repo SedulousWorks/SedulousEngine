@@ -18,8 +18,6 @@ struct InstanceTableFrameStats
 	public uint32 Transitions = 0;
 	/// The table was made again, larger, and filled whole.
 	public bool Grew = false;
-	/// Copied from the records as they were staged, not from the mirror.
-	public bool Staged = false;
 
 	public this() {}
 }
@@ -40,6 +38,8 @@ class InstanceTable
 	/// last: scattered changes would otherwise record a copy each.
 	public const uint32 cMaxCopyRuns = 64;
 	public const uint32 cInitialSlots = 1024;
+	/// Staging records copied per job when a frame stages enough to split.
+	private const uint32 cStagePieceRecords = 4096;
 
 	private struct Entry
 	{
@@ -96,13 +96,6 @@ class InstanceTable
 	private List<uint32> mFrameSlots = new .() ~ delete _;
 	/// The slots this frame wrote, in the order it wrote them.
 	private List<uint32> mChanged = new .() ~ delete _;
-	/// This frame's staging, the changed records in that order; null until the first change.
-	private MeshInstanceData* mStaged = null;
-	private uint64 mStagedOffset = 0;
-	/// The room this frame's staging has.
-	private uint32 mStagingSlots = 0;
-	/// The staging could not take them all: the copy comes from the mirror.
-	private bool mStagingOverflow = false;
 	/// By scene serial.
 	private Dictionary<uint64, SceneSlots> mScenes = new .() ~ DeleteDictionaryAndValues!(_);
 	/// The scene the last Write found, kept for the next.
@@ -133,27 +126,35 @@ class InstanceTable
 		mFrameSlots.Clear();
 		mChanged.Clear();
 		mStats = .();
-		// This frame's staging: room for every live slot to change, and some new ones. It is
-		// mapped on the first change, so a frame at rest maps nothing.
-		mStagingSlots = Math.Max(mUsed + mUsed / 8 + 64, cInitialSlots);
-		mStaged = null;
-		mStagedOffset = 0;
-		mStagingOverflow = !mStaging.Reserve(mStagingSlots);
-		mStaging.BeginFrame(frameIndex);
 	}
 
-	/// The slot of the item's entity in `scene`, its record brought up to date: written when its
-	/// world or tint moved, or when its previous world catches up the frame after. An entity
-	/// written once already this frame (a mesh split into items by category) keeps what the first
-	/// write made. An item with no entity (`entityId` nought) takes a slot for this frame alone.
-	public uint32 Write(uint64 scene, uint64 entityId, Float4x4 world, Color tint)
+	/// What Claim found for an item: its slot, and whether its record is still to be brought up
+	/// to date (Refresh). A new slot's record is written by Claim; an entity met already this
+	/// frame (a mesh split into items by category) keeps what its first item made.
+	public struct Claimed
+	{
+		public uint32 Slot;
+		public bool Refresh;
+
+		public this(uint32 slot, bool refresh)
+		{
+			Slot = slot;
+			Refresh = refresh;
+		}
+	}
+
+	/// The slot of the item's entity in `scene`: a new one when the entity has none or another
+	/// entity held its index, written at once with no motion on its first frame. An item with no
+	/// entity (`entityId` nought) takes a slot for this frame alone. Serial: it hands out slots.
+	public Claimed Claim(uint64 scene, uint64 entityId, Float4x4 world, Color tint)
 	{
 		if (entityId == 0)
 		{
 			let slot = AllocateSlot();
 			mFrameSlots.Add(slot);
-			Put(slot, .(world, world, tint), true);
-			return slot;
+			Set(slot, .(world, world, tint), true);
+			MarkChanged(slot);
+			return .(slot, false);
 		}
 		let slots = SceneOf(scene);
 		// The identifier is a generation and an index; the index is the low half.
@@ -163,7 +164,7 @@ class InstanceTable
 			slots.Entries.Add(.());
 		var entry = ref slots.Entries[index];
 		if ((entry.Slot != cNoSlot) && (entry.Generation == generation) && (entry.SeenFrame == mFrame))
-			return entry.Slot;
+			return .(entry.Slot, false);
 		entry.SeenFrame = mFrame;
 		if ((entry.Slot == cNoSlot) || (entry.Generation != generation))
 		{
@@ -171,23 +172,52 @@ class InstanceTable
 				FreeSlot(entry.Slot); // another entity held this index
 			entry.Slot = AllocateSlot();
 			entry.Generation = generation;
-			Put(entry.Slot, .(world, world, tint), true); // no motion on its first frame
-			return entry.Slot;
+			Set(entry.Slot, .(world, world, tint), true); // no motion on its first frame
+			MarkChanged(entry.Slot);
+			return .(entry.Slot, false);
 		}
-		// The common case, a mesh at rest, costs one compare of what the item carries: nothing is
-		// built. A mesh that stopped writes once more, as its previous world catches up.
-		let kept = &mMirror[entry.Slot];
+		return .(entry.Slot, true);
+	}
+
+	/// Brings a claimed slot's record up to date: written when its world or tint moved, or once
+	/// more as its previous world catches up; true when it was written (MarkChanged it, in item
+	/// order). A mesh at rest costs one compare of what it carries, and nothing is built. Touches
+	/// only that slot's record, so distinct slots refresh on any threads at once.
+	public bool Refresh(uint32 slot, Float4x4 world, Color tint)
+	{
+		let kept = &mMirror[slot];
 		var newWorld = world;
 		var newTint = tint;
 		let sameWorld = Internal.MemCmp(&kept.World, &newWorld, sizeof(Float4x4)) == 0;
 		if (sameWorld && (Internal.MemCmp(&kept.Tint, &newTint, sizeof(Color)) == 0))
 		{
-			if (!mSettled[entry.Slot])
-				Put(entry.Slot, .(world, world, tint), true);
-			return entry.Slot;
+			if (mSettled[slot])
+				return false;
+			Set(slot, .(world, world, tint), true);
+			return true;
 		}
-		Put(entry.Slot, .(world, kept.World, tint), sameWorld);
-		return entry.Slot;
+		Set(slot, .(world, kept.World, tint), sameWorld);
+		return true;
+	}
+
+	/// Adds a written slot to this frame's copy, once. Serial; the order given is the order the
+	/// slots are copied in, so items in slot order make few runs.
+	public void MarkChanged(uint32 slot)
+	{
+		if (mChangedFrame[slot] == mFrame)
+			return;
+		mChangedFrame[slot] = mFrame;
+		mChanged.Add(slot);
+		mStats.Written++;
+	}
+
+	/// Claim, Refresh and MarkChanged in one, for one item at a time.
+	public uint32 Write(uint64 scene, uint64 entityId, Float4x4 world, Color tint)
+	{
+		let claimed = Claim(scene, entityId, world, tint);
+		if (claimed.Refresh && Refresh(claimed.Slot, world, tint))
+			MarkChanged(claimed.Slot);
+		return claimed.Slot;
 	}
 
 	/// Once every scene of the frame is written: frees the slots of entities a written scene no
@@ -245,30 +275,60 @@ class InstanceTable
 		}
 		if (!grow && mChanged.IsEmpty)
 			return;
-		// The changed records were staged in the order they changed, which follows the items and
-		// so mostly the slots: consecutive slots copy as one run, straight from staging.
-		if (!grow && !mStagingOverflow && (mStaged != null))
+		// The runs to copy: the whole used range after a growth, else the changed slots in the
+		// order they were marked (items in slot order make few runs), neighbours merged, or one
+		// span over them all when they scatter too far.
+		List<Run> runs = scope .();
+		if (grow)
 		{
-			List<Run> runs = scope .();
-			for (int k < mChanged.Count)
+			if (mUsed > 0)
+				runs.Add(.(0, mUsed));
+		}
+		else
+		{
+			AppendRuns(runs);
+			if (runs.Count > cMaxCopyRuns)
 			{
-				let slot = mChanged[k];
-				if (!runs.IsEmpty && ((runs.Back.First + runs.Back.Count) == slot))
-					runs.Back.Count++;
-				else
-					runs.Add(.(slot, 1, (uint32)k));
+				mChanged.Sort();
+				runs.Clear();
+				AppendRuns(runs);
 			}
-			if (runs.Count <= cMaxCopyRuns)
+			if (runs.Count > cMaxCopyRuns)
 			{
-				BeginCopy(encoder, false);
-				for (let run in runs)
-					CopyRun(encoder, run, mStagedOffset + (uint64)run.Staged * (uint64)sizeof(MeshInstanceData));
-				EndCopy(encoder);
-				mStats.Staged = true;
-				return;
+				let first = runs[0].First;
+				let end = runs.Back.First + runs.Back.Count;
+				runs.Clear();
+				runs.Add(.(first, (uint32)(end - first)));
 			}
 		}
-		CopyFromMirror(encoder, grow);
+		if (runs.IsEmpty)
+			return;
+		uint32 total = 0;
+		for (var run in ref runs)
+		{
+			run.Staged = total;
+			total += run.Count;
+		}
+		if (!mStaging.Reserve(Math.Max(total, cInitialSlots)))
+			return;
+		mStaging.BeginFrame(mFrameIndex);
+		let staged = mStaging.AllocateRange(total);
+		if (!staged.Ok)
+			return;
+		StageRecords(runs, (MeshInstanceData*)staged.Ptr, total);
+		let stride = (uint64)sizeof(MeshInstanceData);
+		encoder.TransitionBuffer(mBuffer, grow ? .Undefined : .ShaderRead, .CopyDst);
+		mStats.Transitions++;
+		for (let run in runs)
+		{
+			let bytes = (uint64)run.Count * stride;
+			encoder.CopyBufferToBuffer(mStaging.Buffer, (uint64)staged.ByteOffset + (uint64)run.Staged * stride,
+				mBuffer, (uint64)run.First * stride, bytes);
+			mStats.Copies++;
+			mStats.Bytes += bytes;
+		}
+		encoder.TransitionBuffer(mBuffer, .CopyDst, .ShaderRead);
+		mStats.Transitions++;
 	}
 
 	/// The table the passes bind (whole, as `Instances`); made again when it grows.
@@ -310,117 +370,50 @@ class InstanceTable
 
 	private void FreeSlot(uint32 slot) => mFreeSlots.Add(slot);
 
-	/// Writes a changed record into the mirror and stages it for this frame's copy. `settled`:
-	/// its previous world equals its world, so it needs no write until it moves again.
-	private void Put(uint32 slot, MeshInstanceData record, bool settled)
+	/// A record into the mirror. `settled`: its previous world equals its world, so it needs no
+	/// write until it moves again.
+	private void Set(uint32 slot, MeshInstanceData record, bool settled)
 	{
 		mMirror[slot] = record;
 		mSettled[slot] = settled;
-		if (mChangedFrame[slot] == mFrame)
-		{
-			mStagingOverflow = true; // a second write to one slot this frame: copy from the mirror
-			return;
-		}
-		mChangedFrame[slot] = mFrame;
-		let order = (uint32)mChanged.Count;
-		mChanged.Add(slot);
-		mStats.Written++;
-		if (mStagingOverflow)
-			return;
-		if (mStaged == null)
-		{
-			let range = mStaging.AllocateRange(mStagingSlots);
-			if (!range.Ok)
-			{
-				mStagingOverflow = true;
-				return;
-			}
-			mStaged = (MeshInstanceData*)range.Ptr;
-			mStagedOffset = range.ByteOffset;
-		}
-		if (order >= mStagingSlots)
-		{
-			mStagingOverflow = true; // more changed than staged room: copy from the mirror
-			return;
-		}
-		mStaged[order] = record;
 	}
 
-	private void BeginCopy(ICommandEncoder encoder, bool fresh)
+	private void AppendRuns(List<Run> runs)
 	{
-		encoder.TransitionBuffer(mBuffer, fresh ? .Undefined : .ShaderRead, .CopyDst);
-		mStats.Transitions++;
-	}
-
-	private void EndCopy(ICommandEncoder encoder)
-	{
-		encoder.TransitionBuffer(mBuffer, .CopyDst, .ShaderRead);
-		mStats.Transitions++;
-	}
-
-	private void CopyRun(ICommandEncoder encoder, Run run, uint64 stagingOffset)
-	{
-		let bytes = (uint64)run.Count * (uint64)sizeof(MeshInstanceData);
-		encoder.CopyBufferToBuffer(mStaging.Buffer, stagingOffset, mBuffer,
-			(uint64)run.First * (uint64)sizeof(MeshInstanceData), bytes);
-		mStats.Copies++;
-		mStats.Bytes += bytes;
-	}
-
-	/// The fallback: the runs (the whole used range after a growth, else the changed slots in
-	/// order, neighbours merged, or one span over them when they scatter) staged again from the
-	/// mirror, in a region of their own.
-	private void CopyFromMirror(ICommandEncoder encoder, bool grow)
-	{
-		List<Run> runs = scope .();
-		if (grow)
+		for (let slot in mChanged)
 		{
-			if (mUsed > 0)
-				runs.Add(.(0, mUsed));
+			if (!runs.IsEmpty && ((runs.Back.First + runs.Back.Count) == slot))
+				runs.Back.Count++;
+			else
+				runs.Add(.(slot, 1));
 		}
-		else
+	}
+
+	/// The runs' records from the mirror into staging, in pieces the job system copies at once
+	/// when there are enough of them: a frame where every mesh moved stages megabytes.
+	private void StageRecords(List<Run> runs, MeshInstanceData* staged, uint32 total)
+	{
+		if ((total < 2 * cStagePieceRecords) || !HasGlobalJobSystem())
 		{
-			mChanged.Sort();
-			for (let slot in mChanged)
-			{
-				if (!runs.IsEmpty && ((runs.Back.First + runs.Back.Count) == slot))
-					runs.Back.Count++;
-				else if (runs.IsEmpty || ((runs.Back.First + runs.Back.Count) < slot))
-					runs.Add(.(slot, 1));
-			}
-			if (runs.Count > cMaxCopyRuns)
-			{
-				let first = runs[0].First;
-				let end = runs.Back.First + runs.Back.Count;
-				runs.Clear();
-				runs.Add(.(first, (uint32)(end - first)));
-			}
+			for (let run in runs)
+				StageRange(staged, run);
+			return;
 		}
-		if (runs.IsEmpty)
-			return;
-		uint32 total = 0;
-		for (let run in runs)
-			total += run.Count;
-		// A new region: what was staged as it changed is not used. The ring is closed first, as
-		// growing it remakes its buffer.
-		mStaging.EndFrame();
-		if (!mStaging.Reserve(Math.Max(total, cInitialSlots)))
-			return;
-		mStaging.BeginFrame(mFrameIndex);
-		let staged = mStaging.AllocateRange(total);
-		if (!staged.Ok)
-			return;
-		let stride = (uint64)sizeof(MeshInstanceData);
-		BeginCopy(encoder, grow);
-		uint32 cursor = 0;
+		List<Run> pieces = scope .();
 		for (let run in runs)
 		{
-			Internal.MemCpy((uint8*)staged.Ptr + (int)((uint64)cursor * stride), &mMirror[run.First],
-				(int)((uint64)run.Count * stride));
-			CopyRun(encoder, run, (uint64)staged.ByteOffset + (uint64)cursor * stride);
-			cursor += run.Count;
+			for (uint32 done = 0; done < run.Count; done += cStagePieceRecords)
+			{
+				let count = (uint32)Math.Min(run.Count - done, cStagePieceRecords);
+				pieces.Add(.((uint32)(run.First + done), count, (uint32)(run.Staged + done)));
+			}
 		}
-		EndCopy(encoder);
+		GlobalJobs().ParallelFor((int32)pieces.Count, scope [&] (i) => StageRange(staged, pieces[i]), 1);
+	}
+
+	private void StageRange(MeshInstanceData* staged, Run run)
+	{
+		Internal.MemCpy(staged + run.Staged, &mMirror[run.First], (int)run.Count * sizeof(MeshInstanceData));
 	}
 
 	private bool Grow()

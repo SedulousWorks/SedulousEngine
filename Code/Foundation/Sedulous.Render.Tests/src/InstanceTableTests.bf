@@ -320,7 +320,7 @@ class InstanceTableTests
 	}
 
 	[Test]
-	public static void ChangesInSlotOrderCopyStraightFromWhereTheyWereStaged()
+	public static void ChangesInSlotOrderCopyAsOneRunAndATintAloneWritesOnce()
 	{
 		let bed = scope Bed();
 		bed.Copying = true;
@@ -332,14 +332,13 @@ class InstanceTableTests
 				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
 			bed.End();
 		}
-		// Everything moves: one run, staged as it changed, no second staging from the mirror.
+		// Everything moves: one run, one copy.
 		bed.Begin();
 		uint32 last = 0;
 		for (uint32 i < count)
 			last = bed.Table.Write(cSceneA, Entity(i, 1), At(2), cWhite);
 		let moved = bed.End();
 		Test.Assert(moved.Written == count);
-		Test.Assert(moved.Staged);
 		Test.Assert(moved.Copies == 1);
 		Test.Assert(moved.Bytes == (uint64)count * (uint64)sizeof(MeshInstanceData));
 		Test.Assert(Same(bed.Table.Record(last).PrevWorld, At(0)));
@@ -365,9 +364,10 @@ class InstanceTableTests
 	}
 
 	/// Changes out of slot order (items arriving in another order than their slots) are copied
-	/// from the mirror, in slot order, each record as the frame left it.
+	/// in the order they were marked while they make few runs, else sorted into slot order; each
+	/// record arrives as the frame left it.
 	[Test]
-	public static void ChangesOutOfSlotOrderCopyFromTheMirror()
+	public static void ChangesOutOfSlotOrderCopyEachRecordAsTheFrameLeftIt()
 	{
 		let bed = scope Bed();
 		bed.Copying = true;
@@ -384,7 +384,6 @@ class InstanceTableTests
 		for (int i = (int)count - 1; i >= 0; i--)
 			bed.Table.Write(cSceneA, Entity((uint32)i, 1), At(((i % 3) == 0) ? 5 : 0), cWhite);
 		let scattered = bed.End();
-		Test.Assert(!scattered.Staged);
 		Test.Assert(scattered.Copies == 1);
 		Test.Assert(scattered.Bytes == 199 * (uint64)sizeof(MeshInstanceData), "first to last changed slot");
 		Test.Assert(Same(bed.Table.Record(198).World, At(5)));
@@ -397,14 +396,13 @@ class InstanceTableTests
 				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
 			bed.End();
 		}
-		// A few out of order: within cMaxCopyRuns, each its own run, copied from where it was
-		// staged. Each moves somewhere of its own, so a run copied from another's record shows.
+		// A few out of order: within cMaxCopyRuns, each its own run, copied from its own place in
+		// staging. Each moves somewhere of its own, so a run copied from another's record shows.
 		bed.Begin();
 		for (int i = (int)count - 1; i >= 0; i--)
 			bed.Table.Write(cSceneA, Entity((uint32)i, 1), At(((i % 50) == 0) ? (7 + i / 50) : 0), cWhite);
 		let few = bed.End();
 		Test.Assert(few.Written == 4);
-		Test.Assert(few.Staged);
 		Test.Assert(few.Copies == 4);
 		Test.Assert(Same(Uploaded(bed, 150).World, At(10)));
 		Test.Assert(TableHoldsTheMirror(bed, count));
@@ -515,5 +513,96 @@ class InstanceTableTests
 		renderer.Resolve(RenderRecordContext(), .(&item, 1), draws);
 		renderer.FinishFrame();
 		Test.Assert(draws.IsEmpty);
+	}
+
+	/// A frame that changes enough records stages them in pieces across the job system; every
+	/// record still reaches its own slot.
+	[Test]
+	public static void ManyChangesStagedInPiecesEachReachTheirSlot()
+	{
+		InitGlobalJobSystem(4);
+		defer ShutdownGlobalJobSystem();
+		let bed = scope Bed();
+		bed.Copying = true;
+		uint32 count = 20000;
+		for (int f < 2)
+		{
+			bed.Begin();
+			for (uint32 i < count)
+				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+			bed.End();
+		}
+		// Two runs, so the second's pieces start part way into the staging.
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), (i == 9000) ? At(0) : At(i + 1), cWhite);
+		let moved = bed.End();
+		Test.Assert(moved.Written == count - 1);
+		Test.Assert(moved.Copies == 2);
+		Test.Assert(Same(Uploaded(bed, 19999).World, At(20000)));
+		Test.Assert(TableHoldsTheMirror(bed, count));
+	}
+
+	private static void ManyMeshesFrame(MeshRenderer renderer, RenderFrameFixture fixture, StaticMesh cube,
+		Material material, uint32 count, uint32 index, float offset, List<uint32> outSlots)
+	{
+		let scene = scope ExtractedScene();
+		for (uint32 i < count)
+		{
+			let md = scene.Add<MeshRenderData>();
+			md.Mesh = cube;
+			md.Material = material;
+			md.RendererId = renderer.RendererId;
+			md.Category = RenderCategories.Opaque;
+			md.Scene = cSceneA;
+			md.EntityId = Entity(i, 1);
+			md.World = At(i + offset);
+		}
+		renderer.PrepareFrame(count, index % 2);
+		ExtractedScene[1] scenes = .(scene);
+		renderer.UploadSkinning(scenes, fixture.Encoder);
+		outSlots.Clear();
+		for (let data in scene.Items)
+			outSlots.Add(((MeshRenderData)data).InstanceSlot);
+		renderer.FinishFrame();
+	}
+
+	/// Enough meshes to refresh across the job system and to stage in pieces at once: every
+	/// record is still the one its mesh carries.
+	[Test]
+	public static void RefreshedAcrossTheJobSystemEveryRecordIsTheOneItsMeshCarries()
+	{
+		InitGlobalJobSystem(4);
+		defer ShutdownGlobalJobSystem();
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+
+		const uint32 cMeshes = 10000;
+		let slots = scope List<uint32>();
+		ManyMeshesFrame(renderer, fixture, cube, material, cMeshes, 0, 0, slots);
+		ManyMeshesFrame(renderer, fixture, cube, material, cMeshes, 1, 0, slots); // previous worlds catch up
+		Test.Assert(renderer.InstanceRecords.FrameStats.Written == 0);
+		ManyMeshesFrame(renderer, fixture, cube, material, cMeshes, 2, 0.5f, slots); // every mesh moves
+		let moved = renderer.InstanceRecords.FrameStats;
+		Test.Assert(moved.Written == cMeshes);
+		Test.Assert(moved.Bytes == (uint64)cMeshes * (uint64)sizeof(MeshInstanceData));
+		Test.Assert(slots.Count == cMeshes);
+		uint32 wrong = 0;
+		for (uint32 i < cMeshes)
+		{
+			let record = renderer.InstanceRecords.Record(slots[i]);
+			if (!Same(record.World, At(i + 0.5f)) || !Same(record.PrevWorld, At(i)))
+				wrong++;
+		}
+		Test.Assert(wrong == 0);
 	}
 }
