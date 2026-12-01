@@ -355,6 +355,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a plugin's preferences saved in the editor's settings are read when the plugin loads
+  with the project; before, they stood at their defaults until set again.
 - Scenes: a prefab instance's change to a component of a plugin the project does not load is kept
   in a text scene too, written back on save and applied once the plugin loads; before, opening
   and saving the scene without the plugin lost it. A binary save made without the plugin still

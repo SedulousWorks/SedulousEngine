@@ -98,6 +98,88 @@ class UnknownSectionTests
 		RunPassthrough(factory);
 	}
 
+	/// A section whose type registers after the file was read (a plugin's preferences, its
+	/// type arriving as the project opens): kept by the load, then read the first time it is
+	/// asked for, and the same section from then on.
+	private static void RunLateType(SerializerFactory factory)
+	{
+		let stored = scope MemoryStream();
+		{
+			let source = scope Settings();
+			source.Section<SectionA>().A = 7;
+			source.Section<SectionX>().X = 5;
+			source.Section<SectionX>().Tag.Set("late");
+			Test.Assert(source.Save(stored, factory) case .Ok);
+		}
+
+		let registry = RegistryFor(false); // X is not registered yet
+		defer delete registry;
+		let store = scope Settings();
+		Test.Assert(stored.Seek(0, .Begin) == 0);
+		Test.Assert(store.Load(stored, factory, registry) case .Ok);
+		Test.Assert(store.UnknownSectionCount == 1);
+		Test.Assert(store.Find<SectionX>() == null, "not registered: still kept");
+		Test.Assert(store.UnknownSectionCount == 1);
+
+		registry.Register(SectionX.TypeId, () => new SectionX()); // the plugin loads
+		let found = store.Find<SectionX>();
+		Test.Assert(found != null);
+		Test.Assert(found.X == 5);
+		Test.Assert(found.Tag == "late");
+		Test.Assert(store.UnknownSectionCount == 0, "read, so no longer kept");
+		Test.Assert(store.SectionCount == 2);
+		Test.Assert(store.Section<SectionX>() === found, "the same section from then on");
+		Test.Assert(store.Find<SectionA>().A == 7);
+	}
+
+	[Test]
+	public static void ALateTypesSectionIsReadWhenFirstAskedForThroughTheBinaryBackend()
+	{
+		let factory = Binary();
+		defer delete factory;
+		RunLateType(factory);
+	}
+
+	[Test]
+	public static void ALateTypesSectionIsReadWhenFirstAskedForThroughTheTextBackend()
+	{
+		let factory = XmlSerializerFactory();
+		defer delete factory;
+		RunLateType(factory);
+	}
+
+	/// Section, not only Find, reads the kept section: it does not hand out defaults over the
+	/// file's values.
+	[Test]
+	public static void SectionReadsAKeptSectionRatherThanMakingDefaults()
+	{
+		let factory = XmlSerializerFactory();
+		defer delete factory;
+		let stored = scope MemoryStream();
+		{
+			let source = scope Settings();
+			source.Section<SectionX>().X = 9;
+			Test.Assert(source.Save(stored, factory) case .Ok);
+		}
+		let registry = RegistryFor(false);
+		defer delete registry;
+		let store = scope Settings();
+		Test.Assert(stored.Seek(0, .Begin) == 0);
+		Test.Assert(store.Load(stored, factory, registry) case .Ok);
+		registry.Register(SectionX.TypeId, () => new SectionX());
+		Test.Assert(store.Section<SectionX>().X == 9);
+		Test.Assert(store.UnknownSectionCount == 0);
+
+		// And a save after it writes the section once.
+		let resaved = scope MemoryStream();
+		Test.Assert(store.Save(resaved, factory) case .Ok);
+		let again = scope Settings();
+		Test.Assert(resaved.Seek(0, .Begin) == 0);
+		Test.Assert(again.Load(resaved, factory, registry) case .Ok);
+		Test.Assert((again.SectionCount == 1) && (again.UnknownSectionCount == 0));
+		Test.Assert(again.Find<SectionX>().X == 9);
+	}
+
 	/// Loading and saving repeatedly must not accumulate copies of a preserved section.
 	/// The unknown list is rebuilt from each load rather than appended to, so a store that
 	/// round trips ten times still carries exactly one X.

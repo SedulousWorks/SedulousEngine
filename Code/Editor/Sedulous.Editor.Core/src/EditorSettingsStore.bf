@@ -17,6 +17,10 @@ static class EditorSettingsStore
 {
 	public const String cFileName = "editor.settings.xml";
 
+	/// The backend a loaded store keeps, so a section of a plugin's type (registered as the
+	/// project opens, after the file was read) is read through it when first asked for.
+	private static SerializerFactory sXmlFactory = XmlSerializerFactory() ~ delete _;
+
 	/// NotFound when the file is absent: a first run, the store staying empty and every
 	/// section reading as its defaults. A file there that does not read is set aside first
 	/// ("<file>.unreadable", UnreadableFiles.SetAside), so the defaults this run saves never
@@ -31,9 +35,7 @@ static class EditorSettingsStore
 			if (stream == null)
 				return .Err(.NotFound);
 			defer delete stream;
-			let factory = XmlSerializerFactory();
-			defer delete factory;
-			loaded = outStore.Load(stream, factory);
+			loaded = outStore.Load(stream, sXmlFactory);
 		}
 		if (loaded case .Ok)
 			return .Ok;

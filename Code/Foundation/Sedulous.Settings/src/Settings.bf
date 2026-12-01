@@ -26,7 +26,10 @@ class Settings
 
 	private Dictionary<uint64, SettingsSection> mSections = new .() ~ DeleteDictionaryAndValues!(_);
 	private List<UnknownSection> mUnknown = new .() ~ DeleteContainerAndItems!(_);
-
+	/// The backend and registry the last Load read with, so a kept section can be read once its
+	/// type registers. Borrowed: the caller's factory and registry outlive the store.
+	private SerializerFactory mLoadFactory;
+	private SerializableRegistry mLoadRegistry;
 
 	/// Fires with a section's type name when something announces a change to it.
 	public Event<delegate void(StringView)> OnChanged ~ _.Dispose();
@@ -47,6 +50,8 @@ class Settings
 
 		if (mSections.TryGetValue(id, let existing))
 			return (T)existing.Object;
+		if (let adopted = AdoptKept(name))
+			return (T)adopted.Object;
 
 		let entry = new SettingsSection();
 		entry.TypeName.Set(name);
@@ -57,7 +62,8 @@ class Settings
 
 	/// The section of type T if it is already there, and null otherwise. A read only peek
 	/// that does NOT create it, for code that wants to know whether something was
-	/// configured rather than what its default is.
+	/// configured rather than what its default is. A section the last load kept because T
+	/// was not registered yet counts as there: it is read now.
 	public T Find<T>() where T : ISerializable, class
 	{
 		let name = scope String();
@@ -65,6 +71,54 @@ class Settings
 
 		if (mSections.TryGetValue(TypeIdOf(name), let existing))
 			return (T)existing.Object;
+		if (let adopted = AdoptKept(name))
+			return (T)adopted.Object;
+		return null;
+	}
+
+	/// The kept section named `typeName`, read through the backend and registry of the last
+	/// load now that its type may be registered: written alone in that encoding, then loaded
+	/// back as a known section. It joins the live sections and leaves the kept list; null when
+	/// none is kept, its type is still unknown, or it does not read.
+	///
+	/// A plugin's preferences need this: its section types register as the project opens,
+	/// after the user's settings file was read, so the file's section for them was kept.
+	private SettingsSection AdoptKept(StringView typeName)
+	{
+		if ((mLoadFactory == null) || (mLoadRegistry == null))
+			return null;
+		for (int i < mUnknown.Count)
+		{
+			let kept = mUnknown[i];
+			if (kept.TypeName != typeName)
+				continue;
+			let id = TypeIdOf(typeName);
+
+			let alone = scope Settings();
+			let copy = new UnknownSection();
+			copy.TypeName.Set(kept.TypeName);
+			copy.Payload.AddRange(kept.Payload);
+			alone.mUnknown.Add(copy);
+			let buffer = scope MemoryStream();
+			if (alone.Save(buffer, mLoadFactory) case .Err)
+				return null;
+			if (buffer.Seek(0, .Begin) != 0)
+				return null;
+			let decoded = scope Settings();
+			if (decoded.LoadWith(buffer, mLoadFactory, mLoadRegistry) case .Err)
+				return null;
+			// Taken out of the decoded store, which would otherwise delete it with itself.
+			SettingsSection section = null;
+			if (decoded.mSections.GetAndRemove(id) case .Ok(let removed))
+				section = removed.value;
+			if (section == null)
+				return null;
+
+			mSections[id] = section;
+			mUnknown.RemoveAt(i);
+			delete kept;
+			return section;
+		}
 		return null;
 	}
 
@@ -146,10 +200,23 @@ class Settings
 	/// which is what stops an older build from quietly deleting a newer one's settings.
 	/// The registry is INJECTED rather than reached for, defaulting to the global one, so
 	/// a caller can load a file against a table holding exactly the sections it expects.
+	///
+	/// A section kept because its type was not registered yet is read the first time Section
+	/// or Find asks for that type once it is (a plugin's preferences, its types arriving after
+	/// the file was read), through this load's factory and registry: both must outlive the
+	/// store, or the next Load.
 	public Result<void, ErrorCode> Load(IStream stream, SerializerFactory factory,
 		SerializableRegistry serializables = null)
 	{
 		let registry = (serializables != null) ? serializables : GlobalSerializableRegistry;
+		let loaded = LoadWith(stream, factory, registry);
+		mLoadFactory = factory;
+		mLoadRegistry = registry;
+		return loaded;
+	}
+
+	private Result<void, ErrorCode> LoadWith(IStream stream, SerializerFactory factory, SerializableRegistry registry)
+	{
 		let context = factory(stream, .Read);
 		if (context == null)
 			return .Err(.Internal);
