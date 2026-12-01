@@ -28,9 +28,54 @@ class InstanceTableTests
 		return Internal.MemCmp(&a, &b, sizeof(Float4x4)) == 0;
 	}
 
-	/// A Null device, the table, and one encoder each frame records into.
+	/// A Null encoder whose buffer copies happen as they are recorded, on the Null device's CPU
+	/// memory, so a test reads back what reached the table.
+	private class CopyingEncoder : NullCommandEncoder, ICommandEncoder
+	{
+		private NullDevice mDevice;
+
+		public this(NullDevice device)
+		{
+			mDevice = device;
+		}
+
+		public new void CopyBufferToBuffer(BufferHandle src, uint64 srcOffset, BufferHandle dst, uint64 dstOffset,
+			uint64 size)
+		{
+			let from = (uint8*)mDevice.Map(src);
+			let to = (uint8*)mDevice.Map(dst);
+			Test.Assert((from != null) && (to != null));
+			Test.Assert((srcOffset + size) <= mDevice.Describe(src).Size);
+			Test.Assert((dstOffset + size) <= mDevice.Describe(dst).Size);
+			Internal.MemCpy(to + (int)dstOffset, from + (int)srcOffset, (int)size);
+		}
+	}
+
+	/// What the table's buffer holds at `slot`, after the copies.
+	private static MeshInstanceData Uploaded(Bed bed, uint32 slot)
+	{
+		let records = (MeshInstanceData*)bed.Device.Map(bed.Table.Buffer);
+		return records[slot];
+	}
+
+	/// Whether the table's buffer holds the mirror's record for each of the first `count` slots.
+	private static bool TableHoldsTheMirror(Bed bed, uint32 count)
+	{
+		for (uint32 slot < count)
+		{
+			var held = Uploaded(bed, slot);
+			var kept = bed.Table.Record(slot);
+			if (Internal.MemCmp(&held, &kept, sizeof(MeshInstanceData)) != 0)
+				return false;
+		}
+		return true;
+	}
+
+	/// A Null device, the table, and one encoder each frame records into: a copying one when
+	/// `Copying` is set.
 	private class Bed
 	{
+		public bool Copying = false;
 		public NullDevice Device = new .() ~ delete _;
 		public InstanceTable Table;
 		private ICommandPool mPool;
@@ -52,7 +97,7 @@ class InstanceTableTests
 
 		public void Begin()
 		{
-			mEncoder = mPool.CreateEncoder().Value;
+			mEncoder = Copying ? new CopyingEncoder(Device) : mPool.CreateEncoder().Value;
 			Table.BeginFrame(mFrame % 2);
 		}
 
@@ -61,7 +106,13 @@ class InstanceTableTests
 		{
 			Table.EndScenes();
 			Table.Upload(mEncoder);
-			mPool.DestroyEncoder(ref mEncoder);
+			if (Copying)
+			{
+				delete mEncoder;
+				mEncoder = null;
+			}
+			else
+				mPool.DestroyEncoder(ref mEncoder);
 			mFrame++;
 			return Table.FrameStats;
 		}
@@ -214,6 +265,7 @@ class InstanceTableTests
 	public static void GrowthMakesTheTableAgainAndFillsItWhole()
 	{
 		let bed = scope Bed();
+		bed.Copying = true;
 		let count = InstanceTable.cInitialSlots + 10;
 		bed.Begin();
 		for (uint32 i < count)
@@ -222,6 +274,7 @@ class InstanceTableTests
 		Test.Assert(grown.Grew);
 		Test.Assert(bed.Table.Capacity >= count);
 		Test.Assert(grown.Bytes == (uint64)count * (uint64)sizeof(MeshInstanceData));
+		Test.Assert(TableHoldsTheMirror(bed, count));
 		let generation = bed.Table.Generation;
 
 		bed.Begin();
@@ -264,6 +317,97 @@ class InstanceTableTests
 		let scattered = bed.End();
 		Test.Assert(scattered.Copies == 1);
 		Test.Assert(scattered.Bytes == 999 * (uint64)sizeof(MeshInstanceData), "first to last changed slot");
+	}
+
+	[Test]
+	public static void ChangesInSlotOrderCopyStraightFromWhereTheyWereStaged()
+	{
+		let bed = scope Bed();
+		bed.Copying = true;
+		uint32 count = 300;
+		for (int f < 2) // made, then the previous worlds catch up
+		{
+			bed.Begin();
+			for (uint32 i < count)
+				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+			bed.End();
+		}
+		// Everything moves: one run, staged as it changed, no second staging from the mirror.
+		bed.Begin();
+		uint32 last = 0;
+		for (uint32 i < count)
+			last = bed.Table.Write(cSceneA, Entity(i, 1), At(2), cWhite);
+		let moved = bed.End();
+		Test.Assert(moved.Written == count);
+		Test.Assert(moved.Staged);
+		Test.Assert(moved.Copies == 1);
+		Test.Assert(moved.Bytes == (uint64)count * (uint64)sizeof(MeshInstanceData));
+		Test.Assert(Same(bed.Table.Record(last).PrevWorld, At(0)));
+		Test.Assert(TableHoldsTheMirror(bed, count));
+
+		// A tint alone changes: written, its previous world already equal to its world.
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(2), cWhite);
+		bed.End(); // the catch up
+		Color red = .(1, 0, 0, 1);
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(2), (i == 7) ? red : cWhite);
+		Test.Assert(bed.End().Written == 1);
+		Test.Assert(bed.Table.Record(7).Tint == red);
+		Test.Assert(Uploaded(bed, 7).Tint == red);
+		Test.Assert(TableHoldsTheMirror(bed, count));
+		bed.Begin();
+		for (uint32 i < count)
+			bed.Table.Write(cSceneA, Entity(i, 1), At(2), (i == 7) ? red : cWhite);
+		Test.Assert(bed.End().Written == 0, "nothing to catch up after a tint");
+	}
+
+	/// Changes out of slot order (items arriving in another order than their slots) are copied
+	/// from the mirror, in slot order, each record as the frame left it.
+	[Test]
+	public static void ChangesOutOfSlotOrderCopyFromTheMirror()
+	{
+		let bed = scope Bed();
+		bed.Copying = true;
+		uint32 count = 200;
+		for (int f < 2)
+		{
+			bed.Begin();
+			for (uint32 i < count)
+				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+			bed.End();
+		}
+		// Every third mesh moves, written from the last back: more runs than cMaxCopyRuns.
+		bed.Begin();
+		for (int i = (int)count - 1; i >= 0; i--)
+			bed.Table.Write(cSceneA, Entity((uint32)i, 1), At(((i % 3) == 0) ? 5 : 0), cWhite);
+		let scattered = bed.End();
+		Test.Assert(!scattered.Staged);
+		Test.Assert(scattered.Copies == 1);
+		Test.Assert(scattered.Bytes == 199 * (uint64)sizeof(MeshInstanceData), "first to last changed slot");
+		Test.Assert(Same(bed.Table.Record(198).World, At(5)));
+		Test.Assert(TableHoldsTheMirror(bed, count));
+
+		for (int f < 2) // back at rest, then caught up
+		{
+			bed.Begin();
+			for (uint32 i < count)
+				bed.Table.Write(cSceneA, Entity(i, 1), At(0), cWhite);
+			bed.End();
+		}
+		// A few out of order: within cMaxCopyRuns, each its own run, copied from where it was
+		// staged. Each moves somewhere of its own, so a run copied from another's record shows.
+		bed.Begin();
+		for (int i = (int)count - 1; i >= 0; i--)
+			bed.Table.Write(cSceneA, Entity((uint32)i, 1), At(((i % 50) == 0) ? (7 + i / 50) : 0), cWhite);
+		let few = bed.End();
+		Test.Assert(few.Written == 4);
+		Test.Assert(few.Staged);
+		Test.Assert(few.Copies == 4);
+		Test.Assert(Same(Uploaded(bed, 150).World, At(10)));
+		Test.Assert(TableHoldsTheMirror(bed, count));
 	}
 
 	[Test]
