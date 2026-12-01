@@ -166,11 +166,11 @@ class ParticleEffectCookTests
 		Test.Assert(resource != null);
 
 		// The path became the texture's cooked identity during the build...
-		Test.Assert(resource.Effect.GetSystem(0).TextureRef == textureId);
-		// ...and the factory bound it to a live proxy that a hot reload would follow.
-		let texture = resource.SystemTexture(0);
-		Test.Assert(texture.Get != null);
-		Test.Assert(texture.Get.GpuTexture.IsValid);
+		Test.Assert(resource.Effect.GetSystem(0).TextureRef.Id == textureId);
+		// ...and the factory bound the system's reference, which follows the texture's reloads.
+		let texture = resource.Effect.GetSystem(0).TextureRef.Get;
+		Test.Assert(texture != null);
+		Test.Assert(texture.GpuTexture.IsValid);
 	}
 
 	/// Its builder's version moved with the product's (each system its sub-emitters), which is what
@@ -303,10 +303,10 @@ class ParticleEffectCookTests
 		let texture = Guid(0x11, 0x1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 		let mesh = Guid(0x22, 0x2, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 		let material = Guid(0x33, 0x3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-		sparks.TextureRef = texture;
-		debris.MeshRef = mesh;
-		debris.MaterialRefs.Add(Guid.Empty);
-		debris.MaterialRefs.Add(material);
+		sparks.TextureRef = .(texture);
+		debris.MeshRef = .(mesh);
+		debris.MaterialRefs.Add(.(Guid.Empty)); // an empty slot
+		debris.MaterialRefs.Add(.(material));
 		let builder = scope ParticleEffectAssetBuilder();
 		let context = scope AssetBuildContext();
 		let deps = scope AssetDependencies();

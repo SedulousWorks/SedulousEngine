@@ -1,5 +1,7 @@
 using System;
 using Sedulous.Core;
+using System.Collections;
+using Sedulous.Resource;
 
 namespace Particles.Tests;
 
@@ -62,13 +64,15 @@ class ParticleEffectTests
 			cases++;
 		Test.Assert(cases == 4);
 
-		// The references name what they bind; each shows where its render mode uses it.
-		Test.Assert(FieldAttribute<ReferencesAttribute>(typeof(ParticleSystem), "TextureRef") case .Ok(let texture));
-		Test.Assert(texture.TargetName == "Sedulous.Texture.Resource.Texture");
+		// The references are typed: each names what it binds, and shows where its render mode uses it.
+		Test.Assert(typeof(ParticleSystem).GetField("TextureRef") case .Ok(let texture));
+		Test.Assert(ReferenceShape.Target(texture.FieldType) == typeof(Sedulous.Texture.Resource.Texture));
 		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), "TextureRef") case .Ok(let textureShown));
 		Test.Assert(textureShown.Condition == "RenderMode=0,1,2,3,5");
-		Test.Assert(FieldAttribute<ReferencesAttribute>(typeof(ParticleSystem), "MaterialRefs") case .Ok(let materials));
-		Test.Assert(materials.TargetName == "Sedulous.Materials.Material");
+		Test.Assert(typeof(ParticleSystem).GetField("MeshRef") case .Ok(let mesh));
+		Test.Assert(ReferenceShape.Target(mesh.FieldType) == typeof(Sedulous.Geometry.StaticMesh));
+		Test.Assert(typeof(ParticleSystem).GetField("MaterialRefs") case .Ok(let materials));
+		Test.Assert(materials.FieldType == typeof(List<Ref<Sedulous.Materials.Material>>));
 		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), "Trail") case .Ok(let trail));
 		Test.Assert(trail.Condition == "RenderMode=5");
 		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), "Flipbook") case .Ok(let flipbook));

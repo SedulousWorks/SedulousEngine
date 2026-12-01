@@ -890,9 +890,10 @@ class ParticleEffectEditorPage : AssetObjectPage, IPlaybackPage
 				shape.Add(Internal.UnsafeCastToPtr(system.GetBehavior(b).GetType()));
 			}
 			shape.Add(null); // a system's end
-			bindings.Add(system.TextureRef);
-			bindings.Add(system.MeshRef);
-			bindings.AddRange(system.MaterialRefs);
+			bindings.Add(system.TextureRef.Id);
+			bindings.Add(system.MeshRef.Id);
+			for (let material in system.MaterialRefs)
+				bindings.Add(material.Id);
 			bindings.Add(Guid((uint32)system.MaterialRefs.Count, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)); // a system's end
 		}
 		let reshaped = !Same(shape, mShape);

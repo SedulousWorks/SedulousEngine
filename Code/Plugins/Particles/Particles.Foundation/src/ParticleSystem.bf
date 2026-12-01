@@ -1,6 +1,10 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Geometry;
+using Sedulous.Materials;
+using Sedulous.Resource;
+using Sedulous.Texture.Resource;
 
 namespace Particles;
 
@@ -33,21 +37,21 @@ class ParticleSystem
 	public ParticleBlendMode BlendMode = .Alpha;
 	public ParticleRenderMode RenderMode = .Billboard;
 
-	/// The billboard sheet, as an OPAQUE cooked resource id. The runtime library does not
-	/// resolve it: the resource factory binds it, and an empty id is untextured.
-	[DisplayName("Texture"), References("Sedulous.Texture.Resource.Texture"), VisibleWhen("RenderMode=0,1,2,3,5")]
-	public Guid TextureRef = .Empty;
-	/// The per particle mesh for a mesh mode system, again an opaque cooked resource id.
-	[DisplayName("Mesh"), References("Sedulous.Geometry.StaticMesh"), VisibleWhen("RenderMode=4")]
-	public Guid MeshRef = .Empty;
+	/// The billboard sheet, bound where the effect loads (its factory, the editor's preview); the
+	/// cook sets it from the texture an asset names. None is untextured (the soft dot).
+	[DisplayName("Texture"), VisibleWhen("RenderMode=0,1,2,3,5")]
+	public Ref<Texture> TextureRef = .(Guid());
+	/// The per particle mesh for a mesh mode system. None leaves the component's mesh to draw.
+	[DisplayName("Mesh"), VisibleWhen("RenderMode=4")]
+	public Ref<StaticMesh> MeshRef = .(Guid());
 	[VisibleWhen("RenderMode=4")]
 	public float MeshScale = 1.0f;
 	/// Per submesh materials for a mesh mode system, indexed by the submesh's material index.
 	/// Slot nought doubles as the whole mesh material, so a single material mesh needs one
 	/// entry.
-	[DisplayName("Materials"), References("Sedulous.Materials.Material"), VisibleWhen("RenderMode=4")]
+	[DisplayName("Materials"), VisibleWhen("RenderMode=4")]
 	[Description("By the mesh's material slots; the first the whole mesh's")]
-	public List<Guid> MaterialRefs = new .() ~ delete _;
+	public List<Ref<Material>> MaterialRefs = new .() ~ delete _;
 
 	public bool SortParticles = false;
 	/// Fades a billboard where it approaches the surface behind it, over SoftDistance world

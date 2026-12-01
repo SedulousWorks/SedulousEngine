@@ -31,14 +31,14 @@ class ParticleEffectAssetBuilder : IAssetBuilder
 			let system = effect.GetSystem(index);
 			if (system == null)
 				continue;
-			if (system.TextureRef != Guid.Empty)
-				outDeps.References.Add(system.TextureRef);
-			if (system.MeshRef != Guid.Empty)
-				outDeps.References.Add(system.MeshRef);
+			if (system.TextureRef.Id != Guid.Empty)
+				outDeps.References.Add(system.TextureRef.Id);
+			if (system.MeshRef.Id != Guid.Empty)
+				outDeps.References.Add(system.MeshRef.Id);
 			for (let material in system.MaterialRefs)
 			{
-				if (material != Guid.Empty)
-					outDeps.References.Add(material);
+				if (material.Id != Guid.Empty)
+					outDeps.References.Add(material.Id);
 			}
 			let path = authored.SystemTexturePath(index);
 			if (!path.IsEmpty && (context.Database != null))
@@ -81,7 +81,7 @@ class ParticleEffectAssetBuilder : IAssetBuilder
 			if (referenced == null)
 				return .Err(.NotFound); // the referenced asset has to be cooked first
 
-			effect.GetSystem(system).TextureRef = referenced.Id;
+			effect.GetSystem(system).TextureRef = .(referenced.Id);
 		}
 
 		return context.Output.WriteObject(cooked);

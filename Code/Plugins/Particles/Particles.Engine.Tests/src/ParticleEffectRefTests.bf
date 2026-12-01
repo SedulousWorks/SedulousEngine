@@ -391,4 +391,48 @@ class ParticleEffectRefTests
 			fixture.Manager.CollectGarbage();
 		Test.Assert(handle.Product == null, "released once the component went");
 	}
+
+	/// A mesh system whose component names no mesh or material draws with what the effect's own
+	/// system references: its mesh, its whole-mesh material in slot nought, and each submesh's.
+	[Test]
+	public static void AMeshSystemDrawsWithItsOwnReferencesWhenTheComponentNamesNone()
+	{
+		ParticleResources.RegisterAll();
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let mesh = scope Sedulous.Geometry.StaticMesh();
+		let whole = scope Sedulous.Materials.Material();
+		let second = scope Sedulous.Materials.Material();
+
+		let resource = scope ParticleEffectResource();
+		let system = resource.Effect.AddSystem(8);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.RenderMode = .Mesh;
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 2;
+		system.MeshRef.SetDirect(mesh);
+		for (let material in Sedulous.Materials.Material[2](whole, second))
+		{
+			var reference = Sedulous.Resource.Ref<Sedulous.Materials.Material>(Guid());
+			reference.SetDirect(material);
+			system.MaterialRefs.Add(reference);
+		}
+
+		let component = manager.Add(scene.CreateEntity("Debris"));
+		component.EffectAsset.SetDirect(resource);
+		scene.Update(0.016f);
+		Test.Assert(component.AttachedResource === resource);
+
+		let snapshot = scope ExtractedScene();
+		manager.ExtractRenderData(snapshot);
+		Test.Assert(snapshot.Size == 1, "the mesh batch");
+		let batch = snapshot.Items[0] as MultiMeshRenderData;
+		Test.Assert(batch != null);
+		Test.Assert(batch.InstanceCount == 2);
+		Test.Assert(batch.Mesh === mesh, "the system's own mesh");
+		Test.Assert(batch.Material === whole, "slot nought, the whole mesh's");
+		Test.Assert((batch.SubmeshMaterialCount == 2) && (batch.SubmeshMaterials[1] === second));
+	}
 }

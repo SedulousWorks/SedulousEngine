@@ -196,11 +196,11 @@ class ParticleEffectResourceTests
 		let source = scope ParticleEffect();
 		let system = source.AddSystem(100);
 		system.RenderMode = .Mesh;
-		system.MeshRef = meshId;
+		system.MeshRef = .(meshId);
 		system.MeshScale = 2.5f;
 		// Two submesh slots, whose ORDER is what indexes them.
-		system.MaterialRefs.Add(firstMaterial);
-		system.MaterialRefs.Add(secondMaterial);
+		system.MaterialRefs.Add(.(firstMaterial));
+		system.MaterialRefs.Add(.(secondMaterial));
 
 		let registry = scope SerializableRegistry();
 		ParticleResources.RegisterAll(registry);
@@ -215,26 +215,45 @@ class ParticleEffectResourceTests
 		let copy = destination.GetSystem(0);
 		Test.Assert(copy != null);
 		Test.Assert(copy.RenderMode == .Mesh);
-		Test.Assert(copy.MeshRef == meshId);
+		Test.Assert(copy.MeshRef.Id == meshId);
 		Test.Assert(Near(copy.MeshScale, 2.5f));
 		Test.Assert(copy.MaterialRefs.Count == 2);
-		Test.Assert(copy.MaterialRefs[0] == firstMaterial);
-		Test.Assert(copy.MaterialRefs[1] == secondMaterial);
+		Test.Assert(copy.MaterialRefs[0].Id == firstMaterial);
+		Test.Assert(copy.MaterialRefs[1].Id == secondMaterial);
 	}
 
-	/// A system's references name their targets by full name (the runtime library sees none of
-	/// them): the names are the types the factory binds.
+	/// Resolving binds each system's own references through the manager: what a system names is
+	/// bound to that id's handle, and what it leaves nil stays unbound, a nil material slot in its
+	/// place so the list still lines up with the submeshes.
 	[Test]
-	public static void ASystemsReferencesNameTheTypesTheFactoryBinds()
+	public static void ResolvingBindsEachSystemsOwnReferences()
 	{
-		(StringView field, Type bound)[3] pairs = .(("TextureRef", typeof(Sedulous.Texture.Resource.Texture)),
-			("MeshRef", typeof(Sedulous.Geometry.StaticMesh)), ("MaterialRefs", typeof(Sedulous.Materials.Material)));
-		for (let pair in pairs)
-		{
-			Test.Assert(typeof(ParticleSystem).GetField(scope String(pair.field)) case .Ok(let field));
-			Test.Assert(field.GetCustomAttribute<ReferencesAttribute>() case .Ok(let references));
-			Test.Assert(references.TargetName == pair.bound.GetFullName(.. scope String()), references.TargetName);
-		}
+		var rng = Sedulous.Core.Random(0x5150);
+		let textureId = Guid.Generate(ref rng);
+		let meshId = Guid.Generate(ref rng);
+		let materialId = Guid.Generate(ref rng);
+
+		let resource = scope ParticleEffectResource();
+		let sparks = resource.Effect.AddSystem(16);
+		sparks.TextureRef = .(textureId);
+		let debris = resource.Effect.AddSystem(16);
+		debris.RenderMode = .Mesh;
+		debris.MeshRef = .(meshId);
+		debris.MaterialRefs.Add(.(Guid.Empty));
+		debris.MaterialRefs.Add(.(materialId));
+
+		// An empty database: each id names nothing, but its bind still leaves a handle.
+		let fixture = scope Fixture("scratch_particle_resource_resolve");
+		let manager = fixture.Manager;
+		resource.ResolveReferences(manager);
+
+		Test.Assert(sparks.TextureRef.IsBound && (sparks.TextureRef.Handle == manager.FindHandle(textureId)));
+		Test.Assert(!sparks.MeshRef.IsBound, "named nothing, bound to nothing");
+		Test.Assert(!debris.TextureRef.IsBound);
+		Test.Assert(debris.MeshRef.IsBound && (debris.MeshRef.Handle == manager.FindHandle(meshId)));
+		Test.Assert(debris.MaterialRefs.Count == 2);
+		Test.Assert(!debris.MaterialRefs[0].IsBound, "the empty slot stays, unbound");
+		Test.Assert(debris.MaterialRefs[1].IsBound && (debris.MaterialRefs[1].Handle == manager.FindHandle(materialId)));
 	}
 
 	[Test]

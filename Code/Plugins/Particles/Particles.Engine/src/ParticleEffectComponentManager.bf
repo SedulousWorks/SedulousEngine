@@ -490,7 +490,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	private void ExtractMeshSystem(ParticleSystem system, ParticleEffectComponent* component,
 		EntityHandle owner, int32 systemIndex, ExtractedScene snapshot)
 	{
-		// The resources come RESOLVED from the attached resource, which is the live product on
+		// The references come BOUND on the attached resource's systems, which is the live product on
 		// the cooked path and the preview's own on the editor path. It is null on the bare
 		// code path, where an application built the effect and there are no resources at all.
 		let resource = component.AttachedResource;
@@ -498,7 +498,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		// The COMPONENT's mesh WINS, being the per placement override, and the system's
 		// resolved one is the fallback. The scale follows whichever mesh is drawn.
 		let componentMesh = component.Mesh.Get;
-		let effectMesh = (resource != null) ? resource.SystemMesh(systemIndex).Get : null;
+		let bound = (resource != null) ? resource.Effect.GetSystem(systemIndex) : null;
+		let effectMesh = (bound != null) ? bound.MeshRef.Get : null;
 		let mesh = (componentMesh != null) ? componentMesh : effectMesh;
 		let meshScale = (componentMesh != null) ? component.MeshScale : system.MeshScale;
 
@@ -507,16 +508,15 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		// array for the frame, which mirrors what the mesh component does and for the same
 		// reason: a late cook heals rather than staying null until the scene is reopened.
 		List<Material> materialCache = null;
-		if ((component.Material.Get == null) && (resource != null) && (systemIndex >= 0))
+		if ((component.Material.Get == null) && (bound != null))
 		{
 			while (component.EffectMaterialCache.Count <= systemIndex)
 				component.EffectMaterialCache.Add(new List<Material>());
 
-			let proxies = resource.SystemMaterials(systemIndex);
 			let cache = component.EffectMaterialCache[systemIndex];
 			cache.Clear();
-			for (var proxy in proxies)
-				cache.Add(proxy.Get);
+			for (let material in bound.MaterialRefs)
+				cache.Add(material.Get);
 
 			if (!cache.IsEmpty)
 				materialCache = cache;
@@ -779,7 +779,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	{
 		if (let resource = component.EffectAsset.Get)
 		{
-			if (let texture = resource.SystemTexture(systemIndex).Get)
+			let system = resource.Effect.GetSystem(systemIndex);
+			if (let texture = (system != null) ? system.TextureRef.Get : null)
 				return texture.View;
 		}
 		return component.Texture;

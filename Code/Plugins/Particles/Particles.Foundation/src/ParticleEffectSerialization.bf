@@ -149,11 +149,25 @@ static class ParticleEffectSerialization
 		ar.Key("render");
 		SerializeEnum(ar, ref system.RenderMode);
 
-		SerializeValue(ar, "textureRef", ref system.TextureRef);
-		SerializeValue(ar, "meshRef", ref system.MeshRef);
+		// The references are stored as the ids they name (nil is none); a read leaves them unbound.
+		var textureId = system.TextureRef.Id;
+		SerializeValue(ar, "textureRef", ref textureId);
+		var meshId = system.MeshRef.Id;
+		SerializeValue(ar, "meshRef", ref meshId);
 		SerializeValue(ar, "meshScale", ref system.MeshScale);
+		let materialIds = scope List<Guid>();
+		for (let material in system.MaterialRefs)
+			materialIds.Add(material.Id);
 		ar.Key("materialRefs");
-		SerializeList(ar, system.MaterialRefs);
+		SerializeList(ar, materialIds);
+		if (reading)
+		{
+			system.TextureRef = .(textureId);
+			system.MeshRef = .(meshId);
+			system.MaterialRefs.Clear();
+			for (let id in materialIds)
+				system.MaterialRefs.Add(.(id));
+		}
 
 		SerializeValue(ar, "sort", ref system.SortParticles);
 		SerializeValue(ar, "soft", ref system.SoftParticles);
