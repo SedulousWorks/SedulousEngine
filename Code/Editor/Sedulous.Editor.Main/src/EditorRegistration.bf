@@ -7,7 +7,6 @@ using Sedulous.Engine.Render;
 using Sedulous.Pipeline.Registration;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
-using Sedulous.Editor.Navigation;
 using Sedulous.Editor.Scene;
 using Sedulous.Editor.Play;
 using Sedulous.Editor.Generic;
@@ -54,8 +53,6 @@ static class EditorRegistration
 		// backend and its cook, which the creators below enumerate.
 		PipelineRegistration.RegisterPipelineTypes();
 
-		// The domains' Preferences contributions that live outside the parked pages.
-		NavigationEditorPreferences.Register(context);
 		// The scene editor: its pages, its actions, its MCP live tools, and its services (the
 		// document types, the export's scene seams, a model import's prefab and scene).
 		SceneEditor.Register(context, host, app);

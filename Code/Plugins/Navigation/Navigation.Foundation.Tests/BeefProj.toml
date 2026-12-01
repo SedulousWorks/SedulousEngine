@@ -1,0 +1,14 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Foundation.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"recastnavigation-Beef" = "*"
+"Navigation.Foundation" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"

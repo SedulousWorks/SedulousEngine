@@ -7,7 +7,6 @@ using Sedulous.Engine.Render;
 using Sedulous.Engine.Animation;
 using Sedulous.Animation;
 using Sedulous.Engine.Physics;
-using Sedulous.Engine.Navigation;
 
 namespace Sedulous.Editor.Scene.Tests;
 
@@ -19,8 +18,8 @@ class ComponentGizmoTests
 	{
 		let registry = scope GizmoRendererRegistry();
 		BuiltinGizmoRenderers.Register(registry);
-		// The three inverse kinematics gizmos joined the eleven.
-		Test.Assert(registry.Count == 14);
+		// The three inverse kinematics gizmos joined the ten (the zone's is the navigation plugin's).
+		Test.Assert(registry.Count == 13);
 		Test.Assert(registry.Find(typeof(TwoBoneIkComponent)) != null);
 		Test.Assert(registry.Find(typeof(AimIkComponent)) != null);
 		Test.Assert(registry.Find(typeof(FootIkComponent)) != null);
@@ -33,11 +32,10 @@ class ComponentGizmoTests
 		Test.Assert(registry.Find(typeof(ReflectionProbeComponent)) != null);
 		Test.Assert(registry.Find(typeof(CameraComponent)) != null);
 		Test.Assert(registry.Find(typeof(DecalComponent)) != null);
-		Test.Assert(registry.Find(typeof(NavMeshZoneComponent)) != null);
 		Test.Assert(registry.Find(typeof(float)) == null);
 
 		Test.Assert(!registry.Find(typeof(LightComponent)).DrawWhenUnselected);
-		Test.Assert(!registry.Find(typeof(NavMeshZoneComponent)).DrawWhenUnselected);
+		Test.Assert(!registry.Find(typeof(CameraComponent)).DrawWhenUnselected);
 		Test.Assert(registry.Find(typeof(RigidBodyComponent)).DrawWhenUnselected);
 	}
 
@@ -252,18 +250,16 @@ class ComponentGizmoTests
 	}
 
 	[Test]
-	public static void CameraProbeDecalAndZoneGizmosDrawTheirShapes()
+	public static void CameraProbeAndDecalGizmosDrawTheirShapes()
 	{
 		let scene = scope Scene();
 		let cameras = scene.AddSystem<CameraComponentManager>();
 		let probes = scene.AddSystem<ReflectionProbeComponentManager>();
 		let decals = scene.AddSystem<DecalComponentManager>();
-		let zones = scene.AddSystem<NavMeshZoneComponentManager>();
 		let e = scene.CreateEntity("All");
 		cameras.Add(e);
 		probes.Add(e);
 		decals.Add(e);
-		zones.Add(e);
 
 		let registry = scope GizmoRendererRegistry();
 		BuiltinGizmoRenderers.Register(registry);

@@ -16,6 +16,7 @@ class UpdateOrderTests
 	{
 		let level = scope Scene("level");
 		EngineSceneComposition.AddAllSceneManagers(level);
+		NavigationScene.AddNavigationSceneManagers(level); // the crowd, a game enabling navigation has
 		let scripts = level.GetSystem<BehaviorSystem>();
 		let crowd = level.GetSystem<NavigationSceneSystem>();
 		Test.Assert((scripts != null) && (crowd != null));

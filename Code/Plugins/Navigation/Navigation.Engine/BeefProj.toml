@@ -1,0 +1,21 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Engine"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Navigation.Foundation" = "*"
+"Sedulous.Profiler" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.Domain" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Script.Scene" = "*"

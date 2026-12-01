@@ -45,6 +45,7 @@ corlib = "*"
 # the browser's storage over the user data directory, so a save outlives the page, and let
 # the player tell the page what it is doing (WebPage). TargetName carries the .html because
 # emcc decides what to emit from the extension and silently drops --shell-file without one.
+"Navigation.Engine" = "*"
 [Configs.Debug.wasm32]
 TargetName = "$(ProjectName).html"
 TargetDirectory = "$(ProjectDir)/dist"

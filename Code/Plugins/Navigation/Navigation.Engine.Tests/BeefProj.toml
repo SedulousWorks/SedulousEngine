@@ -1,0 +1,19 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Engine.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Navigation.Engine" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Navigation.Foundation" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Engine.Scene" = "*"

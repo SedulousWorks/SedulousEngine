@@ -1,0 +1,33 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Editor.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Heightfield" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Engine.Render" = "*"
+"Terrain.Engine" = "*"
+"Navigation.Engine" = "*"
+"Sedulous.Physics" = "*"
+"Sedulous.Engine.Physics" = "*"
+"Navigation.Foundation" = "*"
+"Navigation.Pipeline" = "*"
+"Navigation.Editor" = "*"
+"Sedulous.Json" = "*"
+"Sedulous.Mcp" = "*"
+"Sedulous.Editor.Core" = "*"
+"Sedulous.Editor.Scene" = "*"
+"Sedulous.Editor.Mcp" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.GUI.Toolkit" = "*"

@@ -46,7 +46,8 @@ cancelled and named under `suppressedDialogs`, so the action most likely did not
 dedicated tool or ask the user) and the scene page's live tools
 (`selection_get`, `selection_set`, `simulate_start`, `simulate_stop`, `entity_inspect`, `sequence_preview`,
 `component_set`, `viewport_camera_get`, `viewport_camera_set`, `viewport_frame`, `viewport_screenshot`,
-`viewport_run`, `navigation_bake`, each addressed by the page's asset guid). `viewport_camera_get` and `viewport_camera_set` read and
+`viewport_run`, each addressed by the page's asset guid, and `navigation_bake` on a project that
+enables the navigation plugin). `viewport_camera_get` and `viewport_camera_set` read and
 move the viewport's editor camera in degrees (a position, a yaw and pitch, or a `lookAt` point),
 and switch it to `orthographic` (an `orthoHeight` zooms it about its focus; the height follows
 the zoom in either projection); editor state only, no undo step. `viewport_frame` frames entities (by name, path or guid;
@@ -79,7 +80,7 @@ objects, each naming the fields it sets as `entity_inspect` shows them, the rest
 the list is replaced whole, in one undo step. It refuses while simulating, on a read-only field,
 on a structure, on a list of strings, on a list or object inside an element, and on a wrong
 shape, any element's included.
-`navigation_bake` bakes a zone, as the inspector's Bake Navigation button does: the static
+`navigation_bake` (the navigation plugin's, on a project that enables it) bakes a zone, as the inspector's Bake Navigation button does: the static
 geometry inside the zone's box (static, non-trigger rigid bodies and terrain; render meshes are
 not read, so a floor or an obstacle agents should respect needs a static body, and what moves
 never bakes) into the zone's Navigation Zone asset, which must be assigned first. The scene

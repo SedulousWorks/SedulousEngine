@@ -1,9 +1,7 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Editor.Core;
-using Sedulous.Editor.Navigation;
 using Sedulous.Engine.Physics;
-using Sedulous.Engine.Navigation;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Animation; // PropertyAnimatorComponent (its Edit Clip)
 using Sedulous.Engine.Sequence; // SequenceComponent (its Edit Sequence)
@@ -35,7 +33,6 @@ static class BuiltinInspectorExtras
 			return;
 		sRegistered = true;
 		InspectorExtrasRegistry.Register(typeof(RigidBodyComponent), new (extras) => { AddNoCollider(extras); });
-		InspectorExtrasRegistry.Register(typeof(NavMeshZoneComponent), new (extras) => { AddBake(extras); });
 		InspectorExtrasRegistry.Register(typeof(BehaviorComponent), new (extras) => { AddBehaviors(extras); });
 		InspectorExtrasRegistry.Register(typeof(PhysicsSceneSettings), new (extras) => { AddCollisionGroups(extras); });
 		InspectorExtrasRegistry.Register(typeof(SceneBehaviorSettings), new (extras) => { AddLevelProperties(extras); });
@@ -119,41 +116,6 @@ static class BuiltinInspectorExtras
 						outMessage.Set(cNoColliderText);
 						return;
 					}
-				}
-			});
-	}
-
-	private static void AddBake(InspectorExtras extras)
-	{
-		extras.AddAction("Navigation", "Bake Navigation",
-			"Bake the zone's static geometry (static bodies, terrain) into its Navigation Zone asset; cook to apply it.",
-			new [=extras] () =>
-			{
-				let context = extras.Context;
-				let edit = extras.Edit;
-				if (context == null)
-					return;
-				if (context.Project == null)
-				{
-					context.Notify(.Error, "No project is open.");
-					return;
-				}
-				let zones = edit.Scene.GetSystem<NavMeshZoneComponentManager>();
-				for (let id in extras.Entities)
-				{
-					let entity = edit.Resolve(id);
-					let zone = ((zones != null) && entity.IsAssigned) ? zones.Get(entity) : null;
-					if (zone == null)
-						continue;
-					let target = zone.Zone.Id.IsNil ? null : context.Project.SourceDb.GetInstance(zone.Zone.Id);
-					if (target == null)
-					{
-						context.Notify(.Warning, "Assign a Navigation Zone asset to this zone before baking.");
-						continue;
-					}
-					let result = NavigationBake.BakeNavigationZone(edit.Scene, entity, target,
-						NavigationEditorPreferences.ParallelBakeEnabled(context));
-					context.Notify(result.Baked ? .Success : .Warning, NavigationBake.DescribeBake(result, .. scope .()));
 				}
 			});
 	}

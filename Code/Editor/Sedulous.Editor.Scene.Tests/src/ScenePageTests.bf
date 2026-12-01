@@ -15,7 +15,6 @@ using Sedulous.Engine.Scene;
 using Sedulous.Engine.Render; // LightComponent, InstanceMemberComponent
 using Sedulous.Engine.Composition; // the full scene composition
 using Sedulous.Engine.Physics;
-using Sedulous.Engine.Navigation;
 using Sedulous.Engine.Behavior;
 using Sedulous.Script.Resource;
 using Sedulous.GUI;
@@ -1355,8 +1354,6 @@ class ScenePageTests
 		Test.Assert(inspector.SettingsOf("Post Processing") != null);
 		Test.Assert(edit.FindSystemBySettingsType(typeof(PhysicsSceneSettings)) != null);
 		Test.Assert(inspector.SettingsOf("Physics") != null);
-		Test.Assert(edit.FindSystemBySettingsType(typeof(NavigationSceneSettings)) != null);
-		Test.Assert(inspector.SettingsOf("Navigation") != null);
 		Test.Assert(edit.FindSystemBySettingsType(typeof(SceneBehaviorSettings)) != null);
 		Test.Assert(inspector.SettingsOf("Scene Behavior") != null);
 		// No type name reads through.
@@ -1989,12 +1986,10 @@ class ScenePageTests
 	}
 
 	[Test]
-	public static void InspectorAComponentsExtrasUnderItsHeaderARigidBodysNoticeWhileItHasNoColliderAZonesBake()
+	public static void InspectorAComponentsExtrasUnderItsHeaderARigidBodysNoticeWhileItHasNoCollider()
 	{
 		BuiltinInspectorExtras.Register();
 		let bed = scope Bed();
-		let said = scope String();
-		bed.Context.OnNotice = new [&] (kind, message) => { said.Set(message); };
 		let page = bed.Open(bed.Level);
 		defer delete page;
 		let inspector = page.Inspector;
@@ -2013,13 +2008,6 @@ class ScenePageTests
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).Shape = .Box;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()).IsEmpty);
-
-		// A zone's Bake: its button, and with no asset assigned it says what to do.
-		Test.Assert(inspector.AddComponent("NavMeshZoneComponent"));
-		page.OnUpdate(bed.Host, 1.0f / 60.0f);
-		Test.Assert(inspector.ExtraText("Nav Mesh Zone", "Navigation", .. scope String()) == "Bake Navigation");
-		Test.Assert(inspector.RunExtra("Nav Mesh Zone", "Navigation"));
-		Test.Assert(said == "Assign a Navigation Zone asset to this zone before baking.");
 		page.OnClose();
 	}
 

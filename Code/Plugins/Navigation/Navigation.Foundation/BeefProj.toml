@@ -1,0 +1,12 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Foundation"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"recastnavigation-Beef" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"

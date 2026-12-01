@@ -1,0 +1,14 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Pipeline"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Navigation.Foundation" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"

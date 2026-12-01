@@ -210,6 +210,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   list. A project written before (project data version 13 or older) enables it as it is read; a
   new project starts without it. The sample projects enable it. The heightfield stays part of the
   engine, as physics uses it.
+- Navigation is an official plugin, `navigation`: a project enables it in its plugins list. A
+  project written before (project data version 14 or older) enables it as it is read; a new
+  project starts without it. The sample projects enable it. Its Preferences tab, the zone's
+  gizmo and Bake Navigation button, and the `navigation_bake` MCP tool come with the plugin.
 - Terrain and vegetation types are named under `Terrain.` (`Terrain.TerrainAsset`,
   `Terrain.SplatmapAsset`, `Terrain.VegetationMaskAsset`), and their asset files store those names.
   A terrain, splatmap or vegetation mask saved before does not read until the old names in it

@@ -14,7 +14,6 @@ using Sedulous.Pipeline.Registration;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
-using Sedulous.Editor.Navigation;
 
 namespace Sedulous.Editor.Main;
 
@@ -87,10 +86,6 @@ static class EditorMain
 		config.LogBuffer = logBuffer;
 		config.SeedNewProject = new (ctx, project) => EditorSeed.SeedNewProject(ctx, project);
 		config.RegisterEditors = new (app, host) => EditorRegistration.RegisterEditors(app, host);
-
-		// The domain contributed settings sections exist before the app loads the per user
-		// store, which happens before the editor modules register.
-		NavigationEditorSerializables.RegisterAll();
 
 		GlobalLog(.Information, "Editor: starting (project: {})", config.ProjectDirectory);
 

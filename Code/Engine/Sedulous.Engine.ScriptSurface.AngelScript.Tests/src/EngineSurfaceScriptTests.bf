@@ -56,8 +56,8 @@ static class EngineSurfaceScriptTests
 		Path.GetAbsolutePath("../../build/engine-script-api-angelscript.txt", Directory.GetCurrentDirectory(.. scope .()), apiPath);
 		File.WriteAllText(apiPath, text).IgnoreError();
 		// One bound type per surface type but one: the facades, the components, the values they
-		// pass, the globals. 170 against EngineScriptSurfaceTests' 171.
-		Test.Assert(api.Count == 170, scope $"{api.Count} bound types");
+		// pass, the globals. 164 against EngineScriptSurfaceTests' 165.
+		Test.Assert(api.Count == 164, scope $"{api.Count} bound types");
 		// Spot checks of the spelling at the engine's scale.
 		var scene = (ScriptApiType)null;
 		for (let t in api)
@@ -69,15 +69,6 @@ static class EngineSurfaceScriptTests
 			if (m.Signature == "PhysicsFacade@ Scene.Physics")
 				physics = true;
 		Test.Assert(physics, "the scene's system property");
-		// Runtime state a component keeps from the inspector ([Hidden]) and gives a script to
-		// read: the navigation agent's arrival and its steering.
-		let agentApi = scope String();
-		for (let t in api)
-			if (t.ScriptName == "NavAgentComponent")
-				for (let m in t.Members)
-					agentApi.AppendF("{}\n", m.Signature);
-		Test.Assert(agentApi.Contains("bool NavAgentComponent.Finished (read only)"), agentApi);
-		Test.Assert(agentApi.Contains("Float3 NavAgentComponent.DesiredVelocity (read only)"), agentApi);
 		// The math a game script reaches for, beside Lerp: Min, Max and Clamp by value.
 		let globals = scope String();
 		for (let t in api)

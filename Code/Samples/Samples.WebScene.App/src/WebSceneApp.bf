@@ -101,11 +101,12 @@ class WebSceneApp : DefaultApplication
 	public override void Configure(IApplicationHost host)
 	{
 		base.Configure(host);
-		// Particles are a plugin: this process's host enables it for the fountain and the sparks.
+		// Particles and navigation are plugins: this process's host enables them for the fountain and
+		// the sparks, and for the crowd that walks.
 		if (let plugins = CreatePluginHost(.Player))
 		{
 			plugins.AddRegistered().IgnoreError();
-			plugins.Load(scope StringView[]("particles"), scope .());
+			plugins.Load(scope StringView[]("particles", "navigation"), scope .());
 		}
 	}
 

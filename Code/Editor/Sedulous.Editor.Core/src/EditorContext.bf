@@ -294,6 +294,19 @@ class EditorContext : IAssetEditSink
 		mSettingsContributions.Add(contribution);
 	}
 
+	/// Removes a category's preferences (the plugin that added them unloading).
+	public void RemoveEditorSettingsContribution(StringView category)
+	{
+		for (int i = mSettingsContributions.Count - 1; i >= 0; i--)
+		{
+			if (mSettingsContributions[i].Category == category)
+			{
+				delete mSettingsContributions[i];
+				mSettingsContributions.RemoveAt(i);
+			}
+		}
+	}
+
 	public List<EditorSettingsContribution> EditorSettingsContributions => mSettingsContributions;
 
 	/// Domain contributed MCP tools: a domain's RegisterEditor (the scene editor, ...) registers

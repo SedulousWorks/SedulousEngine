@@ -1,0 +1,18 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Pipeline.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Navigation.Foundation" = "*"
+"Navigation.Pipeline" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"
+"Navigation.Engine" = "*"

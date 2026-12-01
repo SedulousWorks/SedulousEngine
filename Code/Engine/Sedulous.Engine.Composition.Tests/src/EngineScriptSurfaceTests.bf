@@ -55,8 +55,9 @@ static class EngineScriptSurfaceTests
 		// SaveStore it hands out and the SlotWrites a slot opens with. 171 = + `Display`
 		// (DisplayFacade), the present modes a run offers. 169 = less `Particles` (ParticlesFacade)
 		// and ParticleEffectComponent, which the particles plugin adds while it is enabled. 168 =
-		// less TerrainComponent, the terrain plugin's.
-		Test.Assert(EngineScriptSurface.TypeCount == 168, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// less TerrainComponent, the terrain plugin's. 165 = less NavAgentComponent and the two states
+		// it reports, the navigation plugin's.
+		Test.Assert(EngineScriptSurface.TypeCount == 165, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -165,17 +166,8 @@ static class EngineScriptSurfaceTests
 		let id = Field(network, "Id");
 		Test.Assert((id != null) && !id.CanWrite && (id.Set == null));
 		Test.Assert(Field(network, "Prefab") == null);
-		// A navigation agent reports why it is or is not moving, read only: its crowd's state,
-		// its request's, its speed intent, the corners left (filled by the crowd each tick).
-		let agent = s.Find("Sedulous.Engine.Navigation.NavAgentComponent");
-		Test.Assert(agent != null);
-		for (let name in StringView[?]("CrowdState", "CrowdTargetState", "CrowdDesiredSpeed", "PathCorners"))
-		{
-			let field = Field(agent, name);
-			Test.Assert((field != null) && !field.CanWrite && (field.Set == null), scope String(name));
-		}
-		Test.Assert(s.Find("Sedulous.Navigation.NavAgentCrowdState") != null);
-		Test.Assert(s.Find("Sedulous.Navigation.NavAgentTargetState") != null);
+		// The navigation agent is the navigation plugin's, on its own surface.
+		Test.Assert(s.Find("Sedulous.Engine.Navigation.NavAgentComponent") == null);
 
 		// And what the engine keeps to itself: no subsystem or manager is a script contract by
 		// being linked, and neither is a component with nothing for gameplay code.
@@ -184,7 +176,7 @@ static class EngineScriptSurfaceTests
 		Test.Assert(s.Find("Sedulous.Engine.Audio.AudioSubsystem") == null);
 		Test.Assert(s.Find("Sedulous.Engine.Render.RenderSubsystem") == null);
 		for (let excluded in StringView[?]("Sedulous.Engine.Behavior.BehaviorComponent",
-			"Sedulous.Net.Replication.NetworkedTransform", "Sedulous.Engine.Navigation.NavMeshZoneComponent"))
+			"Sedulous.Net.Replication.NetworkedTransform"))
 			Test.Assert(s.Find(excluded) == null, scope String(excluded));
 		for (let t in s.Types)
 			Test.Assert((t.Role != .SceneSystem) && (t.Role != .ComponentManager), t.FullName);

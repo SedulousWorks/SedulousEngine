@@ -24,7 +24,7 @@ static class EngineSceneCompositionTests
 	{
 		let composition = EngineSceneComposition.Build();
 		defer delete composition;
-		Test.Assert(composition.ModuleCount == 11, scope $"{composition.ModuleCount} modules"); // particles and terrain: their plugins'
+		Test.Assert(composition.ModuleCount == 10, scope $"{composition.ModuleCount} modules"); // particles, terrain and navigation: their plugins'
 
 		let scratch = scope Scene("surface");
 		EngineSceneComposition.AddAllSceneManagers(scratch);

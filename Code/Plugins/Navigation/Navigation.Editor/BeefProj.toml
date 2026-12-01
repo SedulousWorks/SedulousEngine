@@ -1,0 +1,23 @@
+FileVersion = 1
+
+[Project]
+Name = "Navigation.Editor"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.Engine.Render" = "*"
+"Navigation.Engine" = "*"
+"Navigation.Foundation" = "*"
+"Navigation.Pipeline" = "*"
+"Sedulous.Editor.Core" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Json" = "*"
+"Sedulous.Mcp" = "*"
+"Sedulous.Editor.Scene" = "*"
+"Sedulous.Editor.Mcp" = "*"

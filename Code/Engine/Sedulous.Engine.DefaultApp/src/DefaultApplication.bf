@@ -11,7 +11,6 @@ using Sedulous.Engine.Audio;
 using Sedulous.Engine.Run;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
-using Sedulous.Engine.Navigation;
 using Sedulous.Engine.Net;
 using Sedulous.Engine.Physics;
 using Sedulous.Engine.Render;
@@ -400,7 +399,6 @@ class DefaultApplication : IApplication, ISceneObserver
 		}
 
 		mPhysics = host.Subsystems.AddSubsystem<PhysicsSubsystem>();
-		host.Subsystems.AddSubsystem<NavigationSubsystem>();
 
 		// Scripting: the backend, and the run's surface. The COMPLETE runtime surface, from
 		// the composition root, never a hand picked subset: a list kept here would drift.

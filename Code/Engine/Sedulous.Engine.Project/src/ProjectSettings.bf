@@ -35,8 +35,9 @@ namespace Sedulous.Engine.Project;
 /// particles left the engine at, for its official plugin: a manifest of 9 to 12 had them built in,
 /// and reads with the plugin enabled (AfterRead), so nothing it did with them stops working.
 /// Version 14 is the one terrain left at, its vegetation with it: a manifest of 9 to 13 reads
-/// with the terrain plugin enabled the same way.
-[Serializable(14, true, 9)]
+/// with the terrain plugin enabled the same way. Version 15 is navigation's: a manifest of 9 to 14
+/// reads with the navigation plugin enabled.
+[Serializable(15, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -159,7 +160,7 @@ class ProjectSettings
 		}
 	}
 
-	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14));
+	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15));
 
 	/// Once read (the [Serializable] hook): a system that left the engine for an official plugin
 	/// stays on in a project written before it left. Nought is a read with no version recorded,

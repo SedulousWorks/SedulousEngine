@@ -73,7 +73,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">14</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
 		Test.Assert(!saved.Contains("defaultUiThemeId") && !saved.Contains("name=\"loadingDocumentId\""));
 		Test.Assert(!saved.Contains("renderMsaaSamples"), "the count is a quality level's now");
 	}
@@ -113,16 +113,17 @@ class ProjectManifestTests
 		Test.Assert(settings.Name == "Old");
 		Test.Assert(settings.DefaultInputMapId == Guid.Parse("7c0d2a51-0f6e-4b8e-9a3d-5e2f1c4b6a70").Get(), "after the dropped path");
 		Test.Assert(settings.MsaaSamplesBeforeLevels == 2);
-		// The path is lost, not migrated into a plugin entry; particles and terrain, built in at
-		// version 10, are the plugins it enables.
-		Test.Assert((settings.Plugins.Count == 2) && (settings.Plugins[0].Id == "particles") && settings.Plugins[0].Path.IsEmpty,
+		// The path is lost, not migrated into a plugin entry; particles, terrain and navigation,
+		// built in at version 10, are the plugins it enables.
+		Test.Assert((settings.Plugins.Count == 3) && (settings.Plugins[0].Id == "particles") && settings.Plugins[0].Path.IsEmpty,
 			"the path is lost, not migrated");
 		Test.Assert((settings.Plugins[1].Id == "terrain") && settings.Plugins[1].Path.IsEmpty);
+		Test.Assert((settings.Plugins[2].Id == "navigation") && settings.Plugins[2].Path.IsEmpty);
 
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">14</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
 		Test.Assert(!saved.Contains("nativeModule") && !saved.Contains("renderMsaaSamples"));
 	}
 
@@ -162,7 +163,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">14</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
 		Test.Assert(saved.Contains("<string name=\"runBehavior\">Scripts/Game</string>"), saved);
 		Test.Assert(saved.Contains("<string name=\"runBehaviorId\">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>"), saved);
 		Test.Assert(!saved.Contains("startupScript"), "the old keys are not written");
@@ -174,13 +175,13 @@ class ProjectManifestTests
 	}
 
 	/// Systems left the engine for official plugins: particles at version 13, terrain (its
-	/// vegetation with it) at 14. A manifest written before one left had it built in and reads with
+	/// vegetation with it) at 14, navigation at 15. A manifest written before one left had it built in and reads with
 	/// its plugin enabled, once; one written since without it keeps it off, as its author chose.
 	[Test]
 	public static void AManifestFromBeforeASystemLeftTheEngineEnablesItsPlugin()
 	{
 		FreshScratch();
-		// A manifest as version 12 wrote it: versions 13 and 14 changed no field, so the current
+		// A manifest as version 12 wrote it: versions 13 to 15 changed no field, so the current
 		// one with its version set back.
 		let fs = scope NativeFileSystem(kScratch);
 		{
@@ -190,40 +191,50 @@ class ProjectManifestTests
 		}
 		let current = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
-		Test.Assert(current.Contains("<u32 name=\"version\">14</u32>"));
+		Test.Assert(current.Contains("<u32 name=\"version\">15</u32>"));
 		let text = scope String(current);
-		text.Replace("<u32 name=\"version\">14</u32>", "<u32 name=\"version\">12</u32>");
+		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let settings = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
 		Test.Assert(settings.FindPlugin("particles") != null, "enabled: it had them built in");
 		Test.Assert(settings.FindPlugin("terrain") != null, "and terrain");
-		Test.Assert(settings.Plugins.Count == 2);
+		Test.Assert(settings.FindPlugin("navigation") != null, "and navigation");
+		Test.Assert(settings.Plugins.Count == 3);
 
 		// Saved at the current version, and read again: still once each.
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let reread = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
-		Test.Assert(reread.Plugins.Count == 2);
+		Test.Assert(reread.Plugins.Count == 3);
 
 		// A version 12 manifest that already lists them (written by a build that had the plugins)
 		// keeps the one entry each.
 		text.Clear();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
-		Test.Assert(text.Contains("<u32 name=\"version\">14</u32>") && text.Contains("particles"));
-		text.Replace("<u32 name=\"version\">14</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(text.Contains("<u32 name=\"version\">15</u32>") && text.Contains("particles"));
+		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let listed = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, listed, "Project.xml") case .Ok);
-		Test.Assert(listed.Plugins.Count == 2, "listed already: not added twice");
+		Test.Assert(listed.Plugins.Count == 3, "listed already: not added twice");
 
-		// Version 13, written after particles left and before terrain did: terrain alone.
+		// Version 13, written after particles left and before terrain did: terrain and navigation.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">14</u32>", "<u32 name=\"version\">13</u32>");
+		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">13</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let between = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, between, "Project.xml") case .Ok);
-		Test.Assert((between.Plugins.Count == 1) && (between.FindPlugin("terrain") != null), "particles were a plugin by then");
+		Test.Assert((between.Plugins.Count == 2) && (between.FindPlugin("terrain") != null) && (between.FindPlugin("navigation") != null),
+			"particles were a plugin by then");
+
+		// Version 14, written after terrain left and before navigation did: navigation alone.
+		text.Set(current);
+		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">14</u32>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let later = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, later, "Project.xml") case .Ok);
+		Test.Assert((later.Plugins.Count == 1) && (later.FindPlugin("navigation") != null), "terrain was a plugin by then");
 
 		// Turned off at the current version: they stay off.
 		DeleteContainerAndItems!(reread.Plugins);
