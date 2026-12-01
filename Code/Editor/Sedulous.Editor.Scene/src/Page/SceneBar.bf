@@ -97,7 +97,7 @@ class SceneBar
 	public int Bound => mBar.Count;
 
 	/// What the state label says ("Simulating", "Paused"); empty while it shows nothing.
-	public StringView State => ((mState != null) && mState.Visible) ? mState.Text : default;
+	public StringView State => (mState != null) ? mState.Text : default;
 
 	/// Once a frame: each button as its action is now over the page; the space's icon and the
 	/// increments' checks as the gizmo has them.
@@ -131,9 +131,21 @@ class SceneBar
 		let scene = mPage as ISceneEditorPage;
 		let running = (scene != null) && scene.IsSimulating;
 		let paused = running && scene.IsPaused;
-		if (mState.Visible != running)
-			mState.Visible = running;
-		if (!running || (mStateShown && (paused == mPaused)))
+		// Stopped, it says nothing and has no colour, keeping its place. Its visibility is the bar's
+		// own (the bar shows each item it places), so it is never hidden here.
+		if (!running)
+		{
+			if (mStateShown)
+			{
+				mState.Text = default;
+				mState.RemoveClass("playing");
+				mState.RemoveClass("paused");
+				mState.Tooltip = default;
+				mStateShown = false;
+			}
+			return;
+		}
+		if (mStateShown && (paused == mPaused))
 			return;
 		mState.Text = paused ? "Paused" : "Simulating";
 		mState.RemoveClass(paused ? "playing" : "paused");

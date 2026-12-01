@@ -2886,6 +2886,10 @@ class ScenePageTests
 		Test.Assert(!pause.Enabled);
 		Test.Assert(!stop.Enabled);
 		Test.Assert(bar.State.IsEmpty);
+		// Stopped, the label says nothing and has no colour, but is never hidden: the toolbar sets
+		// its items' visibility itself, and would show a hidden one again on its next layout.
+		let state = FindId<Label>(page.Content, "scene-simulate-state");
+		Test.Assert((state != null) && state.Visible && !state.HasClass("playing"));
 		// The buttons are centred beside the state: it keeps its place and one width whatever it
 		// says, so they never move as the scene starts, pauses or stops.
 		float PauseAt()
@@ -2912,6 +2916,7 @@ class ScenePageTests
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(!page.IsSimulating);
 		Test.Assert(bar.State.IsEmpty);
+		Test.Assert(state.Visible && !state.HasClass("paused") && !state.HasClass("playing"));
 		Test.Assert(Math.Abs(PauseAt() - resting) < 1e-3f);
 		page.OnClose();
 	}
