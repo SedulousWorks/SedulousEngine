@@ -333,6 +333,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Profiler: on a device whose clocks the engine cannot read together (WebGPU), a frame's GPU
+  passes no longer land outside the frame that drew them, their timings placed milliseconds from
+  where the CPU scopes beside them sit. The one sync that maps the GPU clock onto the CPU's is
+  only as good as its round trip, and one unlucky sample (a software adapter, a busy machine) was
+  kept; the narrowest of several is now taken.
 - Editor: a mesh slot (a Mesh component's mesh) offers skinned meshes as well as static ones, as a
   model's imported prefab holds; a skinned mesh's own slot still offers skinned meshes alone.
 - Rendering: an editor viewport with MSAA beside a Game tab without it (or any two views of one

@@ -165,7 +165,14 @@ class GpuProfileProbeTests
 			{
 				result.Passes++;
 				if ((pass.BeginTick + slack < record.BeginTick) || (pass.EndTick > record.EndTick + slack))
+				{
 					result.OutsideFrame++;
+					// Where it landed instead, so a failure says which way the clocks are out: an
+					// origin off by its sync's round trip puts every pass the same way and by the
+					// same amount, a frame or more from the frame that drew it.
+					let ms = 1000.0 / (double)ProfileClock.TicksPerSecond;
+					Console.WriteLine(scope $"frame {k - firstFrame}'s pass {result.Passes} begins {(double)(pass.BeginTick - record.BeginTick) * ms} ms and ends {(double)(pass.EndTick - record.EndTick) * ms} ms from its frame's own begin and end, a frame of {(double)(record.EndTick - record.BeginTick) * ms} ms");
+				}
 				if ((previousEnd != 0) && (pass.BeginTick + slack < previousEnd))
 					result.OutOfOrder++;
 				previousEnd = pass.EndTick;

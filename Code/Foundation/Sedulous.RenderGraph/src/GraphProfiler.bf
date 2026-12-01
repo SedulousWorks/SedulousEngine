@@ -15,6 +15,9 @@ class GraphProfiler
 {
 	/// Passes timed in one frame of one graph.
 	public const uint32 MaxPasses = 256;
+	/// Sync attempts (SyncPoint): enough that a busy machine gives one clean round trip, few enough
+	/// to cost nothing noticeable the one time profiling starts.
+	public const uint32 SyncAttempts = 8;
 
 	private class Slot
 	{
@@ -225,6 +228,12 @@ class GraphProfiler
 	/// Without calibrated timestamps: lets the queue go idle, then writes one timestamp and waits
 	/// for it. It ran between the submit and the wait's end, so its CPU time is the middle of the
 	/// two, off by half that round trip at most. Once, when profiling first starts.
+	///
+	/// That round trip is the whole accuracy of the mapping, and the first one the device gives is
+	/// not the best it can give: a software adapter on a busy machine comes back milliseconds
+	/// later, and every pass is then placed that far from the frame that drew it (a frame or more
+	/// away, uniformly early). So several are taken and the narrowest one wins, which leaves half
+	/// the best round trip rather than half an unlucky one.
 	private bool SyncPoint()
 	{
 		var desc = QuerySetDesc();
@@ -258,32 +267,45 @@ class GraphProfiler
 		if (!(mDevice.CreateFence(0) case .Ok(let createdFence)))
 			return false;
 		fence = createdFence;
-		if (!(pool.CreateEncoder() case .Ok(var encoder)))
-			return false;
-		defer pool.DestroyEncoder(ref encoder);
-		encoder.ResetQuerySet(set, 0, 1);
-		encoder.WriteTimestamp(set, 0);
-		encoder.ResolveQuerySet(set, 0, 1, readback, 0);
-		let commandBuffer = encoder.Finish();
-		if (commandBuffer == null)
-			return false;
-		mQueue.WaitIdle();
-		let before = ProfileClock.Now();
-		var buffers = ICommandBuffer[1](commandBuffer);
-		mQueue.Submit(.(&buffers[0], 1), fence, 1);
-		let waited = fence.Wait(1);
-		let after = ProfileClock.Now();
-		if (!waited)
-			return false;
-		let mapped = (uint64*)mDevice.Map(readback);
-		if (mapped == null)
-			return false;
-		let stamp = mapped[0];
-		mDevice.Unmap(readback);
-		if (stamp == 0)
-			return false;
-		mGpuOrigin = stamp;
-		mCpuOrigin = before + (after - before) / 2;
+		// The best round trip so far, and the pair it gave.
+		var narrowest = int64.MaxValue;
+		uint64 gpuOrigin = 0;
+		int64 cpuOrigin = 0;
+		for (uint32 attempt < SyncAttempts)
+		{
+			if (!(pool.CreateEncoder() case .Ok(var encoder)))
+				return false;
+			defer pool.DestroyEncoder(ref encoder);
+			encoder.ResetQuerySet(set, 0, 1);
+			encoder.WriteTimestamp(set, 0);
+			encoder.ResolveQuerySet(set, 0, 1, readback, 0);
+			let commandBuffer = encoder.Finish();
+			if (commandBuffer == null)
+				return false;
+			mQueue.WaitIdle();
+			let before = ProfileClock.Now();
+			var buffers = ICommandBuffer[1](commandBuffer);
+			mQueue.Submit(.(&buffers[0], 1), fence, attempt + 1);
+			let waited = fence.Wait(attempt + 1);
+			let after = ProfileClock.Now();
+			if (!waited)
+				return false;
+			let mapped = (uint64*)mDevice.Map(readback);
+			if (mapped == null)
+				return false;
+			let stamp = mapped[0];
+			mDevice.Unmap(readback);
+			if (stamp == 0)
+				return false;
+			if (after - before < narrowest)
+			{
+				narrowest = after - before;
+				gpuOrigin = stamp;
+				cpuOrigin = before + (after - before) / 2;
+			}
+		}
+		mGpuOrigin = gpuOrigin;
+		mCpuOrigin = cpuOrigin;
 		return true;
 	}
 
