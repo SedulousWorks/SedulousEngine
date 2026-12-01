@@ -31,8 +31,10 @@ namespace Sedulous.Engine.Project;
 /// Version 11 dropped the scene pass's MSAA count, a quality level's now: a manifest of 9 or
 /// 10 still reads, its count into MsaaSamplesBeforeLevels. Version 12 named the run behavior
 /// for what it is: a manifest of 9 to 11 carries it as startupScript and startupScriptId, which
-/// still read, and a manifest saved again writes the new keys alone.
-[Serializable(12, false, 9)]
+/// still read, and a manifest saved again writes the new keys alone. Version 13 is the one
+/// particles left the engine at, for its official plugin: a manifest of 9 to 12 had them built in,
+/// and reads with the plugin enabled (AfterRead), so nothing it did with them stops working.
+[Serializable(13, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -142,6 +144,37 @@ class ProjectSettings
 	public List<String> McpFolders = new .() ~ DeleteContainerAndItems!(_);
 
 	/// The project's entry for plugin `id`, or null when it enables no such plugin. BORROWED.
+	/// An engine system that became an official plugin, with the data version it left at.
+	private struct FormerlyBuiltIn
+	{
+		public String Id;
+		public uint32 LeftAt;
+
+		public this(String id, uint32 leftAt)
+		{
+			Id = id;
+			LeftAt = leftAt;
+		}
+	}
+
+	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13));
+
+	/// Once read (the [Serializable] hook): a system that left the engine for an official plugin
+	/// stays on in a project written before it left. Nought is a read with no version recorded,
+	/// never an old one.
+	public void AfterRead(uint32 readVersion)
+	{
+		for (let former in sFormerlyBuiltIn)
+		{
+			if ((readVersion >= 9) && (readVersion < former.LeftAt) && (FindPlugin(former.Id) == null))
+			{
+				let entry = new EnabledPlugin();
+				entry.Id.Set(former.Id);
+				Plugins.Add(entry);
+			}
+		}
+	}
+
 	public EnabledPlugin FindPlugin(StringView id)
 	{
 		for (let entry in Plugins)

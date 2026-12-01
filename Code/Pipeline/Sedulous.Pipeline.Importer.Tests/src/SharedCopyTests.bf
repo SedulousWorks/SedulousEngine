@@ -15,7 +15,7 @@ class SourcedAsset : Asset
 {
 	public static int Reads;
 
-	public void AfterRead()
+	public void AfterRead(uint32 readVersion)
 	{
 		Reads++;
 	}

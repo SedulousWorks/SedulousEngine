@@ -7,7 +7,6 @@ using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
 using Sedulous.Engine.Navigation;
 using Sedulous.Engine.Net;
-using Sedulous.Engine.Particles;
 using Sedulous.Engine.Physics;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Behavior;
@@ -64,7 +63,6 @@ static class EngineComposition
 						BehaviorDomain.Module,
 						RenderDomain.Module,
 						AnimationDomain.Module,
-						ParticlesDomain.Module,
 						PhysicsDomain.Module,
 						TerrainDomain.Module,
 						VegetationDomain.Module,

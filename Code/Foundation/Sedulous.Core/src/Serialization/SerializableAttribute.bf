@@ -22,11 +22,13 @@ namespace Sedulous.Core.Serialization;
 /// The opt-out is to implement ISerializable yourself and not apply this: for a type whose
 /// stored shape is not its field list, a hand-written body still wins.
 ///
-/// `afterRead` has the body call the type's parameterless `AfterRead()` once its fields are
+/// `afterRead` has the body call the type's `AfterRead(uint32 readVersion)` once its fields are
 /// read: the one place a record brings data stored under an older rule in line with the
 /// current one (a material's colours typed as its template declares them), on every path that
-/// reads it. Asked for explicitly, since a type's own methods cannot be read while it is being
-/// built.
+/// reads it. `readVersion` is the version the data was stored at (nought for an unversioned
+/// type, or data with no version recorded), so a change that a field's value alone cannot show
+/// (a project written before a system left the engine) is still known. Asked for explicitly,
+/// since a type's own methods cannot be read while it is being built.
 ///
 /// Its fields are reflected at run time too, as a component's are: the editor's asset pages read
 /// an asset's fields onto their grids from the live object (FieldPropertySource).
@@ -180,10 +182,13 @@ struct SerializableAttribute : Attribute, IComptimeTypeApply
 		}
 
 		body.Append("\tar.EndObject();\n");
+		// The version read, taken while the payload's scope is still open.
+		if (mAfterRead)
+			body.Append((mDataVersion > 0) ? "\tlet readVersion = ar.Version;\n" : "\tlet readVersion = (uint32)0;\n");
 		if (mDataVersion > 0)
 			body.Append("\tSedulous.Core.Serialization.EndVersionedPayload(ar);\n");
 		if (mAfterRead)
-			body.Append("\tif (ar.Mode == .Read)\n\t\tAfterRead();\n");
+			body.Append("\tif (ar.Mode == .Read)\n\t\tAfterRead(readVersion);\n");
 		body.Append("}");
 
 		Compiler.EmitTypeBody(type, body);

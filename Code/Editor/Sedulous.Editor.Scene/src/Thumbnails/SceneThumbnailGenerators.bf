@@ -12,7 +12,6 @@ static class SceneThumbnailGenerators
 		service.RegisterSceneGenerator(new MaterialThumbnailGenerator());
 		service.RegisterSceneGenerator(new PrefabThumbnailGenerator(context));
 		service.RegisterSceneGenerator(new SceneThumbnailGenerator(context));
-		service.RegisterSceneGenerator(new ParticleThumbnailGenerator());
 		service.RegisterSceneGenerator(new SkeletonThumbnailGenerator());
 		service.RegisterSceneGenerator(new ModelManifestThumbnailGenerator(context));
 	}

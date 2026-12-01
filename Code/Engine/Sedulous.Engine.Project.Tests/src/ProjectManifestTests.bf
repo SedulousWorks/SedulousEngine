@@ -73,7 +73,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">12</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">13</u32>"));
 		Test.Assert(!saved.Contains("defaultUiThemeId") && !saved.Contains("name=\"loadingDocumentId\""));
 		Test.Assert(!saved.Contains("renderMsaaSamples"), "the count is a quality level's now");
 	}
@@ -113,12 +113,15 @@ class ProjectManifestTests
 		Test.Assert(settings.Name == "Old");
 		Test.Assert(settings.DefaultInputMapId == Guid.Parse("7c0d2a51-0f6e-4b8e-9a3d-5e2f1c4b6a70").Get(), "after the dropped path");
 		Test.Assert(settings.MsaaSamplesBeforeLevels == 2);
-		Test.Assert(settings.Plugins.IsEmpty, "the path is lost, not migrated");
+		// The path is lost, not migrated into a plugin entry; particles, built in at version 10,
+		// are the one plugin it enables.
+		Test.Assert((settings.Plugins.Count == 1) && (settings.Plugins[0].Id == "particles") && settings.Plugins[0].Path.IsEmpty,
+			"the path is lost, not migrated");
 
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">12</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">13</u32>"));
 		Test.Assert(!saved.Contains("nativeModule") && !saved.Contains("renderMsaaSamples"));
 	}
 
@@ -158,7 +161,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">12</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">13</u32>"));
 		Test.Assert(saved.Contains("<string name=\"runBehavior\">Scripts/Game</string>"), saved);
 		Test.Assert(saved.Contains("<string name=\"runBehaviorId\">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>"), saved);
 		Test.Assert(!saved.Contains("startupScript"), "the old keys are not written");
@@ -167,6 +170,57 @@ class ProjectManifestTests
 		let reread = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
 		Test.Assert((reread.RunBehavior == "Scripts/Game") && (reread.RunBehaviorId == settings.RunBehaviorId));
+	}
+
+	/// Particles left the engine for an official plugin at version 13: a manifest written before
+	/// had them built in and reads with the plugin enabled, once; one written since without it
+	/// keeps it off, as its author chose.
+	[Test]
+	public static void AManifestFromBeforeParticlesLeftTheEngineEnablesTheirPlugin()
+	{
+		FreshScratch();
+		// A manifest as version 12 wrote it: version 13 changed no field, so the current one with
+		// its version set back.
+		let fs = scope NativeFileSystem(kScratch);
+		{
+			let fresh = scope ProjectSettings();
+			fresh.Name.Set("Old");
+			Test.Assert(ProjectManifest.Save(fs, fresh, "Project.xml") case .Ok);
+		}
+		let text = scope String();
+		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
+		Test.Assert(text.Contains("<u32 name=\"version\">13</u32>"));
+		text.Replace("<u32 name=\"version\">13</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let settings = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
+		Test.Assert(settings.FindPlugin("particles") != null, "enabled: it had them built in");
+		Test.Assert(settings.Plugins.Count == 1);
+
+		// Saved at the current version, and read again: still once.
+		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
+		let reread = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
+		Test.Assert(reread.Plugins.Count == 1);
+
+		// A version 12 manifest that already lists it (written by a build that had the plugin)
+		// keeps the one entry.
+		text.Clear();
+		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
+		Test.Assert(text.Contains("<u32 name=\"version\">13</u32>") && text.Contains("particles"));
+		text.Replace("<u32 name=\"version\">13</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let listed = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, listed, "Project.xml") case .Ok);
+		Test.Assert(listed.Plugins.Count == 1, "listed already: not added twice");
+
+		// Turned off at the current version: it stays off.
+		DeleteContainerAndItems!(reread.Plugins);
+		reread.Plugins = new .();
+		Test.Assert(ProjectManifest.Save(fs, reread, "Project.xml") case .Ok);
+		let off = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, off, "Project.xml") case .Ok);
+		Test.Assert(off.FindPlugin("particles") == null, "a project written since keeps it off");
 	}
 
 	/// A copy goes through the settings' own serialization, so it carries every field, the

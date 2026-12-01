@@ -53,8 +53,9 @@ static class EngineScriptSurfaceTests
 		// run's bus carries ([ScriptPayload]). 168 = + SequenceComponent, which plays one from an
 		// entity. 170 = + the stores a script holds: `Save` becomes `Saves` (SavesFacade), with the
 		// SaveStore it hands out and the SlotWrites a slot opens with. 171 = + `Display`
-		// (DisplayFacade), the present modes a run offers.
-		Test.Assert(EngineScriptSurface.TypeCount == 171, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// (DisplayFacade), the present modes a run offers. 169 = less `Particles` (ParticlesFacade)
+		// and ParticleEffectComponent, which the particles plugin adds while it is enabled.
+		Test.Assert(EngineScriptSurface.TypeCount == 169, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -98,7 +99,7 @@ static class EngineScriptSurfaceTests
 		Test.Assert((rayCast != null) && (rayCast.ReturnTypeName == "Sedulous.Engine.Physics.PhysicsHit"));
 		let applyImpulse = Method(physics, "ApplyImpulse");
 		Test.Assert((applyImpulse != null) && applyImpulse.OnEntity, "on the entity by request");
-		for (let name in scope String[]("Animation", "Audio", "Particles", "Render", "Debug", "Splines", "Behaviors", "Prefabs", "Sequences"))
+		for (let name in scope String[]("Animation", "Audio", "Render", "Debug", "Splines", "Behaviors", "Prefabs", "Sequences"))
 		{
 			bool found = false;
 			for (let t in s.Types)
@@ -154,7 +155,6 @@ static class EngineScriptSurfaceTests
 		let sprite = s.Find("Sedulous.Engine.Render.SpriteComponent");
 		Test.Assert(Field(sprite, "TextureAsset") != null);
 		Test.Assert(Field(sprite, "Texture") == null);
-		Test.Assert(Field(s.Find("Sedulous.Engine.Particles.ParticleEffectComponent"), "Effect") == null);
 		// A network identity reads and writes nothing: replication owns it, and the prefab is
 		// its bookkeeping.
 		let network = s.Find("Sedulous.Net.Replication.NetworkComponent");

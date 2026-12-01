@@ -1,0 +1,17 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Foundation"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Texture" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Geometry.Resource" = "*"
+"Sedulous.Materials" = "*"
+"Sedulous.Materials.Resource" = "*"

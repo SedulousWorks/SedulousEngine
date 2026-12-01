@@ -1,0 +1,14 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Pipeline"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Particles.Foundation" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Pipeline.Importer" = "*"

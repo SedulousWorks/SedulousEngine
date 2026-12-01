@@ -1,0 +1,21 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Pipeline.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Particles.Foundation" = "*"
+"Particles.Engine" = "*"
+"Particles.Pipeline" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.RHI" = "*"
+"Sedulous.RHI.Null" = "*"
+"Sedulous.Texture" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Xml.Serialization" = "*"

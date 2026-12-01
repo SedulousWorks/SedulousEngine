@@ -1,0 +1,24 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Editor"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Graphics" = "*"
+"Sedulous.Scene" = "*"
+"Particles.Foundation" = "*"
+"Particles.Pipeline" = "*"
+"Particles.Engine" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"
+"Sedulous.Runtime.Client" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Editor.Core" = "*"
+"Sedulous.Editor.App" = "*"
+"Sedulous.Editor.Preview" = "*"

@@ -1,0 +1,27 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Engine"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Materials" = "*"
+"Particles.Foundation" = "*"
+"Sedulous.Profiler" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Render.Api" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.RHI" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Shaders" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.Domain" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Script.Scene" = "*"

@@ -13,7 +13,6 @@ using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
 using Sedulous.Engine.Navigation;
 using Sedulous.Engine.Net;
-using Sedulous.Engine.Particles;
 using Sedulous.Engine.Physics;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Scene;
@@ -400,7 +399,6 @@ class DefaultApplication : IApplication, ISceneObserver
 
 			// Drives skeletal animation off the scene tick, and needs the render managers.
 			mAnimation = host.Subsystems.AddSubsystem<AnimationSubsystem>();
-			host.Subsystems.AddSubsystem<ParticleSubsystem>();
 			// The terrain renderer registers itself on the opaque category and wires the
 			// manager scene composition already injected.
 			host.Subsystems.AddSubsystem<TerrainSubsystem>();

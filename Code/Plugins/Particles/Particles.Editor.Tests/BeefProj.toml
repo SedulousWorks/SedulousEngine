@@ -1,0 +1,19 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Editor.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Particles.Foundation" = "*"
+"Particles.Pipeline" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Editor.Core" = "*"
+"Particles.Editor" = "*"
+"Sedulous.Editor.App" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"

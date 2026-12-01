@@ -99,6 +99,17 @@ class WebSceneApp : DefaultApplication
 		public bool GoingHome;
 	}
 
+	public override void Configure(IApplicationHost host)
+	{
+		base.Configure(host);
+		// Particles are a plugin: this process's host enables it for the fountain and the sparks.
+		if (let plugins = CreatePluginHost(.Player))
+		{
+			plugins.AddRegistered().IgnoreError();
+			plugins.Load(scope StringView[]("particles"), scope .());
+		}
+	}
+
 	public override void OnStartup(IApplicationHost host)
 	{
 		// The base wires resource type registration AND the GUI's render bring up. Skip it and

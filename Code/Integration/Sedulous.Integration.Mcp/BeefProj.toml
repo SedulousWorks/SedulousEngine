@@ -35,6 +35,10 @@ corlib = "*"
 "Sedulous.Settings" = "*"
 "Sedulous.Engine.Run" = "*"
 "Sedulous.Editor.Mcp" = "*"
+# The particles plugin, which the samples enable: its Engine and Pipeline parts, as the MCP host
+# links them.
+"Particles.Engine" = "*"
+"Particles.Pipeline" = "*"
 
 # A Web export's WGSL cook needs naga and tint beside the executable.
 [Configs.Test.Linux64]

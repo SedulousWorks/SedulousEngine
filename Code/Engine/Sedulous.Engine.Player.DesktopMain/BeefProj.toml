@@ -22,3 +22,4 @@ corlib = "*"
 "Imgui.Engine" = "*"
 # The engine's official dialogue plugin: a player links its Engine part.
 "Dialogue.Engine" = "*"
+"Particles.Engine" = "*"

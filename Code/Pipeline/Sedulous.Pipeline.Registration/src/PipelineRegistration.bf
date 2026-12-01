@@ -13,7 +13,6 @@ using Sedulous.Input.Resource;
 using Sedulous.Materials.Resource;
 using Sedulous.Model.Resource;
 using Sedulous.Navigation.Resource;
-using Sedulous.Particles.Resource;
 using Sedulous.Physics.Resource;
 using Sedulous.Engine.Animation;
 using Sedulous.Engine.Audio;
@@ -37,7 +36,6 @@ using Sedulous.Input.Pipeline;
 using Sedulous.Materials.Pipeline;
 using Sedulous.ModelImporter;
 using Sedulous.Navigation.Pipeline;
-using Sedulous.Particles.Pipeline;
 using Sedulous.Physics.Pipeline;
 using Sedulous.Render.Pipeline;
 using Sedulous.Pipeline.Core;
@@ -107,7 +105,6 @@ static class PipelineRegistration
 		MaterialResources.RegisterAll();
 		ModelResources.RegisterAll();
 		NavigationResources.RegisterAll();
-		ParticleResources.RegisterAll();
 		PhysicsResources.RegisterAll();
 		PropertyAnimationResources.RegisterAll();
 		SequenceResources.RegisterAll();
@@ -135,7 +132,6 @@ static class PipelineRegistration
 		MaterialsPipeline.RegisterAll();
 		ModelImporterPipeline.RegisterAll();
 		NavigationPipeline.RegisterAll();
-		ParticlesPipeline.RegisterAll();
 		PhysicsPipeline.RegisterAll();
 		PropertyAnimationPipeline.RegisterAll();
 		SequencePipeline.RegisterAll();
@@ -192,7 +188,6 @@ static class PipelineRegistration
 		registry.Register(new SequenceAssetBuilder());
 		registry.Register(new MaterialAssetBuilder());
 		registry.Register(new ShaderAssetBuilder(dataRoot));
-		registry.Register(new ParticleEffectAssetBuilder());
 		registry.Register(new InputMapAssetBuilder());
 		registry.Register(new ModelManifestAssetBuilder());
 		registry.Register(new CollisionShapeAssetBuilder());
@@ -228,7 +223,6 @@ static class PipelineRegistration
 	public static void RegisterAllCreators(AssetCreatorRegistry registry)
 	{
 		SceneCreators.Register(registry);
-		ParticleCreators.Register(registry);
 		InputCreators.Register(registry);
 		NavigationCreators.Register(registry);
 		MaterialCreators.Register(registry);

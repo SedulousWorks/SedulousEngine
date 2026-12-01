@@ -77,6 +77,7 @@ class GeneratedSerializeTests
 		}
 		Test.Assert(target.ReadCount == 1);
 		Test.Assert(target.ValueSeen == 7, "after the fields");
+		Test.Assert(target.VersionSeen == 1, "the version the data was stored at");
 	}
 
 	/// Applying the attribute is what makes the type serializable: nothing in the type

@@ -1,0 +1,20 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Engine.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Particles.Engine" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Particles.Foundation" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Scene.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"

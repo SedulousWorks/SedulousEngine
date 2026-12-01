@@ -25,7 +25,6 @@ using Sedulous.Editor.Script;
 using Sedulous.Editor.Shaders;
 using Sedulous.Editor.GUI;
 using Sedulous.Editor.Spline;
-using Sedulous.Editor.Particles;
 using Sedulous.Editor.Animation;
 using Sedulous.Editor.Terrain;
 using Sedulous.Editor.Vegetation;
@@ -42,10 +41,11 @@ namespace Sedulous.Editor.Main;
 static class EditorRegistration
 {
 	/// The thumbnail generators the domains fold in: five drawn from an image (heightfield,
-	/// texture, font, splat map, audio clip), eight staged in a scene (mesh, material, prefab,
-	/// scene, particle effect, skeleton, model manifest, collision shape).
+	/// texture, font, splat map, audio clip), seven staged in a scene (mesh, material, prefab,
+	/// scene, skeleton, model manifest, collision shape). A plugin's come with it when a project
+	/// enables it (the particle effect's from the particles plugin).
 	private const int cThumbnailGenerators = 5;
-	private const int cSceneThumbnailGenerators = 8;
+	private const int cSceneThumbnailGenerators = 7;
 
 	public static void RegisterEditors(EditorApplication app, IApplicationHost host)
 	{
@@ -89,7 +89,6 @@ static class EditorRegistration
 		ScriptEditor.Register(context, pageServices, app.EmbeddedApplication.ScriptSurface);
 		ShaderEditor.Register(context, pageServices, DataPath(app.DataRoot, "Engine/Shaders", .. scope .())); // a check's include path
 		GuiEditor.Register(context, pageServices); // the GUI's documents and sheets
-		ParticleEditor.Register(context, pageServices); // the particle effect
 		AnimationClipEditor.Register(context, pageServices); // the animation clip
 		SkeletonEditor.Register(context, pageServices); // the skeleton
 		AnimationGraphEditor.Register(context, pageServices); // the animation graph

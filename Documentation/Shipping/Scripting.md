@@ -87,8 +87,8 @@ each has the ones its scope needs:
 ## The engine from a script
 
 Engine verbs live on facades, in script shape: `scene.Physics.RayCast(...)`,
-`scene.Audio.Play(...)`, `scene.Render`, `scene.Animation`, `scene.Particles`,
-`scene.Splines`, `scene.Prefabs.Spawn(...)`, `scene.Sequences.Play(...)`, `scene.Debug`; the services `Audio`, `Input`,
+`scene.Audio.Play(...)`, `scene.Render`, `scene.Animation`, `scene.Particles` (with the
+particles plugin enabled), `scene.Splines`, `scene.Prefabs.Spawn(...)`, `scene.Sequences.Play(...)`, `scene.Debug`; the services `Audio`, `Input`,
 `Saves`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`, `Display`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
 free functions. `script_api` lists exactly what each one binds.
 

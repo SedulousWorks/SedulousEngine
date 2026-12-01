@@ -180,7 +180,7 @@ class MaterialSource
 
 	/// Once read (the [Serializable] hook): stored colours typed as the template declares them,
 	/// and a builtin material's wind lanes moved into its Wind group.
-	public void AfterRead()
+	public void AfterRead(uint32 readVersion)
 	{
 		AdoptTemplateColorTypes();
 		MigrateWindLanes();

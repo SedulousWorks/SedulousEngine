@@ -34,7 +34,7 @@ class SceneThumbnailTests
 		let service = scope ThumbnailService();
 		let context = scope EditorContext();
 		SceneThumbnailGenerators.Register(service, context);
-		Test.Assert(service.SceneGeneratorCount == 7);
+		Test.Assert(service.SceneGeneratorCount == 6); // the particle effect's comes with its plugin
 	}
 
 	[Test]

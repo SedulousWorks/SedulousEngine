@@ -14,16 +14,17 @@ static class EngineCompositionTests
 	[Test]
 	public static void OneListOfDomainsAnswersTheSceneAndResourceFacets()
 	{
-		// Fifteen domains: fourteen with scene content (the GUI's the last), and input with none.
+		// Fourteen domains: thirteen with scene content (the GUI's the last), and input with none.
+		// Particles are a plugin's, added while it is enabled.
 		let modules = EngineComposition.Modules;
-		Test.Assert(modules.Count == 15, scope $"{modules.Count} domains");
+		Test.Assert(modules.Count == 14, scope $"{modules.Count} domains");
 		int withScene = 0;
 		for (let domain in modules)
 		{
 			if (domain.HasScene)
 				withScene++;
 		}
-		Test.Assert(withScene == 14);
+		Test.Assert(withScene == 13);
 		// Each domain id once; input is listed though it has no scene content.
 		bool sawInput = false;
 		for (int i < modules.Count)
@@ -38,25 +39,25 @@ static class EngineCompositionTests
 		}
 		Test.Assert(sawInput);
 
-		// Twenty six resource modules, each id once: the GUI's documents and sheets among them, its
+		// Twenty five resource modules, each id once: the GUI's documents and sheets among them, its
 		// vector images and fonts, the sequences, and the sequence track kinds of the render, the
-		// animation and the audio.
+		// animation and the audio. The particle effect's is its plugin's.
 		let resources = scope List<ResourceModule>();
 		EngineComposition.ResourceModules(resources);
-		Test.Assert(resources.Count == 26, scope $"{resources.Count} resource modules");
+		Test.Assert(resources.Count == 25, scope $"{resources.Count} resource modules");
 		for (int i < resources.Count)
 		{
 			for (int j = i + 1; j < resources.Count; j++)
 				Test.Assert(resources[i].Id != resources[j].Id, scope $"{resources[i].Id} twice");
 		}
 
-		// Thirty four factory descriptions (the scene's prefabs, the quality levels, the script
+		// Thirty three factory descriptions, the particle effect's its plugin's (the scene's prefabs, the quality levels, the script
 		// project assembly and the sequences among them, the GUI's documents and sheets the last two), each naming its
 		// product and cooked form; after the resource facet runs, every cooked form is a registered
 		// serializable.
 		let descriptions = scope List<ResourceFactoryDesc*>();
 		EngineComposition.FactoryDescriptions(descriptions);
-		Test.Assert(descriptions.Count == 34, scope $"{descriptions.Count} descriptions");
+		Test.Assert(descriptions.Count == 33, scope $"{descriptions.Count} descriptions");
 		EngineComposition.RegisterResourceTypes();
 		for (let desc in descriptions)
 		{
@@ -120,7 +121,7 @@ static class EngineCompositionTests
 		let set = scope ResourceFactorySet();
 		let none = scope NoResourceServices();
 		EngineComposition.CreateFactories(set, none);
-		Test.Assert(set.Count == 32, scope $"{set.Count} factories"); // thirty four described, the two needing a service skipped
+		Test.Assert(set.Count == 31, scope $"{set.Count} factories"); // thirty three described (the particle effect's is its plugin's), the two needing a service skipped
 		// The two skipped name what they wanted: the graphics device and the shader system.
 		Test.Assert(set.Skipped.Length == 2);
 		bool device = false;
@@ -150,6 +151,6 @@ static class EngineCompositionTests
 		}
 		// A second call adds nothing.
 		EngineComposition.CreateFactories(set, none);
-		Test.Assert((set.Count == 32) && (set.Skipped.Length == 2));
+		Test.Assert((set.Count == 31) && (set.Skipped.Length == 2));
 	}
 }

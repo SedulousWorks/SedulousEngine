@@ -77,6 +77,9 @@ static class SampleProjectTests
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);
 			defer delete project;
+			// The plugins the sample enables, loaded as a tool host loads them: their types read.
+			let plugins = scope ToolPlugins(.Mcp, project);
+			Test.Assert(plugins.Report.Refused.IsEmpty, scope $"{name}: a plugin it enables was refused");
 			let read = ReadAllInstances(project.SourceDb.RootGroup);
 			Test.Assert(read >= readFloor, scope $"{name}: read {read} instances");
 		}
@@ -90,6 +93,8 @@ static class SampleProjectTests
 		AllowScratch(server); // the test's scratch folder, as a host allows its own
 		let session = scope ProjectSession();
 		let owner = scope ProjectOwner();
+		// Opening loads the plugins the sample enables, their builders with them.
+		owner.PluginRegistries = PipelineRegistries(builders, importers, null);
 		ProjectOpenTools.Register(server, session, owner);
 		let operations = scope InlineProjectOperations(session, builders, "", "");
 		AssetWriteTools.Register(server, session, importers, operations);

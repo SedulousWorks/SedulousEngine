@@ -13,10 +13,13 @@ class AfterReadSample
 	public int32 ReadCount;
 	[NotSerialized]
 	public int32 ValueSeen;
+	[NotSerialized]
+	public uint32 VersionSeen;
 
-	public void AfterRead()
+	public void AfterRead(uint32 readVersion)
 	{
 		ReadCount++;
 		ValueSeen = Value;
+		VersionSeen = readVersion;
 	}
 }
