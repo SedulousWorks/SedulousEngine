@@ -333,6 +333,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a mesh slot (a Mesh component's mesh) offers skinned meshes as well as static ones, as a
+  model's imported prefab holds; a skinned mesh's own slot still offers skinned meshes alone.
 - Rendering: an editor viewport with MSAA beside a Game tab without it (or any two views of one
   frame at different sample counts) drew the sky, decals and MSAA resolve of the first view with
   the wrong pipeline.

@@ -93,6 +93,17 @@ static class SceneReferenceTests
 		let second = assets[1].GetName(.. scope .());
 		Test.Assert(((first == "StaticMeshAsset") && (second == "SkinnedMeshAsset")) || ((first == "SkinnedMeshAsset") && (second == "StaticMeshAsset")));
 		assets.Clear();
+		// A mesh slot (a MeshComponent's, a Ref<StaticMesh>) takes static and skinned meshes, as
+		// its factory builds either; a skinned mesh's slot takes skinned meshes alone.
+		SceneReference.SourceAssetTypesFor(builders, typeof(Sedulous.Geometry.StaticMesh), assets);
+		Test.Assert(assets.Count == 2);
+		let staticFirst = assets[0].GetName(.. scope .());
+		let staticSecond = assets[1].GetName(.. scope .());
+		Test.Assert(((staticFirst == "StaticMeshAsset") && (staticSecond == "SkinnedMeshAsset")) || ((staticFirst == "SkinnedMeshAsset") && (staticSecond == "StaticMeshAsset")));
+		assets.Clear();
+		SceneReference.SourceAssetTypesFor(builders, typeof(Sedulous.Geometry.SkinnedMesh), assets);
+		Test.Assert((assets.Count == 1) && (assets[0].GetName(.. scope .()) == "SkinnedMeshAsset"));
+		assets.Clear();
 		SceneReference.SourceAssetTypesFor(builders, typeof(String), assets);
 		Test.Assert(assets.IsEmpty);
 		// A product read from an authored record nothing cooks takes that record's assets: a
@@ -144,13 +155,17 @@ static class SceneReferenceTests
 		defer delete reference;
 
 		// mesh.mesh: Ref<StaticMesh>, the geometry module's description, StaticMeshSource, the
-		// builder, its asset.
+		// builder, its asset; and the skinned mesh's builder, whose source derives from it, a
+		// second (the factory builds a skinned mesh from it).
 		let mesh = SceneReference.FindEntry(reference.Schema, "mesh");
 		Test.Assert(mesh != null);
 		let meshField = Field(mesh.Get("fields"), "mesh");
 		Test.Assert(meshField.Get("kind").AsString() == "guid");
 		Test.Assert(meshField.Get("ref").Get("resource").AsString() == "StaticMesh");
 		Test.Assert(meshField.Get("ref").Get("asset").AsString() == "StaticMeshAsset");
+		let meshAssets = meshField.Get("ref").Get("assets");
+		Test.Assert(meshAssets != null);
+		Test.Assert(HasString(meshAssets, "StaticMeshAsset") && HasString(meshAssets, "SkinnedMeshAsset"));
 		Test.Assert(!HasString(mesh.Get("unreflected"), "mesh"));
 
 		// postprocess.gradingLut: Ref<Texture>, whose factory reads a texture's record and a
@@ -163,14 +178,14 @@ static class SceneReferenceTests
 		let assets = textureRef.Get("assets");
 		Test.Assert((assets != null) && (assets.Count == 2));
 		Test.Assert(HasString(assets, "TextureAsset") && HasString(assets, "RenderTextureAsset"));
-		// A reference with one asset type names no list.
-		Test.Assert(meshField.Get("ref").Get("assets") == null);
 
 		// The block's profile joins through the render profiles' module and builder.
 		let profileRef = Field(post.Get("fields"), "profile").Get("ref");
 		Test.Assert(profileRef != null);
 		Test.Assert(profileRef.Get("resource").AsString() == "PostProcessProfile");
 		Test.Assert(profileRef.Get("asset").AsString() == "PostProcessProfileAsset");
+		// A reference with one asset type names no list.
+		Test.Assert(profileRef.Get("assets") == null);
 
 		// Entity references are ref: entity: a single one a guid field, a list of them an array
 		// annotated through its element type (the animation mesh targets).

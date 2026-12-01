@@ -386,13 +386,15 @@ class SceneReference
 		{
 			if (cooked == null)
 				continue;
-			// Every builder making the cooked form gives its asset type: a behavior class is cooked
-			// from a script's asset and from a native behavior's.
+			// Every builder making the cooked form, or one derived from it, gives its asset type: a
+			// behavior class is cooked from a script's asset and from a native behavior's, and a
+			// static mesh's factory reads a skinned mesh's source too (it builds a skinned mesh).
 			var made = false;
 			builders.ForEach(scope [&](builder) =>
 				{
 					let asset = builder.AssetType;
-					if ((builder.ProductType != cooked) || (asset == null))
+					let output = builder.ProductType;
+					if ((output == null) || (asset == null) || !output.IsSubtypeOf(cooked))
 						return;
 					made = true;
 					if (!outAssets.Contains(asset))
