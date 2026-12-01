@@ -456,6 +456,13 @@ class EditorWindow
 		mHost.Update(deltaTime);
 	}
 
+	/// Lays out what the pages changed after Update, before the draw (see GuiHost.LayOutChanges).
+	public void LayOutChanges()
+	{
+		if (mHost != null)
+			mHost.LayOutChanges();
+	}
+
 	/// Draws the GUI into `frame`'s window (the main window and any float's).
 	public void Render(ref FrameContext frame)
 	{

@@ -910,4 +910,46 @@ class GuiHostTests
 		bed.Host.RemoveContent(second);
 		bed.Host.RemoveContent(first);
 	}
+
+	/// An application changes its GUI between the host's Update and the draw (the editor's pages
+	/// run after the panes are laid out): a node it shows there is laid out by LayOutChanges before
+	/// the draw, so it is drawn in its place rather than where it sat before it was ever laid out.
+	[Test]
+	public static void WhatChangesAfterUpdateIsLaidOutBeforeTheDraw()
+	{
+		let bed = scope HostBed();
+		let root = bed.MakeRoot();
+		defer root.ReleaseRef();
+		bed.Host.AttachWindow(bed.Main, root);
+		let row = new Panel();
+		defer row.ReleaseRef();
+		row.EditLayoutStyle(scope (s) => { s.Direction = .Row; });
+		root.AddChild(row);
+		Panel Fixed(float width)
+		{
+			let panel = new Panel();
+			panel.EditLayoutStyle(scope (s) =>
+				{
+					s.Width = LayoutLength.Px(width);
+					s.Height = LayoutLength.Px(10.0f);
+				});
+			row.AddChild(panel);
+			return panel;
+		}
+		let first = Fixed(100.0f);
+		defer first.ReleaseRef();
+		let badge = Fixed(40.0f);
+		defer badge.ReleaseRef();
+		badge.Displayed = false; // shown only later, as a page shows a badge
+		bed.Frame(bed.Main);
+
+		// The application's update, after the host's: the badge is shown, and has no place yet.
+		bed.Host.Update(1.0f / 60.0f);
+		badge.Displayed = true;
+		Test.Assert(HostingFixtures.Near(badge.Position.X, 0.0f)); // where it would be drawn now
+		bed.Host.LayOutChanges();
+		Test.Assert(HostingFixtures.Near(badge.Position.X, 100.0f)); // beside the first, before any draw
+		Test.Assert(HostingFixtures.Near(first.Position.X, 0.0f));
+		bed.Host.DetachWindow(bed.Main);
+	}
 }

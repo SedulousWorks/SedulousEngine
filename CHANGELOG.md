@@ -333,6 +333,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: what a page shows or changes in a frame is laid out before that frame draws, so
+  something a page shows (a badge, a label as a run starts) no longer flashes in its bar's corner
+  for a frame before moving to its place.
 - Profiler: on a device whose clocks the engine cannot read together (WebGPU), a frame's GPU
   passes no longer land outside the frame that drew them, their timings placed milliseconds from
   where the CPU scopes beside them sit. The one sync that maps the GPU clock onto the CPU's is

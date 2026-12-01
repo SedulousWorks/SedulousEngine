@@ -1791,6 +1791,9 @@ class EditorApplication : IApplication
 			using (ProfileScope("Editor.Home"))
 				mHome.Refresh();
 		}
+		// What the pages and panels showed, hid or changed above is laid out before the draw: a
+		// badge shown as a run starts is drawn in its place, not first in its bar's corner.
+		mWindow.LayOutChanges();
 	}
 
 	/// The status bar's job (a job's title, how far, its step of how many; else a cook, of
