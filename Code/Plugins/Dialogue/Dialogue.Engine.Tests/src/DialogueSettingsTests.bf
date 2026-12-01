@@ -5,6 +5,7 @@ using Sedulous.Core;
 using Sedulous.Runtime;
 using Sedulous.Engine.Project;
 using Dialogue;
+using Sedulous.Settings;
 
 namespace Dialogue.Tests;
 

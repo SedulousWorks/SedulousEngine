@@ -10,6 +10,7 @@ using Sedulous.Runtime;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
+using Sedulous.Settings;
 
 namespace Sedulous.Editor.App.Tests;
 

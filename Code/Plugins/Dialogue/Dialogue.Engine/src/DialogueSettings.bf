@@ -3,6 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Project;
+using Sedulous.Settings;
 
 namespace Dialogue;
 

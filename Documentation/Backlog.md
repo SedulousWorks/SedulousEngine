@@ -61,6 +61,13 @@ map is [RaptorSync.md](RaptorSync.md).
 
 ## Engine findings
 
+### Settings name asset types by their names
+`SettingAttribute` (now in `Sedulous.Settings`, so a plugin's Foundation library can declare its
+settings) carries the asset type an asset setting takes as a string ("DialogueCastAsset"), and
+`SettingFields` in `Sedulous.Engine.Project` reads it. Neither layer should know about asset
+types: the asset picker's filter belongs with the editor. Revisit when a setting needs more than
+the name (a picker's preview, a filter by more than one type).
+
 ### A sequencer for cutscenes
 Raptor's item (2026-11-08, from its flagship's act 1): timelines that drive several entities at
 once (transforms and any reflected property, skeletal clips, camera cuts, sounds, events, fades,

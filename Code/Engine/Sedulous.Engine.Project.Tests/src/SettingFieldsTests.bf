@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using Sedulous.Core;
 using Sedulous.Engine.Project;
+using Sedulous.Settings;
 
 namespace Sedulous.Engine.Project.Tests;
 

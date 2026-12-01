@@ -10,6 +10,7 @@ using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.Mcp;
 using static Sedulous.Integration.Mcp.McpCalls;
+using Sedulous.Settings;
 
 namespace Sedulous.Integration.Mcp;
 
