@@ -34,6 +34,9 @@ class ThumbnailFixture
 	public uint64 ShownHash;
 	/// The GPU generator, borrowed from the service; null for a CPU fixture.
 	public StubSceneThumbnailGenerator SceneGenerator;
+	/// The CPU generator, borrowed from the service; null for a GPU fixture.
+	public StubThumbnailGenerator Generator;
+	public bool GeneratorDestroyed = false;
 
 	/// `generatorHash` is what a GPU generator names the asset's content by (a document no builder
 	/// cooks); nought leaves it to `hash`.
@@ -59,6 +62,8 @@ class ThumbnailFixture
 			generator.PrepareCount = &Prepares;
 			generator.GenerateCount = &Generates;
 			generator.FailGenerate = failGenerate;
+			generator.Destroyed = &GeneratorDestroyed;
+			Generator = generator;
 			Service.RegisterGenerator(generator);
 		}
 		Service.Configure(CacheDir, new (id) => (id == Known) ? Instance : null, Tasks, Light, new (id) => (Shown.IsSet && (id == Shown)) ? ShownHash : Hash, MountDir);

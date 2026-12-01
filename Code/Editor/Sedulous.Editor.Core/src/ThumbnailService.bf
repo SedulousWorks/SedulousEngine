@@ -80,6 +80,15 @@ class ThumbnailService
 	private TaskLane mLane = .Shared;
 	private List<IThumbnailGenerator> mGenerators = new .() ~ DeleteContainerAndItems!(_);
 	private List<ISceneThumbnailGenerator> mSceneGenerators = new .() ~ DeleteContainerAndItems!(_);
+	/// Removed generators a load or the stage may still use, freed by FreeRetiredGenerators.
+	private List<IThumbnailGenerator> mRetiredGenerators = new .() ~ DeleteContainerAndItems!(_);
+	private List<ISceneThumbnailGenerator> mRetiredSceneGenerators = new .() ~ DeleteContainerAndItems!(_);
+	/// By generator, the loads using it not yet completed, a Reset's abandoned ones too: what a
+	/// retired generator waits on. A load whose task was cancelled never completes; its
+	/// generator then goes with the service.
+	private List<(IThumbnailGenerator generator, int uses)> mLoadsUsing = new .() ~ delete _;
+	/// The generator of the job the stage took; null while none is out.
+	private ISceneThumbnailGenerator mActiveSceneGenerator = null;
 	private Dictionary<Guid, Entry> mEntries = new .() ~ DeleteDictionaryAndValues!(_);
 	private List<JobSlot> mInFlight = new .() ~ delete _;
 	private List<SceneThumbnailJob> mSceneQueue = new .() ~ delete _;
@@ -99,6 +108,49 @@ class ThumbnailService
 	public void RegisterSceneGenerator(ISceneThumbnailGenerator generator) => mSceneGenerators.Add(generator);
 	public int GeneratorCount => mGenerators.Count;
 	public int SceneGeneratorCount => mSceneGenerators.Count;
+
+	/// Removes a generator registered above (a plugin's, as it unloads): its types fall back to
+	/// their icons. A worker still generating with it finishes first, and what it drew is not
+	/// published; the generator is freed once no load uses it. Main thread.
+	public void RemoveGenerator(IThumbnailGenerator generator)
+	{
+		// Its loads still run on the worker; their results are dropped, as after a Reset.
+		for (int i = mInFlight.Count - 1; i >= 0; i--)
+		{
+			if (mInFlight[i].Generator == generator)
+			{
+				mInFlight[i].ServiceAlive = false;
+				mInFlight.RemoveAt(i);
+			}
+		}
+		let index = mGenerators.IndexOf(generator);
+		if (index >= 0)
+		{
+			mGenerators.RemoveAt(index);
+			mRetiredGenerators.Add(generator);
+		}
+		ClearEntries(); // what it drew goes; the types it covered show their icons
+		FreeRetiredGenerators();
+	}
+
+	/// Removes a GPU generator: its queued jobs go, and it is freed once no job is out; a job
+	/// the stage took drops its result.
+	public void RemoveSceneGenerator(ISceneThumbnailGenerator generator)
+	{
+		for (int i = mSceneQueue.Count - 1; i >= 0; i--)
+		{
+			if (mSceneQueue[i].Generator == generator)
+				mSceneQueue.RemoveAt(i);
+		}
+		let index = mSceneGenerators.IndexOf(generator);
+		if (index >= 0)
+		{
+			mSceneGenerators.RemoveAt(index);
+			mRetiredSceneGenerators.Add(generator);
+		}
+		ClearEntries();
+		FreeRetiredGenerators();
+	}
 
 	/// Project open wiring: where the cache lives, how to resolve instances, the job lane,
 	/// the content hash source and the sources root. Previous state is dropped; the delegates
@@ -125,8 +177,9 @@ class ThumbnailService
 		mSceneQueue.Clear();
 		mSceneJobActive = false;
 		mActiveSceneJob = .Empty;
-		DeleteDictionaryAndValues!(mEntries);
-		mEntries = new .();
+		mActiveSceneGenerator = null;
+		FreeRetiredGenerators();
+		ClearEntries();
 		mCacheDirectory.Clear();
 		DeleteAndNullify!(mResolve);
 		DeleteAndNullify!(mContentHash);
@@ -187,6 +240,7 @@ class ThumbnailService
 		let job = mSceneQueue.PopFront();
 		mSceneJobActive = true;
 		mActiveSceneJob = job.Id;
+		mActiveSceneGenerator = job.Generator;
 		return job;
 	}
 
@@ -202,8 +256,16 @@ class ThumbnailService
 			delete pixels;
 			return;
 		}
+		let retired = mRetiredSceneGenerators.Contains(mActiveSceneGenerator);
 		mSceneJobActive = false;
 		mActiveSceneJob = .Empty;
+		mActiveSceneGenerator = null;
+		FreeRetiredGenerators();
+		if (retired)
+		{
+			delete pixels; // its generator was removed while the stage drew: nothing to publish
+			return;
+		}
 		if (!ok)
 		{
 			GlobalLog(.Warning, "Thumbnails: stage render failed for {} (cached negative)", id);
@@ -240,9 +302,13 @@ class ThumbnailService
 	{
 		if (!mSceneJobActive || (mActiveSceneJob != id))
 			return;
+		let retired = mRetiredSceneGenerators.Contains(mActiveSceneGenerator);
 		mSceneJobActive = false;
 		mActiveSceneJob = .Empty;
-		Store(id, null);
+		mActiveSceneGenerator = null;
+		if (!retired)
+			Store(id, null);
+		FreeRetiredGenerators();
 	}
 
 	public int QueuedSceneJobs => mSceneQueue.Count + (mSceneJobActive ? 1 : 0);
@@ -320,6 +386,8 @@ class ThumbnailService
 		}
 
 		mInFlight.Add(slot);
+		if (generator != null)
+			CountLoad(generator, 1);
 		mTasks.Submit("Loading a thumbnail", new [=slot] (task) =>
 			{
 				Produce(slot);
@@ -381,6 +449,9 @@ class ThumbnailService
 	/// slot goes with the completion, run or not (a cancelled task's never runs).
 	private void CompleteLoad(JobSlot slot)
 	{
+		if (slot.Generator != null)
+			CountLoad(slot.Generator, -1);
+		FreeRetiredGenerators();
 		if (slot.ServiceAlive)
 		{
 			mInFlight.Remove(slot);
@@ -405,6 +476,61 @@ class ThumbnailService
 				Store(slot.Id, null);
 			}
 		}
+	}
+
+	/// Frees the removed generators nothing uses any more: no load holds a CPU one, and the
+	/// stage's job is not a GPU one's.
+	private void FreeRetiredGenerators()
+	{
+		for (int i = mRetiredGenerators.Count - 1; i >= 0; i--)
+		{
+			if (LoadsUsing(mRetiredGenerators[i]) == 0)
+			{
+				delete mRetiredGenerators[i];
+				mRetiredGenerators.RemoveAt(i);
+			}
+		}
+		for (int i = mRetiredSceneGenerators.Count - 1; i >= 0; i--)
+		{
+			if (!mSceneJobActive || (mActiveSceneGenerator != mRetiredSceneGenerators[i]))
+			{
+				delete mRetiredSceneGenerators[i];
+				mRetiredSceneGenerators.RemoveAt(i);
+			}
+		}
+	}
+
+	private void CountLoad(IThumbnailGenerator generator, int change)
+	{
+		for (int i < mLoadsUsing.Count)
+		{
+			if (mLoadsUsing[i].generator != generator)
+				continue;
+			let uses = mLoadsUsing[i].uses + change;
+			if (uses <= 0)
+				mLoadsUsing.RemoveAt(i);
+			else
+				mLoadsUsing[i].uses = uses;
+			return;
+		}
+		if (change > 0)
+			mLoadsUsing.Add((generator, change));
+	}
+
+	private int LoadsUsing(IThumbnailGenerator generator)
+	{
+		for (let entry in mLoadsUsing)
+		{
+			if (entry.generator == generator)
+				return entry.uses;
+		}
+		return 0;
+	}
+
+	private void ClearEntries()
+	{
+		DeleteDictionaryAndValues!(mEntries);
+		mEntries = new .();
 	}
 
 	/// Inserts or replaces the entry; a null drawable is the negative cache.

@@ -344,4 +344,59 @@ static class ThumbnailServiceTests
 		Test.Assert((framing.Radius == 1.0f) && !framing.HasView && (framing.PrewarmSteps == 0));
 		fx.Service.Reset();
 	}
+
+	/// A plugin's generator removed as it unloads, with a load of its type on the worker: the
+	/// load finishes with it, publishes nothing, and then the generator goes.
+	[Test]
+	public static void ARemovedGeneratorFinishesTheLoadItStartedPublishesNothingThenGoes()
+	{
+		Scratch("scratch_thumbs_removed", .. scope .());
+		let f = scope ThumbnailFixture("scratch_thumbs_removed");
+		int ready = 0;
+		f.Service.OnThumbnailReady = new [&ready](id) => { ready++; };
+		Test.Assert(f.Service.Get(f.Known) == null); // scheduled
+		f.Service.RemoveGenerator(f.Generator);
+		Test.Assert(f.Service.GeneratorCount == 0);
+		Test.Assert(!f.GeneratorDestroyed, "the worker may be using it");
+		f.PumpLight();
+		Test.Assert(f.GeneratorDestroyed, "freed once its load completed");
+		Test.Assert(ready == 0, "what it drew is not published");
+		Test.Assert(f.Service.Get(f.Known) == null, "its type has no generator now: the icon stays");
+		f.PumpLight();
+		Test.Assert(f.Prepares == 1);
+	}
+
+	/// A removed GPU generator's queued jobs go, and a job the stage took drops its result; the
+	/// generator lives until then.
+	[Test]
+	public static void ARemovedGpuGeneratorsQueuedJobsGoAndATakenJobsResultIsDropped()
+	{
+		Scratch("scratch_thumbs_gpu_removed", .. scope .());
+		let fx = scope ThumbnailFixture("scratch_thumbs_gpu_removed", 0x99, false, true);
+		let other = new StubSceneThumbnailGenerator("OtherGpuAsset", true);
+		fx.Service.RegisterSceneGenerator(other);
+		fx.Service.RemoveSceneGenerator(other);
+		Test.Assert(fx.Service.SceneGeneratorCount == 1);
+
+		Test.Assert(fx.Service.Get(fx.Known) == null); // queued for the stub
+		let job = fx.Service.TakeSceneJob();
+		Test.Assert(job.Generator != null);
+		fx.Service.RemoveSceneGenerator(job.Generator);
+		Test.Assert(fx.Service.SceneGeneratorCount == 0);
+		let names = scope List<StringView>();
+		job.Generator.AssetTypeNames(names); // still alive while its job is out
+		Test.Assert(names[0] == "StubGpuAsset");
+		fx.Service.AcceptSceneResult(job.Id, SolidTile(50), true);
+		Test.Assert(fx.Service.CachedCount == 0, "dropped, not published");
+		Test.Assert(fx.Service.QueuedSceneJobs == 0);
+
+		// Queued but not taken: the job goes with its generator.
+		let again = new StubSceneThumbnailGenerator("StubGpuAsset", false);
+		fx.Service.RegisterSceneGenerator(again);
+		Test.Assert(fx.Service.Get(fx.Known) == null);
+		Test.Assert(fx.Service.QueuedSceneJobs == 1);
+		fx.Service.RemoveSceneGenerator(again);
+		Test.Assert(fx.Service.QueuedSceneJobs == 0);
+		fx.Service.Reset();
+	}
 }

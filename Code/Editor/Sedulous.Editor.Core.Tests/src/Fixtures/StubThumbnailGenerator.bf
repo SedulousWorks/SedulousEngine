@@ -14,6 +14,14 @@ class StubThumbnailGenerator : IThumbnailGenerator
 	public int* PrepareCount = null;
 	public int* GenerateCount = null;
 	public bool FailGenerate = false;
+	/// Set as it is freed.
+	public bool* Destroyed = null;
+
+	public ~this()
+	{
+		if (Destroyed != null)
+			*Destroyed = true;
+	}
 
 	public void AssetTypeNames(List<StringView> outNames) => outNames.Add("StubAsset");
 
