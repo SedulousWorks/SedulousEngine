@@ -3,8 +3,6 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
 using Sedulous.RHI;
@@ -14,7 +12,7 @@ using Sedulous.Texture.Resource;
 using Sedulous.VFS;
 using Sedulous.Xml.Serialization;
 
-namespace Sedulous.Particles.Pipeline.Tests;
+namespace Particles.Tests;
 
 /// An AUTHORED effect through the cook and back.
 ///
@@ -24,7 +22,7 @@ namespace Sedulous.Particles.Pipeline.Tests;
 class ParticleEffectCookTests
 {
 	private const String cRoot = "scratch_particles_pipeline";
-	private const String cEffectType = "Sedulous.Particles.Resource.ParticleEffectResource";
+	private const String cEffectType = "Particles.ParticleEffectResource";
 	private const String cTextureType = "Sedulous.Texture.Resource.TextureResource";
 
 	private static bool Near(float a, float b, float tolerance = 0.001f) => Abs(a - b) <= tolerance;
@@ -257,6 +255,9 @@ class ParticleEffectCookTests
 			Test.Assert(asset != null, reason);
 			let fx = asset.Effect;
 			Test.Assert(fx.SystemCount == 2);
+			// Every module the file names is one this build knows: none dropped on read.
+			Test.Assert((fx.GetSystem(0).InitializerCount == 5) && (fx.GetSystem(0).BehaviorCount == 4), "every module read");
+			Test.Assert((fx.GetSystem(1).InitializerCount == 5) && (fx.GetSystem(1).BehaviorCount == 2), "every module read");
 			Test.Assert(fx.GetSystem(0).SubEmitters.Count == 1, "the link into Flash is the glints' own");
 			Test.Assert(fx.GetSystem(0).SubEmitters[0].ChildSystemIndex == 1);
 			Test.Assert(fx.GetSystem(0).SubEmitters[0].SpawnCount == 40);

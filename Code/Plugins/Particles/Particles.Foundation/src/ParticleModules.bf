@@ -1,6 +1,6 @@
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Populates the serializable registry with every particle module, so a cooked effect can be
 /// rebuilt from the type ids in its record.
@@ -21,7 +21,7 @@ static class ParticleModules
 		// CollisionBehavior describes ITSELF rather than carrying [Serializable] (its fixed
 		// shape arrays are not something the generated body can write), so the generated
 		// RegisterAll cannot see it and it is named here.
-		target.Register(TypeIdOf("Sedulous.Particles.CollisionBehavior"),
+		target.Register(TypeIdOf("Particles.CollisionBehavior"),
 			() => new CollisionBehavior());
 	}
 }

@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// How an emitter releases particles.
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer

@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// One particle's place in its trail ring buffer.
 struct ParticleTrailState

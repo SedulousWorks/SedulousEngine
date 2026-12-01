@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Spins a billboard: a starting angle and a rate, both in radians.
 [DisplayName("Rotation")]

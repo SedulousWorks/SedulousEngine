@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Pulls particles toward a point, or pushes them away when the strength is negative.
 [DisplayName("Attractor")]

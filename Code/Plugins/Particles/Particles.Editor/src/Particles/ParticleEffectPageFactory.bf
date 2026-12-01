@@ -1,10 +1,9 @@
 using System;
 using Sedulous.Content;
-using Sedulous.Particles.Pipeline;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Particles;
+namespace Particles;
 
 /// Opens a ParticleEffectAsset in the particle page; a page asks for its services when it is made.
 class ParticleEffectPageFactory : IEditorPageFactory

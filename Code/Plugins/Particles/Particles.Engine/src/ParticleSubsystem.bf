@@ -5,7 +5,7 @@ using Sedulous.Engine.Scene;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// The application level particle broker.
 ///

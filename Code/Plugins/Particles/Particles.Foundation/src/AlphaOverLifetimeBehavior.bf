@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Drives ONLY alpha from a curve, leaving the hue to whatever set it.
 [DisplayName("Alpha over Lifetime")]

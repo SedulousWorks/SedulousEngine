@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The analytic collision behaviour: planes, spheres and boxes.
 class ParticleCollisionTests

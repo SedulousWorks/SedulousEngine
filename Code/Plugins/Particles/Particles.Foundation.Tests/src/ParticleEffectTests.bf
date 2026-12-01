@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The effect and its instance: systems, sub emitter routing, and local space.
 class ParticleEffectTests

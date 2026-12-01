@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Rescales speed to a curve MULTIPLE of the particle's starting speed, keeping whatever
 /// direction the forces have left it pointing.

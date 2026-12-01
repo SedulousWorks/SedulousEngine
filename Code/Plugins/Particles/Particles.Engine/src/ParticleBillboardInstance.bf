@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// ONE packed billboard, laid out to match the particle shader's instance inputs exactly.
 ///

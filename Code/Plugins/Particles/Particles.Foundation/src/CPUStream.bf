@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A stream in system memory: one flat array of `capacity` elements.
 class CPUStream<T> : ParticleStream where T : struct

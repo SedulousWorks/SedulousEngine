@@ -1,6 +1,6 @@
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// THE particle manager set for a scene.
 ///

@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer
 enum ParticleBlendMode : uint8

@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The behaviours, run directly against a container so the effect around them is not part of
 /// what is being tested.

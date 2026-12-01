@@ -1,4 +1,4 @@
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// The attribute channels a particle can carry.
 ///

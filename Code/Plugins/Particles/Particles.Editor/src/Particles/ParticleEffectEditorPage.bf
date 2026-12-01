@@ -6,17 +6,13 @@ using Sedulous.Content;
 using Sedulous.Scene;
 using Sedulous.Graphics;
 using Sedulous.Runtime.Client;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
-using Sedulous.Particles.Pipeline;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Particles;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Preview;
 
-namespace Sedulous.Editor.Particles;
+namespace Particles;
 
 /// A row of the page's tree: what it stands for.
 enum ParticleRowKind : uint8

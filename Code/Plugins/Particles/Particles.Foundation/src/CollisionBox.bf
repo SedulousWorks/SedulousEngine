@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A world space axis aligned box particles bounce off.
 [Scriptable]

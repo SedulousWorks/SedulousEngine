@@ -3,18 +3,16 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Engine.Particles.Tests;
+namespace Particles.Tests;
 
 /// A scratch mount, a database and the effect factory: the real cook and resolve stack, so a
 /// component's reference is measured against the product the runtime would load.
 class ParticleResourceFixture
 {
-	private const String cEffectTypeName = "Sedulous.Particles.Resource.ParticleEffectResource";
+	private const String cEffectTypeName = "Particles.ParticleEffectResource";
 
 	public NativeFileSystem Mount ~ delete _;
 	public SerializerFactory Serializers ~ delete _;

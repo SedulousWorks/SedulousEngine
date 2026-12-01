@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Maps a Beef type to its stream tag, so typed access can be CHECKED rather than a blind cast.
 static class StreamElement

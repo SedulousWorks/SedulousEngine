@@ -1,10 +1,8 @@
 using System;
-using Sedulous.Particles;
-using Sedulous.Particles.Pipeline;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Particles;
+namespace Particles;
 
 /// The particle editor's composition: the particle effect page, its rows' types with it.
 static class ParticleEditor

@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A pair of vectors, sampled by ONE shared factor. See RangeFloat.
 [Scriptable]

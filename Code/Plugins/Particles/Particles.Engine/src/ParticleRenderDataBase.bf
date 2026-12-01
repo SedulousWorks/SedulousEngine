@@ -1,6 +1,6 @@
 using Sedulous.Render;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// What both particle render data kinds share.
 ///

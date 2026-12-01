@@ -1,6 +1,6 @@
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// One cached pipeline, with what it was built for.
 ///

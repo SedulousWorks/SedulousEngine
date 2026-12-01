@@ -7,16 +7,13 @@ using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
 using Sedulous.Engine.DefaultApp;
-using Sedulous.Engine.Particles;
+using Particles;
 using Sedulous.Engine.Render;
 using Imgui;
 using Sedulous.Runtime;
 using Sedulous.Geometry;
 using Sedulous.Graphics;
 using Sedulous.Materials;
-using Sedulous.Particles;
-using Sedulous.Particles.Pipeline;
-using Sedulous.Particles.Resource;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
 using Sedulous.RHI;
@@ -400,7 +397,7 @@ class ParticleFXApp : DefaultApplication
 		mCookedDatabase = new ContentDatabase(mCookedMount, mCookedSerializers, "rasset");
 
 		let instance = mCookedDatabase.RootGroup.CreateInstance("cooked_demo",
-			"Sedulous.Particles.Resource.ParticleEffectResource");
+			"Particles.ParticleEffectResource");
 		if (instance == null)
 			return;
 

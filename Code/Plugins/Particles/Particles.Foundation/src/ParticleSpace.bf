@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// The space a system simulates in.
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer

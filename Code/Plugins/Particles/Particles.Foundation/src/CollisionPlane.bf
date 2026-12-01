@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A world space half space. A point with Dot(Normal, p) below Distance is BEHIND the plane,
 /// which is what counts as penetrating it.

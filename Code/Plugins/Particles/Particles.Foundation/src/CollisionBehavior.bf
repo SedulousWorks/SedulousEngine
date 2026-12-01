@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Bounces particles off a small set of world planes, spheres and boxes.
 ///

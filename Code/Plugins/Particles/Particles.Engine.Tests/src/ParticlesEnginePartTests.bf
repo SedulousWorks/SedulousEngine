@@ -2,12 +2,11 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
-using Sedulous.Engine.Particles;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Particles.Tests;
+namespace Particles.Tests;
 
 /// The particles plugin's Engine part: what a project that enables it gets, and what leaves with
 /// it.
@@ -60,9 +59,9 @@ static class ParticlesEnginePartTests
 	{
 		let surface = scope ScriptSurface();
 		ParticlesScriptSurface.Populate(surface);
-		let facade = surface.Find("Sedulous.Engine.Particles.ParticlesFacade");
+		let facade = surface.Find("Particles.ParticlesFacade");
 		Test.Assert((facade != null) && (facade.Role == .SceneFacade) && (facade.DisplayName == "Particles"));
-		let component = surface.Find("Sedulous.Engine.Particles.ParticleEffectComponent");
+		let component = surface.Find("Particles.ParticleEffectComponent");
 		Test.Assert((component != null) && (component.Role == .Component));
 		var effect = false;
 		for (let field in component.Fields)

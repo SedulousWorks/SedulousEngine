@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The trail ring buffers, and the compaction that has to move them with their particles.
 class ParticleTrailTests

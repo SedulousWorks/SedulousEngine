@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// The volume a system spawns into: a tagged shape that answers a position and an outward
 /// direction for one particle.

@@ -2,14 +2,11 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Engine.Particles;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Render;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
 
-namespace Sedulous.Engine.Particles.Tests;
+namespace Particles.Tests;
 
 /// A particle component's effect reference: it round trips by id, resolves through the
 /// manager's proxies, and the manager then CLONES the cooked effect into a live instance.

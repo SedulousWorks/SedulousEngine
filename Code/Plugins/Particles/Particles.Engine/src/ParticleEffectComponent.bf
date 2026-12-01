@@ -3,15 +3,13 @@ using System.Collections;
 using Sedulous.Core.Serialization;
 using Sedulous.Geometry;
 using Sedulous.Materials;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Resource;
 using Sedulous.RHI;
 using Sedulous.Scene;
 
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// Attaches a particle effect to an entity.
 ///

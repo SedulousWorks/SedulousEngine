@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Resource;
+namespace Particles;
 
 /// The effect's wire, in ONE bidirectional body per level.
 ///

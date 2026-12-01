@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Where a system's update runs.
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer

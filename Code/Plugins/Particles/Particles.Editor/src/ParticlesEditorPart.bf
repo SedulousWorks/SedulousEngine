@@ -3,7 +3,7 @@ using Sedulous.Runtime;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Particles;
+namespace Particles;
 
 /// Particles.Editor: the Editor part of the engine's official particles package, which only the
 /// editor loads. Load adds the particle effect's page to the editor's page registry and its

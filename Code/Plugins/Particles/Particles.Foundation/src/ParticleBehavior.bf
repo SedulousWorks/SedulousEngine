@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Runs EVERY frame, over all live particles.
 ///

@@ -3,7 +3,7 @@ using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// `scene.Particles`: the effect on an entity.
 [Scriptable, SceneFacade("Particles")]

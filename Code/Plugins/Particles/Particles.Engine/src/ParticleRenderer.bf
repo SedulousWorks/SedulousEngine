@@ -1,12 +1,11 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Particles;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.Shaders;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// Draws particles: batched billboards, and trail ribbons.
 ///

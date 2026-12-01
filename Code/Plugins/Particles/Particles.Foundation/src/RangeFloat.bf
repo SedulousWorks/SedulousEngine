@@ -2,7 +2,7 @@ using Sedulous.Core.Serialization;
 
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A minimum and a maximum, sampled by ONE shared factor.
 ///

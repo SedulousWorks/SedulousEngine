@@ -1,7 +1,6 @@
 using System;
-using Sedulous.Engine.Particles;
 
-namespace Sedulous.Engine.Particles.Tests;
+namespace Particles.Tests;
 
 /// The billboard instance's layout is particle.vs.hlsl's contract: the vertex layout reads it as
 /// five float4s, and the shader unpacks each into the fields named here, so every offset is

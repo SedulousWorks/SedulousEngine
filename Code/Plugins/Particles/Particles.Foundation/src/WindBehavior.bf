@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A steady push with an optional per particle jitter, which is what keeps a wind from
 /// moving every particle identically.

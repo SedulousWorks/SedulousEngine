@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// One recorded point along a particle's trail.
 struct TrailPoint

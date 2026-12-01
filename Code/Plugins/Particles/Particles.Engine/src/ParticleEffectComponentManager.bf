@@ -5,14 +5,12 @@ using Sedulous.Resource;
 using Sedulous.Core.Serialization;
 using Sedulous.Geometry;
 using Sedulous.Materials;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Profiler;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// The pool of particle effects, which is both a scene system and a render data provider.
 ///

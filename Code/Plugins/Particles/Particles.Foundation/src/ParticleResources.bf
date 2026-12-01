@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
 using Sedulous.Resource;
 
-namespace Sedulous.Particles.Resource;
+namespace Particles;
 
 /// Registration for the cooked particle effect.
 ///

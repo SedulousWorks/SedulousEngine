@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// The asset: a set of systems, each with its sub-emitter links into the others.
 ///

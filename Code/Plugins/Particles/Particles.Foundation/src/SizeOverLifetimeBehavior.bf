@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Drives size from curves sampled at normalised lifetime: Size sets both axes, or, with
 /// SeparateAxes, X while SizeY sets Y. An absolute size, not a multiplier.

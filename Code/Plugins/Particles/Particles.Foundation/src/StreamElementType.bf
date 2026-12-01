@@ -1,4 +1,4 @@
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// What one element of a stream is.
 enum StreamElementType : uint8

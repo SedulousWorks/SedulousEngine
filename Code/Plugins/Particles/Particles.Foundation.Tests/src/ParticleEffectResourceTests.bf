@@ -4,18 +4,16 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Particles.Resource.Tests;
+namespace Particles.Tests;
 
 /// The authoring path end to end: an effect built in code, cooked into a database, and bound
 /// back through the manager with every polymorphic module rebuilt.
 class ParticleEffectResourceTests
 {
-	private const String cEffectTypeName = "Sedulous.Particles.Resource.ParticleEffectResource";
+	private const String cEffectTypeName = "Particles.ParticleEffectResource";
 
 	private static bool Near(float a, float b, float epsilon = 0.001f) => Abs(a - b) <= epsilon;
 
@@ -371,7 +369,7 @@ class ParticleEffectResourceTests
 
 		// A build that no longer knows what a gravity behaviour is. Put back at the end, since
 		// the module table is process wide.
-		let gravityId = TypeIdOf("Sedulous.Particles.GravityBehavior");
+		let gravityId = TypeIdOf("Particles.GravityBehavior");
 		GlobalSerializableRegistry.Unregister(gravityId);
 		defer GlobalSerializableRegistry.Register(gravityId, () => new GravityBehavior());
 
@@ -402,7 +400,7 @@ class ParticleEffectResourceTests
 		let id = fixture.Cook("effect", record);
 
 		// The dropped module sits in system ZERO, so system one is downstream of the hole.
-		let gravityId = TypeIdOf("Sedulous.Particles.GravityBehavior");
+		let gravityId = TypeIdOf("Particles.GravityBehavior");
 		GlobalSerializableRegistry.Unregister(gravityId);
 		defer GlobalSerializableRegistry.Register(gravityId, () => new GravityBehavior());
 
@@ -435,7 +433,7 @@ class ParticleEffectResourceTests
 
 		// The lifetime slot now constructs a BEHAVIOUR: registered, constructible, and not an
 		// initializer.
-		let lifetimeId = TypeIdOf("Sedulous.Particles.LifetimeInitializer");
+		let lifetimeId = TypeIdOf("Particles.LifetimeInitializer");
 		GlobalSerializableRegistry.Unregister(lifetimeId);
 		GlobalSerializableRegistry.Register(lifetimeId, () => new GravityBehavior());
 		defer

@@ -1,7 +1,6 @@
-using Sedulous.Particles;
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// A batched ribbon for one system: a borrowed triangle list the manager's scratch owns for
 /// the frame.

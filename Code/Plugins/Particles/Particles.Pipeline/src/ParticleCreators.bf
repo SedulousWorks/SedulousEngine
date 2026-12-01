@@ -2,11 +2,10 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
-using Sedulous.Particles;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Particles.Pipeline;
+namespace Particles;
 
 /// The particles domain's New Asset creator: an effect from the default seed, under
 /// ParticleEffects/ unless a group was picked.

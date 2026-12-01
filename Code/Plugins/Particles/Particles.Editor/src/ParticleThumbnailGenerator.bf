@@ -3,10 +3,9 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Engine.Particles;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Particles;
+namespace Particles;
 
 /// A particle effect on an emitter entity, prewarmed so the shot shows it mid burst.
 class ParticleThumbnailGenerator : ISceneThumbnailGenerator

@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// One ribbon vertex: a world position, a coordinate and a colour, already oriented toward the
 /// camera by the extractor.

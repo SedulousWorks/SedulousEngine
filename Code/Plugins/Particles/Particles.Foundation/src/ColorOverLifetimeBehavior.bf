@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Drives colour from a gradient sampled at normalised lifetime.
 [DisplayName("Color over Lifetime")]

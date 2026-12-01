@@ -1,4 +1,4 @@
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A stream's identity, element type and capacity, plus a type erased swap remove so the
 /// container can compact without knowing what it holds.

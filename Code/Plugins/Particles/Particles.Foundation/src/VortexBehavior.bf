@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Swings particles around an axis. The push falls off with distance, so the core spins fast
 /// and the fringe drifts.

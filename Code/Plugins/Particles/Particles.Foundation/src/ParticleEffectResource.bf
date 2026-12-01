@@ -4,11 +4,10 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Geometry;
 using Sedulous.Materials;
-using Sedulous.Particles;
 using Sedulous.Resource;
 using Sedulous.Texture.Resource;
 
-namespace Sedulous.Particles.Resource;
+namespace Particles;
 
 /// The cooked effect, which is BOTH the record and the runtime product: there is no GPU
 /// transform to do, so what is stored is what is played. A component makes its own instance
@@ -27,7 +26,7 @@ class ParticleEffectResource : ISerializable
 	private List<Proxy<StaticMesh>> mSystemMeshes = new .() ~ delete _;
 	private List<List<Proxy<Material>>> mSystemMaterials = new .() ~ DeleteContainerAndItems!(_);
 
-	public static readonly uint64 TypeId = TypeIdOf("Sedulous.Particles.Resource.ParticleEffectResource");
+	public static readonly uint64 TypeId = TypeIdOf("Particles.ParticleEffectResource");
 	/// One: curves of Core's keys and gradients, and size over lifetime as size, separateAxes
 	/// and sizeY. Two (2026-10-29): each system its sub-emitters, no effect-level links. A product
 	/// from before is refused rather than misread, and cooked again (the builder's version moved).

@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A colour curve over normalised lifetime: a gradient of Core's, sampled by
 /// EvaluateGradient, its colour stops and its alpha stops apart, blended in a chosen space.

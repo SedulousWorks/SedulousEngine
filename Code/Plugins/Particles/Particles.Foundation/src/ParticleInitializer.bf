@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Runs ONCE, on one freshly spawned particle.
 ///

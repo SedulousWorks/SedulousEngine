@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer
 [Scriptable(.AllPublic)]

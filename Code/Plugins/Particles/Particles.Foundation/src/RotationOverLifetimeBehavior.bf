@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Integrates the rotation stream, with the curve SCALING the per particle rate rather than
 /// setting the angle.

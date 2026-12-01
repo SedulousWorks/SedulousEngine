@@ -1,6 +1,6 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
+using Particles;
 
 namespace Samples.ParticleFX;
 

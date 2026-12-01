@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Engine.Domain;
-using Sedulous.Particles.Resource;
 using Sedulous.Resource;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// The particles domain the plugin adds to the engine composition: the resource libraries it
 /// brings (the effect's factory). Its scene manager comes through the plugin's scene contribution.

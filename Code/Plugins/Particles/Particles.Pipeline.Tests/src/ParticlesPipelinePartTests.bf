@@ -1,10 +1,9 @@
 using System;
-using Sedulous.Particles.Pipeline;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Runtime;
 
-namespace Sedulous.Particles.Pipeline.Tests;
+namespace Particles.Tests;
 
 /// The particles plugin's Pipeline part: what a tool that loads it can cook and create, and what
 /// leaves with it.

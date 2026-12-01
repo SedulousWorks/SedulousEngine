@@ -2,11 +2,10 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
 using Sedulous.Xml;
 using Sedulous.Xml.Serialization;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// Particle curves on Core's types: float curves of CurveKeys sampled by EvaluateCurve, colour
 /// curves as gradients, size over lifetime as Size with SeparateAxes and SizeY.

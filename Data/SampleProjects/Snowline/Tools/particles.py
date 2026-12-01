@@ -45,7 +45,7 @@ def vec(name, values, keys="xyzw"):
 
 def module(name, *fields):
     o = el("object", None)
-    o.append(el("string", "type", "Sedulous.Particles." + name))
+    o.append(el("string", "type", "Particles." + name))
     body = el("object", None)
     for f in fields:
         body.append(f)

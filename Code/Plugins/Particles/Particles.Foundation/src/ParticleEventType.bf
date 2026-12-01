@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// When a sub emitter fires.
 [Reflect(.StaticFields)] // its cases, by name, for a row to offer

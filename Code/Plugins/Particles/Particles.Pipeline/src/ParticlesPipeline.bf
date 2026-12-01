@@ -1,6 +1,6 @@
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles.Pipeline;
+namespace Particles;
 
 /// Registration for the particle authoring types.
 static class ParticlesPipeline
@@ -10,7 +10,7 @@ static class ParticlesPipeline
 	public static void RegisterAll(SerializableRegistry registry = null)
 	{
 		let target = (registry != null) ? registry : GlobalSerializableRegistry;
-		target.Register(TypeIdOf("Sedulous.Particles.Pipeline.ParticleEffectAsset"),
+		target.Register(TypeIdOf("Particles.ParticleEffectAsset"),
 			() => new ParticleEffectAsset());
 	}
 }

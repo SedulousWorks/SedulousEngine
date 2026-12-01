@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A system's sub-emitter: on its particles' births or deaths, it spawns into another system of the
 /// effect (a spark that leaves smoke, a shell that bursts).

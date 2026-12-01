@@ -2,7 +2,7 @@ using System;
 using Sedulous.Runtime;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Particles.Pipeline;
+namespace Particles;
 
 /// Particles.Pipeline: the Pipeline part of the engine's official particles package, the part the
 /// editor and the command-line tools load. Its load registers the particle effect's asset type and,

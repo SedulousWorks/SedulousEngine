@@ -204,9 +204,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 ### Changed
 
 - Particles are an official plugin, `particles`: a project enables them in its plugins list. A
-  project written before (project data version 12 or older) enables them as it is read, so
-  nothing it did stops working; a new project starts without them. The sample projects enable
-  them.
+  project written before (project data version 12 or older) enables them as it is read; a new
+  project starts without them. The sample projects enable them.
+- Particle types are named under `Particles.` (`Particles.ColorInitializer`,
+  `Particles.ParticleEffectAsset`), and effect files store those names. An effect saved before
+  does not read as it was until the old names in it (`Sedulous.Particles.`,
+  `Sedulous.Particles.Pipeline.`) are changed to the new ones and its asset type number is
+  rewritten; the sample projects' effects are updated.
 - Plugins: a package may hold a `<Name>.Foundation` library beside its parts, for the types every
   part uses; it is not a part and the manifest does not list it. A part now depends on what it
   uses instead of on the part before it: the Engine and Pipeline parts on the Foundation library,

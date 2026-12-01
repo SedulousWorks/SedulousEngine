@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// Particle state held structure of arrays: one typed stream per attribute in a fixed slot
 /// table indexed by ParticleStreamId, with ONE alive count shared across all of them.

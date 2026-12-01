@@ -1,7 +1,6 @@
-using Sedulous.Particles;
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// A BATCH: one item per system, texture and blend, carrying a borrowed run of packed
 /// instances.

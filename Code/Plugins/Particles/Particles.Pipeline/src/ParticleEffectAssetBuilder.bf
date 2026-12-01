@@ -1,10 +1,8 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Particles.Pipeline;
+namespace Particles;
 
 /// Bakes the authored effect into its cooked resource and resolves its soft references.
 class ParticleEffectAssetBuilder : IAssetBuilder

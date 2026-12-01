@@ -2,7 +2,7 @@ using System;
 using Sedulous.Content;
 using Sedulous.Resource;
 
-namespace Sedulous.Particles.Resource;
+namespace Particles;
 
 /// Reads a cooked effect and resolves what it references.
 ///

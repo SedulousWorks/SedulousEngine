@@ -1,4 +1,4 @@
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// What every particle curve shares: its fixed size.
 ///

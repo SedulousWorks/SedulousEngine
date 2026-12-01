@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// How a trail system records and draws its ribbons.
 [Reflect(.Type | .NonStaticFields | .DefaultConstructor)]

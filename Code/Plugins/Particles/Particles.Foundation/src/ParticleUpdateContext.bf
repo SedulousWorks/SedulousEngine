@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// What every module is handed: an initializer once per spawned particle, a behaviour once
 /// per frame.

@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The per frame loop: emission, integration, ageing, the budget, level of detail and
 /// determinism.

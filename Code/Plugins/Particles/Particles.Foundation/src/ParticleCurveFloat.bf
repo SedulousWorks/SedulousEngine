@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A scalar curve over normalised lifetime: Core's CurveKeys, sampled by EvaluateCurve, so a
 /// key can be constant, linear or cubic and keeps a tangent mode.

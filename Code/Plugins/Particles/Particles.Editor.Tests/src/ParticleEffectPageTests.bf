@@ -4,15 +4,13 @@ using System.IO;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Content;
-using Sedulous.Particles;
-using Sedulous.Particles.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Project;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Editor.Particles.Tests;
+namespace Particles.Tests;
 
 /// The particle effect page over its markup (Data/Editor/ParticleEffectPage.xml) and a scratch
 /// project, without a host (no preview): the default system the seed and Add System share; the

@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// One playing effect: it drives every system and routes the sub emitter events between
 /// them.

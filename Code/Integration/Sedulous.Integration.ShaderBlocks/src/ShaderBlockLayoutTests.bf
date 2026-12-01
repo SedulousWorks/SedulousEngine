@@ -422,12 +422,12 @@ class ShaderBlockLayoutTests
 		.("View", offsetof(GpuSpriteView, View)));
 
 	private static FieldRow[?] sParticleView = .(
-		.("ViewProj", offsetof(Sedulous.Engine.Particles.GpuParticleView, ViewProj)),
-		.("View", offsetof(Sedulous.Engine.Particles.GpuParticleView, View)),
-		.("ProjZScale", offsetof(Sedulous.Engine.Particles.GpuParticleView, ProjZScale)),
-		.("ProjZOffset", offsetof(Sedulous.Engine.Particles.GpuParticleView, ProjZOffset)),
-		.("ProjWScale", offsetof(Sedulous.Engine.Particles.GpuParticleView, ProjWScale)),
-		.("_particleViewPad0", offsetof(Sedulous.Engine.Particles.GpuParticleView, Pad0)));
+		.("ViewProj", offsetof(Particles.GpuParticleView, ViewProj)),
+		.("View", offsetof(Particles.GpuParticleView, View)),
+		.("ProjZScale", offsetof(Particles.GpuParticleView, ProjZScale)),
+		.("ProjZOffset", offsetof(Particles.GpuParticleView, ProjZOffset)),
+		.("ProjWScale", offsetof(Particles.GpuParticleView, ProjWScale)),
+		.("_particleViewPad0", offsetof(Particles.GpuParticleView, Pad0)));
 
 	/// TerrainView as terrain.ps.hlsl declares it; terrain.vs.hlsl declares its first four
 	/// members and terrain_depth.vs.hlsl its first two (the same rows, a prefix of this table).
@@ -730,7 +730,7 @@ class ShaderBlockLayoutTests
 	[Test]
 	public static void TheEngineRenderersMirrorsAreTheirBlocksSizes()
 	{
-		Test.Assert(sizeof(Sedulous.Engine.Particles.GpuParticleView) == 144);
+		Test.Assert(sizeof(Particles.GpuParticleView) == 144);
 		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainView) == 672); // eight matrices, ten vectors
 		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainChunk) == 56); // six pairs and two scalars
 		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainPickView) == 144);

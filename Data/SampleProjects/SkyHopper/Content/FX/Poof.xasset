@@ -1,14 +1,14 @@
 <root>
 	<string name="guid">1bd6b1a3-ea57-274d-8cab-3d1693ec2e15</string>
-	<string name="typeName">Sedulous.Particles.Pipeline.ParticleEffectAsset</string>
+	<string name="typeName">Particles.ParticleEffectAsset</string>
 	<array name="dataVersions" count="1">
-		<u64 name="type">11225811489939361997</u64>
+		<u64 name="type">11689897791643031583</u64>
 		<u32 name="version">0</u32>
 	</array>
 	<object name="payload">
 		<object>
 			<array name="dataVersions" count="1">
-				<u64 name="type">11225811489939361997</u64>
+				<u64 name="type">11689897791643031583</u64>
 				<u32 name="version">1</u32>
 			</array>
 			<string name="fileName"/>
@@ -65,14 +65,14 @@
 					</object>
 					<array name="initializers" count="4">
 						<object>
-							<string name="type">Sedulous.Particles.LifetimeInitializer</string>
+							<string name="type">Particles.LifetimeInitializer</string>
 							<object>
 								<f32 name="min">0.5</f32>
 								<f32 name="max">0.8</f32>
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.VelocityInitializer</string>
+							<string name="type">Particles.VelocityInitializer</string>
 							<object>
 								<object name="baseVelocity">
 									<f32 name="x">0</f32>
@@ -99,7 +99,7 @@
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.SizeInitializer</string>
+							<string name="type">Particles.SizeInitializer</string>
 							<object>
 								<object name="min">
 									<f32 name="x">0.9</f32>
@@ -112,7 +112,7 @@
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.ColorInitializer</string>
+							<string name="type">Particles.ColorInitializer</string>
 							<object>
 								<object name="min">
 									<f32 name="x">0.95</f32>
@@ -131,7 +131,7 @@
 					</array>
 					<array name="behaviors" count="4">
 						<object>
-							<string name="type">Sedulous.Particles.GravityBehavior</string>
+							<string name="type">Particles.GravityBehavior</string>
 							<object>
 								<f32 name="multiplier">0</f32>
 								<object name="direction">
@@ -142,13 +142,13 @@
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.DragBehavior</string>
+							<string name="type">Particles.DragBehavior</string>
 							<object>
 								<f32 name="drag">4</f32>
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.AlphaOverLifetimeBehavior</string>
+							<string name="type">Particles.AlphaOverLifetimeBehavior</string>
 							<object>
 								<object name="curve">
 									<i32 name="keyCount">2</i32>
@@ -172,7 +172,7 @@
 							</object>
 						</object>
 						<object>
-							<string name="type">Sedulous.Particles.SizeOverLifetimeBehavior</string>
+							<string name="type">Particles.SizeOverLifetimeBehavior</string>
 							<object>
 								<object name="size">
 									<i32 name="keyCount">2</i32>

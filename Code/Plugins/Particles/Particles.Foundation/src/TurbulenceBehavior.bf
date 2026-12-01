@@ -1,7 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// A swirling field sampled at the particle's own position, so nearby particles move
 /// together rather than each jittering on its own.

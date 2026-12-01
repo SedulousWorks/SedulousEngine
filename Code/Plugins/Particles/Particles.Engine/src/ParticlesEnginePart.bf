@@ -3,12 +3,11 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
 using Sedulous.Engine.Render;
-using Sedulous.Particles.Resource;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// Particles.Engine: the Engine part of the engine's official particles package, loaded by every
 /// host whose project enables it. Its load registers the cooked effect's types in every host (a
@@ -66,7 +65,7 @@ static class ParticlesScriptSurface
 	[OnCompile(.TypeInit), Comptime]
 	private static void Generate()
 	{
-		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Sedulous.Particles.", "Sedulous.Engine.Particles."),
+		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Particles."),
 			scope StringView[](ScriptDomains.Runtime));
 	}
 }

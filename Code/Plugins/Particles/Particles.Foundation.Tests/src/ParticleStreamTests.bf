@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Particles;
 
-namespace Sedulous.Particles.Tests;
+namespace Particles.Tests;
 
 /// The structure of arrays container: lazy allocation, checked typed access, and the swap
 /// remove that keeps it dense.

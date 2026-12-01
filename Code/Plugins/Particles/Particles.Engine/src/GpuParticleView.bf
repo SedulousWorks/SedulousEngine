@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Particles;
+namespace Particles;
 
 /// The particles' view block, mirroring particle.vs.hlsl's (and particletrail's) ParticleView:
 /// the view's two matrices and the depth reconstruction terms.

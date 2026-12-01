@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
-using Sedulous.Particles;
-using Sedulous.Particles.Resource;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Particles.Pipeline;
+namespace Particles;
 
 /// The authored effect.
 ///
@@ -20,7 +18,7 @@ namespace Sedulous.Particles.Pipeline;
 [DisplayName("Particle Effect")]
 class ParticleEffectAsset : Asset, ISerializable
 {
-	public static readonly uint64 TypeId = TypeIdOf("Sedulous.Particles.Pipeline.ParticleEffectAsset");
+	public static readonly uint64 TypeId = TypeIdOf("Particles.ParticleEffectAsset");
 	/// One (2026-10-29): each system its sub-emitters. Version 0 (stored before the asset had an
 	/// envelope of its own) kept the effect's links, each into a system on every other system's
 	/// births or deaths: its legacy reader moves them onto the systems (SerializeEffect's

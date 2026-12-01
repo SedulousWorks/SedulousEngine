@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Particles;
+namespace Particles;
 
 /// One emitter's worth of particles: the timing, the modules, the streams and the per frame
 /// loop.
