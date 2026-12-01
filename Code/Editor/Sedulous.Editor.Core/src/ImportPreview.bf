@@ -105,6 +105,20 @@ class ImportPreviewRegistry
 
 	public int Count => mFactories.Count;
 
+	/// Removes and deletes the previews registered for `type` (the plugin that owns it unloading),
+	/// so the type falls back to its nearest base's again; a preview already made keeps what it read.
+	public void Remove(Type type)
+	{
+		for (int i = mFactories.Count - 1; i >= 0; i--)
+		{
+			if (mFactories[i].AssetType == type)
+			{
+				delete mFactories[i];
+				mFactories.RemoveAt(i);
+			}
+		}
+	}
+
 	/// The factory for `type`'s nearest registered type along its base chain; null when none.
 	public IImportPreviewFactory Find(Type type)
 	{

@@ -97,6 +97,11 @@ static class EditorContextTests
 		Test.Assert(registry.FindByName("") == null);
 		registry.Register(new TestPreviewFactory(null));
 		Test.Assert(registry.Count == 2, "one with no type is dropped");
+
+		// A plugin's preview goes as it unloads: its type falls back to the nearest base's again.
+		registry.Remove(typeof(DerivedAsset));
+		Test.Assert(registry.Find(typeof(DerivedAsset)).AssetType == typeof(BaseAsset));
+		Test.Assert(registry.Count == 1);
 	}
 
 	/// A read runs off the main thread and is handed back only in Pump; one cancelled meanwhile (its
