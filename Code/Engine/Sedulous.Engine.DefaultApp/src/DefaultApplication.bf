@@ -170,7 +170,6 @@ class DefaultApplication : IApplication, ISceneObserver
 	public SceneManager PrimaryScenes => mInstance.Scenes;
 
 	public InputSubsystem Input => mInput;
-	public PhysicsSubsystem Physics => mPhysics;
 	public AudioSubsystem Audio => mAudio;
 	/// The engine's GUI: its screen tier, its components, `Gui` in scripts.
 	public GuiSubsystem Gui => mGui;
