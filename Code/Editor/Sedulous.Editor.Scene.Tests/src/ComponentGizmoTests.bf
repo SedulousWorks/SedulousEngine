@@ -403,4 +403,51 @@ class ComponentGizmoTests
 		registry.DrawScene(scene, chosen, ctx);
 		Test.Assert(!none.HasAnyDraws);
 	}
+
+	/// What a plugin's editor part registers for its component.
+	private static void AddLightGizmo(GizmoRendererRegistry registry)
+	{
+		registry.Register(new LightGizmoRenderer());
+	}
+
+	/// A page asks each provider, and a removed one adds nothing. The list is process-wide:
+	/// counts are relative, so test order does not matter.
+	[Test]
+	public static void APageAsksEachGizmoProviderAndARemovedOneAddsNothing()
+	{
+		let before = GizmoRendererProviders.Count;
+		GizmoRendererProviders.Register(=> AddLightGizmo);
+		GizmoRendererProviders.Register(=> AddLightGizmo); // the same one again: nothing
+		Test.Assert(GizmoRendererProviders.Count == before + 1);
+		let page = scope GizmoRendererRegistry();
+		GizmoRendererProviders.AddTo(page);
+		Test.Assert(page.Find(typeof(LightComponent)) != null);
+
+		GizmoRendererProviders.Unregister(=> AddLightGizmo); // its plugin unloads
+		Test.Assert(GizmoRendererProviders.Count == before);
+		let later = scope GizmoRendererRegistry();
+		GizmoRendererProviders.AddTo(later);
+		Test.Assert(later.Find(typeof(LightComponent)) == null);
+	}
+
+	/// A type's inspector extras go together as its plugin unloads; another type's stay.
+	[Test]
+	public static void ATypesInspectorExtrasGoTogetherAndOthersStay()
+	{
+		// The registry is process-wide: a type of this test's own, so nothing else is touched.
+		InspectorExtrasRegistry.Register(typeof(ExtrasProbeA), new (extras) => { });
+		InspectorExtrasRegistry.Register(typeof(ExtrasProbeA), new (extras) => { });
+		InspectorExtrasRegistry.Register(typeof(ExtrasProbeB), new (extras) => { });
+		InspectorExtrasRegistry.Remove(typeof(ExtrasProbeA));
+		int probeA = 0;
+		int probeB = 0;
+		InspectorExtrasRegistry.ForEach(typeof(ExtrasProbeA), scope [&](provider) => { probeA++; });
+		InspectorExtrasRegistry.ForEach(typeof(ExtrasProbeB), scope [&](provider) => { probeB++; });
+		Test.Assert(probeA == 0);
+		Test.Assert(probeB == 1);
+		InspectorExtrasRegistry.Remove(typeof(ExtrasProbeB));
+	}
+
+	private struct ExtrasProbeA {}
+	private struct ExtrasProbeB {}
 }

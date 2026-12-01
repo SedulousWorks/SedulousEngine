@@ -2867,6 +2867,37 @@ class ScenePageTests
 		page.OnClose();
 	}
 
+	/// A gizmo for a component a plugin owns.
+	private class PluginGizmo : IGizmoRenderer
+	{
+		public Type ComponentType => typeof(PluginGizmo);
+		public void Draw(void* component, EntityHandle owner, GizmoContext ctx) {}
+	}
+
+	private static void AddPluginGizmo(GizmoRendererRegistry registry)
+	{
+		registry.Register(new PluginGizmo());
+	}
+
+	/// A scene page opened while a plugin's gizmo provider is registered draws its gizmos beside
+	/// the built-in ones; one opened after it is removed does not.
+	[Test]
+	public static void AScenePageDrawsTheGizmosAPluginProvides()
+	{
+		let bed = scope Bed();
+		GizmoRendererProviders.Register(=> AddPluginGizmo);
+		let page = bed.Open(bed.Level);
+		GizmoRendererProviders.Unregister(=> AddPluginGizmo);
+		Test.Assert(page.ComponentGizmos.Find(typeof(PluginGizmo)) != null);
+		Test.Assert(page.ComponentGizmos.Find(typeof(LightComponent)) != null, "and the built-in ones");
+		page.OnClose();
+		delete page;
+		let later = bed.Open(bed.Level);
+		defer delete later;
+		Test.Assert(later.ComponentGizmos.Find(typeof(PluginGizmo)) == null);
+		later.OnClose();
+	}
+
 	[Test]
 	public static void SceneBarSimulatePauseAndStopAreThePagesActionsItsStateNamedBesideThemWhileItRuns()
 	{

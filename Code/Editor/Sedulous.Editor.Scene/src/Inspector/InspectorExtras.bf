@@ -56,6 +56,19 @@ static class InspectorExtrasRegistry
 		sEntries.Add(entry);
 	}
 
+	/// Removes every provider of `type`'s extras (the plugin that owns the type unloading).
+	public static void Remove(Type type)
+	{
+		for (int i = sEntries.Count - 1; i >= 0; i--)
+		{
+			if (sEntries[i].Type == type)
+			{
+				delete sEntries[i];
+				sEntries.RemoveAt(i);
+			}
+		}
+	}
+
 	/// Every provider of `type`'s extras, in their registration's order.
 	public static void ForEach(Type type, delegate void(InspectorExtrasProvider provider) visit)
 	{

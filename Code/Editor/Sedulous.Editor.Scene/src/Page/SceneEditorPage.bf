@@ -114,6 +114,8 @@ class SceneEditorPage : UIEditorPage, ISceneEditorPage
 	/// The manager's default tool.
 	private SelectTransformTool mSelectTool = null;
 	private GizmoRendererRegistry mComponentGizmos = new .() ~ delete _;
+	/// The component gizmos this page draws: the built-in ones and every provider's.
+	public GizmoRendererRegistry ComponentGizmos => mComponentGizmos;
 	/// The viewport's post show flags and debug view (not saved).
 	private ViewPostOverride mPostOverride = .();
 	/// The project's quality level the viewport previews; nil: the editor's own (not saved).
@@ -294,6 +296,7 @@ class SceneEditorPage : UIEditorPage, ISceneEditorPage
 			mEditContext.SetPrefabResolver(SceneLoading.ProjectPrefabResolver(context));
 			BuildTools(context);
 			BuiltinGizmoRenderers.Register(mComponentGizmos);
+			GizmoRendererProviders.AddTo(mComponentGizmos); // a plugin's components' gizmos
 
 			let flows = new PrefabFlowServices();
 			flows.Context = context;
