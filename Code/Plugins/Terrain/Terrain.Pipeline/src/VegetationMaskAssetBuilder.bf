@@ -4,9 +4,8 @@ using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Vegetation.Pipeline;
+namespace Terrain;
 
 /// Cooks a vegetation mask into its metadata object plus one density stream.
 class VegetationMaskAssetBuilder : IAssetBuilder

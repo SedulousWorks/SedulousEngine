@@ -1,13 +1,11 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Engine.Terrain;
 using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.Scene;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The GPU splat caches: the weight and index texture PAIR per painted raster, the palette
 /// array and its tile scale buffer, and what a paint or a scale edit does to each.

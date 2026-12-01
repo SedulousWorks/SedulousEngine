@@ -1,4 +1,4 @@
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// Which optional per layer map a palette edit targets.
 enum PaletteMap : uint8

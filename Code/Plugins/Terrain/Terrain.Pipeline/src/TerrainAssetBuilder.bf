@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Pipeline.Core;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// Cooks a terrain: its references pass straight through, and its paint palette becomes the
 /// texture arrays the renderer samples.

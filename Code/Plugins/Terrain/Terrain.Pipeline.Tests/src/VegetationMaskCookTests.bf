@@ -8,10 +8,9 @@ using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
-using Sedulous.Vegetation.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Vegetation.Pipeline.Tests;
+namespace Terrain.Tests;
 
 /// The vegetation mask cook: a painted mask through the builder and back, and an imported
 /// image as one plane per channel.
@@ -22,7 +21,7 @@ class VegetationMaskCookTests
 {
 	private const String cRoot = "scratch_veg_mask";
 	private const String cSourceRoot = "scratch_veg_mask_src";
-	private const String cProductType = "Sedulous.Vegetation.Resource.VegetationMaskSource";
+	private const String cProductType = "Terrain.VegetationMaskSource";
 
 	private static void MakeRoots()
 	{

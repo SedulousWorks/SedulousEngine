@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Heightfield;
 using Sedulous.Lod;
 
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// The chunk grid over a heightfield, and the per chunk level of detail selection.
 ///

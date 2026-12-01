@@ -4,10 +4,8 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Vegetation;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// The one list layout of data version 1, until the two lists landed: every layer carried
 /// every field, and a placement of three, the retired Scattered, made it a prop layer.

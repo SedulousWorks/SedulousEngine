@@ -210,6 +210,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   list. A project written before (project data version 13 or older) enables it as it is read; a
   new project starts without it. The sample projects enable it. The heightfield stays part of the
   engine, as physics uses it.
+- Terrain and vegetation types are named under `Terrain.` (`Terrain.TerrainAsset`,
+  `Terrain.SplatmapAsset`, `Terrain.VegetationMaskAsset`), and their asset files store those names.
+  A terrain, splatmap or vegetation mask saved before does not read until the old names in it
+  (`Sedulous.Terrain.Pipeline.`, `Sedulous.Vegetation.Pipeline.`) are changed to the new ones and
+  its asset type number is rewritten; Snowline's are updated. Scenes are unaffected.
 - Particle types are named under `Particles.` (`Particles.ColorInitializer`,
   `Particles.ParticleEffectAsset`), and effect files store those names. An effect saved before
   does not read as it was until the old names in it (`Sedulous.Particles.`,

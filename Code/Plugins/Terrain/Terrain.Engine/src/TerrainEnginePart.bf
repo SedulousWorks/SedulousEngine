@@ -3,14 +3,11 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// Terrain.Engine: the Engine part of the engine's official terrain package, its vegetation with
 /// it, loaded by every host whose project enables it. Its load registers the cooked terrain's,
@@ -83,7 +80,7 @@ static class TerrainScriptSurface
 	[OnCompile(.TypeInit), Comptime]
 	private static void Generate()
 	{
-		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Sedulous.Engine.Terrain.", "Sedulous.Engine.Vegetation."),
+		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Terrain."),
 			scope StringView[](ScriptDomains.Runtime));
 	}
 }

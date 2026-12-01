@@ -1,11 +1,10 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Terrain.Resource;
 
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// The splat rasters and palette blobs the material probes paint with. The CALLER owns what
 /// comes back.

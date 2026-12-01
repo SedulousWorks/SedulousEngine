@@ -1,7 +1,6 @@
 using Sedulous.RHI;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The index buffers of ONE holed chunk, per level of detail.
 ///

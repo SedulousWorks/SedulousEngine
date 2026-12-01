@@ -11,11 +11,10 @@ using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
 using Sedulous.Scene;
 using Sedulous.VFS;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The Cut Holes brush: a hard edged disc over the hole plane, one command per stroke, and a
 /// save that writes BOTH sidecars so an imported heightfield keeps its image born heights.

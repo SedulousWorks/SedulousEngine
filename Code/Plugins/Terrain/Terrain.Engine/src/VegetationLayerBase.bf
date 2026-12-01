@@ -5,14 +5,13 @@ using Sedulous.Core.Serialization;
 using Sedulous.Geometry;
 using Sedulous.Materials;
 using Sedulous.Resource;
-using Sedulous.Vegetation;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// What EVERY layer has, grown or placed: the mesh, how an instance stands, how it fades,
 /// what it costs.
 ///
-/// Mirrors Sedulous.Vegetation's ScatterLayer FLAT, the inspector editing leaf fields;
+/// Mirrors Terrain's ScatterLayer FLAT, the inspector editing leaf fields;
 /// FillScatterLayer is the bridge to the pure scatter's per instance rules.
 [Reflect(.All)]
 class VegetationLayerBase : ISerializable

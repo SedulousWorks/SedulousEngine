@@ -4,7 +4,7 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Resource;
 
-namespace Sedulous.Vegetation.Resource;
+namespace Terrain;
 
 /// Builds a cooked mask, the metadata plus its density sidecar, into a runtime mask.
 ///

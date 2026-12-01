@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// The SHARED chunk mesh every chunk is drawn with, and the per level index buffers over it.
 ///

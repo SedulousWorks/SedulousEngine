@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
-using Sedulous.Vegetation;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// A layer of PLACED instances, which the Paint Props brush stamps and the manager buckets
 /// per chunk.

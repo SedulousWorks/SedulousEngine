@@ -2,12 +2,10 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The vegetation brush over a headless scene: a stroke paints the chosen plane along the
 /// drag, a stroke is one undo step that regrows both ways, the eraser and smooth modes, the

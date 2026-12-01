@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The splatmap thumbnail: the raw payload path, one hue per dominant slot.
 class SplatmapThumbnailTests

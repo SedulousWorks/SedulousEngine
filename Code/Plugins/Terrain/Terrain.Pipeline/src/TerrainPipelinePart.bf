@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Runtime;
 using Sedulous.Pipeline.Importer;
-using Sedulous.Vegetation.Pipeline;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// Terrain.Pipeline: the Pipeline part of the engine's official terrain package, the part the
 /// editor and the command-line tools load. Its load registers the terrain's, splatmap's and

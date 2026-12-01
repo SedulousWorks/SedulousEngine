@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Editor.Core;
-using Sedulous.Engine.Vegetation;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// One prop stroke as one undo step: the layer's whole instance list before and after.
 ///

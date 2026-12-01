@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Terrain;
 
-namespace Sedulous.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The shared chunk mesh, and the strided index buffers over it.
 class TerrainMeshTests

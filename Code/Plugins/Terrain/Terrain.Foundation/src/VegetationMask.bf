@@ -3,7 +3,7 @@ using System.Collections;
 using System.Threading;
 using Sedulous.Core;
 
-namespace Sedulous.Vegetation.Resource;
+namespace Terrain;
 
 /// The painted vegetation mask.
 ///

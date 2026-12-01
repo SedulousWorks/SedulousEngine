@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The cooked splat weights METADATA: the raster's dimensions, and nothing else.
 ///

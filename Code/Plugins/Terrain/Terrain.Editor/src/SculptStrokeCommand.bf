@@ -4,7 +4,7 @@ using Sedulous.Heightfield;
 using Sedulous.Resource;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// One sculpt stroke as one undo step: the touched region's samples before and after,
 /// written back with a version bump so the GPU height texture re-uploads.

@@ -1,4 +1,4 @@
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// One chunk to draw this frame: which chunk, and the level of detail whose index buffer to
 /// bind for it.

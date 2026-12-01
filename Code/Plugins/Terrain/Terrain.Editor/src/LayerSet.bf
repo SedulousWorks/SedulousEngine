@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
-using Sedulous.Engine.Terrain;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The palette the splat panel shows: the first terrain in the scene with layers wins.
 class LayerSet

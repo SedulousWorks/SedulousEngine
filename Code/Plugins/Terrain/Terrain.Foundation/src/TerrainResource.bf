@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The runtime terrain: the resolved references the renderer draws with.
 ///

@@ -1,4 +1,4 @@
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// What a sculpt dab does to the heightfield under the brush.
 enum SculptMode : uint8

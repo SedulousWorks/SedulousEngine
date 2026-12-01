@@ -2,10 +2,8 @@ using System;
 using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Editor.Core;
-using Sedulous.Vegetation.Pipeline;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// How a painted mask is written back to its source asset.
 static class VegetationPersist

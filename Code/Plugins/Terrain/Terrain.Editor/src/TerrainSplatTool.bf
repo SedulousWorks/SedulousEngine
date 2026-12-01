@@ -5,12 +5,10 @@ using Sedulous.Scene;
 using Sedulous.Shell;
 using Sedulous.Render;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The terrain splat brush: paints a palette layer into the top four weights under the
 /// cursor, erases back to the base, or smooths a painted seam. Stamps are spaced along the

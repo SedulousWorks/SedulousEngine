@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
 
-namespace Sedulous.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The holed chunk's own index buffers: a quad whose sample block holds a cut sample goes, and
 /// so does the skirt segment riding on it.

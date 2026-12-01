@@ -8,10 +8,9 @@ using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Terrain.Pipeline.Tests;
+namespace Terrain.Tests;
 
 /// The splatmap cook: a painted raster through the builder and back.
 ///
@@ -22,7 +21,7 @@ class SplatmapCookTests
 {
 	private const String cRoot = "scratch_terrain_splat";
 	private const String cSourceRoot = "scratch_terrain_splat_src";
-	private const String cProductType = "Sedulous.Terrain.Resource.SplatWeightsSource";
+	private const String cProductType = "Terrain.SplatWeightsSource";
 
 	private static void MakeRoots()
 	{

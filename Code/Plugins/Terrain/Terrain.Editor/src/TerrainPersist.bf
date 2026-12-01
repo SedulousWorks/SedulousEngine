@@ -4,11 +4,9 @@ using Sedulous.Content;
 using Sedulous.Heightfield;
 using Sedulous.Heightfield.Resource;
 using Sedulous.Heightfield.Pipeline;
-using Sedulous.Terrain.Resource;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The closures a terrain brush registers against the source database: a painted product
 /// written back over its SOURCE asset, which converts an imported one to embedded (the file

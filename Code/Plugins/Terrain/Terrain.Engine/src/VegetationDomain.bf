@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Engine.Domain;
 using Sedulous.Resource;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// The vegetation domain the terrain plugin adds to the engine composition: the resource libraries
 /// it brings (the vegetation mask's factory). Its scene manager comes through the plugin's scene

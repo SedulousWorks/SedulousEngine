@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Terrain.Resource.Tests;
+namespace Terrain.Tests;
 
 /// The top four splat model and the brushes over it.
 class SplatWeightsTests

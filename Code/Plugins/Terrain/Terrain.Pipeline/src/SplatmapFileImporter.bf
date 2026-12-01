@@ -5,7 +5,7 @@ using Sedulous.Core;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// Imports an image as splat weights.
 ///
@@ -13,7 +13,7 @@ namespace Sedulous.Terrain.Pipeline;
 /// first three palette layers, which is how a flat image enters the top weights model.
 class SplatmapFileImporter : IFileImporter
 {
-	private const String cAssetType = "Sedulous.Terrain.Pipeline.SplatmapAsset";
+	private const String cAssetType = "Terrain.SplatmapAsset";
 
 	public StringView Label => "Splatmap";
 

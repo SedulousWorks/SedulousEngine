@@ -5,9 +5,8 @@ using Sedulous.Core.Logging;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.Shaders;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The chunked geo mipmap terrain drawer.
 ///

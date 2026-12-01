@@ -9,14 +9,8 @@ using Sedulous.Materials;
 using Sedulous.Resource;
 using Sedulous.Render;
 using Sedulous.Scene;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 
-namespace Sedulous.Engine.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The layer manager: one set per layer and chunk in range, the splat picking the chunks, the
 /// fade prefix, region scoped regrow, the build budget, and what extracts nothing.

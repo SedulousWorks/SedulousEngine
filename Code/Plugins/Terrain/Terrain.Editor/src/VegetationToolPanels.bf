@@ -3,11 +3,10 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.GUI;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Editor.App;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 // The vegetation brushes' panels, made of the
 // editor's tool panel kit, as the terrain's are, so the footprint brushes read the same: Paint

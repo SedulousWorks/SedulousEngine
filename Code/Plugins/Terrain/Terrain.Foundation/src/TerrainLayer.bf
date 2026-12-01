@@ -1,7 +1,7 @@
 using Sedulous.Resource;
 using Sedulous.Texture.Resource;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// One terrain surface layer: its maps, and how often they tile.
 ///

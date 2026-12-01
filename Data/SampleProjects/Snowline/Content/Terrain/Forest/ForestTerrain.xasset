@@ -1,8 +1,8 @@
 <root>
 	<string name="guid">1dd26591-081a-704c-9100-aca119c53141</string>
-	<string name="typeName">Sedulous.Terrain.Pipeline.TerrainAsset</string>
+	<string name="typeName">Terrain.TerrainAsset</string>
 	<array name="dataVersions" count="1">
-		<u64 name="type">11623250667198096165</u64>
+		<u64 name="type">16623891687732914223</u64>
 		<u32 name="version">0</u32>
 	</array>
 	<object name="payload">

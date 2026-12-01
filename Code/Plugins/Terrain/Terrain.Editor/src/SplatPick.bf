@@ -1,8 +1,7 @@
 using Sedulous.Core;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// Where the splat brush's ray met a terrain: the weights it paints, in raster UV.
 struct SplatPick

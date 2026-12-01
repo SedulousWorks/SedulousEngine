@@ -2,10 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.RHI;
-using Sedulous.Engine.Terrain;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// The splat material at the pixel level: what the top-K blend actually puts on screen.
 ///

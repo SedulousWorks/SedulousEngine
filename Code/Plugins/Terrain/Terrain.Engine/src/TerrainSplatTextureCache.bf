@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Render;
 using Sedulous.RHI;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// Owns and caches the per raster GPU texture PAIRS: the blend weights and the layer indices.
 ///

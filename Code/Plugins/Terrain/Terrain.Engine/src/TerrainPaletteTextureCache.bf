@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Render;
 using Sedulous.RHI;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// Owns and caches the palette texture ARRAYS and the tile scale buffer for one terrain.
 ///

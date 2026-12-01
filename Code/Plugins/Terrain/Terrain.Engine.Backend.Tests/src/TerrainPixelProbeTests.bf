@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.RHI.Vulkan;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// Terrain ground truth at the pixel level on a REAL device.
 ///

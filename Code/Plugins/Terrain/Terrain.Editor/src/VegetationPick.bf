@@ -3,11 +3,8 @@ using Sedulous.Core;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// What a brush ray found: the vegetation footprint under the cursor, where on it, and the
 /// terrain it belongs to.

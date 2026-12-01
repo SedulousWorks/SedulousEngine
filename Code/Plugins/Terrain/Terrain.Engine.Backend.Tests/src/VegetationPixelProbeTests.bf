@@ -9,14 +9,8 @@ using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.RHI.TestSupport;
 using Sedulous.Scene;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
-using Sedulous.Engine.Terrain.Backend.Tests;
 
-namespace Sedulous.Engine.Vegetation.Backend.Tests;
+namespace Terrain.Tests;
 
 /// Splat driven grass, accepted at the texel on a real device: it draws on the painted half
 /// only, thins with distance through the fade prefix, and disappears beyond the fade.

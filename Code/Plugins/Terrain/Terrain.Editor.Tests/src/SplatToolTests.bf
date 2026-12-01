@@ -8,14 +8,11 @@ using Sedulous.VFS;
 using Sedulous.Resource;
 using Sedulous.Scene;
 using Sedulous.Heightfield;
-using Sedulous.Terrain.Resource;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Pipeline.Core;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The splat brush over a headless scene: a stroke stamps the chosen layer along the
 /// drag, stamps are distance spaced unless airbrushing, spacing sets the density, one
@@ -330,7 +327,7 @@ class SplatToolTests
 			Test.Assert(asset.Height == 32);
 
 			let cookedDb = scope ContentDatabase(cookedMount, serializers, "rasset");
-			let cookedInst = cookedDb.RootGroup.CreateInstanceWithId(id, "splat", "Sedulous.Terrain.Resource.SplatWeightsSource");
+			let cookedInst = cookedDb.RootGroup.CreateInstanceWithId(id, "splat", "Terrain.SplatWeightsSource");
 			Test.Assert(cookedInst != null);
 			let context = scope AssetBuildContext();
 			context.Sources = mount;

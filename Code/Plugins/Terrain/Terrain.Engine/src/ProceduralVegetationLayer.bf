@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
-using Sedulous.Vegetation;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// A layer the scatter GROWS from a source: everywhere (Uniform), where a terrain splat
 /// layer is painted (Splat), where a plane of the component's mask is painted (Mask), or

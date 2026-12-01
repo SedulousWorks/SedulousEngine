@@ -1,6 +1,6 @@
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// THE terrain manager set for a scene.
 ///

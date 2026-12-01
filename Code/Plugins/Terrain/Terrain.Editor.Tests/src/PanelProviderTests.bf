@@ -3,14 +3,12 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Heightfield;
-using Sedulous.Terrain.Resource;
-using Sedulous.Engine.Terrain;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The brush panels: each provider registers, each builds its panel of the kit for its concrete
 /// tool, which shows what the tool has and sets it, the keys' changes too (a Sync after them); the

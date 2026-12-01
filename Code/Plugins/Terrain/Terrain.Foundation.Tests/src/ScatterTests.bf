@@ -2,12 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The scatter's contract: determinism per seed, density to count, the splat, slope and
 /// height rules, normal alignment, the fade math, the chunk touch mapping and the cap.

@@ -2,7 +2,7 @@ using Sedulous.Core;
 using Sedulous.Heightfield;
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// One probe's scene: the grid, the camera, and whichever parts of the splat material the
 /// case under test actually binds. Everything left null is absent, which the renderer fills

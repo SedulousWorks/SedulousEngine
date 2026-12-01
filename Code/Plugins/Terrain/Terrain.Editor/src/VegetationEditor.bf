@@ -1,9 +1,8 @@
-using Sedulous.Vegetation.Pipeline;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// The vegetation editor's composition: the scene view's brushes (paint vegetation, paint props) and
 /// their panels, process wide, and the vegetation mask's page. Each registration has its

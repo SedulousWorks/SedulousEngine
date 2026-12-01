@@ -2,7 +2,7 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Vegetation.Pipeline;
+namespace Terrain;
 
 /// A painted vegetation mask over a terrain's footprint.
 ///

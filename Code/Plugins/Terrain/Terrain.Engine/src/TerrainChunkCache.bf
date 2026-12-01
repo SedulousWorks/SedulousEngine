@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The chunk model built for one heightfield: the grid, the tree over it, and the bounds that
 /// contain the lot.

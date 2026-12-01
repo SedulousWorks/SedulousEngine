@@ -5,9 +5,8 @@ using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// Cooks painted or imported splat weights into their record and two streams.
 class SplatmapAssetBuilder : IAssetBuilder

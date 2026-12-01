@@ -1,9 +1,9 @@
 <root>
 	<string name="guid">f9c9fe18-bfd0-3146-a3c7-06e07b73b7a2</string>
-	<string name="typeName">Sedulous.Terrain.Pipeline.SplatmapAsset</string>
+	<string name="typeName">Terrain.SplatmapAsset</string>
 	<string name="source">Terrain/Meadow/MeadowSplat.png</string>
 	<array name="dataVersions" count="1">
-		<u64 name="type">17959132422987388268</u64>
+		<u64 name="type">3004342472258411434</u64>
 		<u32 name="version">0</u32>
 	</array>
 	<object name="payload">

@@ -2,13 +2,11 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The terrain plugin's Engine part: what a project that enables it gets, and what leaves with it.
 static class TerrainEnginePartTests
@@ -62,7 +60,7 @@ static class TerrainEnginePartTests
 	{
 		let surface = scope ScriptSurface();
 		TerrainScriptSurface.Populate(surface);
-		let component = surface.Find("Sedulous.Engine.Terrain.TerrainComponent");
+		let component = surface.Find("Terrain.TerrainComponent");
 		Test.Assert((component != null) && (component.Role == .Component));
 		var terrain = false;
 		for (let field in component.Fields)

@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// What one rendered frame measured.
 ///

@@ -1,4 +1,4 @@
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The INCLUSIVE texel rectangle a paint touched.
 ///

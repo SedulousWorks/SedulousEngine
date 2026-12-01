@@ -12,9 +12,8 @@ using Sedulous.RHI.WebGPU;
 using Sedulous.RHI.DX12;
 #endif
 using Sedulous.Shaders;
-using Sedulous.Engine.Terrain.Backend.Tests;
 
-namespace Sedulous.Engine.Vegetation.Backend.Tests;
+namespace Terrain.Tests;
 
 /// A real device and the engine's own terrain shaders, on whichever backend is asked for.
 ///

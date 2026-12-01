@@ -1,6 +1,6 @@
 using System;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// The pixel work the palette cook needs: a resize onto the common slice size, and the halving
 /// that builds each slice's mip chain.

@@ -13,7 +13,7 @@ using Sedulous.RHI.DX12;
 #endif
 using Sedulous.Shaders;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// A real device and the engine's own terrain shaders, on whichever backend is asked for.
 ///

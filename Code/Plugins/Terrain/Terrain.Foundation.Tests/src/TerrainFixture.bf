@@ -6,10 +6,9 @@ using Sedulous.Core.Serialization;
 using Sedulous.Heightfield;
 using Sedulous.Heightfield.Resource;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Terrain.Resource.Tests;
+namespace Terrain.Tests;
 
 /// A scratch mount, a content database over it, and the terrain, splat and heightfield
 /// factories: the real cook and bind path, since the point of the terrain factory is the
@@ -28,8 +27,8 @@ class TerrainFixture
 	private String mRoot = new .() ~ delete _;
 
 	/// The type names an instance stores. Spelled out, because those strings ARE the format.
-	public const String TerrainTypeName = "Sedulous.Terrain.Resource.TerrainSource";
-	public const String SplatTypeName = "Sedulous.Terrain.Resource.SplatWeightsSource";
+	public const String TerrainTypeName = "Terrain.TerrainSource";
+	public const String SplatTypeName = "Terrain.SplatWeightsSource";
 	public const String HeightfieldTypeName = "Sedulous.Heightfield.Resource.HeightfieldSource";
 
 	public this(StringView root)

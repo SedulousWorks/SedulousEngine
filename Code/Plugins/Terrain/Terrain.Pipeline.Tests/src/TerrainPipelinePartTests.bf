@@ -2,10 +2,8 @@ using System;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Runtime;
-using Sedulous.Terrain.Pipeline;
-using Sedulous.Vegetation.Pipeline;
 
-namespace Sedulous.Terrain.Pipeline.Tests;
+namespace Terrain.Tests;
 
 /// The terrain plugin's Pipeline part: what a tool that loads it can cook, import and create, and
 /// what leaves with it.
@@ -40,5 +38,18 @@ static class TerrainPipelinePartTests
 
 		host.Unload();
 		Test.Assert((builders.Count == 0) && (importers.Count == 0) && (creators.Count == 0));
+	}
+
+	/// The plugin's authored assets register by name, the terrain, the splatmap and the mask: one
+	/// left out reads back as nothing.
+	[Test]
+	public static void TheAuthoredAssetsAreRegistered()
+	{
+		let registry = scope Sedulous.Core.Serialization.SerializableRegistry();
+		TerrainPipeline.RegisterAll(registry);
+		VegetationPipeline.RegisterAll(registry);
+		Test.Assert(registry.IsRegistered(TerrainAsset.TypeId));
+		Test.Assert(registry.IsRegistered(SplatmapAsset.TypeId));
+		Test.Assert(registry.IsRegistered(VegetationMaskAsset.TypeId));
 	}
 }

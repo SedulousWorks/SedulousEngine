@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Vegetation.Resource;
+namespace Terrain;
 
 /// The cooked mask METADATA: the raster's dimensions and its plane count, nothing else.
 ///

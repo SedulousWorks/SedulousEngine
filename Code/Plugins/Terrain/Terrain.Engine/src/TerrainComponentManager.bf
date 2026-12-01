@@ -6,10 +6,8 @@ using Sedulous.Profiler;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.Scene;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The pool of terrains, which is also a render data provider.
 ///

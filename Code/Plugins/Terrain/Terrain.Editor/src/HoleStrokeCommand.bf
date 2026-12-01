@@ -4,7 +4,7 @@ using Sedulous.Heightfield;
 using Sedulous.Resource;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// One hole stroke as one undo step: the touched region of the hole PLANE before and after,
 /// written back with a version bump so the chunk meshes, the collider and the grass follow.

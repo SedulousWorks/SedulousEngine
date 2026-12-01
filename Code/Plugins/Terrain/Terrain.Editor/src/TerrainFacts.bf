@@ -1,9 +1,7 @@
 using System;
 using System.Collections;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// What a cooked terrain is, as the page's read-only rows say it: a name and its value.
 class TerrainFact

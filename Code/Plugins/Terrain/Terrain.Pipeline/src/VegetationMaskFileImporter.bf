@@ -4,7 +4,7 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Vegetation.Pipeline;
+namespace Terrain;
 
 /// Imports an image as a vegetation mask: one density plane per channel.
 ///
@@ -12,7 +12,7 @@ namespace Sedulous.Vegetation.Pipeline;
 /// it is; the cook reads each channel into its own plane.
 class VegetationMaskFileImporter : IFileImporter
 {
-	private const String cAssetType = "Sedulous.Vegetation.Pipeline.VegetationMaskAsset";
+	private const String cAssetType = "Terrain.VegetationMaskAsset";
 
 	public StringView Label => "Vegetation Mask";
 

@@ -1,4 +1,4 @@
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// What the hole brush does to the samples under its disc.
 enum HoleMode : uint8

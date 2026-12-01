@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// One splat stroke as one undo step: the touched region of BOTH rasters, weights and
 /// slot indices, before and after, written back with a version bump so the GPU splat

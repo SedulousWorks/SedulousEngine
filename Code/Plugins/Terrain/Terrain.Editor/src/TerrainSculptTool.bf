@@ -6,12 +6,10 @@ using Sedulous.Shell;
 using Sedulous.Render;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The terrain sculpt brush: raise, lower, smooth or flatten the heightfield under the
 /// cursor. A press-drag-release is one stroke, one undo step over the touched region, and

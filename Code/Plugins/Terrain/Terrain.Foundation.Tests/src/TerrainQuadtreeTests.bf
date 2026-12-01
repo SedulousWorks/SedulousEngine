@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
-using Sedulous.Terrain;
 
-namespace Sedulous.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The quadtree over the chunk grid, and the draw list the renderer extracts from it.
 class TerrainQuadtreeTests

@@ -1,6 +1,6 @@
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// THE vegetation manager set for a scene.
 ///

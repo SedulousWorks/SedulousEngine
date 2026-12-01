@@ -5,13 +5,11 @@ using Sedulous.Physics;
 using Sedulous.Render;
 using Sedulous.Scene;
 using Sedulous.Shell;
-using Sedulous.Vegetation;
 using Sedulous.Engine.Physics;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// The prop brush: it stamps authored instances into a Scattered layer of the terrain's
 /// vegetation component, or erases the ones under the disc.

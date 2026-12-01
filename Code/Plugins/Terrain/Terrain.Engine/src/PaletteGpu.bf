@@ -1,6 +1,6 @@
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The palette array views and the per layer tile scale buffer for one terrain.
 ///

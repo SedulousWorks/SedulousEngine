@@ -2,11 +2,9 @@ using System;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Heightfield;
-using Sedulous.Terrain.Resource;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// A started scene with one terrain entity: a flat 65 grid over a 64 by 64 world with a Y
 /// range of zero to ten, and a 32 by 32 pure base splat raster. The resources carry the

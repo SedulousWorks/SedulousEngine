@@ -4,7 +4,7 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Resource;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// Builds cooked splat weights, the metadata plus its two rasters, into a runtime raster.
 ///

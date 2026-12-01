@@ -1,10 +1,9 @@
 using System;
 using Sedulous.Content;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// Opens a TerrainAsset in the terrain page; a page asks for its services when it is made.
 class TerrainEditorPageFactory : IEditorPageFactory

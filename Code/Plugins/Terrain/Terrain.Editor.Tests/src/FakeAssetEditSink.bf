@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// Records what a brush registers, keeping the last closure so a test can run it against
 /// a real database.

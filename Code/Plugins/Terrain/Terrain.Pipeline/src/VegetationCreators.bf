@@ -4,7 +4,7 @@ using Sedulous.Content;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Vegetation.Pipeline;
+namespace Terrain;
 
 /// The vegetation domain's New Asset creator: an empty mask for the Paint Vegetation brush to
 /// fill; its page raises the plane count when a second layer wants one.

@@ -7,11 +7,10 @@ using Sedulous.Core.Serialization;
 using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
-using Sedulous.Terrain.Resource;
 using Sedulous.Texture.Pipeline;
 using Sedulous.VFS;
 
-namespace Sedulous.Terrain.Pipeline.Tests;
+namespace Terrain.Tests;
 
 /// Baking the palette array, and the image work under it.
 class TerrainPaletteCookTests
@@ -88,7 +87,7 @@ class TerrainPaletteCookTests
 			// production and the reason the cook has to reach through the source view.
 			let cookedDb = scope ContentDatabase(cookedMount, serializers, "rasset");
 			let product = cookedDb.RootGroup.CreateInstance("terrain",
-				"Sedulous.Terrain.Resource.TerrainSource");
+				"Terrain.TerrainSource");
 			Test.Assert(product != null);
 			terrainId = product.Id;
 

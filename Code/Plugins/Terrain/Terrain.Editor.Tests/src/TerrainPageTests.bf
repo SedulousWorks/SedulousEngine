@@ -4,15 +4,13 @@ using System.IO;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Content;
-using Sedulous.Terrain.Resource;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Heightfield.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The terrain page over its markup (Data/Editor/PreviewPage.xml) and a scratch project, without a
 /// host (no preview): its rows from the asset (the terrain's, the base layer's, the paint layers a

@@ -5,10 +5,9 @@ using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.Pipeline.Core;
-using Sedulous.Terrain.Resource;
 using Sedulous.Texture.Pipeline;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// Packing the paint palette's layers into the slice major arrays the renderer samples.
 static class TerrainPaletteCook

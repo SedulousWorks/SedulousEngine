@@ -3,7 +3,7 @@ using System.Collections;
 using System.Threading;
 using Sedulous.Core;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The editable terrain splat weights: the TOP FOUR blend model.
 ///

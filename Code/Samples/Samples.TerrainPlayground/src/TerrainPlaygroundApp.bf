@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.DefaultApp;
-using Sedulous.Engine.Terrain;
+using Terrain;
 using Imgui;
 using Sedulous.Runtime;
 using Sedulous.Geometry;
@@ -13,9 +13,6 @@ using Sedulous.Materials;
 using Sedulous.Resource;
 using Sedulous.Runtime.Client;
 using Sedulous.Scene;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation;
-using Sedulous.Engine.Vegetation;
 using Samples.Common;
 using cimgui_Beef;
 

@@ -8,10 +8,9 @@ using Sedulous.Heightfield;
 using Sedulous.Heightfield.Resource;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Terrain.Pipeline.Tests;
+namespace Terrain.Tests;
 
 /// A scratch database for the terrain cook, with the shared grid it references.
 class TerrainFixture
@@ -72,7 +71,7 @@ class TerrainFixture
 	public Instance AddTerrainProduct(StringView name = "terrain")
 	{
 		let instance = Database.RootGroup.CreateInstance(name,
-			"Sedulous.Terrain.Resource.TerrainSource");
+			"Terrain.TerrainSource");
 		Test.Assert(instance != null);
 		return instance;
 	}

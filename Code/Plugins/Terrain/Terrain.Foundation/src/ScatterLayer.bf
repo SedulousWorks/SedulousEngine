@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Vegetation;
+namespace Terrain;
 
 /// The placement source: what decides whether a candidate point grows.
 enum VegetationPlacement : uint8

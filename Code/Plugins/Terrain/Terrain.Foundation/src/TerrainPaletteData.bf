@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The cook built paint palette texels: every palette albedo resized to ONE common slice size
 /// and mip chained, concatenated slice major.

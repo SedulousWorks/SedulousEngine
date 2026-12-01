@@ -2,11 +2,10 @@ using System;
 using Sedulous.Core.Serialization;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Terrain.Resource;
 
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// A terrain on an entity.
 ///

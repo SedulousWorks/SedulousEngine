@@ -7,7 +7,7 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The brush's panel, of the kit: it registers, it builds, and its rows drive the tool. The planes
 /// from 1, the chosen one checked; the mode a row of its own, so the erase target stays lit; a

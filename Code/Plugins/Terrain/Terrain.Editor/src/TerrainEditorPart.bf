@@ -2,9 +2,8 @@ using System;
 using Sedulous.Runtime;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
-using Sedulous.Editor.Vegetation;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// Terrain.Editor: the Editor part of the engine's official terrain package, which only the editor
 /// loads. Load adds, where the editor offers its context and page services, the scene view's

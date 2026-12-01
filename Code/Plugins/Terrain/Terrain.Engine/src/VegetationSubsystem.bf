@@ -4,7 +4,7 @@ using Sedulous.Engine.Scene;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// The application level vegetation broker: it registers each scene's layer manager as that
 /// scene's render data provider.

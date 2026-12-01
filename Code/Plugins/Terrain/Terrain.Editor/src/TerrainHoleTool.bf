@@ -9,7 +9,7 @@ using Sedulous.Resource;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The terrain hole brush: Cut removes the surface under the disc and Fill restores it.
 ///

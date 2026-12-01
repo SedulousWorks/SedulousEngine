@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// A quadtree over the chunk grid, for hierarchical frustum culling.
 ///

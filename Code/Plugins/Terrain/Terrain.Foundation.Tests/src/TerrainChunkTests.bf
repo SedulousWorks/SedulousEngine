@@ -2,9 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
-using Sedulous.Terrain;
 
-namespace Sedulous.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The chunk grid over a heightfield, and the level of detail chosen per chunk.
 class TerrainChunkTests

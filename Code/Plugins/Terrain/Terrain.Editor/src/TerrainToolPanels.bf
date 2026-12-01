@@ -6,7 +6,7 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 // The terrain brushes' panels, made of the
 // editor's tool panel kit so they read as one: Sculpt's mode (Raise, Lower, Smooth, Flatten), Paint

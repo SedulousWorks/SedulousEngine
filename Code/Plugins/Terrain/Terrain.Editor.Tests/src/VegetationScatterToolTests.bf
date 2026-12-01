@@ -8,7 +8,7 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The prop brush, headless: a scripted stroke places a deterministic set of props inside
 /// its footprint, the layer's rules and the collision query reject, the eraser takes back

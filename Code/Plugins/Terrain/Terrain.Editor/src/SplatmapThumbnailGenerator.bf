@@ -6,10 +6,9 @@ using Sedulous.Content;
 using Sedulous.Image;
 using Sedulous.Image.IO;
 using Sedulous.VFS;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// A splatmap's thumbnail: each texel's four slot weights blended between four fixed slot
 /// colours, box filtered to the tile, so a painted region reads as a distinct hue per

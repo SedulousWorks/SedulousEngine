@@ -2,13 +2,12 @@ using System;
 using Sedulous.Core.Serialization;
 using Sedulous.Resource;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// Registration for the terrain resource types.
 ///
 /// Without it an instance writes its references fine and reads them back as null, which looks
 /// like a missing asset rather than a missing call.
-[SerializableRegistry]
 static class TerrainResources
 {
 	/// This library's resource module: its type registration and the factory descriptions
@@ -27,5 +26,16 @@ static class TerrainResources
 	{
 		manager.AddFactory(terrains);
 		manager.AddFactory(weights);
+	}
+
+	/// Registers the terrain's and the splatmap's cooked records into the global registry unless
+	/// another is given, which is how a caller runs two tables with different registrations in one
+	/// process. Named here, not generated: the plugin's parts share one namespace, so a namespace-wide
+	/// registry would reach the other parts' types.
+	public static void RegisterAll(SerializableRegistry registry = null)
+	{
+		let target = (registry != null) ? registry : GlobalSerializableRegistry;
+		target.Register(TerrainSource.TypeId, () => new TerrainSource());
+		target.Register(SplatWeightsSource.TypeId, () => new SplatWeightsSource());
 	}
 }

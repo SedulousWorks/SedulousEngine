@@ -1,6 +1,6 @@
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// Adds both vegetation brushes, the mask one and the prop one, to every viewport tool set
 /// that has a scene and a command stack.

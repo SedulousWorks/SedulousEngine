@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The cooked terrain: the resources it REFERENCES, by identity, plus the per layer tiling.
 /// Nothing here is bulk.

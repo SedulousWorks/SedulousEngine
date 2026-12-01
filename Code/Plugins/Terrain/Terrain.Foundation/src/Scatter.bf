@@ -2,11 +2,8 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation.Resource;
 
-namespace Sedulous.Vegetation;
+namespace Terrain;
 
 /// One scattered chunk: the instances in fade order, and what the scatter had to do to fit.
 class ScatterResult

@@ -1,13 +1,26 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Vegetation.Resource;
+using Sedulous.Core.Serialization;
 
-namespace Sedulous.Vegetation.Resource.Tests;
+namespace Terrain.Tests;
 
 /// The painted mask: its planes and bounds, the brush operations, and the cooked round trip.
 class VegetationMaskTests
 {
 	private static bool Near(float a, float b, float epsilon = 0.005f) => Math.Abs(a - b) <= epsilon;
+
+	/// The plugin's cooked records register by name, the terrain's, the splatmap's and the mask's:
+	/// one left out reads back as nothing.
+	[Test]
+	public static void TheCookedRecordsAreRegistered()
+	{
+		let registry = scope SerializableRegistry();
+		TerrainResources.RegisterAll(registry);
+		VegetationResources.RegisterAll(registry);
+		Test.Assert(registry.IsRegistered(TerrainSource.TypeId));
+		Test.Assert(registry.IsRegistered(SplatWeightsSource.TypeId));
+		Test.Assert(registry.IsRegistered(VegetationMaskSource.TypeId));
+	}
 
 	[Test]
 	public static void AFreshMaskIsEmptyEverywhereAndBoundsChecked()

@@ -1,14 +1,12 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Engine.Terrain;
 using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.RHI.Null;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The terrain draw path end to end on a null device and the real compiler: a heightfield
 /// becomes a chunk model and a height texture, then ONE render data item, and a frame is

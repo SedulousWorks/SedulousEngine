@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Terrain.Resource.Tests;
+namespace Terrain.Tests;
 
 /// The terrain as a cooked resource: what it references, and how the factory resolves it.
 class TerrainResourceTests

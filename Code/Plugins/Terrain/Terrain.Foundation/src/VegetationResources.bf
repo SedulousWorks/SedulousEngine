@@ -2,13 +2,12 @@ using System;
 using Sedulous.Core.Serialization;
 using Sedulous.Resource;
 
-namespace Sedulous.Vegetation.Resource;
+namespace Terrain;
 
 /// Registration for the vegetation resource types.
 ///
 /// Without it an instance writes its references fine and reads them back as null, which looks
 /// like a missing asset rather than a missing call.
-[SerializableRegistry]
 static class VegetationResources
 {
 	/// This library's resource module: its type registration and the factory descriptions
@@ -24,5 +23,15 @@ static class VegetationResources
 	public static void AddFactories(ResourceManager manager, VegetationMaskFactory masks)
 	{
 		manager.AddFactory(masks);
+	}
+
+	/// Registers the vegetation mask's cooked record into the global registry unless another is given,
+	/// which is how a caller runs two tables with different registrations in one process. Named here,
+	/// not generated: the plugin's parts share one namespace, so a namespace-wide registry would reach
+	/// the other parts' types.
+	public static void RegisterAll(SerializableRegistry registry = null)
+	{
+		let target = (registry != null) ? registry : GlobalSerializableRegistry;
+		target.Register(VegetationMaskSource.TypeId, () => new VegetationMaskSource());
 	}
 }

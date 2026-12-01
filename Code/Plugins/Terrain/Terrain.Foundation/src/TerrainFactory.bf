@@ -7,7 +7,7 @@ using Sedulous.Heightfield;
 using Sedulous.Resource;
 using Sedulous.Texture.Resource;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// Resolves a cooked terrain into the runtime one, binding each referenced resource through
 /// the manager so the dependency edges are recorded and a reload of a heightfield or a

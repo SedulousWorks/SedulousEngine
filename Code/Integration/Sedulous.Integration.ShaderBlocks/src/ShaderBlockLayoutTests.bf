@@ -432,57 +432,57 @@ class ShaderBlockLayoutTests
 	/// TerrainView as terrain.ps.hlsl declares it; terrain.vs.hlsl declares its first four
 	/// members and terrain_depth.vs.hlsl its first two (the same rows, a prefix of this table).
 	private static FieldRow[?] sTerrainView = .(
-		.("ChunkToWorld", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ChunkToWorld)),
-		.("ViewProj", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ViewProj)),
-		.("View", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, View)),
-		.("PrevViewProj", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, PrevViewProj)),
-		.("CascadeViewProj", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CascadeViewProj)),
-		.("LightDir", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, LightDir)),
-		.("_terrainViewPad0", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad0)),
-		.("CameraPos", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CameraPos)),
-		.("_terrainViewPad1", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad1)),
-		.("Jitter", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Jitter)),
-		.("PrevJitter", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, PrevJitter)),
-		.("CascadeSplitFar", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CascadeSplitFar)),
-		.("CascadeTexelSize", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CascadeTexelSize)),
-		.("CascadeCount", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CascadeCount)),
-		.("CascadeLayerBase", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, CascadeLayerBase)),
-		.("ShadowNormalBias", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ShadowNormalBias)),
-		.("ShadowDepthBias", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ShadowDepthBias)),
-		.("ShadowFarFade", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ShadowFarFade)),
-		.("ShadowUvYSign", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ShadowUvYSign)),
-		.("HeightBlendContrast", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, HeightBlendContrast)),
-		.("HeightMapsBound", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, HeightMapsBound)),
-		.("PaletteCount", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, PaletteCount)),
-		.("WeightsBound", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, WeightsBound)),
-		.("BaseTileScale", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, BaseTileScale)),
-		.("BaseBound", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, BaseBound)),
-		.("MaskMapsBound", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, MaskMapsBound)),
-		.("_terrainViewPad2", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad2)),
-		.("_terrainViewPad3", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad3)),
-		.("_terrainViewPad4", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad4)),
-		.("ShadowStrength", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, ShadowStrength)),
-		.("_terrainViewPad5", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad5)),
-		.("_terrainViewPad6", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad6)),
-		.("_terrainViewPad7", offsetof(Sedulous.Engine.Terrain.GpuTerrainView, Pad7)));
+		.("ChunkToWorld", offsetof(Terrain.GpuTerrainView, ChunkToWorld)),
+		.("ViewProj", offsetof(Terrain.GpuTerrainView, ViewProj)),
+		.("View", offsetof(Terrain.GpuTerrainView, View)),
+		.("PrevViewProj", offsetof(Terrain.GpuTerrainView, PrevViewProj)),
+		.("CascadeViewProj", offsetof(Terrain.GpuTerrainView, CascadeViewProj)),
+		.("LightDir", offsetof(Terrain.GpuTerrainView, LightDir)),
+		.("_terrainViewPad0", offsetof(Terrain.GpuTerrainView, Pad0)),
+		.("CameraPos", offsetof(Terrain.GpuTerrainView, CameraPos)),
+		.("_terrainViewPad1", offsetof(Terrain.GpuTerrainView, Pad1)),
+		.("Jitter", offsetof(Terrain.GpuTerrainView, Jitter)),
+		.("PrevJitter", offsetof(Terrain.GpuTerrainView, PrevJitter)),
+		.("CascadeSplitFar", offsetof(Terrain.GpuTerrainView, CascadeSplitFar)),
+		.("CascadeTexelSize", offsetof(Terrain.GpuTerrainView, CascadeTexelSize)),
+		.("CascadeCount", offsetof(Terrain.GpuTerrainView, CascadeCount)),
+		.("CascadeLayerBase", offsetof(Terrain.GpuTerrainView, CascadeLayerBase)),
+		.("ShadowNormalBias", offsetof(Terrain.GpuTerrainView, ShadowNormalBias)),
+		.("ShadowDepthBias", offsetof(Terrain.GpuTerrainView, ShadowDepthBias)),
+		.("ShadowFarFade", offsetof(Terrain.GpuTerrainView, ShadowFarFade)),
+		.("ShadowUvYSign", offsetof(Terrain.GpuTerrainView, ShadowUvYSign)),
+		.("HeightBlendContrast", offsetof(Terrain.GpuTerrainView, HeightBlendContrast)),
+		.("HeightMapsBound", offsetof(Terrain.GpuTerrainView, HeightMapsBound)),
+		.("PaletteCount", offsetof(Terrain.GpuTerrainView, PaletteCount)),
+		.("WeightsBound", offsetof(Terrain.GpuTerrainView, WeightsBound)),
+		.("BaseTileScale", offsetof(Terrain.GpuTerrainView, BaseTileScale)),
+		.("BaseBound", offsetof(Terrain.GpuTerrainView, BaseBound)),
+		.("MaskMapsBound", offsetof(Terrain.GpuTerrainView, MaskMapsBound)),
+		.("_terrainViewPad2", offsetof(Terrain.GpuTerrainView, Pad2)),
+		.("_terrainViewPad3", offsetof(Terrain.GpuTerrainView, Pad3)),
+		.("_terrainViewPad4", offsetof(Terrain.GpuTerrainView, Pad4)),
+		.("ShadowStrength", offsetof(Terrain.GpuTerrainView, ShadowStrength)),
+		.("_terrainViewPad5", offsetof(Terrain.GpuTerrainView, Pad5)),
+		.("_terrainViewPad6", offsetof(Terrain.GpuTerrainView, Pad6)),
+		.("_terrainViewPad7", offsetof(Terrain.GpuTerrainView, Pad7)));
 
 	private static FieldRow[?] sTerrainPickView = .(
-		.("ChunkToWorld", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, ChunkToWorld)),
-		.("ViewProj", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, ViewProj)),
-		.("PickIndex", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, PickIndex)),
-		.("PickGeneration", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, PickGeneration)),
-		.("_pickViewPad0", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, Pad0)),
-		.("_pickViewPad1", offsetof(Sedulous.Engine.Terrain.GpuTerrainPickView, Pad1)));
+		.("ChunkToWorld", offsetof(Terrain.GpuTerrainPickView, ChunkToWorld)),
+		.("ViewProj", offsetof(Terrain.GpuTerrainPickView, ViewProj)),
+		.("PickIndex", offsetof(Terrain.GpuTerrainPickView, PickIndex)),
+		.("PickGeneration", offsetof(Terrain.GpuTerrainPickView, PickGeneration)),
+		.("_pickViewPad0", offsetof(Terrain.GpuTerrainPickView, Pad0)),
+		.("_pickViewPad1", offsetof(Terrain.GpuTerrainPickView, Pad1)));
 
 	private static FieldRow[?] sTerrainChunk = .(
-		.("OriginXZ", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, OriginXZ)),
-		.("SizeXZ", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, SizeXZ)),
-		.("TexelBase", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, TexelBase)),
-		.("TexelSpan", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, TexelSpan)),
-		.("HeightRange", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, HeightRange)),
-		.("GridSize", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, GridSize)),
-		.("SkirtDepth", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, SkirtDepth)),
-		.("_terrainChunkPad0", offsetof(Sedulous.Engine.Terrain.GpuTerrainChunk, Pad0)));
+		.("OriginXZ", offsetof(Terrain.GpuTerrainChunk, OriginXZ)),
+		.("SizeXZ", offsetof(Terrain.GpuTerrainChunk, SizeXZ)),
+		.("TexelBase", offsetof(Terrain.GpuTerrainChunk, TexelBase)),
+		.("TexelSpan", offsetof(Terrain.GpuTerrainChunk, TexelSpan)),
+		.("HeightRange", offsetof(Terrain.GpuTerrainChunk, HeightRange)),
+		.("GridSize", offsetof(Terrain.GpuTerrainChunk, GridSize)),
+		.("SkirtDepth", offsetof(Terrain.GpuTerrainChunk, SkirtDepth)),
+		.("_terrainChunkPad0", offsetof(Terrain.GpuTerrainChunk, Pad0)));
 
 	private static FieldRow[?] sVGUniforms = .(
 		.("Projection", offsetof(Sedulous.VG.Renderer.VGUniforms, Projection)),
@@ -731,9 +731,9 @@ class ShaderBlockLayoutTests
 	public static void TheEngineRenderersMirrorsAreTheirBlocksSizes()
 	{
 		Test.Assert(sizeof(Particles.GpuParticleView) == 144);
-		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainView) == 672); // eight matrices, ten vectors
-		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainChunk) == 56); // six pairs and two scalars
-		Test.Assert(sizeof(Sedulous.Engine.Terrain.GpuTerrainPickView) == 144);
+		Test.Assert(sizeof(Terrain.GpuTerrainView) == 672); // eight matrices, ten vectors
+		Test.Assert(sizeof(Terrain.GpuTerrainChunk) == 56); // six pairs and two scalars
+		Test.Assert(sizeof(Terrain.GpuTerrainPickView) == 144);
 	}
 
 	[Test]

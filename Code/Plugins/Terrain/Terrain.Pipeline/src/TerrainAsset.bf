@@ -4,7 +4,7 @@ using System.Collections;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// A terrain: the heightfield and splat weights it uses, the BASE layer, the paint palette, and
 /// how it all tiles.

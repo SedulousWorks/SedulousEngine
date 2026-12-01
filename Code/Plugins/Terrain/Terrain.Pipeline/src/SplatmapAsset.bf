@@ -2,7 +2,7 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Terrain.Pipeline;
+namespace Terrain;
 
 /// The painted layer weights for a terrain.
 ///

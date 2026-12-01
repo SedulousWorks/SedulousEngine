@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Heightfield;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// The grids the probes render. The CALLER owns what comes back.
 static class TerrainFixtures

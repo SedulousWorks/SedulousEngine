@@ -5,13 +5,10 @@ using Sedulous.Scene;
 using Sedulous.Shell;
 using Sedulous.Render;
 using Sedulous.Resource;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// The vegetation brush: paints density into one plane of the terrain's mask, erases it
 /// back, or smooths a painted edge. Stamps are spaced along the drag by a fraction of the

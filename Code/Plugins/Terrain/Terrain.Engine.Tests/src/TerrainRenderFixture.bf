@@ -7,7 +7,7 @@ using Sedulous.RHI;
 using Sedulous.RHI.Null;
 using Sedulous.Shaders;
 
-namespace Sedulous.Engine.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// A null device, a colour target, an encoder, and the REAL shader compiler over the engine's
 /// own terrain shaders.

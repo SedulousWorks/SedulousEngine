@@ -4,7 +4,7 @@ using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// Owns and caches the per heightfield GPU hole MASK textures.
 ///

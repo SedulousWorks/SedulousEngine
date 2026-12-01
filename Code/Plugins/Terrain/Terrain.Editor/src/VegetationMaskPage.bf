@@ -6,13 +6,11 @@ using Sedulous.Core.Logging;
 using Sedulous.Content;
 using Sedulous.Image;
 using Sedulous.Image.IO;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Vegetation.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Vegetation;
+namespace Terrain;
 
 /// A vegetation mask on the GUI from the image pages' markup (Data/Editor/ImagePage.xml), new: no
 /// editor had one, a mask opened on the generic page.

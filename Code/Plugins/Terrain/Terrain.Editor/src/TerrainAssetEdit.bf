@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Terrain.Pipeline;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The terrain page's headless edits: the undo snapshot, the whole asset as bytes, and the
 /// palette's structural verbs. The optional map lists are grown lazily to the albedo

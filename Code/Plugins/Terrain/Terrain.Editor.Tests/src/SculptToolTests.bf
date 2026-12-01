@@ -11,11 +11,10 @@ using Sedulous.Heightfield;
 using Sedulous.Heightfield.Resource;
 using Sedulous.Heightfield.Pipeline;
 using Sedulous.Pipeline.Core;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The sculpt brush over a headless scene: a stroke raises the shared grid and registers
 /// one persist, undo and redo replay the region, the lock refuses edits, and a persist

@@ -2,10 +2,9 @@ using Sedulous.Core;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Engine.Terrain;
 using Sedulous.Editor.ViewportTools;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// Where a terrain brush's ray met a terrain: the grid it hit, in heightfield local space.
 ///

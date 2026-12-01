@@ -8,16 +8,13 @@ using Sedulous.Scene;
 using Sedulous.Runtime.Client;
 using Sedulous.Graphics;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Heightfield.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Preview;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// A terrain on the GUI from the preview pages' markup (Data/Editor/PreviewPage.xml). The cooked
 /// terrain on a preview lit by a sun (its self-shadowing

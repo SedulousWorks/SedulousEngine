@@ -1,4 +1,4 @@
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// Which RHI backend a probe fixture builds its device on.
 ///

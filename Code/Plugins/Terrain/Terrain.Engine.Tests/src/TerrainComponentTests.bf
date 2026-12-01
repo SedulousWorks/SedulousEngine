@@ -2,17 +2,14 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Engine.Terrain;
 using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.RHI.Null;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
 
-namespace Sedulous.Engine.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The terrain component's authored state and the GPU height cache behind it.
 class TerrainComponentTests

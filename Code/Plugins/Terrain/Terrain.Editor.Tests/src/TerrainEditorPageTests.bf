@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Heightfield;
-using Sedulous.Terrain.Resource;
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// The terrain page's headless half: the cooked terrain's facts, the undo snapshot round trip over
 /// every authored field, and the palette's structural verbs.

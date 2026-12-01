@@ -3,9 +3,8 @@ using System.Collections;
 using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.RHI;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The holed chunks' index buffers, cached per heightfield.
 ///

@@ -1,9 +1,8 @@
-using Sedulous.Terrain.Pipeline;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Terrain;
+namespace Terrain;
 
 /// The terrain editor's composition on the GUI: the scene view's brushes (sculpt, paint layers,
 /// cut holes), their panels, the splatmap thumbnails and the Terrain asset page. Each registration

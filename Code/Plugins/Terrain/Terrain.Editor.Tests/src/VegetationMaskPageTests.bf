@@ -6,14 +6,12 @@ using Sedulous.Core.IO;
 using Sedulous.Content;
 using Sedulous.Image;
 using Sedulous.Image.IO;
-using Sedulous.Vegetation.Resource;
-using Sedulous.Vegetation.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
 
-namespace Sedulous.Editor.Vegetation.Tests;
+namespace Terrain.Tests;
 
 /// The vegetation mask page over its markup (Data/Editor/ImagePage.xml) and a scratch project,
 /// without a host: a painted mask's planes one at a time, the density under the pointer, its size

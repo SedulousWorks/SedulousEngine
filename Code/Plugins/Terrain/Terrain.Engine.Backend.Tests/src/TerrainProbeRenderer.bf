@@ -1,14 +1,12 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Engine.Terrain;
 using Sedulous.Heightfield;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.RHI.TestSupport;
-using Sedulous.Terrain;
 
-namespace Sedulous.Engine.Terrain.Backend.Tests;
+namespace Terrain.Tests;
 
 /// Renders one terrain scene through the whole frame chain on a real device and measures the
 /// pixels that came out.

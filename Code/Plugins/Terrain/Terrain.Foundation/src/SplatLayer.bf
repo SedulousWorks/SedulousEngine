@@ -1,4 +1,4 @@
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// One splat layer's PURE parameters.
 ///

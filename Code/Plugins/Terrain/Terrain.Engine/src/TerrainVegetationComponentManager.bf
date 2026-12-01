@@ -8,18 +8,13 @@ using Sedulous.Materials;
 using Sedulous.Render;
 using Sedulous.Resource;
 using Sedulous.Scene;
-using Sedulous.Terrain;
-using Sedulous.Terrain.Resource;
-using Sedulous.Vegetation;
-using Sedulous.Vegetation.Resource;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Terrain;
 
-namespace Sedulous.Engine.Vegetation;
+namespace Terrain;
 
 /// The scene's render data provider for vegetation.
 ///
-/// Per layer and chunk it scatters on demand, through Sedulous.Vegetation's pure function of
+/// Per layer and chunk it scatters on demand, through Terrain's pure function of
 /// the seed, keeps the set's terrain local instances composed into world space, and emits ONE
 /// MultiMeshRenderData per set in range with the fade prefix as its count. Sets out of range
 /// are absent from the snapshot, and the renderer evicts their GPU buffers after its eviction

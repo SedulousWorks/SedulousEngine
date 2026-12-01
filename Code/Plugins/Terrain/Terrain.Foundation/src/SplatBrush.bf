@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Terrain.Resource;
+namespace Terrain;
 
 /// The splat painting brushes: pure raster maths, which the editor's paint tool wraps.
 ///

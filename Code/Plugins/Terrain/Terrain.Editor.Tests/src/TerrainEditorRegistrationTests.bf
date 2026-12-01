@@ -2,11 +2,8 @@ using System;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.ViewportTools;
 using Sedulous.Editor.App;
-using Sedulous.Editor.Vegetation;
-using Sedulous.Terrain.Pipeline;
-using Sedulous.Vegetation.Pipeline;
 
-namespace Sedulous.Editor.Terrain.Tests;
+namespace Terrain.Tests;
 
 /// What the terrain plugin's Editor part registers, and the counterpart that takes each back as
 /// the plugin unloads: the brushes, their panels, the splatmap thumbnails, the pages and the

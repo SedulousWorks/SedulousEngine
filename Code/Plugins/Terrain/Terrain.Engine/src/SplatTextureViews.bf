@@ -1,6 +1,6 @@
 using Sedulous.RHI;
 
-namespace Sedulous.Engine.Terrain;
+namespace Terrain;
 
 /// The derived GPU views for one splat raster. Both are null while it is unresolved.
 struct SplatTextureViews

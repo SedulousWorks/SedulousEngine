@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Terrain;
+namespace Terrain;
 
 /// One quadtree node over the chunk grid.
 ///
