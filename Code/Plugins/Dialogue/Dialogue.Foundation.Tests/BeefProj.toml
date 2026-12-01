@@ -1,7 +1,7 @@
 FileVersion = 1
 
 [Project]
-Name = "Dialogue.Engine.Tests"
+Name = "Dialogue.Foundation.Tests"
 TargetType = "BeefTest"
 
 [Dependencies]
@@ -9,4 +9,4 @@ corlib = "*"
 "Sedulous.Core" = "*"
 "Sedulous.Runtime" = "*"
 "Sedulous.Engine.Project" = "*"
-"Dialogue.Engine" = "*"
+"Dialogue.Foundation" = "*"

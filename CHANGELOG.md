@@ -203,6 +203,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Plugins: a package may hold a `<Name>.Foundation` library beside its parts, for the types every
+  part uses; it is not a part and the manifest does not list it. A part now depends on what it
+  uses instead of on the part before it: the Engine and Pipeline parts on the Foundation library,
+  Tooling on Pipeline, and Editor on Tooling, Pipeline and Engine. Dialogue's settings,
+  conversations and cast are now in `Dialogue.Foundation`.
 - MCP: `sequence_edit` refuses a property track whose target names no component, and points a
   component's shown name at its type name (`Light` is `LightComponent`).
 - Saves: a game's saves are a folder, `<project>.saves/` (in the user data directory for the player,

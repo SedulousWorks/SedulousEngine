@@ -7,6 +7,7 @@ TargetType = "BeefLib"
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
+"Dialogue.Foundation" = "*"
 "Sedulous.Settings" = "*"
 "Sedulous.Runtime" = "*"
 "Sedulous.Engine.Project" = "*"

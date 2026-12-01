@@ -1,0 +1,12 @@
+FileVersion = 1
+
+[Project]
+Name = "Dialogue.Foundation"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"

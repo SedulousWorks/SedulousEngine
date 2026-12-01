@@ -7,5 +7,6 @@ TargetType = "BeefTest"
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
+"Dialogue.Foundation" = "*"
 "Dialogue.Engine" = "*"
 "Dialogue.Pipeline" = "*"
