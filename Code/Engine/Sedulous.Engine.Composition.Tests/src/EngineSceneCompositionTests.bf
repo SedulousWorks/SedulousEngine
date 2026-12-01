@@ -8,7 +8,6 @@ using Sedulous.Engine.Render;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Sequence;
 using Sedulous.Engine.Spline;
-using Sedulous.Engine.Terrain;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Composition;
 
@@ -25,7 +24,7 @@ static class EngineSceneCompositionTests
 	{
 		let composition = EngineSceneComposition.Build();
 		defer delete composition;
-		Test.Assert(composition.ModuleCount == 13, scope $"{composition.ModuleCount} modules"); // particles: their plugin's
+		Test.Assert(composition.ModuleCount == 11, scope $"{composition.ModuleCount} modules"); // particles and terrain: their plugins'
 
 		let scratch = scope Scene("surface");
 		EngineSceneComposition.AddAllSceneManagers(scratch);
@@ -37,7 +36,6 @@ static class EngineSceneCompositionTests
 		Test.Assert(scratch.HasSystem<GuiCanvasComponentManager>());
 		Test.Assert(scratch.HasSystem<AudioSourceComponentManager>());
 		Test.Assert(scratch.HasSystem<NetworkComponentManager>());
-		Test.Assert(scratch.HasSystem<TerrainComponentManager>());
 		Test.Assert(scratch.HasSystem<SplineComponentManager>());
 		Test.Assert(scratch.HasSystem<SequenceSystem>());
 		// The runtime spawn rides the composition, so every composed scene can spawn by id.

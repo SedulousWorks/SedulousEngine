@@ -1,0 +1,28 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Engine"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Profiler" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.RHI" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Shaders" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.Domain" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Script.Scene" = "*"
+"Sedulous.Heightfield.Resource" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Materials" = "*"

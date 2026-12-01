@@ -206,6 +206,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - Particles are an official plugin, `particles`: a project enables them in its plugins list. A
   project written before (project data version 12 or older) enables them as it is read; a new
   project starts without them. The sample projects enable them.
+- Terrain and vegetation are an official plugin, `terrain`: a project enables it in its plugins
+  list. A project written before (project data version 13 or older) enables it as it is read; a
+  new project starts without it. The sample projects enable it. The heightfield stays part of the
+  engine, as physics uses it.
 - Particle types are named under `Particles.` (`Particles.ColorInitializer`,
   `Particles.ParticleEffectAsset`), and effect files store those names. An effect saved before
   does not read as it was until the old names in it (`Sedulous.Particles.`,

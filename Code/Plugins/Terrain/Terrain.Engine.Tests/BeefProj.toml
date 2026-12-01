@@ -1,0 +1,26 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Engine.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Terrain.Engine" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.RHI" = "*"
+"Sedulous.RHI.Null" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Scene.Resource" = "*"
+"Sedulous.Shaders" = "*"
+"Sedulous.Shaders.System" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Materials" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"

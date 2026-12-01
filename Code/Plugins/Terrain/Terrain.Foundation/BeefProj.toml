@@ -1,0 +1,14 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Foundation"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Lod" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Texture.Resource" = "*"

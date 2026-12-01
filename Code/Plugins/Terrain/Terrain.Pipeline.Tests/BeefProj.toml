@@ -1,0 +1,23 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Pipeline.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Heightfield.Resource" = "*"
+"Sedulous.Image" = "*"
+"Sedulous.Image.IO" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Resource" = "*"
+"Terrain.Pipeline" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Texture.Pipeline" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Terrain.Engine" = "*"
+"Sedulous.Runtime" = "*"

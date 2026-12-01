@@ -12,8 +12,6 @@ using Sedulous.Engine.Render;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Sequence;
 using Sedulous.Engine.Spline;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Resource;
 using Sedulous.Scene.Resource;
 
@@ -64,8 +62,6 @@ static class EngineComposition
 						RenderDomain.Module,
 						AnimationDomain.Module,
 						PhysicsDomain.Module,
-						TerrainDomain.Module,
-						VegetationDomain.Module,
 						NavigationDomain.Module,
 						AudioDomain.Module,
 						NetDomain.Module,

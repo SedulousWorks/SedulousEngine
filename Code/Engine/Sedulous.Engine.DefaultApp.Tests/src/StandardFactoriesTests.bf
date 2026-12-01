@@ -4,7 +4,6 @@ using Sedulous.Engine.Composition;
 using Sedulous.Fonts.Resource;
 using Sedulous.Heightfield;
 using Sedulous.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.Texture.Resource;
 
 namespace Sedulous.Engine.DefaultApp.Tests;
@@ -47,11 +46,9 @@ class StandardFactoriesTests
 		// runtime host, a shipped player having no development tree to fall back on.
 		Test.Assert(resources.HasFactory(ResourceManager.ProductTypeIdOf<Font>()));
 
-		// The terrain pins: a cooked terrain binds its whole CPU reference chain, being the
-		// bundle, the grid and the splat raster.
-		Test.Assert(resources.HasFactory(ResourceManager.ProductTypeIdOf<TerrainResource>()));
+		// The heightfield a collider or a terrain names is the engine's (physics registers it); the
+		// terrain's own resources come with the terrain plugin.
 		Test.Assert(resources.HasFactory(ResourceManager.ProductTypeIdOf<Heightfield>()));
-		Test.Assert(resources.HasFactory(ResourceManager.ProductTypeIdOf<SplatWeights>()));
 
 		// And the device gating, documented: no graphics device on the host means no texture
 		// factory.

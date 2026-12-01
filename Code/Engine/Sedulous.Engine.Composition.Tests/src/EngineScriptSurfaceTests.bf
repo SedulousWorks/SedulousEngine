@@ -54,8 +54,9 @@ static class EngineScriptSurfaceTests
 		// entity. 170 = + the stores a script holds: `Save` becomes `Saves` (SavesFacade), with the
 		// SaveStore it hands out and the SlotWrites a slot opens with. 171 = + `Display`
 		// (DisplayFacade), the present modes a run offers. 169 = less `Particles` (ParticlesFacade)
-		// and ParticleEffectComponent, which the particles plugin adds while it is enabled.
-		Test.Assert(EngineScriptSurface.TypeCount == 169, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// and ParticleEffectComponent, which the particles plugin adds while it is enabled. 168 =
+		// less TerrainComponent, the terrain plugin's.
+		Test.Assert(EngineScriptSurface.TypeCount == 168, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]

@@ -1,0 +1,18 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Pipeline"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Image" = "*"
+"Sedulous.Image.IO" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Texture.Pipeline" = "*"
+"Sedulous.VFS" = "*"

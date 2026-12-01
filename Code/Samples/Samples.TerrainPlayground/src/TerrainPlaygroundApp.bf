@@ -81,12 +81,13 @@ class TerrainPlaygroundApp : DefaultApplication
 	{
 		base.Configure(host);
 
-		// Dear ImGui is a plugin: this process's host enables it, and it adds its own subsystem
-		// from what the app offers (its graphics device and data mount).
+		// Dear ImGui and terrain are plugins: this process's host enables them. Dear ImGui adds
+		// its own subsystem from what the app offers (its graphics device and data mount); terrain
+		// adds the terrain and vegetation managers to scenes and their renderers.
 		if (let plugins = CreatePluginHost(.Player))
 		{
 			plugins.AddRegistered().IgnoreError();
-			plugins.Load(scope StringView[]("imgui"), scope .());
+			plugins.Load(scope StringView[]("imgui", "terrain"), scope .());
 		}
 		mOverlay = host.Subsystems.GetSubsystem<ImguiSubsystem>();
 	}

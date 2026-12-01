@@ -1,0 +1,33 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Editor.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Image" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Heightfield.Resource" = "*"
+"Sedulous.Heightfield.Pipeline" = "*"
+"Terrain.Foundation" = "*"
+"Terrain.Pipeline" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Terrain.Engine" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Editor.Core" = "*"
+"Sedulous.Editor.ViewportTools" = "*"
+"Sedulous.Editor.App" = "*"
+"Terrain.Editor" = "*"
+"Sedulous.Shell" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Image.IO" = "*"

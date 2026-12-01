@@ -22,7 +22,6 @@ using Sedulous.Sequence.Resource;
 using Sedulous.Scene.Resource;
 using Sedulous.Script.Resource;
 using Sedulous.Shaders.Resource;
-using Sedulous.Terrain.Resource;
 using Sedulous.Texture.Resource;
 using Sedulous.GUI.Resources;
 using Sedulous.VG.Resource;
@@ -47,9 +46,6 @@ using Sedulous.Script.AngelScript.Pipeline;
 using Sedulous.Script.Pipeline;
 using Sedulous.Scene.Pipeline;
 using Sedulous.Shaders.Pipeline;
-using Sedulous.Terrain.Pipeline;
-using Sedulous.Vegetation.Pipeline;
-using Sedulous.Vegetation.Resource;
 using Sedulous.Texture.Pipeline;
 using Sedulous.GUI.Pipeline;
 using Sedulous.VG.Pipeline;
@@ -115,8 +111,6 @@ static class PipelineRegistration
 		SceneResources.RegisterAll();
 		ScriptResources.RegisterAll();
 		ShaderResources.RegisterAll();
-		TerrainResources.RegisterAll();
-		VegetationResources.RegisterAll();
 		TextureResources.RegisterAll();
 		VGResources.RegisterAll();
 		GuiResources.RegisterAll();
@@ -138,9 +132,7 @@ static class PipelineRegistration
 		RenderPipeline.RegisterAll();
 		ScriptPipeline.RegisterAll();
 		ShadersPipeline.RegisterAll();
-		TerrainPipeline.RegisterAll();
 		TexturePipeline.RegisterAll();
-		VegetationPipeline.RegisterAll();
 		VGPipeline.RegisterAll();
 		GuiPipeline.RegisterAll();
 
@@ -176,9 +168,6 @@ static class PipelineRegistration
 		registry.Register(new FontAssetBuilder());
 		registry.Register(new ImageAssetBuilder());
 		registry.Register(new HeightfieldAssetBuilder());
-		registry.Register(new TerrainAssetBuilder());
-		registry.Register(new SplatmapAssetBuilder());
-		registry.Register(new VegetationMaskAssetBuilder());
 		registry.Register(new StaticMeshAssetBuilder());
 		registry.Register(new SkinnedMeshAssetBuilder());
 		registry.Register(new SkeletonAssetBuilder());
@@ -236,8 +225,6 @@ static class PipelineRegistration
 		GuiCreators.Register(registry);
 		ShaderCreators.Register(registry);
 		HeightfieldCreators.Register(registry);
-		TerrainCreators.Register(registry);
-		VegetationCreators.Register(registry);
 		TextureCreators.Register(registry);
 		ScriptCreators.Register(registry);
 		ScriptCreators.RegisterNative(registry);
@@ -258,7 +245,5 @@ static class PipelineRegistration
 		registry.Register(new FontAssetImporter());
 		registry.Register(new ImageFileImporter());
 		registry.Register(new HeightfieldFileImporter());
-		registry.Register(new SplatmapFileImporter());
-		registry.Register(new VegetationMaskFileImporter());
 	}
 }

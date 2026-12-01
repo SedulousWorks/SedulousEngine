@@ -26,8 +26,6 @@ using Sedulous.Editor.Shaders;
 using Sedulous.Editor.GUI;
 using Sedulous.Editor.Spline;
 using Sedulous.Editor.Animation;
-using Sedulous.Editor.Terrain;
-using Sedulous.Editor.Vegetation;
 
 namespace Sedulous.Editor.Main;
 
@@ -65,17 +63,12 @@ static class EditorRegistration
 		// PIE tools.
 		PlayInEditor.Register(context, host, app);
 		// The scene view's tools by domain; the bar shows them in this order.
-		TerrainEditor.RegisterSceneTools(context); // sculpt, paint layers, cut holes; their panels; splatmap thumbnails
-		VegetationEditor.RegisterViewportTools(); // paint vegetation, paint props
-		VegetationEditor.RegisterToolPanels();
 		SplineEditor.RegisterViewportTools(); // the spline control-point editor
 		// The asset pages, each asking the application's one source for its services when it is
 		// made; the fallback catches an asset with no page of its own, the bespoke ones win by type.
 		let pageServices = app.PageServicesSource;
 		ImageEditor.Register(context, pageServices);
 		HeightfieldEditor.Register(context, pageServices); // and its thumbnails
-		TerrainEditor.Register(context, pageServices);
-		VegetationEditor.Register(context, pageServices); // the vegetation mask
 		TextureEditor.Register(context, pageServices); // and its thumbnails
 		FontEditor.Register(context, pageServices); // and its thumbnails
 		MeshEditor.Register(context, pageServices); // static and skinned

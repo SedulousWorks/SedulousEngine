@@ -22,8 +22,6 @@ using Sedulous.Engine.Script.Facades;
 using Sedulous.Script;
 using Sedulous.Script.AngelScript;
 using Sedulous.Script.Resource;
-using Sedulous.Engine.Terrain;
-using Sedulous.Engine.Vegetation;
 using Sedulous.Graphics;
 using Sedulous.Image;
 using Sedulous.Net.Manager;
@@ -399,12 +397,6 @@ class DefaultApplication : IApplication, ISceneObserver
 
 			// Drives skeletal animation off the scene tick, and needs the render managers.
 			mAnimation = host.Subsystems.AddSubsystem<AnimationSubsystem>();
-			// The terrain renderer registers itself on the opaque category and wires the
-			// manager scene composition already injected.
-			host.Subsystems.AddSubsystem<TerrainSubsystem>();
-			// Vegetation scatters onto that terrain and emits instanced sets through the mesh
-			// renderer, so it follows terrain.
-			host.Subsystems.AddSubsystem<VegetationSubsystem>();
 		}
 
 		mPhysics = host.Subsystems.AddSubsystem<PhysicsSubsystem>();

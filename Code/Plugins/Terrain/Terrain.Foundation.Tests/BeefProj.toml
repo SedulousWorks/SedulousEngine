@@ -1,0 +1,16 @@
+FileVersion = 1
+
+[Project]
+Name = "Terrain.Foundation.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Lod" = "*"
+"Terrain.Foundation" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Heightfield.Resource" = "*"
