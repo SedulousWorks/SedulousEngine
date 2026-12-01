@@ -223,9 +223,10 @@ class MeshRenderer : Renderer
 	/// system.
 	private const int32 cParallelRefreshItems = 4096;
 	/// This frame's items whose records the table already held, refreshed across the job system,
-	/// and which of them it wrote. Kept between frames for their capacity.
+	/// and the slot each wrote (InstanceTable.cNoSlot for none). Kept between frames for their
+	/// capacity.
 	private List<MeshRenderData> mRefreshItems = new .() ~ delete _;
-	private List<bool> mRefreshed = new .() ~ delete _;
+	private List<uint32> mRefreshed = new .() ~ delete _;
 	/// A run whose item has no slot (resolved outside a frame's upload) cannot draw; said once.
 	private bool mNoSlotLogged = false;
 
@@ -760,21 +761,24 @@ class MeshRenderer : Renderer
 		using (ProfileScope("mesh.instances"))
 		{
 			mInstanceTable.BeginFrame(mFrameIndex);
-			for (let scene in scenes)
+			using (ProfileScope("mesh.instances.claim"))
 			{
-				if (scene == null)
-					continue;
-				for (let data in scene.Items)
+				for (let scene in scenes)
 				{
-					if ((data == null) || (data.RendererId != RendererId))
+					if (scene == null)
 						continue;
-					let md = (MeshRenderData)data;
-					if (md.MultiMesh)
-						continue; // a set keeps its own instances
-					let claimed = mInstanceTable.Claim(md.Scene, md.EntityId, md.World, md.Color);
-					md.InstanceSlot = claimed.Slot;
-					if (claimed.Refresh)
-						mRefreshItems.Add(md);
+					for (let data in scene.Items)
+					{
+						if ((data == null) || (data.RendererId != RendererId))
+							continue;
+						let md = (MeshRenderData)data;
+						if (md.MultiMesh)
+							continue; // a set keeps its own instances
+						let claimed = mInstanceTable.Claim(md.Scene, md.EntityId, md.World, md.Color);
+						md.InstanceSlot = claimed.Slot;
+						if (claimed.Refresh)
+							mRefreshItems.Add(md);
+					}
 				}
 			}
 			// The records of the meshes the table already held, compared and written across the
@@ -782,22 +786,30 @@ class MeshRenderer : Renderer
 			// runs.
 			let count = (int32)mRefreshItems.Count;
 			mRefreshed.Count = count;
-			if ((count >= cParallelRefreshItems) && HasGlobalJobSystem())
+			using (ProfileScope("mesh.instances.refresh"))
 			{
-				GlobalJobs().ParallelFor(count, scope [&] (i) => RefreshItem(i), cParallelRefreshItems / 4);
+				if ((count >= cParallelRefreshItems) && HasGlobalJobSystem())
+				{
+					GlobalJobs().ParallelFor(count, scope [&] (i) => RefreshItem(i), cParallelRefreshItems / 4);
+				}
+				else
+				{
+					for (int32 i < count)
+						RefreshItem(i);
+				}
 			}
-			else
+			using (ProfileScope("mesh.instances.mark"))
 			{
-				for (int32 i < count)
-					RefreshItem(i);
-			}
-			for (int32 i < count)
-			{
-				if (mRefreshed[i])
-					mInstanceTable.MarkChanged(mRefreshItems[i].InstanceSlot);
+				// The written slots from a flat array: through the items it was a cache miss each.
+				for (let slot in mRefreshed)
+				{
+					if (slot != InstanceTable.cNoSlot)
+						mInstanceTable.MarkChanged(slot);
+				}
 			}
 			mRefreshItems.Clear();
-			mInstanceTable.EndScenes();
+			using (ProfileScope("mesh.instances.end"))
+				mInstanceTable.EndScenes();
 			using (ProfileScope("mesh.instances.upload"))
 				mInstanceTable.Upload(encoder);
 			EnsureInstanceBindGroup();
@@ -807,7 +819,7 @@ class MeshRenderer : Renderer
 	private void RefreshItem(int32 i)
 	{
 		let md = mRefreshItems[i];
-		mRefreshed[i] = mInstanceTable.Refresh(md.InstanceSlot, md.World, md.Color);
+		mRefreshed[i] = mInstanceTable.Refresh(md.InstanceSlot, md.World, md.Color) ? md.InstanceSlot : InstanceTable.cNoSlot;
 	}
 
 	/// Set one of the instanced draws over the instance table, made again when the table is.

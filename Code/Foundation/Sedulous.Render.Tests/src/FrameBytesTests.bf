@@ -71,7 +71,8 @@ class FrameBytesTests
 		Test.Assert(Counter("mesh.bones bytes") == 0.0);
 		Test.Assert(Counter("mesh.views bytes") > 0.0, "the view's block");
 
-		// The instance upload is named, its copy inside it, so a measurement can weigh it.
+		// The instance upload is named, each of its parts inside it, so a measurement can weigh
+		// them.
 		int32 Depth(StringView name)
 		{
 			for (let thread in frame.Threads)
@@ -86,6 +87,10 @@ class FrameBytesTests
 		}
 		let outer = Depth("mesh.instances");
 		Test.Assert(outer >= 0);
+		Test.Assert(Depth("mesh.instances.claim") == outer + 1);
+		Test.Assert(Depth("mesh.instances.refresh") == outer + 1);
+		Test.Assert(Depth("mesh.instances.mark") == outer + 1);
+		Test.Assert(Depth("mesh.instances.end") == outer + 1);
 		Test.Assert(Depth("mesh.instances.upload") == outer + 1);
 	}
 }
