@@ -14,6 +14,13 @@ using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Project;
 
+/// A script language New Project offers: its plugin id and the name its manifest gives it.
+class ScriptLanguageChoice
+{
+	public String Id = new .() ~ delete _;
+	public String Name = new .() ~ delete _;
+}
+
 /// One of the project's quality levels as the editor offers it: its id and its asset's path.
 class ProjectQualityLevel
 {
@@ -61,6 +68,31 @@ class EditorProject
 	/// The script languages a new project enables unless it is given others: AngelScript, the
 	/// language a script with none recorded is written in.
 	public static StringView[1] NewProjectLanguages = .("angelscript");
+
+	/// The script languages among the `linked` plugin parts (the official language plugins, by the
+	/// ids their manifests give), one each, ordered by name and appended to `outLanguages`, which
+	/// owns them: what New Project offers. None in a build with no language.
+	public static void LinkedScriptLanguages(Span<PluginPart> linked, List<ScriptLanguageChoice> outLanguages)
+	{
+		for (let part in linked)
+		{
+			let manifest = scope PluginManifest();
+			if (PluginManifest.Read(part.ManifestXml, manifest) case .Err)
+				continue;
+			bool language = false;
+			for (let former in ProjectSettings.LanguagesBecamePlugins)
+				language = language || (former.Id == manifest.Id);
+			for (let known in outLanguages)
+				language = language && (known.Id != manifest.Id); // a plugin's other parts
+			if (!language)
+				continue;
+			let choice = new ScriptLanguageChoice();
+			choice.Id.Set(manifest.Id);
+			choice.Name.Set(manifest.Name.IsEmpty ? manifest.Id : manifest.Name);
+			outLanguages.Add(choice);
+		}
+		outLanguages.Sort(scope (a, b) => a.Name <=> b.Name);
+	}
 
 	/// Scaffolds a new project at `directory`, created when absent, its PARENT existing:
 	/// the manifest, enabling the script `languages` (their plugin ids; default

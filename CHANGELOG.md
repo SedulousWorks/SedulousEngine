@@ -219,8 +219,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   in it (`Sedulous.Navigation.Pipeline.NavigationZoneAsset`) is changed to the new one and its
   asset type number is rewritten; the sample projects' are updated. Scenes are unaffected. The
   editor's Parallel navmesh bake preference starts again at its default.
-- AngelScript is an official plugin, `angelscript`. A new project enables it, unless
-  `project_create`'s new `languages` names others (`[]` for none). A project written before
+- AngelScript is an official plugin, `angelscript`. A new project enables it, unless New
+  Project's Languages check boxes or `project_create`'s new `languages` name others (none is a
+  choice too). A project written before
   (project data version 15 or older) whose scripts use AngelScript enables it as the editor opens
   it; one with no AngelScript scripts starts without it and carries no AngelScript runtime. The
   samples that use it enable it.

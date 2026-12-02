@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Shell;
@@ -6,6 +7,7 @@ using Sedulous.GUI;
 using Sedulous.Http.Client;
 using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
+using Sedulous.Runtime;
 
 namespace Sedulous.Editor.App;
 
@@ -91,12 +93,22 @@ class ProjectManagerMode
 					let path = new String(directory);
 					Later(new [=this, =path] () => { OpenFrom(path); } ~ delete path);
 				};
-			services.Create = new (directory, name) =>
+			services.Create = new (directory, name, languages) =>
 				{
 					let path = new String(directory);
 					let projectName = new String(name);
-					Later(new [=this, =path, =projectName] () => { CreateFrom(path, projectName); } ~ { delete path; delete projectName; });
+					let chosen = new List<String>();
+					for (let language in languages)
+						chosen.Add(new String(language));
+					Later(new [=this, =path, =projectName, =chosen] () =>
+						{
+							let ids = scope List<StringView>();
+							for (let language in chosen)
+								ids.Add(language);
+							CreateFrom(path, projectName, ids);
+						} ~ { delete path; delete projectName; DeleteContainerAndItems!(chosen); });
 				};
+			EditorProject.LinkedScriptLanguages(PluginRegistry.Parts, services.Languages);
 			services.StoreChanged = new () =>
 				{
 					if (mServices.StoreChanged != null)
@@ -169,8 +181,8 @@ class ProjectManagerMode
 
 	/// New Project from the manager: a folder that holds a project already is refused; else the
 	/// project is made there (its location too, when that is new) with the starter content and
-	/// opened.
-	public void CreateFrom(StringView directory, StringView name)
+	/// opened, enabling the script `languages` (their plugin ids).
+	public void CreateFrom(StringView directory, StringView name, Span<StringView> languages)
 	{
 		let probed = scope ProjectSettings();
 		if (ProjectRegistry.ProbeProject(directory, probed) case .Ok)
@@ -184,6 +196,7 @@ class ProjectManagerMode
 		var options = EditorSessionOpenOptions();
 		options.Scaffold = true;
 		options.ScaffoldName = name;
+		options.ScaffoldLanguages = languages;
 		options.Seed = true;
 		ShowScreen(null);
 		if (!mServices.Session.Open(directory, options))

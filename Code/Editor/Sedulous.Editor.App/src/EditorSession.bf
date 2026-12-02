@@ -72,6 +72,9 @@ struct EditorSessionOpenOptions
 	/// only through its New Project flow).
 	public bool Scaffold = false;
 	public StringView ScaffoldName = "Untitled";
+	/// The script languages a project this open makes enables (their plugin ids; null:
+	/// EditorProject.NewProjectLanguages); they must outlive the open.
+	public Span<StringView>? ScaffoldLanguages = null;
 	/// Seed the starter content into a project this open created.
 	public bool Seed = false;
 
@@ -173,7 +176,12 @@ class EditorSession
 			context.Notify(.Warning, scope $"Plugins not loaded: {names} (the Console says why; their settings are kept).");
 	}
 
-	public bool Open(StringView directory, EditorSessionOpenOptions options = .())
+	public bool Open(StringView directory)
+	{
+		return Open(directory, EditorSessionOpenOptions());
+	}
+
+	public bool Open(StringView directory, EditorSessionOpenOptions options)
 	{
 		let context = mServices.Context;
 		if (directory.IsEmpty)
@@ -186,7 +194,7 @@ class EditorSession
 		mProject = EditorProject.Open(directory);
 		if ((mProject == null) && options.Scaffold)
 		{
-			if (EditorProject.Create(directory, options.ScaffoldName) case .Ok)
+			if (EditorProject.Create(directory, options.ScaffoldName, options.ScaffoldLanguages ?? EditorProject.NewProjectLanguages) case .Ok)
 			{
 				mProject = EditorProject.Open(directory);
 				seed = (mProject != null) && options.Seed;

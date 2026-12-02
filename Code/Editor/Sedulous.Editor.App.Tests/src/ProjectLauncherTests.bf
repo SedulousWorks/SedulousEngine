@@ -100,6 +100,8 @@ class ProjectLauncherTests
 		public int Saves = 0;
 		public List<String> Opened = new .() ~ DeleteContainerAndItems!(_);
 		public List<String> Created = new .() ~ DeleteContainerAndItems!(_);
+		/// Each create's languages, joined by commas.
+		public List<String> CreatedLanguages = new .() ~ DeleteContainerAndItems!(_);
 		/// The editor's sheet, once StyleAsTheEditor has styled the tree.
 		public EditorSheet Sheet;
 
@@ -139,7 +141,25 @@ class ProjectLauncherTests
 			services.Dialogs = Dialogs;
 			let launcher = this;
 			services.Open = new [=launcher] (path) => { launcher.Opened.Add(new String(path)); };
-			services.Create = new [=launcher] (directory, name) => { launcher.Created.Add(new String(directory)); };
+			services.Create = new [=launcher] (directory, name, languages) =>
+				{
+					launcher.Created.Add(new String(directory));
+					let joined = new String();
+					for (let language in languages)
+					{
+						if (!joined.IsEmpty)
+							joined.Append(',');
+						joined.Append(language);
+					}
+					launcher.CreatedLanguages.Add(joined);
+				};
+			for (int i < 2)
+			{
+				let choice = new ScriptLanguageChoice();
+				choice.Id.Set((i == 0) ? "angelscript" : "wren");
+				choice.Name.Set((i == 0) ? "AngelScript" : "Wren");
+				services.Languages.Add(choice);
+			}
 			services.StoreChanged = new [=launcher] () => { launcher.Saves++; };
 			services.LoadMarkup = new (path) => PagesBed.LoadMarkup(path);
 			if (configure != null)
@@ -442,6 +462,13 @@ class ProjectLauncherTests
 		Test.Assert((name != null) && (parent != null) && (ownFolder != null) && (line != null) && (target != null) && (create != null));
 		Test.Assert(parent.Text == l.Root, "the last location");
 		Test.Assert(ownFolder.Checked, "a folder of its name, unless turned off");
+		// A check box per language the editor has: AngelScript checked, the other not.
+		let angelscript = dialog.FindElement("new-project-language-angelscript") as Sedulous.GUI.CheckBox;
+		let wren = dialog.FindElement("new-project-language-wren") as Sedulous.GUI.CheckBox;
+		Test.Assert((angelscript != null) && (wren != null));
+		Test.Assert(angelscript.Text == "AngelScript");
+		Test.Assert(angelscript.Checked);
+		Test.Assert(!wren.Checked);
 		Test.Assert(!create.Enabled);
 		Test.Assert(line.HasClass("error"));
 		Test.Assert(target.Text == "Give the project a name.");
@@ -459,12 +486,14 @@ class ProjectLauncherTests
 		Test.Assert(line.HasClass("error"));
 		Test.Assert(ownFolder.HandleActivate());
 		Test.Assert(create.Enabled);
+		Test.Assert(wren.HandleActivate()); // the other as well
 
 		let before = l.Saves;
 		let expected = PathJoin(l.Root, "Harbour", .. scope .());
 		Test.Assert(create.HandleActivate());
 		Test.Assert(l.View.CreateDialog == null);
 		Test.Assert((l.Created.Count == 1) && (l.Created[0] == expected));
+		Test.Assert(l.CreatedLanguages[0] == "angelscript,wren");
 		Test.Assert(l.Controller.LastLocation == l.Root, "remembered for the next one");
 		Test.Assert(l.Saves == before + 1);
 
@@ -517,6 +546,38 @@ class ProjectLauncherTests
 		}
 	}
 
+
+	[Test]
+	public static void NewProjectWithEveryLanguageUncheckedMakesAProjectWithNoneAndAnEditorWithNoneHidesTheRow()
+	{
+		{
+			let l = scope Launcher();
+			l.Controller.SetLastLocation(l.Root);
+			l.View.ShowCreateDialog();
+			l.Scene.UpdateLayout();
+			let dialog = l.View.CreateDialog;
+			Test.Assert(dialog != null);
+			let angelscript = dialog.FindElement("new-project-language-angelscript") as Sedulous.GUI.CheckBox;
+			Test.Assert(angelscript != null);
+			Test.Assert(angelscript.HandleActivate()); // unchecked: native behaviors only
+			Test.Assert(!angelscript.Checked);
+			let name = dialog.FindElement("new-project-name") as Sedulous.GUI.TextField;
+			name.RequestFocus();
+			l.Scene.EventDispatcher.InjectText("Quiet");
+			Test.Assert((dialog.FindElement("new-project-create") as Sedulous.GUI.Button).HandleActivate());
+			Test.Assert(l.CreatedLanguages.Count == 1);
+			Test.Assert(l.CreatedLanguages[0].IsEmpty);
+		}
+		let bare = scope Launcher(0, false, scope (services) => { ClearAndDeleteItems!(services.Languages); });
+		bare.View.ShowCreateDialog();
+		bare.Scene.UpdateLayout();
+		let dialog = bare.View.CreateDialog;
+		Test.Assert(dialog != null);
+		let row = dialog.FindElement("new-project-languages-field") as UIWidget;
+		let label = dialog.FindElement("new-project-languages-label") as UIWidget;
+		Test.Assert((row != null) && (label != null));
+		Test.Assert(!row.Displayed && !label.Displayed);
+	}
 	[Test]
 	public static void TheWheelOverTheGridsCardsScrollsNotchAfterNotchThePointerHeldStillWithMissingProjectsListed()
 	{

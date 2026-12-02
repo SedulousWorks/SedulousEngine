@@ -38,8 +38,12 @@ class ProjectManagerServices
 	public IDialogService Dialogs = null;
 	/// Opens the project in this folder (the application checks its engine first). Owned.
 	public delegate void(StringView directory) Open ~ delete _;
-	/// Makes a project named `name` in `directory`, then opens it. Owned.
-	public delegate void(StringView directory, StringView name) Create ~ delete _;
+	/// Makes a project named `name` in `directory` with the script `languages` enabled (their
+	/// plugin ids), then opens it. Owned.
+	public delegate void(StringView directory, StringView name, Span<StringView> languages) Create ~ delete _;
+	/// The script languages New Project offers, a check box each (EditorProject.LinkedScriptLanguages);
+	/// those in EditorProject.NewProjectLanguages start checked. Owned.
+	public List<ScriptLanguageChoice> Languages = new .() ~ DeleteContainerAndItems!(_);
 	/// The recent list or its layout changed: the store is saved. Owned.
 	public delegate void() StoreChanged ~ delete _;
 	/// A dialog's markup by its path (New Project's): a node with one reference, the caller's.
@@ -66,6 +70,8 @@ class ProjectManagerView
 	/// The buttons that make a project and open a folder: the toolbar's and the welcome's.
 	private static StringView[2] cNewButtons = .("manager-new", "manager-welcome-new");
 	private static StringView[2] cOpenButtons = .("manager-open", "manager-welcome-open");
+	/// New Project's Languages row, hidden in an editor with no language.
+	private static StringView[2] cLanguageRow = .("new-project-languages-label", "new-project-languages-field");
 
 	/// A listed project as the last probe found it.
 	private class Probe
@@ -772,9 +778,9 @@ class ProjectManagerView
 		return true;
 	}
 
-	/// New Project: a name, the folder it is made in (starting where the last project went), and
-	/// whether it gets a folder of its name there. The check line under them says what Create would
-	/// do, and Create waits while it is red. Nothing with no GUI, no markup, or with it open already.
+	/// New Project: a name, the folder it is made in (starting where the last project went),
+	/// whether it gets a folder of its name there, and the script languages it enables. The check
+	/// line under them says what Create would do, and Create waits while it is red. Nothing with no GUI, no markup, or with it open already.
 	public void ShowCreateDialog()
 	{
 		let root = (mContent != null) ? (mContent.RootNode as SceneRoot) : null;
@@ -806,6 +812,25 @@ class ProjectManagerView
 		dialog.Content.AddChild(body);
 		if (ownFolder != null)
 			ownFolder.Checked = true;
+		// A check box per language this editor has, its id the language's; the row hides with none.
+		if (let languages = body.FindElement("new-project-languages") as UIWidget)
+		{
+			for (let language in mServices.Languages)
+			{
+				let check = new Sedulous.GUI.CheckBox();
+				check.Id = scope $"new-project-language-{language.Id}";
+				check.Text = language.Name;
+				for (let id in EditorProject.NewProjectLanguages)
+					check.Checked = check.Checked || (id == language.Id);
+				languages.AddChild(check);
+				check.ReleaseRef();
+			}
+		}
+		for (let id in cLanguageRow)
+		{
+			if (let row = body.FindElement(id) as UIWidget)
+				row.Displayed = !mServices.Languages.IsEmpty;
+		}
 		StringView last = (mServices.Controller != null) ? mServices.Controller.LastLocation : default;
 		parent.Text = last.IsEmpty ? StringView(mHome) : last;
 		// The check line, kept current: what Create would make, coloured by what it says.
@@ -824,7 +849,7 @@ class ProjectManagerView
 					RefreshCreate(name, parent, ownFolder, line, icon, target, create);
 				});
 		}
-		create.SetOnClick(new [=this, =dialog, =name, =parent, =ownFolder] () =>
+		create.SetOnClick(new [=this, =dialog, =body, =name, =parent, =ownFolder] () =>
 			{
 				let result = scope NewProjectCheck();
 				CheckCreate(name, parent, ownFolder, result);
@@ -836,9 +861,16 @@ class ProjectManagerView
 					if (mServices.StoreChanged != null)
 						mServices.StoreChanged();
 				}
+				let languages = scope List<StringView>();
+				for (let language in mServices.Languages)
+				{
+					let check = body.FindElement(scope $"new-project-language-{language.Id}") as Sedulous.GUI.CheckBox;
+					if ((check != null) && check.Checked)
+						languages.Add(language.Id);
+				}
 				dialog.Close();
 				if (mServices.Create != null)
-					mServices.Create(result.Target, result.Name);
+					mServices.Create(result.Target, result.Name, languages);
 			});
 		if (browse != null)
 		{

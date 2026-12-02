@@ -245,6 +245,10 @@ class ProjectManagerModeTests
 		let d = bed.Pages.Root.EventDispatcher;
 		(dialog.FindElement("new-project-name") as Sedulous.GUI.TextField).RequestFocus();
 		d.InjectText("Harbour");
+		// The languages this editor links, AngelScript checked: unchecked, the project has none.
+		let angelscript = dialog.FindElement("new-project-language-angelscript") as Sedulous.GUI.CheckBox;
+		Test.Assert((angelscript != null) && angelscript.Checked);
+		Test.Assert(angelscript.HandleActivate());
 		Test.Assert((dialog.FindElement("new-project-create") as Sedulous.GUI.Button).HandleActivate());
 		Test.Assert(bed.Session.Project == null, "not inside the click");
 		bed.Drain();
@@ -252,13 +256,14 @@ class ProjectManagerModeTests
 		Test.Assert(bed.Session.Project != null);
 		Test.Assert(bed.Session.Project.Directory == made);
 		Test.Assert(bed.Session.Project.Name == "Harbour");
+		Test.Assert(bed.Session.Project.Settings.FindPlugin("angelscript") == null, "made with the languages chosen");
 		Test.Assert(bed.Seeds == 1, "the starter content, once");
 		Test.Assert(bed.Shown == null, "the frame back");
 
 		// Its folder is a project now: refused, nothing opened or seeded.
 		bed.Session.Close();
 		bed.Mode.Enter();
-		bed.Mode.CreateFrom(made, "Again");
+		bed.Mode.CreateFrom(made, "Again", EditorProject.NewProjectLanguages);
 		Test.Assert(view.Status == "That folder is a project already: Open Folder opens it.");
 		Test.Assert(bed.Session.Project == null);
 		Test.Assert(bed.Seeds == 1);

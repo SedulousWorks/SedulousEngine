@@ -5,9 +5,35 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
+using Sedulous.Runtime;
 using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Core.Tests;
+
+/// A linked part of a plugin whose manifest names it `id` and `name`.
+class NamedLinkedPart : PluginPart
+{
+	private String mId = new .() ~ delete _;
+	private String mManifest = new .() ~ delete _;
+	private PluginPartKind mKind;
+
+	public this(StringView id, StringView name, PluginPartKind kind)
+	{
+		mId.Set(id);
+		mKind = kind;
+		let manifest = scope PluginManifest();
+		manifest.Id.Set(id);
+		manifest.Name.Set(name);
+		manifest.Version.Set("1.0.0");
+		manifest.EngineVersion.Set(EngineVersion.String);
+		Test.Assert(manifest.Write(mManifest) case .Ok);
+	}
+
+	public override StringView PluginId => mId;
+	public override PluginPartKind Kind => mKind;
+	public override StringView ManifestXml => mManifest;
+	public override void Load(PluginContext context) {}
+}
 
 /// The script languages a project enables: a new one AngelScript unless it is given others, and one
 /// written before AngelScript became a plugin the languages its scripts use, as the editor opens it.
@@ -123,5 +149,27 @@ static class EditorProjectLanguageTests
 		Test.Assert(project != null);
 		defer delete project;
 		Test.Assert(Count(project.Settings, "angelscript") == 0);
+	}
+
+	/// New Project offers the script languages among the plugins the editor links, once each by the
+	/// name its manifest gives, and nothing else they link.
+	[Test]
+	public static void LinkedScriptLanguagesAreTheLanguagePluginsLinkedOnceEach()
+	{
+		let linked = scope List<PluginPart>();
+		defer { ClearAndDeleteItems!(linked); }
+		linked.Add(new NamedLinkedPart("meter", "Meter", .Engine)); // a plugin, not a language
+		linked.Add(new NamedLinkedPart("angelscript", "AngelScript", .Engine));
+		linked.Add(new NamedLinkedPart("angelscript", "AngelScript", .Pipeline));
+		let languages = scope List<ScriptLanguageChoice>();
+		defer { ClearAndDeleteItems!(languages); }
+		EditorProject.LinkedScriptLanguages(linked, languages);
+		Test.Assert(languages.Count == 1);
+		Test.Assert(languages[0].Id == "angelscript");
+		Test.Assert(languages[0].Name == "AngelScript");
+
+		let none = scope List<ScriptLanguageChoice>();
+		EditorProject.LinkedScriptLanguages(Span<PluginPart>(), none); // a build with no language
+		Test.Assert(none.IsEmpty);
 	}
 }
