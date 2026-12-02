@@ -23,7 +23,7 @@ class ResourceBindingComponentManager<T> : SerializableComponentManager<T>
 	public override void ResolveResources(ResourceManager manager)
 	{
 		mResources = manager;
-		ForEach(scope (component, owner) =>
+		ForEachEdit(scope (component, owner) =>
 		{
 			component.ResolveResources(manager);
 		});
@@ -32,7 +32,7 @@ class ResourceBindingComponentManager<T> : SerializableComponentManager<T>
 	public override void ResolveEntityResources(EntityHandle entity, ResourceManager manager)
 	{
 		mResources = manager;
-		var component = Get(entity);
+		var component = Edit(entity);
 		if (component != null)
 			component.ResolveResources(manager);
 	}

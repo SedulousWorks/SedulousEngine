@@ -62,7 +62,7 @@ class PropertyAnimatorComponentManager : ResourceBindingComponentManager<Propert
 
 		using (ProfileScope("PropertyAnimation.Update"))
 		{
-			ForEach(scope (component, owner) =>
+			ForEachEdit(scope (component, owner) =>
 				{
 					Tick(component, owner, deltaTime);
 				});

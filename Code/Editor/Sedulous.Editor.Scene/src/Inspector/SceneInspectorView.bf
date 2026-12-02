@@ -1060,7 +1060,7 @@ class SceneInspectorView
 			return null;
 		let manager = mEdit.FindManager(type);
 		let e = mEdit.Resolve(mEntities[object]);
-		return ((manager != null) && e.IsAssigned) ? manager.GetComponentAddress(e) : null;
+		return ((manager != null) && e.IsAssigned) ? manager.EditComponentAddress(e) : null;
 	}
 
 	// A component edit, one undo step: each entity's component changed by `apply`, kept as its

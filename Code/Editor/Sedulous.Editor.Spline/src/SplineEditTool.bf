@@ -321,7 +321,7 @@ class SplineEditTool : IViewportTool
 			return null;
 		for (let id in mSelection.Items)
 		{
-			if (let component = manager.Get(mScene.FindEntity(id)))
+			if (let component = manager.Edit(mScene.FindEntity(id)))
 			{
 				outEntity = id;
 				return component;

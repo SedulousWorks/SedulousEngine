@@ -659,7 +659,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 		{
 			for (let kept in mKeptMaterials)
 			{
-				let component = meshes.Get(kept.Entity);
+				let component = meshes.Edit(kept.Entity);
 				if (component != null)
 				{
 					component.Materials.Clear();
@@ -716,7 +716,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 		}
 		if (mFallbackMaterial == null)
 			mFallbackMaterial = Sedulous.Materials.MaterialPresets.CreatePbr("preview.default"); // as the renderer draws a mesh with none
-		meshes.ForEach(scope [&] (component, entity) =>
+		meshes.ForEachEdit(scope [&] (component, entity) =>
 			{
 				if (!Under(level, entity, mInstance.Root))
 					return;
@@ -886,7 +886,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 			{
 				if (level.IsValid(mInstance.Root))
 				{
-					meshes.ForEach(scope [&] (component, entity) =>
+					meshes.ForEachEdit(scope [&] (component, entity) =>
 						{
 							if (Under(level, entity, mInstance.Root))
 								component.Visible = true;
@@ -909,7 +909,7 @@ class ModelFilePreview : IImportPreview, IImportPreviewFrames, IImportPartPrevie
 		let meshes = (level != null) ? level.GetSystem<MeshComponentManager>() : null;
 		if ((meshes == null) || !level.IsValid(mInstance.Root))
 			return;
-		meshes.ForEach(scope [&] (component, entity) =>
+		meshes.ForEachEdit(scope [&] (component, entity) =>
 			{
 				if (Under(level, entity, mInstance.Root))
 					component.Visible = keep(component.Mesh.Get);

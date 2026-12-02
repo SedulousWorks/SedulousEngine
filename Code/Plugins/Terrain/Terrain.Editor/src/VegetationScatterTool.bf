@@ -294,7 +294,10 @@ class VegetationScatterTool : IViewportTool
 
 	private void ApplyStamp(in VegetationPick pick, Float3 localCentre)
 	{
-		let layer = LayerAt(pick, mStrokeLayer);
+		// The pick reads; the stamp writes the component through its manager.
+		var editing = pick;
+		editing.Component = (pick.Manager != null) ? pick.Manager.Edit(pick.Owner) : null;
+		let layer = LayerAt(editing, mStrokeLayer);
 		if (layer == null)
 			return;
 

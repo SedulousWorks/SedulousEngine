@@ -93,7 +93,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 
 		// The world matrices are current before this fires, so a positional voice starts
 		// where it was authored rather than at the origin.
-		sources.ForEach(scope (component, entity) =>
+		sources.ForEachEdit(scope (component, entity) =>
 			{
 				if (!component.AutoPlay)
 					return;
@@ -114,7 +114,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 		{
 			// The scene group's voices stop with it below.
 			sources.SetReleaser(null);
-			sources.ForEach(scope (component, entity) =>
+			sources.ForEachEdit(scope (component, entity) =>
 				{
 					component.Voice = .();
 					component.HasPreviousPosition = false;
@@ -201,7 +201,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 	public void SetClip(EntityHandle entity, Guid id)
 	{
 		let sources = (mScene != null) ? mScene.GetSystem<AudioSourceComponentManager>() : null;
-		let component = (sources != null) ? sources.Get(entity) : null;
+		let component = (sources != null) ? sources.Edit(entity) : null;
 		if (component == null)
 			return;
 
@@ -234,7 +234,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 
 			if (let sources = mScene.GetSystem<AudioSourceComponentManager>())
 			{
-				sources.ForEach(scope (component, entity) =>
+				sources.ForEachEdit(scope (component, entity) =>
 					{
 						SyncSource(component, entity, deltaTime);
 					});
@@ -322,7 +322,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 	private AudioSourceComponent* Component(EntityHandle entity)
 	{
 		let sources = (mScene != null) ? mScene.GetSystem<AudioSourceComponentManager>() : null;
-		return (sources != null) ? sources.Get(entity) : null;
+		return (sources != null) ? sources.Edit(entity) : null;
 	}
 
 	private Float3 EntityPosition(EntityHandle entity)
@@ -466,7 +466,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 		if (listeners == null)
 			return;
 
-		listeners.ForEach(scope [&] (component, entity) =>
+		listeners.ForEachEdit(scope [&] (component, entity) =>
 			{
 				if (!component.IsActive)
 					return;

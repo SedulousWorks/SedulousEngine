@@ -76,7 +76,7 @@ class RemoveComponentCommand : EditorCommand
 		}
 		if (!mgr.AddDefaultComponent(e))
 			return;
-		let component = mgr.GetComponentAddress(e);
+		let component = mgr.EditComponentAddress(e);
 		for (let snap in mProperties)
 		{
 			if (RawFieldAccess.FindField(mType, snap.Name) case .Ok(let field))

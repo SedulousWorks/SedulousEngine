@@ -125,7 +125,7 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 	/// shown now into the new clip over `blendSeconds` (0: at once).
 	public void SetClip(EntityHandle entity, Guid id, float blendSeconds = 0.0f)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component == null)
 			return;
 
@@ -140,7 +140,7 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 	/// playing gives way.
 	public void PlayOneShot(EntityHandle entity, Guid clip, OneShotSettings settings)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component != null)
 			OneShots.Request(ref component.OneShot, Resources, clip, settings);
 	}
@@ -148,7 +148,7 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 	/// Blends the entity's one-shot out over `blendOut` seconds; it then reports its end.
 	public void StopOneShot(EntityHandle entity, float blendOut)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component != null)
 			OneShots.Stop(ref component.OneShot, component.Player?.Overlay, blendOut);
 	}
@@ -194,7 +194,7 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 		{
 			// Recorded again below: an animator gone, or a mesh it stopped naming, drops out.
 			mPosed.Clear();
-			ForEach(scope (component, owner) =>
+			ForEachEdit(scope (component, owner) =>
 				{
 					Tick(meshes, component, owner, deltaTime);
 				});

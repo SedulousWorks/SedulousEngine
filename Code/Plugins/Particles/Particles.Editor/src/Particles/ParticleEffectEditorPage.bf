@@ -848,7 +848,7 @@ class ParticleEffectEditorPage : AssetObjectPage, IPlaybackPage
 		{
 			let scene = PreviewScene;
 			let effects = (scene != null) ? scene.GetSystem<ParticleEffectComponentManager>() : null;
-			return ((effects != null) && mEmitter.IsAssigned) ? effects.Get(mEmitter) : null;
+			return ((effects != null) && mEmitter.IsAssigned) ? effects.Edit(mEmitter) : null;
 		}
 	}
 

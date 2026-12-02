@@ -478,7 +478,7 @@ class SettingsProfilePage : AssetObjectPage
 			return;
 		for (let entity in mPreviewEntities)
 		{
-			if (let mc = meshes.Get(entity))
+			if (let mc = meshes.Edit(entity))
 			{
 				mc.Mesh.SetDirect(null);
 				mc.Materials.Clear();

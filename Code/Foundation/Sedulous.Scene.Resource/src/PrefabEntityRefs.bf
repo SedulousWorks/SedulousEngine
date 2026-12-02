@@ -34,7 +34,7 @@ static class PrefabEntityRefs
 		if (type == null)
 			return;
 
-		let address = manager.GetComponentAddress(owner);
+		let address = manager.EditComponentAddress(owner);
 		if (address == null)
 			return;
 

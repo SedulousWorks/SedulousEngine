@@ -169,7 +169,7 @@ class SequenceComponentManager : ResourceBindingComponentManager<SequenceCompone
 		if ((phase != .Update) || (Scene == null))
 			return;
 		let system = Scene.GetSystem<SequenceSystem>();
-		ForEach(scope (component, owner) =>
+		ForEachEdit(scope (component, owner) =>
 		{
 			if (!Scene.IsEffectivelyActive(owner))
 				return;
@@ -192,7 +192,7 @@ class SequenceComponentManager : ResourceBindingComponentManager<SequenceCompone
 
 	public override void OnEntityDestroyed(EntityHandle entity)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component != null)
 			StopPlay(component);
 		base.OnEntityDestroyed(entity);
@@ -202,7 +202,7 @@ class SequenceComponentManager : ResourceBindingComponentManager<SequenceCompone
 	{
 		if (active)
 			return;
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component != null)
 			StopPlay(component);
 	}
@@ -211,7 +211,7 @@ class SequenceComponentManager : ResourceBindingComponentManager<SequenceCompone
 	{
 		// The system stops every play itself; the components only forget theirs, so the next run
 		// autoplays again.
-		ForEach(scope (component, owner) =>
+		ForEachEdit(scope (component, owner) =>
 		{
 			component.PlayId = 0;
 			component.StartPending = false;

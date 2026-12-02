@@ -15,7 +15,7 @@ class PhysicsFacade : SceneFacade
 	private CharacterComponentManager Characters => Scene.GetSystem<CharacterComponentManager>();
 
 	/// The entity's character controller, or null when it has none.
-	private CharacterComponent* CharacterOf(EntityHandle entity) => Characters?.Get(entity);
+	private CharacterComponent* CharacterOf(EntityHandle entity) => Characters?.Edit(entity);
 
 	[Scriptable]
 	public Float3 Gravity => System?.Gravity ?? .(0, 0, 0);

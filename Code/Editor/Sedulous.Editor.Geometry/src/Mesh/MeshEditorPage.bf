@@ -257,7 +257,7 @@ class MeshEditorPage : AssetObjectPage
 	{
 		let scene = PreviewScene;
 		let meshes = (scene != null) ? scene.GetSystem<MeshComponentManager>() : null;
-		return ((meshes != null) && mEntity.IsAssigned) ? meshes.Get(mEntity) : null;
+		return ((meshes != null) && mEntity.IsAssigned) ? meshes.Edit(mEntity) : null;
 	}
 
 	/// The preview entity's MeshComponent at `mesh` (null: cleared, not cooked yet).

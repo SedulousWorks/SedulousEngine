@@ -661,7 +661,7 @@ class SceneReference
 			return;
 		if (!example.EntityByComponent.TryGetValue(typeof(BehaviorComponent), let entity))
 			return;
-		let component = scripts.Get(entity);
+		let component = scripts.Edit(entity);
 		if ((component == null) || (component.Behaviors == null))
 			return;
 		let childId = world.GetEntityId(example.Child);

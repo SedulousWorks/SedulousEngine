@@ -292,13 +292,13 @@ static class AnimationOverlays
 	{
 		if (let graphs = scene.GetSystem<AnimationGraphComponentManager>())
 		{
-			let component = graphs.Get(entity);
+			let component = graphs.Edit(entity);
 			if ((component != null) && (component.Player != null))
 				return component.Player.Overlay;
 		}
 		if (let skeletal = scene.GetSystem<SkeletalAnimationComponentManager>())
 		{
-			let component = skeletal.Get(entity);
+			let component = skeletal.Edit(entity);
 			if ((component != null) && (component.Player != null))
 				return component.Player.Overlay;
 		}

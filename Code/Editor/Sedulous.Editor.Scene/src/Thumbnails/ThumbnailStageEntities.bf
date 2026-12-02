@@ -34,7 +34,7 @@ class ThumbnailStageEntities
 		}
 		stage.SetActive(Display, true);
 		stage.SetActive(Sun, true);
-		return meshes.Get(Display);
+		return meshes.Edit(Display);
 	}
 
 	public void Deactivate(Sedulous.Scene.Scene stage)

@@ -79,7 +79,7 @@ class BehaviorComponentManager : ResourceBindingComponentManager<BehaviorCompone
 		// component the entity did not have).
 		if (scriptClass.IsNil)
 			return false;
-		var component = Get(entity);
+		var component = Edit(entity);
 		if (component == null)
 		{
 			if (!Scene.IsValid(entity))

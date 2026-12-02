@@ -237,7 +237,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 	public void ApplyImpulse(EntityHandle entity, Float3 impulse)
 	{
 		let bodies = (mScene != null) ? mScene.GetSystem<RigidBodyComponentManager>() : null;
-		let component = (bodies != null) ? bodies.Get(entity) : null;
+		let component = (bodies != null) ? bodies.Edit(entity) : null;
 		if (component == null)
 			return;
 
@@ -286,7 +286,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 	private RigidBodyComponent* BodyOf(EntityHandle entity)
 	{
 		let bodies = (mScene != null) ? mScene.GetSystem<RigidBodyComponentManager>() : null;
-		return (bodies != null) ? bodies.Get(entity) : null;
+		return (bodies != null) ? bodies.Edit(entity) : null;
 	}
 
 	// ---- the play lifecycle ----
@@ -327,7 +327,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		{
 			if (let bodies = mScene.GetSystem<RigidBodyComponentManager>())
 			{
-				bodies.ForEach(scope (component, entity) =>
+				bodies.ForEachEdit(scope (component, entity) =>
 					{
 						component.Body = .();
 						component.SimActive = false;
@@ -341,7 +341,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 
 			if (let joints = mScene.GetSystem<JointComponentManager>())
 			{
-				joints.ForEach(scope (component, entity) =>
+				joints.ForEachEdit(scope (component, entity) =>
 					{
 						component.Joint = .();
 						component.SimActive = false;
@@ -350,7 +350,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 
 			if (let characters = mScene.GetSystem<CharacterComponentManager>())
 			{
-				characters.ForEach(scope (component, entity) =>
+				characters.ForEachEdit(scope (component, entity) =>
 					{
 						component.Character = .();
 						component.SimActive = false;
@@ -388,7 +388,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 
 			// A dynamic body whose entity was moved by someone else since the last write (a
 			// script, the editor's gizmo) is moved there: a teleport, its velocity kept.
-			bodies.ForEach(scope (component, entity) =>
+			bodies.ForEachEdit(scope (component, entity) =>
 				{
 					if (!component.Body.IsValid || (component.EffectiveMotion != .Dynamic))
 						return;
@@ -453,7 +453,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 			StepCharacters(fixedDeltaTime);
 
 			// The dynamic poses into the double buffer, which is what the interpolation reads.
-			bodies.ForEach(scope (component, entity) =>
+			bodies.ForEachEdit(scope (component, entity) =>
 				{
 					if (!component.Body.IsValid || (component.EffectiveMotion != .Dynamic))
 						return;
@@ -475,7 +475,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 			return;
 
 		let gravity = mWorld.Gravity;
-		characters.ForEach(scope (component, entity) =>
+		characters.ForEachEdit(scope (component, entity) =>
 			{
 				if (!component.Character.IsValid)
 					return;
@@ -556,7 +556,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		if (bodies == null)
 			return;
 
-		bodies.ForEach(scope (component, entity) =>
+		bodies.ForEachEdit(scope (component, entity) =>
 			{
 				if (!component.Body.IsValid || (component.EffectiveMotion != .Dynamic))
 					return;
@@ -623,7 +623,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		if (bodies == null)
 			return;
 
-		bodies.ForEach(scope (component, entity) =>
+		bodies.ForEachEdit(scope (component, entity) =>
 			{
 				// An effectively inactive entity enters the world with NO body: the reconcile
 				// creates one on the activation edge, so a scene that starts with the entity
@@ -819,7 +819,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		if (characters == null)
 			return;
 
-		characters.ForEach(scope (component, entity) =>
+		characters.ForEachEdit(scope (component, entity) =>
 			{
 				if (!mScene.IsEffectivelyActive(entity))
 				{
@@ -868,7 +868,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		if ((joints == null) || (mScene.GetSystem<RigidBodyComponentManager>() == null))
 			return;
 
-		joints.ForEach(scope (component, entity) =>
+		joints.ForEachEdit(scope (component, entity) =>
 			{
 				if (!mScene.IsEffectivelyActive(entity))
 				{
@@ -985,7 +985,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		let joints = mScene.GetSystem<JointComponentManager>();
 		if (joints == null)
 			return;
-		joints.ForEach(scope (component, entity) =>
+		joints.ForEachEdit(scope (component, entity) =>
 			{
 				if (component.Joint.IsValid && mWorld.JointHolds(component.Joint, body))
 				{
@@ -1066,7 +1066,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 			// A joint reconciles on the full comparison rather than on its own entity's edge
 			// alone: an ACTIVE entity's joint must also drop when its explicit target
 			// deactivates, because that body is gone, and return when the target does.
-			joints.ForEach(scope (component, entity) =>
+			joints.ForEachEdit(scope (component, entity) =>
 				{
 					let effective = mScene.IsEffectivelyActive(entity);
 					component.SimActive = effective;
@@ -1098,7 +1098,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 
 		if (let bodies = mScene.GetSystem<RigidBodyComponentManager>())
 		{
-			bodies.ForEach(scope (component, entity) =>
+			bodies.ForEachEdit(scope (component, entity) =>
 				{
 					let effective = mScene.IsEffectivelyActive(entity);
 					if ((effective == component.SimActive) && component.Body.IsValid
@@ -1155,7 +1155,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 
 		if (let characters = mScene.GetSystem<CharacterComponentManager>())
 		{
-			characters.ForEach(scope (component, entity) =>
+			characters.ForEachEdit(scope (component, entity) =>
 				{
 					let effective = mScene.IsEffectivelyActive(entity);
 					if (effective == component.SimActive)

@@ -140,7 +140,7 @@ extension MaterialEditorPage
 		mPreviewMaterial = material;
 		if (let meshes = scene.GetSystem<MeshComponentManager>())
 		{
-			if (let mc = meshes.Get(mShape))
+			if (let mc = meshes.Edit(mShape))
 				mc.SetMaterial(mPreviewMaterial); // direct override
 		}
 		delete previous;
@@ -162,7 +162,7 @@ extension MaterialEditorPage
 			return;
 		if (let meshes = scene.GetSystem<MeshComponentManager>())
 		{
-			if (let mc = meshes.Get(mShape))
+			if (let mc = meshes.Edit(mShape))
 			{
 				mc.Mesh.SetId(.());
 				mc.Mesh.SetDirect(null);
@@ -191,7 +191,7 @@ extension MaterialEditorPage
 		if ((scene == null) || !mShape.IsAssigned)
 			return;
 		let meshes = scene.GetSystem<MeshComponentManager>();
-		let mc = (meshes != null) ? meshes.Get(mShape) : null;
+		let mc = (meshes != null) ? meshes.Edit(mShape) : null;
 		if (mc == null)
 			return;
 

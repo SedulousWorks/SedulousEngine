@@ -58,7 +58,7 @@ class InstancedSkinningComponentManager : ResourceBindingComponentManager<Instan
 
 		using (ProfileScope("Animation.InstancedSkinning"))
 		{
-			ForEach(scope (component, owner) =>
+			ForEachEdit(scope (component, owner) =>
 				{
 					Tick(sets, component, owner, deltaTime);
 				});
@@ -160,7 +160,7 @@ class InstancedSkinningComponentManager : ResourceBindingComponentManager<Instan
 		// A target id that names no entity (deleted, or not spawned yet) feeds nothing.
 		if (!mScene.IsValid(entity))
 			return;
-		let set = sets.Get(entity);
+		let set = sets.Edit(entity);
 		if (set == null)
 			return;
 

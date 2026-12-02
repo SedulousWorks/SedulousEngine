@@ -116,7 +116,7 @@ class SetComponentPropertyCommand : EditorCommand
 		let mgr = mCtx.FindManager(mComponentType);
 		if (mgr == null)
 			return false;
-		component = mgr.GetComponentAddress(e);
+		component = mgr.EditComponentAddress(e);
 		if (component == null)
 			return false;
 		if (!(RawFieldAccess.FindField(mComponentType, mProperty) case .Ok(let found)))

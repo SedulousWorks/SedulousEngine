@@ -127,7 +127,7 @@ class CustomShaderApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}

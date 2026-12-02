@@ -283,17 +283,17 @@ static class IkScene
 			return;
 		if (let twoBone = scene.GetSystem<TwoBoneIkComponentManager>())
 		{
-			if (let c = twoBone.Get(entity))
+			if (let c = twoBone.Edit(entity))
 				visit(c.Runtime);
 		}
 		if (let aim = scene.GetSystem<AimIkComponentManager>())
 		{
-			if (let c = aim.Get(entity))
+			if (let c = aim.Edit(entity))
 				visit(c.Runtime);
 		}
 		if (let feet = scene.GetSystem<FootIkComponentManager>())
 		{
-			if (let c = feet.Get(entity))
+			if (let c = feet.Edit(entity))
 				visit(c.Runtime);
 		}
 	}
@@ -377,7 +377,7 @@ abstract class IkComponentManagerBase<T> : SerializableComponentManager<T>
 			return;
 		using (ProfileScope("Animation.Ik"))
 		{
-			ForEach(scope (component, owner) =>
+			ForEachEdit(scope (component, owner) =>
 				{
 					Step(component, owner, deltaTime);
 				});

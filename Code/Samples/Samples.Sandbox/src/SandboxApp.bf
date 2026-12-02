@@ -997,7 +997,7 @@ class SandboxApp : DefaultApplication
 		if (meshes == null)
 			return;
 
-		if (let mesh = meshes.Get(mFloorEntity))
+		if (let mesh = meshes.Edit(mFloorEntity))
 		{
 			mesh.SetMaterial(Track(MaterialPresets.CreatePbr("lit", .(0.12f, 0.45f, 0.22f, 1.0f),
 				mFloorMetallic, mFloorRoughness)));
@@ -1038,7 +1038,7 @@ class SandboxApp : DefaultApplication
 		if (probes == null)
 			return;
 
-		if (let probe = probes.Get(mProbeEntity))
+		if (let probe = probes.Edit(mProbeEntity))
 			probe.Parallax = !probe.Parallax;
 	}
 
@@ -1290,7 +1290,7 @@ class SandboxApp : DefaultApplication
 		if ((lights == null) || !mKeyLight.IsAssigned)
 			return;
 
-		let light = lights.Get(mKeyLight);
+		let light = lights.Edit(mKeyLight);
 		if (light == null)
 			return;
 
@@ -1310,7 +1310,7 @@ class SandboxApp : DefaultApplication
 		if ((probes == null) || !mProbeEntity.IsAssigned)
 			return;
 
-		let probe = probes.Get(mProbeEntity);
+		let probe = probes.Edit(mProbeEntity);
 		if (probe == null)
 			return;
 

@@ -201,7 +201,7 @@ class AnimatedCrowdApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}
@@ -257,7 +257,7 @@ class AnimatedCrowdApp : DefaultApplication
 
 		if (let lights = mScene.GetSystem<LightComponentManager>())
 		{
-			if (let light = lights.Get(mKeyLight))
+			if (let light = lights.Edit(mKeyLight))
 			{
 				light.CastsShadows = !light.CastsShadows;
 				Console.WriteLine(light.CastsShadows ? "Directional shadows: ON"
@@ -531,7 +531,7 @@ class AnimatedCrowdApp : DefaultApplication
 
 		if (let cameras = mScene.GetSystem<CameraComponentManager>())
 		{
-			if (let camera = cameras.Get(mCamera))
+			if (let camera = cameras.Edit(mCamera))
 			{
 				camera.NearZ = 0.5f;
 				camera.FarZ = distance + extent * 2.0f + 100.0f;
@@ -634,7 +634,7 @@ class AnimatedCrowdApp : DefaultApplication
 		{
 			if (let lights = mScene.GetSystem<LightComponentManager>())
 			{
-				if (let light = mKeyLight.IsAssigned ? lights.Get(mKeyLight) : null)
+				if (let light = mKeyLight.IsAssigned ? lights.Edit(mKeyLight) : null)
 				{
 					shadowsOn = light.CastsShadows;
 					if (igCheckbox("Directional shadows (K)", &shadowsOn))

@@ -134,7 +134,7 @@ class MeshComponentManager : ResourceBindingComponentManager<MeshComponent>, ISc
 	/// a bare tool gets.
 	public bool SetMesh(EntityHandle entity, Guid id)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component == null)
 			return false;
 
@@ -151,7 +151,7 @@ class MeshComponentManager : ResourceBindingComponentManager<MeshComponent>, ISc
 	/// bound before its materials are.
 	public bool SetMaterial(EntityHandle entity, Guid id, int slot = 0)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if ((component == null) || (slot < 0))
 			return false;
 
@@ -173,7 +173,7 @@ class MeshComponentManager : ResourceBindingComponentManager<MeshComponent>, ISc
 	public bool SetMaterialProperty(EntityHandle entity, int slot, StringView name, Float4 value,
 		uint32 size)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if ((component == null) || (slot < 0))
 			return false;
 
@@ -185,7 +185,7 @@ class MeshComponentManager : ResourceBindingComponentManager<MeshComponent>, ISc
 	/// it was not set.
 	public bool ClearMaterialProperty(EntityHandle entity, int slot, StringView name)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		return (component != null) && (slot >= 0)
 			&& component.ClearMaterialProperty((uint32)slot, name);
 	}

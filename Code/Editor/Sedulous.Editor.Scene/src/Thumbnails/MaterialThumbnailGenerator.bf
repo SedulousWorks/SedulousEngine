@@ -50,7 +50,7 @@ class MaterialThumbnailGenerator : ISceneThumbnailGenerator
 	{
 		if (let meshes = stage.GetSystem<MeshComponentManager>())
 		{
-			if (let component = meshes.Get(mEntities.Display))
+			if (let component = meshes.Edit(mEntities.Display))
 			{
 				component.Mesh.SetId(.());
 				component.Mesh.SetDirect(null);

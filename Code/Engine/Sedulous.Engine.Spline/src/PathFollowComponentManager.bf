@@ -24,7 +24,7 @@ class PathFollowComponentManager : SerializableComponentManager<PathFollowCompon
 		if (splines == null)
 			return;
 
-		ForEach(scope (follow, owner) =>
+		ForEachEdit(scope (follow, owner) =>
 			{
 				if (!follow.Playing || follow.Spline.IsNil || !mScene.IsEffectivelyActive(owner))
 					return;

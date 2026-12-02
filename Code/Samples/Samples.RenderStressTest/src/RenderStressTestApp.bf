@@ -220,7 +220,7 @@ class RenderStressTestApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}
@@ -299,7 +299,7 @@ class RenderStressTestApp : DefaultApplication
 		{
 			if (let lights = mScene.GetSystem<LightComponentManager>())
 			{
-				if (let light = lights.Get(mSun))
+				if (let light = lights.Edit(mSun))
 				{
 					light.CastsShadows = !light.CastsShadows;
 					Console.WriteLine(light.CastsShadows ? "Directional shadows: ON (cascaded)"
@@ -493,7 +493,7 @@ class RenderStressTestApp : DefaultApplication
 
 		if (let cameras = mScene.GetSystem<CameraComponentManager>())
 		{
-			if (let camera = cameras.Get(mCamera))
+			if (let camera = cameras.Edit(mCamera))
 				camera.FarZ = distance + extent * 2.0f + 200.0f; // never far cull a sphere
 		}
 		PushCameraToEntity();
@@ -529,7 +529,7 @@ class RenderStressTestApp : DefaultApplication
 		ClearAndDeleteItems!(mUniqueMaterials);
 		for (int i < mSpheres.Count)
 		{
-			if (let mesh = meshes.Get(mSpheres[i]))
+			if (let mesh = meshes.Edit(mSpheres[i]))
 				AssignSphereMaterial(mesh, (int32)i);
 		}
 	}
@@ -553,7 +553,7 @@ class RenderStressTestApp : DefaultApplication
 		if (!mMultiMeshEntity.IsAssigned)
 			mMultiMeshEntity = mScene.CreateEntity("multimesh");
 
-		let set = sets.Has(mMultiMeshEntity) ? sets.Get(mMultiMeshEntity)
+		let set = sets.Has(mMultiMeshEntity) ? sets.Edit(mMultiMeshEntity)
 			: sets.Add(mMultiMeshEntity);
 		set.Mesh.SetDirect(mSphere);
 		set.SetMaterial(mSharedMaterial);
@@ -671,7 +671,7 @@ class RenderStressTestApp : DefaultApplication
 		{
 			if (let lights = mScene.GetSystem<LightComponentManager>())
 			{
-				if (let light = lights.Get(mSun))
+				if (let light = lights.Edit(mSun))
 				{
 					var shadows = light.CastsShadows;
 					if (igCheckbox("Directional shadows (K)", &shadows))

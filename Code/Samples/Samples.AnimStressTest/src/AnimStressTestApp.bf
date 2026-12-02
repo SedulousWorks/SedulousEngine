@@ -186,7 +186,7 @@ class AnimStressTestApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}
@@ -396,7 +396,7 @@ class AnimStressTestApp : DefaultApplication
 
 		if (let cameras = mScene.GetSystem<CameraComponentManager>())
 		{
-			if (let camera = cameras.Get(mCamera))
+			if (let camera = cameras.Edit(mCamera))
 			{
 				camera.NearZ = 0.5f;
 				camera.FarZ = distance + extent * 2.0f + 100.0f;

@@ -77,7 +77,7 @@ class NavigationSceneSystem : SceneSystem
 		{
 			// Their crowds are gone with the zones.
 			agents.TakeReleased(scope .());
-			agents.ForEach(scope (agent, entity) =>
+			agents.ForEachEdit(scope (agent, entity) =>
 				{
 					agent.AgentId = .Invalid;
 					agent.ZoneIndex = -1;
@@ -89,7 +89,7 @@ class NavigationSceneSystem : SceneSystem
 
 		if (let zones = mScene.GetSystem<NavMeshZoneComponentManager>())
 		{
-			zones.ForEach(scope (zone, entity) =>
+			zones.ForEachEdit(scope (zone, entity) =>
 				{
 					zone.RuntimeIndex = -1;
 				});
@@ -123,7 +123,7 @@ class NavigationSceneSystem : SceneSystem
 			RebuildReloadedZones(agents);
 
 			// One: apply the pending warps and requests. The crowd works in ZONE LOCAL space.
-			agents.ForEach(scope (agent, entity) =>
+			agents.ForEachEdit(scope (agent, entity) =>
 				{
 					// Added since the start: a spawned prefab's, a network spawn's.
 					if (!agent.Registered)
@@ -145,7 +145,7 @@ class NavigationSceneSystem : SceneSystem
 
 			// Three: read back the world position and velocity, write the transform, and
 			// settle the status.
-			agents.ForEach(scope (agent, entity) =>
+			agents.ForEachEdit(scope (agent, entity) =>
 				{
 					ReadBack(agent, entity);
 				});
@@ -302,7 +302,7 @@ class NavigationSceneSystem : SceneSystem
 		if (zones == null)
 			return;
 
-		zones.ForEach(scope (zone, entity) =>
+		zones.ForEachEdit(scope (zone, entity) =>
 			{
 				let product = zone.Zone.Get;
 				if ((product == null) || !product.IsValid)
@@ -335,7 +335,7 @@ class NavigationSceneSystem : SceneSystem
 		if (agents == null)
 			return;
 
-		agents.ForEach(scope (agent, entity) =>
+		agents.ForEachEdit(scope (agent, entity) =>
 			{
 				Register(agent, entity);
 			});
@@ -432,7 +432,7 @@ class NavigationSceneSystem : SceneSystem
 			}
 
 			let zoneIndex = (int32)i;
-			agents.ForEach(scope [&] (agent, entity) =>
+			agents.ForEachEdit(scope [&] (agent, entity) =>
 				{
 					if (agent.ZoneIndex != zoneIndex)
 						return;

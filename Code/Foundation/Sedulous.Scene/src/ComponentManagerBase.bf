@@ -38,6 +38,10 @@ abstract class ComponentManagerBase : SceneSystem
 	/// reason: the pool swap removes and reallocates, so this is re-asked on every access
 	/// rather than kept.
 	public abstract void* GetComponentAddress(EntityHandle entity);
+	/// The live component's address TO WRITE, or null when it is absent or the handle is stale:
+	/// the generic face of Edit. Reflection has no read-only address, so nothing stops a write
+	/// through GetComponentAddress; a caller that writes asks this, which a manager sees.
+	public abstract void* EditComponentAddress(EntityHandle entity);
 
 	// ---- serialization, opted into by SerializableComponentManager ----
 

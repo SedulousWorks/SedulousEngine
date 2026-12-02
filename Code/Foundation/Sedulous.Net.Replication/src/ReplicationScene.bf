@@ -24,7 +24,7 @@ static class ReplicationScene
 		if (manager == null)
 			return;
 
-		manager.ForEach(scope (component, entity) =>
+		manager.ForEachEdit(scope (component, entity) =>
 			{
 				// An effectively inactive entity's replicated state FREEZES. It stays in
 				// snapshots, because existence and identity are not simulation, and the flag

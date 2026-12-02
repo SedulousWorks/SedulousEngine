@@ -16,7 +16,7 @@ class ParticlesFacade : SceneFacade
 	public void SetEffect(EntityHandle entity, Guid effect)
 	{
 		let manager = Effects;
-		let component = manager?.Get(entity);
+		let component = manager?.Edit(entity);
 		if (component == null)
 			return;
 		component.EffectAsset.SetId(effect);

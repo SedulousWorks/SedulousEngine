@@ -102,7 +102,7 @@ class SerializableComponentManager<T> : ComponentManager<T>
 
 	public override void WriteComponent(ISerializer ar, EntityHandle entity)
 	{
-		var component = Get(entity);
+		var component = Find(entity); // a save reads; Serialize takes the value by reference
 		if (component == null)
 			return;
 
@@ -116,7 +116,7 @@ class SerializableComponentManager<T> : ComponentManager<T>
 		// OVERWRITE when it is already there. A duplicate record, which is what a corrupt
 		// save recovered by the loader produces, has to consume its payload rather than
 		// trip the one-per-entity assert in Add and leave the stream mid record.
-		var component = Get(entity);
+		var component = Edit(entity);
 		if (component == null)
 			component = Add(entity);
 

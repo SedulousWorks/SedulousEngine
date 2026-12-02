@@ -70,8 +70,16 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		return true;
 	}
 
-	/// The live component for `entity`, or null when it is absent or the handle is stale.
-	public T* Get(EntityHandle entity)
+	/// The live component for `entity` TO READ, or null when it is absent or the handle is stale.
+	/// A write goes through Edit, so every write is one the manager can see: the pointer is
+	/// writable only because Beef has no read-only one, and a write through it goes unseen.
+	public T* Get(EntityHandle entity) => Find(entity);
+
+	/// The live component for `entity` TO WRITE, or null when it is absent or the handle is stale.
+	public T* Edit(EntityHandle entity) => Find(entity);
+
+	/// `entity`'s component, unseen as a write: the manager's own paths (initialisation, a save).
+	protected T* Find(EntityHandle entity)
 	{
 		let index = DenseIndex(entity);
 		return (index != cInvalid) ? &mDense[(int)index] : null;
@@ -131,19 +139,35 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 			RemoveComponent(entity);
 	}
 
-	public override void* GetComponentAddress(EntityHandle entity) => (void*)Get(entity);
+	public override void* GetComponentAddress(EntityHandle entity) => (void*)Find(entity);
+	public override void* EditComponentAddress(EntityHandle entity) => (void*)Edit(entity);
 
 	public override uint32 ComponentCount => (uint32)mDense.Count;
 	public uint32 Count => (uint32)mDense.Count;
 
-	/// The contiguous fast path: the packed components, and the owners parallel to them. The
-	/// raw pool: a component marked leaving is in it until the step ends.
+	/// The contiguous fast path: the packed components TO READ, and the owners parallel to them.
+	/// The raw pool: a component marked leaving is in it until the step ends.
 	public Span<T> Dense => mDense;
+	/// The packed components TO WRITE, for a system that writes every one every frame (an animator
+	/// advancing time): its writes are not seen, and a consumer of the manager reads it as
+	/// changing every frame. Named so the choice shows where it is made.
+	public Span<T> DenseUnmarked => mDense;
 	public Span<EntityHandle> Owners => mOwners;
 
-	/// Visits every component with its owning entity, dense and with no holes, passing by those
-	/// leaving (MarkLeaving), one marked during the walk included.
-	public void ForEach(delegate void(T* component, EntityHandle owner) fn)
+	/// Visits every component TO READ with its owning entity, dense and with no holes, passing by
+	/// those leaving (MarkLeaving), one marked during the walk included.
+	public void ForEach(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+
+	/// Visits every component TO WRITE, as ForEach does; each visited counts as written.
+	public void ForEachEdit(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+
+	/// Visits every component to write, as ForEachEdit does, its writes unseen: for a system
+	/// rebuilding runtime state derived from the component every frame, whose writes no consumer
+	/// needs to hear. Named so the choice shows where it is made.
+	public void ForEachUnmarked(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+
+	/// The visit the ForEach forms share.
+	private void VisitEach(delegate void(T* component, EntityHandle owner) fn)
 	{
 		for (int i = 0; i < mDense.Count; i++)
 		{
@@ -171,7 +195,7 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 	{
 		for (let entity in mPendingInit)
 		{
-			let component = Get(entity);
+			let component = Find(entity);
 			if (component != null)
 				OnComponentInitialized(component, entity);
 		}

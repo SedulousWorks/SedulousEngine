@@ -349,7 +349,7 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 				// Re-resolve per behaviour: any dispatch can mutate the pool.
 				for (int i = 0; ; i++)
 				{
-					let component = components.Get(entity);
+					let component = components.Edit(entity);
 					if ((component == null) || (i >= component.Behaviors.Count))
 						break;
 					let behavior = component.Behaviors[i];
@@ -381,7 +381,7 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 			// Re-resolve per behaviour: any dispatch can mutate the pool.
 			for (int i = 0; ; i++)
 			{
-				let component = components.Get(entity);
+				let component = components.Edit(entity);
 				if ((component == null) || (i >= component.Behaviors.Count))
 					break;
 				TickBehavior(component.Behaviors[i], entity, deltaTime);
@@ -595,7 +595,7 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 		let components = (mScene != null) ? mScene.GetSystem<BehaviorComponentManager>() : null;
 		if (components == null)
 			return;
-		components.ForEach(scope [&] (component, entity) =>
+		components.ForEachEdit(scope [&] (component, entity) =>
 			{
 				ReleaseComponentInstances(component, entity);
 			});
@@ -659,7 +659,7 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 		let span = pending.Arguments;
 		for (int i = 0; ; i++)
 		{
-			let component = components.Get(pending.Target);
+			let component = components.Edit(pending.Target);
 			if ((component == null) || (i >= component.Behaviors.Count))
 				break;
 			let behavior = component.Behaviors[i];
@@ -737,7 +737,7 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 				continue;
 			for (int i = 0; ; i++)
 			{
-				let component = components.Get(entity);
+				let component = components.Edit(entity);
 				if ((component == null) || (i >= component.Behaviors.Count))
 					break;
 				let behavior = component.Behaviors[i];

@@ -39,7 +39,7 @@ extension GuiSubsystem
 			let decals = tier.Scene.GetSystem<DecalComponentManager>();
 			if (let canvases = tier.Scene.GetSystem<GuiCanvasComponentManager>())
 			{
-				canvases.ForEach(scope [&] (c, entity) =>
+				canvases.ForEachEdit(scope [&] (c, entity) =>
 					{
 						if ((c.RenderMode != .RenderTexture) || (c.RenderRoot == null))
 							return;
@@ -60,7 +60,7 @@ extension GuiSubsystem
 			// tone mapping so the panel keeps its authored colours, as the screen's GUI does.
 			if (let panels = tier.Scene.GetSystem<GuiWorldPanelComponentManager>())
 			{
-				panels.ForEach(scope [&] (c, entity) =>
+				panels.ForEachEdit(scope [&] (c, entity) =>
 					{
 						if (c.RenderRoot == null)
 							return;
@@ -73,7 +73,7 @@ extension GuiSubsystem
 						let shown = c.Visible && tier.Scene.IsEffectivelyActive(entity);
 						if (sprites != null)
 						{
-							var sprite = sprites.Get(entity);
+							var sprite = sprites.Edit(entity);
 							if (sprite == null)
 								sprite = sprites.Add(entity);
 							sprite.Orientation = .EntityOriented;
@@ -104,13 +104,13 @@ extension GuiSubsystem
 			{
 				if (let sprites = target.Scene.GetSystem<SpriteComponentManager>())
 				{
-					let sprite = sprites.Get(target.Entity);
+					let sprite = sprites.Edit(target.Entity);
 					if ((sprite != null) && (sprite.Texture === target.View))
 						sprite.Texture = .Invalid;
 				}
 				if (let decals = target.Scene.GetSystem<DecalComponentManager>())
 				{
-					let decal = decals.Get(target.Entity);
+					let decal = decals.Edit(target.Entity);
 					if ((decal != null) && (decal.Texture === target.View))
 						decal.Texture = .Invalid;
 				}
@@ -128,13 +128,13 @@ extension GuiSubsystem
 	{
 		if (sprites != null)
 		{
-			let sprite = sprites.Get(entity);
+			let sprite = sprites.Edit(entity);
 			if ((sprite != null) && ((now.IsValid) || (sprite.Texture === was)))
 				sprite.Texture = now;
 		}
 		if (decals != null)
 		{
-			let decal = decals.Get(entity);
+			let decal = decals.Edit(entity);
 			if ((decal != null) && ((now.IsValid) || (decal.Texture === was)))
 				decal.Texture = now;
 		}

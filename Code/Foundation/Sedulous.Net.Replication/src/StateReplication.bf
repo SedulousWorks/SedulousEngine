@@ -142,7 +142,7 @@ class StateReplication : IReplicationModel
 		if (manager == null)
 			return NetworkId.Invalid;
 
-		var component = manager.Get(entity);
+		var component = manager.Edit(entity);
 		if (component == null)
 			component = manager.Add(entity);
 
@@ -169,7 +169,7 @@ class StateReplication : IReplicationModel
 
 		// Safe during ForEach: only existing components are mutated, so the pool does not
 		// change shape underneath the walk.
-		manager.ForEach(scope [&](component, entity) =>
+		manager.ForEachEdit(scope [&](component, entity) =>
 			{
 				if (!component.Id.IsValid)
 					component.Id = AuthoredId(scene, entity);
@@ -221,7 +221,7 @@ class StateReplication : IReplicationModel
 		if (manager == null)
 			return;
 
-		manager.ForEach(scope [&](component, entity) =>
+		manager.ForEachEdit(scope [&](component, entity) =>
 			{
 				if (!component.Id.IsValid)
 					component.Id = AuthoredId(scene, entity);
@@ -571,7 +571,7 @@ class StateReplication : IReplicationModel
 			if (!manager.HasComponent(entity))
 				manager.AddDefaultComponent(entity);
 
-			let address = manager.GetComponentAddress(entity);
+			let address = manager.EditComponentAddress(entity);
 			if (address == null)
 				continue;
 
@@ -619,7 +619,7 @@ class StateReplication : IReplicationModel
 						interpolation.Sample(id,
 							ReplicationWire.HashTypeId(componentManager.SerializationTypeId),
 							renderTimeMs, componentManager.ComponentType,
-							componentManager.GetComponentAddress(entity));
+							componentManager.EditComponentAddress(entity));
 					});
 			});
 	}
@@ -639,7 +639,7 @@ class StateReplication : IReplicationModel
 				{
 					if (let manager = scene.GetSystem<NetworkComponentManager>())
 					{
-						if (let component = manager.Get(found))
+						if (let component = manager.Edit(found))
 							component.Owner = owner;
 					}
 				}
@@ -655,7 +655,7 @@ class StateReplication : IReplicationModel
 
 		if (let manager = scene.GetSystem<NetworkComponentManager>())
 		{
-			var component = manager.Get(entity);
+			var component = manager.Edit(entity);
 			if (component == null)
 				component = manager.Add(entity);
 			component.Id = .(networkId);

@@ -114,7 +114,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	/// takes.
 	public void SetEffect(EntityHandle entity, ParticleEffect effect)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component == null)
 			return;
 
@@ -205,7 +205,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	/// The caller owns the resource and rebuilds it when the effect's references change.
 	public void SetRenderResources(EntityHandle entity, ParticleEffectResource resource)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component != null)
 			component.AttachedResource = resource;
 	}
@@ -226,7 +226,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			var camera = ViewCamera();
 			if (Sedulous.Engine.Render.RenderExtract.ExtractPrimaryCamera(mScene, ref camera))
 				mCameraPos = camera.Position;
-			ForEach(scope (component, owner) =>
+			ForEachEdit(scope (component, owner) =>
 				{
 					Simulate(component, owner, deltaTime);
 				});

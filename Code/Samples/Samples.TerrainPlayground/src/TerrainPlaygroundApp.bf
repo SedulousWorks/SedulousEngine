@@ -305,7 +305,7 @@ class TerrainPlaygroundApp : DefaultApplication
 			{
 				if (let terrains = mScene.GetSystem<TerrainComponentManager>())
 				{
-					if (let component = terrains.Get(mTerrain))
+					if (let component = terrains.Edit(mTerrain))
 						component.LodBias = mLodBias;
 				}
 			}
@@ -345,7 +345,7 @@ class TerrainPlaygroundApp : DefaultApplication
 			igTextDisabled("Grass - splat layer 0, the painted half only");
 			if (let vegetation = mScene.GetSystem<TerrainVegetationComponentManager>())
 			{
-				let component = vegetation.Get(mTerrain);
+				let component = vegetation.Edit(mTerrain);
 				if ((component != null) && !component.ProceduralLayers.IsEmpty)
 				{
 					let layer = component.ProceduralLayers[0];

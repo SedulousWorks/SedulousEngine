@@ -136,7 +136,7 @@ extension GuiSubsystem
 		let seen = scope List<GuiCanvasHost>();
 		if (let canvases = tier.Scene.GetSystem<GuiCanvasComponentManager>())
 		{
-			canvases.ForEach(scope [&] (c, entity) =>
+			canvases.ForEachEdit(scope [&] (c, entity) =>
 				{
 					let wantsTexture = c.RenderMode == .RenderTexture;
 					if (!RebuildIfChanged(c.Document.Get, ref c.Root, ref c.BuiltFrom, ref c.SheetFrom) && (c.Root != null)
@@ -228,7 +228,7 @@ extension GuiSubsystem
 		let seen = scope List<Node>();
 		if (let billboards = tier.Scene.GetSystem<GuiBillboardComponentManager>())
 		{
-			billboards.ForEach(scope [&] (c, entity) =>
+			billboards.ForEachEdit(scope [&] (c, entity) =>
 				{
 					RebuildIfChanged(c.Document.Get, ref c.Root, ref c.BuiltFrom, ref c.SheetFrom);
 					if (c.Root == null)
@@ -260,7 +260,7 @@ extension GuiSubsystem
 		let panels = tier.Scene.GetSystem<GuiWorldPanelComponentManager>();
 		if (panels == null)
 			return;
-		panels.ForEach(scope [&] (c, entity) =>
+		panels.ForEachEdit(scope [&] (c, entity) =>
 			{
 				RebuildIfChanged(c.Document.Get, ref c.Root, ref c.BuiltFrom, ref c.SheetFrom);
 				Hold(ref c.RenderRoot, (c.Root != null) ? TextureRootFor(tier.Scene, entity, c.Root) : null);

@@ -187,7 +187,7 @@ class WebSceneApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}
@@ -274,7 +274,7 @@ class WebSceneApp : DefaultApplication
 		for (int i < mNavAgents.Count)
 		{
 			let agent = mNavAgents[i];
-			let component = agents.Get(agent.Entity);
+			let component = agents.Edit(agent.Entity);
 			if ((component == null) || !component.Finished)
 				continue;
 
@@ -689,7 +689,7 @@ class WebSceneApp : DefaultApplication
 		if (meshes == null)
 			return;
 
-		if (let floor = meshes.Get(mFloor))
+		if (let floor = meshes.Edit(mFloor))
 		{
 			floor.SetMaterial(Track(MaterialPresets.CreatePbr("lit",
 				.(0.28f, 0.29f, 0.33f, 1.0f), mFloorMetallic, mFloorRoughness)));

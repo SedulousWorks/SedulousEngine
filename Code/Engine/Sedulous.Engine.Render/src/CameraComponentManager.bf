@@ -12,7 +12,7 @@ class CameraComponentManager : ResourceBindingComponentManager<CameraComponent>
 	/// SetMesh binds. False for an entity without a camera.
 	public bool SetTarget(EntityHandle entity, Guid id)
 	{
-		let component = Get(entity);
+		let component = Edit(entity);
 		if (component == null)
 			return false;
 		component.Target.SetId(id);

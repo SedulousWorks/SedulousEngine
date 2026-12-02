@@ -191,7 +191,7 @@ class ComponentTargetSource : PropertyTargetSource
 			return true;
 		}
 		let manager = (ComponentManagerBase)Internal.UnsafeCastToObject(target.Object);
-		let address = manager.GetComponentAddress(entity);
+		let address = manager.EditComponentAddress(entity);
 		if (address == null)
 			return false;
 		return PropertyBindingResolver.Write(target.Binding, address, target.Type, value) case .Ok;

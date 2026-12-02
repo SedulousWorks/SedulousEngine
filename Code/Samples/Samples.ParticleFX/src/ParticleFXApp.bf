@@ -260,7 +260,7 @@ class ParticleFXApp : DefaultApplication
 	private void BuildMeshCells(ParticleEffectComponentManager emitters)
 	{
 		let solid = PlaceEntity(emitters, 1, "shards-solid", => ShowcaseEffects.MeshShards);
-		if (let component = emitters.Get(solid))
+		if (let component = emitters.Edit(solid))
 		{
 			component.Mesh.SetDirect(TrackMesh(Primitives.Cube(1.0f)));
 			component.Material.SetDirect(TrackMaterial(MaterialPresets.CreatePbr("shards-solid",
@@ -269,7 +269,7 @@ class ParticleFXApp : DefaultApplication
 		}
 
 		let glow = PlaceEntity(emitters, 2, "shards-glow", => ShowcaseEffects.MeshShards);
-		if (let component = emitters.Get(glow))
+		if (let component = emitters.Edit(glow))
 		{
 			component.Mesh.SetDirect(TrackMesh(Primitives.Cube(1.0f)));
 
@@ -318,7 +318,7 @@ class ParticleFXApp : DefaultApplication
 		if (device != null)
 		{
 			mBlastAtlas = new BlastAtlas(device);
-			if (let component = emitters.Get(blast))
+			if (let component = emitters.Edit(blast))
 				component.Texture = mBlastAtlas.View;
 		}
 
@@ -343,7 +343,7 @@ class ParticleFXApp : DefaultApplication
 
 		if (tune != null)
 		{
-			if (let component = emitters.Get(entity))
+			if (let component = emitters.Edit(entity))
 				tune(component);
 		}
 

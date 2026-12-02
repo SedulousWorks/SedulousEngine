@@ -195,7 +195,7 @@ class ClipPlayback
 		get
 		{
 			let animators = mScene.GetSystem<SkeletalAnimationComponentManager>();
-			return ((animators != null) && mScene.IsValid(mRoot)) ? animators.Get(mRoot) : null;
+			return ((animators != null) && mScene.IsValid(mRoot)) ? animators.Edit(mRoot) : null;
 		}
 	}
 

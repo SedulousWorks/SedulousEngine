@@ -39,7 +39,7 @@ class SplineEditCommand : EditorCommand
 		let manager = mScene.GetSystem<SplineComponentManager>();
 		if (manager == null)
 			return false;
-		let component = manager.Get(mScene.FindEntity(mEntity));
+		let component = manager.Edit(mScene.FindEntity(mEntity));
 		if ((component == null) || (component.Curve == null))
 			return false;
 		component.Curve.Points.Clear();

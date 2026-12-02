@@ -474,7 +474,7 @@ class AnimationPreviewRig
 	{
 		let scene = (mPane.Viewport != null) ? mPane.Viewport.Scene : null;
 		let components = (scene != null) ? scene.GetSystem<MeshComponentManager>() : null;
-		return ((components != null) && mMeshEntity.IsAssigned) ? components.Get(mMeshEntity) : null;
+		return ((components != null) && mMeshEntity.IsAssigned) ? components.Edit(mMeshEntity) : null;
 	}
 
 	// What poses the preview's mesh, found through the scene (it owns it), or null.

@@ -186,7 +186,7 @@ static class ThumbnailStaging
 	{
 		if (let meshes = stage.GetSystem<MeshComponentManager>())
 		{
-			if (let component = meshes.Get(display))
+			if (let component = meshes.Edit(display))
 			{
 				component.Mesh.SetId(.());
 				component.Mesh.SetDirect(null);

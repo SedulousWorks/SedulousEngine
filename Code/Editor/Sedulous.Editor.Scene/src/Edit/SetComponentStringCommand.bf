@@ -60,7 +60,7 @@ class SetComponentStringCommand : EditorCommand
 		let mgr = mCtx.FindManager(mType);
 		if (!e.IsAssigned || (mgr == null))
 			return null;
-		let component = mgr.GetComponentAddress(e);
+		let component = mgr.EditComponentAddress(e);
 		if (component == null)
 			return null;
 		if (!(RawFieldAccess.FindField(mType, mProperty) case .Ok(let field)) || (field.FieldType != typeof(String)))

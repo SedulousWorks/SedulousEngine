@@ -40,7 +40,7 @@ class ScatterStrokeCommand : EditorCommand
 	private bool Write(List<Float4x4> instances)
 	{
 		let manager = (mScene != null) ? mScene.GetSystem<TerrainVegetationComponentManager>() : null;
-		let component = (manager != null) ? manager.Get(mOwner) : null;
+		let component = (manager != null) ? manager.Edit(mOwner) : null;
 		if ((component == null) || (component.PropLayers == null)
 			|| ((int)mLayer >= component.PropLayers.Count))
 			return false;

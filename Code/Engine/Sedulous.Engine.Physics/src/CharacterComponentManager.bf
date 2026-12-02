@@ -29,7 +29,7 @@ class CharacterComponentManager : SerializableComponentManager<CharacterComponen
 
 	public void MoveCharacter(EntityHandle entity, Float3 velocity)
 	{
-		if (let character = Get(entity))
+		if (let character = Edit(entity))
 			character.Move(velocity.X, velocity.Z);
 	}
 

@@ -583,7 +583,7 @@ class TerrainEditorPage : AssetObjectPage
 	{
 		let scene = PreviewScene;
 		let terrains = (scene != null) ? scene.GetSystem<TerrainComponentManager>() : null;
-		let component = ((terrains != null) && mEntity.IsAssigned) ? terrains.Get(mEntity) : null;
+		let component = ((terrains != null) && mEntity.IsAssigned) ? terrains.Edit(mEntity) : null;
 		if (component == null)
 			return;
 		component.Terrain.SetId(.());

@@ -56,7 +56,7 @@ class ComponentTarget : InspectorTarget
 		mEdit.CopyComponent(Id, Type, before); // snapshot A, the current state
 		if (before.IsEmpty)
 			return;
-		let live = mgr.GetComponentAddress(e);
+		let live = mgr.EditComponentAddress(e);
 		if (live == null)
 			return;
 		mutate(live); // live is now B

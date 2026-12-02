@@ -58,7 +58,7 @@ class CollisionThumbnailGenerator : ISceneThumbnailGenerator
 	{
 		if (let meshes = stage.GetSystem<MeshComponentManager>())
 		{
-			if (let component = meshes.Get(mDisplay))
+			if (let component = meshes.Edit(mDisplay))
 			{
 				component.Mesh.SetId(.());
 				component.Mesh.SetDirect(null);
@@ -94,6 +94,6 @@ class CollisionThumbnailGenerator : ISceneThumbnailGenerator
 		}
 		stage.SetActive(mDisplay, true);
 		stage.SetActive(mSun, true);
-		return meshes.Get(mDisplay);
+		return meshes.Edit(mDisplay);
 	}
 }

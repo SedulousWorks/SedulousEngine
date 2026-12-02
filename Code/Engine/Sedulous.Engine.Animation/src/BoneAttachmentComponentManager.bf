@@ -62,7 +62,8 @@ class BoneAttachmentComponentManager : SerializableComponentManager<BoneAttachme
 			// transform this frame just set (a hand's, then a finger's). An insertion sort keeps
 			// equal depths in pool order.
 			mOrder.Clear();
-			ForEach(scope (component, owner) =>
+			// Each one's runtime lookup, rebuilt every frame: nothing else needs to hear it.
+			ForEachUnmarked(scope (component, owner) =>
 				{
 					uint32 depth = 0;
 					for (var e = mScene.GetParent(owner); mScene.IsValid(e) && (depth < 1024); e = mScene.GetParent(e))

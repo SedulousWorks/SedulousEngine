@@ -314,7 +314,9 @@ static class RenderExtract
 				});
 		}
 
-		sets.ForEach(scope (component, entity) =>
+		// The compose rebuilds each set's runtime caches every frame, from what it holds: no
+		// consumer needs to hear of it.
+		sets.ForEachUnmarked(scope (component, entity) =>
 			{
 				// Gated BEFORE the caches below: an inactive set is simply absent from the
 				// snapshot. The renderer draws from the snapshot, and its buffer is only a

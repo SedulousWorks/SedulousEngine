@@ -242,7 +242,7 @@ class ShaderEditorPage : CodeAssetPage
 		let material = laidOut.ToMaterial(mPreviewName);
 		if (let meshes = scene.GetSystem<MeshComponentManager>())
 		{
-			if (let mc = meshes.Get(mSphere))
+			if (let mc = meshes.Edit(mSphere))
 			{
 				mc.Materials.Clear();
 				mc.MaterialCache.Clear();
@@ -261,7 +261,7 @@ class ShaderEditorPage : CodeAssetPage
 			return;
 		if (let meshes = scene.GetSystem<MeshComponentManager>())
 		{
-			if (let mc = meshes.Get(mSphere))
+			if (let mc = meshes.Edit(mSphere))
 			{
 				mc.Mesh.SetDirect(null);
 				mc.Materials.Clear();

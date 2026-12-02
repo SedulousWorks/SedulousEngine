@@ -144,7 +144,7 @@ class PhysicsPlaygroundApp : DefaultApplication
 		{
 			if (let cameras = mScene.GetSystem<CameraComponentManager>())
 			{
-				if (let camera = cameras.Get(mCamera))
+				if (let camera = cameras.Edit(mCamera))
 					camera.Aspect = (float)frame.Width / (float)frame.Height;
 			}
 		}
@@ -325,7 +325,7 @@ class PhysicsPlaygroundApp : DefaultApplication
 		if (characters == null)
 			return;
 
-		let hero = characters.Get(mHero);
+		let hero = characters.Edit(mHero);
 		if (hero == null)
 			return;
 
@@ -473,7 +473,7 @@ class PhysicsPlaygroundApp : DefaultApplication
 
 		for (int i < mCrates.Count)
 		{
-			let body = bodies.Get(mCrates[i]);
+			let body = bodies.Edit(mCrates[i]);
 			if ((body == null) || !body.Body.IsValid)
 				continue;
 
