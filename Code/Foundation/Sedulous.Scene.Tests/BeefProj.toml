@@ -6,6 +6,7 @@ TargetType = "BeefTest"
 StartupObject = "Sedulous.Scene.Tests.Program"
 
 [Dependencies]
+"Sedulous.Profiler" = "*"
 corlib = "*"
 "Sedulous.Content" = "*"
 "Sedulous.Core" = "*"

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading;
 using Sedulous.Core;
+using Sedulous.Profiler; // the update's scopes
 using Sedulous.Core.Serialization;
 using Sedulous.Messaging;
 using Sedulous.Resource;
@@ -746,6 +747,8 @@ class Scene : IScriptWeaklyHeld
 	[Scriptable]
 	public void UpdateTransforms()
 	{
+		var transformScope = ProfileScope("Scene.UpdateTransforms");
+		defer transformScope.Dispose();
 		let count = (uint32)mTransforms.Count;
 		if (count == 0)
 			return;
@@ -1187,6 +1190,8 @@ class Scene : IScriptWeaklyHeld
 	/// simulation only system is skipped while simulation is off.
 	public void Update(float deltaTime)
 	{
+		var updateScope = ProfileScope("Scene.Update");
+		defer updateScope.Dispose();
 		mIsUpdating = true;
 
 		InitializePendingComponents();
@@ -1201,7 +1206,8 @@ class Scene : IScriptWeaklyHeld
 		RunPhase(.PostTransform, deltaTime);
 
 		mIsUpdating = false;
-		ProcessPendingDestroys();
+		using (ProfileScope("Scene.Cleanup"))
+			ProcessPendingDestroys();
 	}
 
 	public void FixedUpdate(float fixedDeltaTime)
@@ -1472,8 +1478,24 @@ class Scene : IScriptWeaklyHeld
 		return false;
 	}
 
+	/// A scope name per phase the update runs.
+	private static StringView PhaseScopeName(ScenePhase phase)
+	{
+		switch (phase)
+		{
+		case .PreUpdate: return "Scene.Phase.PreUpdate";
+		case .Update: return "Scene.Phase.Update";
+		case .AsyncUpdate: return "Scene.Phase.AsyncUpdate";
+		case .PostUpdate: return "Scene.Phase.PostUpdate";
+		case .PostTransform: return "Scene.Phase.PostTransform";
+		default: return "Scene.Phase";
+		}
+	}
+
 	private void RunPhase(ScenePhase phase, float deltaTime)
 	{
+		var phaseScope = ProfileScope(PhaseScopeName(phase));
+		defer phaseScope.Dispose();
 		for (let system in mSortedSystems)
 		{
 			if (system.IsSimulationOnly && !mSimulationEnabled)

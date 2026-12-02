@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Profiler;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Messaging;
@@ -393,6 +394,39 @@ class SceneSystemTests
 		let reused = scene.CreateEntity("reused"); // takes a freed slot
 		Test.Assert(!scene.GetFirstChild(reused).IsAssigned);
 		Test.Assert(!scene.GetParent(reused).IsAssigned);
+	}
+
+	/// The scene's own work carries profiler scopes, so a frame profile or a --measure run can say
+	/// what it costs: the update, each phase it runs, the transform update and the cleanup.
+	[Test]
+	public static void TheUpdateItsPhasesTransformsAndCleanupCarryProfilerScopes()
+	{
+		let profiler = scope Sedulous.Profiler.Profiler();
+		profiler.Arm();
+		InitGlobalProfiler(profiler);
+		defer ShutdownGlobalProfiler();
+		let scene = scope Scene("profiled");
+		scene.CreateEntity("e");
+		ProfileFrameBegin();
+		scene.Update(0.016f);
+		ProfileFrameEnd();
+
+		let names = scope System.Collections.List<String>();
+		defer { ClearAndDeleteItems!(names); }
+		for (let thread in profiler.LatestFrame.Threads)
+		{
+			for (let recorded in thread.Scopes)
+				names.Add(new String(profiler.NameOf(recorded.Name)));
+		}
+		StringView[8] expectedNames = .("Scene.Update", "Scene.Phase.PreUpdate", "Scene.Phase.Update",
+			"Scene.Phase.AsyncUpdate", "Scene.Phase.PostUpdate", "Scene.UpdateTransforms", "Scene.Phase.PostTransform", "Scene.Cleanup");
+		for (let expected in expectedNames)
+		{
+			bool found = false;
+			for (let name in names)
+				found |= (name == expected);
+			Test.Assert(found, scope $"no {expected} scope");
+		}
 	}
 
 	/// During its update, removes `Target`'s Health and records what the pool shows after.
