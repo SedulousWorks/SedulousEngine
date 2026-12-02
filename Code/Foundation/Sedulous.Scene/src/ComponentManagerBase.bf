@@ -43,6 +43,19 @@ abstract class ComponentManagerBase : SceneSystem
 	/// through GetComponentAddress; a caller that writes asks this, which a manager sees.
 	public abstract void* EditComponentAddress(EntityHandle entity);
 
+	// ---- marking: which components were written, for one consumer that mirrors them ----
+	// Off by default: a manager nobody reads marks from keeps no list. On, every write the manager
+	// hands out (Edit, ForEachEdit, EditComponentAddress, Add, ReadComponent) lists the component
+	// once until ClearMarked; a writer that holds no typed manager (a script's property set) calls
+	// Mark.
+	public virtual void SetMarking(bool on) {}
+	public virtual bool IsMarking => false;
+	public virtual void Mark(EntityHandle entity) {}
+	/// The entities whose component was written since the last ClearMarked, each once; one
+	/// removed since is left out. BORROWED until the next write or clear.
+	public virtual Span<EntityHandle> Marked() => .();
+	public virtual void ClearMarked() {}
+
 	// ---- serialization, opted into by SerializableComponentManager ----
 
 	/// Whether these components persist, and the stable id on disk that routes a record

@@ -155,6 +155,38 @@ class SceneRoundTripTests
 		Test.Assert(manager.Get(restored.FindEntityByName("Player")).Value == 55.0f);
 	}
 
+	/// A component read into place (a load, an undo's paste) is marked; a save reads and marks
+	/// nothing.
+	[Test]
+	public static void AComponentReadIntoPlaceIsMarkedAndASaveMarksNothing()
+	{
+		let entity = EntityHandle(0, 1);
+		let written = scope HealthManager();
+		written.Add(entity).Value = 12.0f;
+		let buffer = scope MemoryStream();
+		{
+			let ar = scope BinarySerializer(buffer, .Write);
+			written.WriteComponent(ar, entity);
+		}
+		let read = scope HealthManager();
+		read.Add(entity);
+		read.SetMarking(true);
+		read.ClearMarked();
+		buffer.Seek(0, .Begin);
+		{
+			let ar = scope BinarySerializer(buffer, .Read);
+			read.ReadComponent(ar, entity); // over the one it has
+		}
+		Test.Assert(read.Get(entity).Value == 12.0f);
+		Test.Assert((read.Marked().Length == 1) && (read.Marked()[0] == entity));
+		read.ClearMarked();
+		{
+			let ar = scope BinarySerializer(scope MemoryStream(), .Write);
+			read.WriteComponent(ar, entity); // a save reads
+		}
+		Test.Assert(read.Marked().IsEmpty);
+	}
+
 	/// The same bargain for a system's settings block.
 	[Test]
 	public static void SettingsOfAnAbsentSystemArePreservedAndWrittenBack()

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.Resource;
 
 namespace Sedulous.Scene;
@@ -34,6 +35,14 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 	/// Components marked leaving (MarkLeaving), removed by RemoveLeaving. Few, and only within
 	/// a step.
 	private List<EntityHandle> mLeaving = new .() ~ delete _;
+	/// Per dense slot: listed in mMarked. Moves with its component in a removal's swap.
+	private List<bool> mMarkBits = new .() ~ delete _;
+	/// Written since ClearMarked, for the consumer.
+	private List<EntityHandle> mMarked = new .() ~ delete _;
+	private bool mMarking = false;
+	/// The consumer's Debug check (SetMarkCheck). Owned.
+	private delegate bool(T* component, EntityHandle owner) mMarkCheck ~ delete _;
+	private int mCheckCursor = 0;
 
 	/// Adds a component for `entity`, one per type per entity.
 	///
@@ -45,7 +54,11 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		// Taken off and given back before it left (a script's removeFrom, then addTo, in one
 		// step): it was never taken off, so it keeps its values and is not destroyed.
 		if (!mLeaving.IsEmpty && Unmark(entity))
-			return &mDense[(int)RawIndex(entity)];
+		{
+			let kept = RawIndex(entity);
+			MarkIndex(kept); // no hook tells of it, and its caller may write it
+			return &mDense[(int)kept];
+		}
 		Debug.Assert(!HasComponent(entity), "one component of a type per entity");
 
 		let slot = mDense.Count;
@@ -53,10 +66,16 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		// `default` would silently replace them with zero.
 		mDense.Add(T());
 		mOwners.Add(entity);
+		mMarkBits.Add(false);
 		mSparse[entity.Index] = (uint32)slot;
 		mPendingInit.Add(entity);
 		OnComponentCreated(&mDense[slot], entity);
-		return &mDense[slot];
+		// Marked after the hook: the hook runs on the default value, and the caller fills the
+		// component in after this returns, so its consumer reads it at its next sync. The hook may
+		// have moved the pool, so the slot is found again.
+		let added = RawIndex(entity);
+		MarkIndex(added);
+		return &mDense[(int)added];
 	}
 
 	public override bool HasComponent(EntityHandle entity) => DenseIndex(entity) != cInvalid;
@@ -76,7 +95,15 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 	public T* Get(EntityHandle entity) => Find(entity);
 
 	/// The live component for `entity` TO WRITE, or null when it is absent or the handle is stale.
-	public T* Edit(EntityHandle entity) => Find(entity);
+	/// Marks it, when marking is on.
+	public T* Edit(EntityHandle entity)
+	{
+		let index = DenseIndex(entity);
+		if (index == cInvalid)
+			return null;
+		MarkIndex(index);
+		return &mDense[(int)index];
+	}
 
 	/// `entity`'s component, unseen as a write: the manager's own paths (initialisation, a save).
 	protected T* Find(EntityHandle entity)
@@ -109,10 +136,12 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		{
 			mDense[slot] = mDense[last];
 			mOwners[slot] = mOwners[last];
+			mMarkBits[slot] = mMarkBits[last]; // its mark moves with it
 			mSparse[mOwners[slot].Index] = (uint32)slot;
 		}
 		mDense.PopBack();
 		mOwners.PopBack();
+		mMarkBits.PopBack(); // a listed entry for the removed one is dropped at the next Marked
 		mSparse.Remove(entity.Index);
 
 		OnComponentDestroyed(&removed, entity);
@@ -156,23 +185,127 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 
 	/// Visits every component TO READ with its owning entity, dense and with no holes, passing by
 	/// those leaving (MarkLeaving), one marked during the walk included.
-	public void ForEach(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+	public void ForEach(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn, false);
 
 	/// Visits every component TO WRITE, as ForEach does; each visited counts as written.
-	public void ForEachEdit(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+	public void ForEachEdit(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn, mMarking);
 
 	/// Visits every component to write, as ForEachEdit does, its writes unseen: for a system
 	/// rebuilding runtime state derived from the component every frame, whose writes no consumer
 	/// needs to hear. Named so the choice shows where it is made.
-	public void ForEachUnmarked(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn);
+	public void ForEachUnmarked(delegate void(T* component, EntityHandle owner) fn) => VisitEach(fn, false);
 
-	/// The visit the ForEach forms share.
-	private void VisitEach(delegate void(T* component, EntityHandle owner) fn)
+	/// The visit the ForEach forms share; `mark` lists each visited as written.
+	private void VisitEach(delegate void(T* component, EntityHandle owner) fn, bool mark)
 	{
 		for (int i = 0; i < mDense.Count; i++)
 		{
 			if (mLeaving.IsEmpty || !IsLeaving(mOwners[i]))
+			{
+				if (mark)
+					MarkIndex((uint32)i);
 				fn(&mDense[i], mOwners[i]);
+			}
+		}
+	}
+
+	// ---- marking: which components were written, for one consumer that mirrors them ----
+
+	public override void SetMarking(bool on)
+	{
+		if (!on)
+			ClearMarked();
+		mMarking = on;
+	}
+
+	public override bool IsMarking => mMarking;
+
+	public override void Mark(EntityHandle entity)
+	{
+		let index = DenseIndex(entity);
+		if (index != cInvalid)
+			MarkIndex(index);
+	}
+
+	public override Span<EntityHandle> Marked()
+	{
+		// Entries whose component left since (removed, or its slot now another's) are dropped
+		// here, so a removal costs no search.
+		int kept = 0;
+		for (int k < mMarked.Count)
+		{
+			let index = DenseIndex(mMarked[k]);
+			if ((index != cInvalid) && mMarkBits[(int)index])
+			{
+				mMarkBits[(int)index] = false; // seen: a second entry for it is a duplicate
+				mMarked[kept++] = mMarked[k];
+			}
+		}
+		if (kept < mMarked.Count)
+			mMarked.RemoveRange(kept, mMarked.Count - kept); // asserts its index even for none
+		for (let entity in mMarked)
+			mMarkBits[(int)DenseIndex(entity)] = true;
+#if DEBUG
+		CheckUnmarked();
+#endif
+		return mMarked;
+	}
+
+	public override void ClearMarked()
+	{
+		for (let entity in mMarked)
+		{
+			let index = RawIndex(entity);
+			if (index != cInvalid)
+				mMarkBits[(int)index] = false;
+		}
+		mMarked.Clear();
+	}
+
+	/// In Debug builds, Marked runs `stillMatches` over a slice of the unmarked components and
+	/// logs one that no longer matches what the consumer holds: a write that went round Edit. It
+	/// reports, never repairs, since a repair would hide the missing mark. TAKES OWNERSHIP.
+	public void SetMarkCheck(delegate bool(T* component, EntityHandle owner) stillMatches)
+	{
+		delete mMarkCheck;
+		mMarkCheck = stillMatches;
+	}
+
+	/// Whether Marked runs the consumer's check: in Debug builds of this library.
+	public static bool ChecksMarks
+	{
+		get
+		{
+#if DEBUG
+			return true;
+#else
+			return false;
+#endif
+		}
+	}
+
+	/// Lists the component at dense index `index` as written, once, when marking is on.
+	private void MarkIndex(uint32 index)
+	{
+		if (mMarking && !mMarkBits[(int)index])
+		{
+			mMarkBits[(int)index] = true;
+			mMarked.Add(mOwners[(int)index]);
+		}
+	}
+
+	private void CheckUnmarked()
+	{
+		if ((mMarkCheck == null) || mDense.IsEmpty)
+			return;
+		const int cSlice = 64; // a pass over the pool every few calls, not all at once
+		for (int n = 0; (n < cSlice) && (n < mDense.Count); n++)
+		{
+			if (mCheckCursor >= mDense.Count)
+				mCheckCursor = 0;
+			let index = mCheckCursor++;
+			if (!mMarkBits[index] && !mMarkCheck(&mDense[index], mOwners[index]))
+				GlobalLog(.Error, "Scene: {} on entity {} changed without a mark: a write went round Edit", typeof(T).GetName(.. scope .()), mOwners[index].Index);
 		}
 	}
 

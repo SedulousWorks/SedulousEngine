@@ -230,6 +230,126 @@ class ComponentTests
 		Test.Assert(manager.Get(E(3)) != null);
 		Test.Assert(manager.Get(E(3)).Value == 99.0f);
 	}
+
+	private static bool Listed(Span<EntityHandle> marked, EntityHandle entity)
+	{
+		for (let listed in marked)
+		{
+			if (listed == entity)
+				return true;
+		}
+		return false;
+	}
+
+	/// Marking is off by default; on, every write form lists the component once until cleared,
+	/// and the reads and the unmarked forms list nothing.
+	[Test]
+	public static void MarkingIsOffByDefaultAndThenEveryWriteFormListsTheComponentOnce()
+	{
+		let manager = scope HealthManager();
+		manager.Add(E(0));
+		manager.Add(E(1));
+		manager.Add(E(2));
+		manager.Edit(E(0)).Value = 3.0f;
+		Test.Assert(manager.Marked().IsEmpty, "off: no list kept");
+		Test.Assert(!manager.IsMarking);
+
+		manager.SetMarking(true);
+		Test.Assert(manager.Marked().IsEmpty);
+		manager.Get(E(0));
+		manager.ForEach(scope (component, owner) => {});
+		for (int i < manager.DenseUnmarked.Length)
+			manager.DenseUnmarked[i].Value += 0.0f;
+		manager.ForEachUnmarked(scope (component, owner) => {});
+		manager.GetComponentAddress(E(1));
+		Test.Assert(manager.Marked().IsEmpty, "reads and the unmarked forms do not mark");
+
+		manager.Edit(E(0)).Value = 4.0f;
+		manager.Edit(E(0)).Value = 5.0f;
+		Test.Assert((manager.Marked().Length == 1) && (manager.Marked()[0] == E(0)), "marked twice, listed once");
+		manager.EditComponentAddress(E(1));
+		Test.Assert(Listed(manager.Marked(), E(1)));
+		manager.ClearMarked();
+		Test.Assert(manager.Marked().IsEmpty);
+
+		manager.ForEachEdit(scope (component, owner) => {});
+		Test.Assert(manager.Marked().Length == 3);
+		manager.ClearMarked();
+
+		manager.Mark(E(2)); // a writer with no typed access (a script's property set)
+		Test.Assert(Listed(manager.Marked(), E(2)));
+		manager.ClearMarked();
+
+		manager.Add(E(3)); // added: its caller fills it in after the hook
+		Test.Assert(Listed(manager.Marked(), E(3)));
+		manager.ClearMarked();
+		Test.Assert(manager.MarkLeaving(E(3)));
+		manager.Add(E(3)); // given back in the same step: no hook tells of it
+		Test.Assert(Listed(manager.Marked(), E(3)));
+
+		manager.SetMarking(false);
+		Test.Assert(manager.Marked().IsEmpty, "turned off: the list goes");
+		manager.Edit(E(0)).Value = 1.0f;
+		Test.Assert(manager.Marked().IsEmpty);
+	}
+
+	/// A removed component leaves the list, and the one swapped into its slot keeps its own mark.
+	[Test]
+	public static void ARemovedComponentLeavesTheListAndTheOneSwappedInKeepsItsOwnMark()
+	{
+		let manager = scope HealthManager();
+		manager.SetMarking(true);
+		manager.Add(E(0));
+		manager.Add(E(1));
+		manager.Add(E(2));
+		manager.ClearMarked();
+		manager.Edit(E(0)).Value = 1.0f; // marked, then removed: E(2) swaps into its slot
+		manager.Remove(E(0));
+		Test.Assert(manager.Marked().IsEmpty);
+		Test.Assert(manager.Get(E(2)) != null);
+
+		manager.Edit(E(2)).Value = 2.0f; // the last one marked, then another removed before it
+		manager.Remove(E(1));
+		Test.Assert((manager.Marked().Length == 1) && (manager.Marked()[0] == E(2)));
+		manager.Edit(E(2)).Value = 3.0f; // still listed: no second entry
+		Test.Assert(manager.Marked().Length == 1);
+
+		manager.ClearMarked();
+		manager.Edit(E(2)).Value = 4.0f;
+		manager.Remove(E(2));
+		manager.Add(E(2)); // back, and marked as added: listed once
+		Test.Assert(manager.Marked().Length == 1);
+	}
+
+	/// In Debug, a component written round Edit is caught by the consumer's check: it reports the
+	/// bypass and passes by a marked component.
+	[Test]
+	public static void InDebugAComponentWrittenRoundEditIsCaughtByTheConsumersCheck()
+	{
+		let manager = scope HealthManager();
+		manager.SetMarking(true);
+		manager.Add(E(0));
+		manager.Add(E(1));
+		manager.ClearMarked();
+		// What the consumer holds: every component's value as last synced.
+		float[2] held = .(Health().Value, Health().Value);
+		int mismatches = 0;
+		manager.SetMarkCheck(new [&] (component, owner) =>
+			{
+				let same = component.Value == held[(int)owner.Index];
+				mismatches += same ? 0 : 1;
+				return same;
+			});
+		manager.Marked();
+		Test.Assert(mismatches == 0);
+		manager.Edit(E(0)).Value = 7.0f; // marked: not the check's business
+		manager.DenseUnmarked[1].Value = 8.0f; // the bypass: E(1), added second, nothing removed
+		manager.Marked();
+		if (ComponentManager<Health>.ChecksMarks)
+			Test.Assert(mismatches == 1, "E(1) reported, E(0) passed by as marked");
+		else
+			Test.Assert(mismatches == 0, "the check runs in Debug builds only");
+	}
 }
 
 /// Its destroy hook removes another entity's component and adds one, as a behaviour's
