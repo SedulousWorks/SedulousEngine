@@ -23,6 +23,16 @@ struct WidgetComponent : ISerializable, IComponentResources
 
 	public this() {}
 
+	/// A method that writes the component, and one that only reads it.
+	[Scriptable]
+	public void Grow(float by) mut
+	{
+		Size += by;
+	}
+
+	[Scriptable]
+	public float Twice() => Size * 2.0f;
+
 	public void Serialize(ISerializer ar) mut
 	{
 		SerializeValue(ar, "size", ref Size);

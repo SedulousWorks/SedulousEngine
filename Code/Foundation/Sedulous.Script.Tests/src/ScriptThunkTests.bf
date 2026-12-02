@@ -249,6 +249,45 @@ static class ScriptThunkTests
 		Test.Assert(!frame.Failed);
 	}
 
+	/// A script's writes to a component mark it, so a manager that keeps track of writes sees
+	/// them: a property set and a mut method do; a read and a method that cannot write do not.
+	[Test]
+	public static void AScriptsWritesToAComponentMarkItAndItsReadsDoNot()
+	{
+		let s = scope ScriptSurface();
+		FixtureSurface.Populate(s);
+		let ctx = scope ScratchCallContext();
+		let component = scope $"{cFixture}.WidgetComponent";
+		let scene = scope Scene();
+		let widgets = scene.AddSystem<WidgetComponentManager>();
+		ctx.Scene = scene;
+		let entity = scene.CreateEntity("widget");
+		widgets.Add(entity).Size = 2.0f;
+		widgets.SetMarking(true);
+		widgets.ClearMarked();
+
+		var frame = ScriptCallFrame(ctx, default);
+		frame.Self = .FromEntity(entity);
+		Field(s, component, "Size").Get(ref frame);
+		Method(s, component, "Twice").Invoke(ref frame);
+		Test.Assert(!frame.Failed && Near((float)frame.Result.AsFloat, 4.0f));
+		Test.Assert(widgets.Marked().IsEmpty, "a read and a method that cannot write mark nothing");
+
+		var one = ScriptValue[1](.FromFloat(5));
+		frame = ScriptCallFrame(ctx, one);
+		frame.Self = .FromEntity(entity);
+		Field(s, component, "Size").Set(ref frame);
+		Test.Assert(!frame.Failed && (widgets.Marked().Length == 1) && (widgets.Marked()[0] == entity), "a property set marks");
+		widgets.ClearMarked();
+
+		var by = ScriptValue[1](.FromFloat(1));
+		frame = ScriptCallFrame(ctx, by);
+		frame.Self = .FromEntity(entity);
+		Method(s, component, "Grow").Invoke(ref frame);
+		Test.Assert(!frame.Failed && Near(widgets.Get(entity).Size, 6.0f));
+		Test.Assert(widgets.Marked().Length == 1, "a mut method marks");
+	}
+
 	/// A component's reach from its entity: present or not, added when it is not there (the one
 	/// there kept), and taken off, saying whether it was there. A gone entity gets nothing, and a
 	/// scene without the manager answers no.

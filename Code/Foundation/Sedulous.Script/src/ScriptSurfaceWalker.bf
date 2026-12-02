@@ -693,7 +693,7 @@ static class ScriptSurfaceWalker
 	/// `sceneExpr` is how the body names the scene the call is in, empty when it has none:
 	/// entities it answers are tagged with it, entities it takes are checked against it.
 	[Comptime]
-	private static void SelfPrologue(TypeCtx ctx, String outCode, out bool writeBack, String sceneExpr)
+	private static void SelfPrologue(TypeCtx ctx, String outCode, out bool writeBack, String sceneExpr, bool writesSelf = false)
 	{
 		writeBack = false;
 		let t = ctx.FullName;
@@ -711,8 +711,9 @@ static class ScriptSurfaceWalker
 			sceneExpr.Set("self.Scene");
 		case .Component:
 			// The entity's own scene, else the ambient one. A component gone from its entity is
-			// the script's error; one whose scene is gone does nothing.
-			outCode.AppendF("\tlet scene = frame.SceneOf(frame.Self);\n\tlet manager = (scene != null) ? scene.GetSystem<{}>() : null;\n\tlet self = (manager != null) ? manager.Get(frame.Self.AsEntity) : null;\n\tif ((self == null) && frame.Self.EntityOwnerGone) return;\n\tif (self == null) {{ frame.Fail(scope $\"{{Sedulous.Script.ScriptErrors.ObjectGone}}: the entity has no {}\"); return; }}\n", ctx.Manager, ctx.Name);
+			// the script's error; one whose scene is gone does nothing. A member that writes it (a
+			// property set, a mut method) takes the write form, so a manager that marks sees it.
+			outCode.AppendF("\tlet scene = frame.SceneOf(frame.Self);\n\tlet manager = (scene != null) ? scene.GetSystem<{}>() : null;\n\tlet self = (manager != null) ? manager.{}(frame.Self.AsEntity) : null;\n\tif ((self == null) && frame.Self.EntityOwnerGone) return;\n\tif (self == null) {{ frame.Fail(scope $\"{{Sedulous.Script.ScriptErrors.ObjectGone}}: the entity has no {}\"); return; }}\n", ctx.Manager, writesSelf ? "Edit" : "Get", ctx.Name);
 			sceneExpr.Set("scene");
 		case .Service:
 			outCode.AppendF("\tlet self = frame.Context.FindService(typeof({})) as {};\n\tif (self == null) {{ frame.Fail(\"no {} service\"); return; }}\n", t, t, ctx.Name);
@@ -963,7 +964,7 @@ static class ScriptSurfaceWalker
 			setBody.AppendF("\t{} = {};\n", access, read);
 		}
 		let setName = ctx.NextThunk(.. scope .());
-		EmitThunk(ctx, setName, isStatic, setBody, true);
+		EmitThunk(ctx, setName, isStatic, setBody, true, false, "", true);
 		code.AppendF(".Bind(=> {}, => {})", getName, setName);
 
 	}
@@ -1140,7 +1141,8 @@ static class ScriptSurfaceWalker
 			return;
 		}
 		let name = ctx.NextThunk(.. scope .());
-		EmitThunk(ctx, name, isStatic, body, true);
+		// A method writes its self when it may: a struct's only through a mut method.
+		EmitThunk(ctx, name, isStatic, body, true, false, "", !ctx.Type.IsStruct || m.IsMutating);
 		code.AppendF(".Bind(=> {})", name);
 	}
 
@@ -1398,7 +1400,7 @@ static class ScriptSurfaceWalker
 	/// One static thunk function: the self prologue, the body, the self write back.
 	[Comptime]
 	private static void EmitThunk(TypeCtx ctx, StringView name, bool isStatic, StringView body, bool mutatesSelf, bool entitySelf = false,
-		StringView entityNoScene = "")
+		StringView entityNoScene = "", bool writesSelf = false)
 	{
 		let t = ctx.Thunks;
 		t.AppendF("static void {}(ref ScriptCallFrame frame)\n{{\n\tframe.Begin();\n", name);
@@ -1410,7 +1412,7 @@ static class ScriptSurfaceWalker
 		else if (!isStatic)
 		{
 			let prologue = scope String();
-			SelfPrologue(ctx, prologue, out writeBack, scope String());
+			SelfPrologue(ctx, prologue, out writeBack, scope String(), writesSelf);
 			t.Append(prologue);
 		}
 		t.Append(body);
