@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// A benchmark of the script call path: handler calls, value math in a script loop, waiting
 /// coroutines, and objects left for the collector, timed so a change to the call path is

@@ -4,7 +4,7 @@ using System.IO;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Engine.Composition;
 
 namespace Sedulous.Engine.Composition.AngelScript.Tests;

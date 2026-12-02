@@ -9,8 +9,7 @@ using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.Registration;
 using Sedulous.VFS;
 using Sedulous.Script.Pipeline;
-using Sedulous.Script.AngelScript;
-using Sedulous.Script.AngelScript.Pipeline;
+using AngelScript;
 
 namespace Sedulous.Integration.Mcp;
 

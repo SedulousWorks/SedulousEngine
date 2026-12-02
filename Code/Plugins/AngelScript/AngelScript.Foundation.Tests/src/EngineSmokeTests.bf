@@ -1,7 +1,8 @@
+using Sedulous.Script;
 using System;
 using AngelScript;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// The shim links and the engine runs: compile a function and call it, with a message
 /// callback that sees a compile error.

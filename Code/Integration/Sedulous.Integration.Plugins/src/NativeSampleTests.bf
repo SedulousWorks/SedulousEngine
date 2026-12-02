@@ -27,7 +27,7 @@ using Sedulous.Run;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Run;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 
 namespace Sedulous.Integration.Plugins;
 

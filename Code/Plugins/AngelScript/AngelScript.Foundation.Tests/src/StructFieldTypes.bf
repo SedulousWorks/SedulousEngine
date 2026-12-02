@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript.Tests.Values;
+namespace AngelScript.Tests.Values;
 
 // Struct-valued fields for StructFieldTests, on a surface of their own so the fixture's
 // counts stay as they are.
@@ -39,7 +39,7 @@ static class ValuesSurface
 	[OnCompile(.TypeInit), Comptime]
 	private static void Generate()
 	{
-		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Sedulous.Script.AngelScript.Tests.Values"),
+		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("AngelScript.Tests.Values"),
 			scope StringView[](ScriptDomains.Runtime));
 	}
 }

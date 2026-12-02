@@ -1,9 +1,10 @@
+using Sedulous.Script;
 using System;
 using Sedulous.Core.Logging;
 using Sedulous.Runtime;
 using Sedulous.Script.Pipeline;
 
-namespace Sedulous.Script.AngelScript.Pipeline;
+namespace AngelScript;
 
 /// AngelScript.Pipeline: the Pipeline part of the engine's official AngelScript package, the part
 /// the editor and the command-line tools load. Its load registers the AngelScript cook against the

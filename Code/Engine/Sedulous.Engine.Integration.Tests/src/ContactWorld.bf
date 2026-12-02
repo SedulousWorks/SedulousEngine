@@ -6,7 +6,7 @@ using Sedulous.Physics;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Physics;
 using Sedulous.Engine.Scene;

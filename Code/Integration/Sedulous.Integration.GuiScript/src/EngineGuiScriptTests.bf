@@ -7,7 +7,7 @@ using Sedulous.Engine.GUI;
 using Sedulous.GUI.Resources;
 using Sedulous.Resource;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.VFS;
 using Sedulous.GUI.Gamekit.ScriptSurface;
 

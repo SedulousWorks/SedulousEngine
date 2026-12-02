@@ -48,7 +48,7 @@ static class NetworkIdentityScriptTests
 		let play = scope ScriptPlayScene();
 		let networks = play.Scene.AddSystem<NetworkComponentManager>();
 		let record = scope BehaviorClassSource();
-		record.Language.Set(Sedulous.Script.AngelScript.AngelScriptBackend.cLanguage);
+		record.Language.Set(AngelScript.AngelScriptBackend.cLanguage);
 		record.ClassName.Set("Tweaker");
 		record.Kind = .Entity;
 		record.SourceName.Set("Tweaker.as");

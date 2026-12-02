@@ -1,9 +1,9 @@
 using System;
 using Sedulous.Runtime;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// The angelscript plugin in a host. Its Engine part registers the backend on load and takes it
 /// back on unload. The plugin is linked into every host, so its code stays after the unload: a

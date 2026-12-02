@@ -4,10 +4,10 @@ using Sedulous.Core.IO;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// The suspension debugger: a breakpoint pauses the call and reports it paused rather
 /// than failed, the paused context is inspectable, the steps and the continue run it on,

@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// The backend's registration: the language id a script asset names, to a runtime.
 static class AngelScriptBackend

@@ -1,6 +1,6 @@
 using System;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.GUI;
 
 namespace Sedulous.GUI.ScriptSurface.Tests;

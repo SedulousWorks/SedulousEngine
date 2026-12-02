@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// A counted class in AngelScript: the handle is the object, and each handle a script keeps
 /// is one reference on it. A kept handle outlives the native holder, the module's going gives

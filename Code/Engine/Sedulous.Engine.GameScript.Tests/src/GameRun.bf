@@ -8,7 +8,7 @@ using Sedulous.Resource;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Resource;
 using Sedulous.VFS;
 using Sedulous.Engine.Run;

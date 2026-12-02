@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// The context the AngelScript backend hands its thunks.
 ///

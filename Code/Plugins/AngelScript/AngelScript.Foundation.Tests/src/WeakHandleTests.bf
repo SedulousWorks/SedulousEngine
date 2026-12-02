@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// A weakly held class in AngelScript: a counted handle that resolves on every use. It
 /// answers while its object lives; once the object goes, IsValid is false and every other use

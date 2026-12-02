@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Engine.Composition;
 using Sedulous.GUI;
 

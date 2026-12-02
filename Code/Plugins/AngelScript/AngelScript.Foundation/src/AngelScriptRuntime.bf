@@ -1,11 +1,10 @@
 using System;
 using System.Collections;
 using System.Diagnostics;
-using AngelScript;
 using Sedulous.Core;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// The AngelScript backend: binds a surface, compiles modules, calls into them.
 ///

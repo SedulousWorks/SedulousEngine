@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Script.Tests;

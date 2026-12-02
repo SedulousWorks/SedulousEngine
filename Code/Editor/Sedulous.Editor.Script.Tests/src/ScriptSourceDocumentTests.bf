@@ -2,8 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
-using Sedulous.Script.AngelScript.Pipeline;
+using AngelScript;
 using Sedulous.Engine.Composition;
 
 namespace Sedulous.Editor.Script.Tests;

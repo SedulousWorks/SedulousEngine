@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
-using AngelScript;
 using Sedulous.Core;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// The value type an operator binding works on.
 enum AngelScriptOperatorType

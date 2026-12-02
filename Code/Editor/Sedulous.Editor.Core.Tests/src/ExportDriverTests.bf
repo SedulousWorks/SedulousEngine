@@ -760,7 +760,7 @@ static class ExportDriverTests
 		defer Sedulous.Pipeline.Registration.PipelineRegistration.Teardown();
 		// The script's language, its cook registered as the angelscript plugin registers it (this
 		// host loads no plugins).
-		Sedulous.Script.AngelScript.Pipeline.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let source = "class Game : RunBehavior\n{\n\tvoid onStart() {}\n\tvoid onUpdate(float dt) {}\n}\n";
 		Test.Assert(WriteFile(PathJoin(fx.Project.SourcesRoot(.. scope .()), "Game.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 		let scriptInstance = fx.Project.SourceDb.RootGroup.CreateInstance("Game", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));

@@ -4,7 +4,7 @@ using Sedulous.Scene;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// The object contract a behaviour host needs: instantiate a script class, read and write
 /// its properties, dispatch its handlers by name, and run its coroutines.

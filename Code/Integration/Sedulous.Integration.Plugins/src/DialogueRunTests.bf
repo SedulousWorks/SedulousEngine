@@ -15,7 +15,7 @@ using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Sequence;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Composition;
 using Sedulous.Run;

@@ -8,7 +8,7 @@ using Sedulous.Core.Serialization;
 using Sedulous.Resource;
 using Sedulous.Pipeline.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript.Pipeline;
+using AngelScript;
 using Sedulous.Script.Fixture;
 using Sedulous.Script.Pipeline;
 using Sedulous.Script.Resource;
@@ -220,7 +220,7 @@ static class ScriptClassCookTests
 		Test.Assert(fileName == "as.predefined");
 		Test.Assert(text.Contains("Gadget"), "the surface's types are declared");
 
-		Sedulous.Script.AngelScript.AngelScriptBackend.Register();
+		AngelScript.AngelScriptBackend.Register();
 		let tooling = ScriptBackends.EditorTooling("angelscript");
 		Test.Assert((tooling != null) && (tooling.VscodeExtension == "sashi0034.angel-lsp"));
 		Test.Assert(tooling.VscodeSettings.IsEmpty);

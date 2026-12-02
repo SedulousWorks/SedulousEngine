@@ -1,9 +1,9 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript.Tests.Values;
+using AngelScript.Tests.Values;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// A struct-valued field reads as a copy, as a C# struct does: it is written whole, from a
 /// value or another owner's; a field written through a read of it is refused, since it would

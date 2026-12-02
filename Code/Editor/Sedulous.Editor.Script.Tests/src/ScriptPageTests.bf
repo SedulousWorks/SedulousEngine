@@ -5,7 +5,7 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Content;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Pipeline;
 using Sedulous.Engine.Composition;
 using Sedulous.GUI;

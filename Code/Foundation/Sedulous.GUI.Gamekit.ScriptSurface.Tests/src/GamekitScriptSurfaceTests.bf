@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Image;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.VG.SVG;
 using Sedulous.GUI;
 

@@ -10,7 +10,7 @@ using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Script.Facades;
 using Sedulous.Engine.Input; // InputFacade
 using Sedulous.Runtime; // the application's services
-using Sedulous.Script.AngelScript;
+using AngelScript;
 
 namespace Sedulous.Engine.GameScript.Tests;
 

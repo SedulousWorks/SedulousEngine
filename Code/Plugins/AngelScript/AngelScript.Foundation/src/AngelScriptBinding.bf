@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// One registration with AngelScript: what the trampoline finds behind the auxiliary
 /// pointer, and enough to marshal the call. Owned by the runtime.

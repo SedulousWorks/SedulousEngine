@@ -4,7 +4,7 @@ using Sedulous.Run;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Scene;
 using Sedulous.Engine.Behavior;

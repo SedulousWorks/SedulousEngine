@@ -19,7 +19,7 @@ using Sedulous.RHI;
 using Sedulous.RHI.Capture;
 using Sedulous.Runtime.Client;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Shaders;
 using Sedulous.Shell;
 using Sedulous.VFS;

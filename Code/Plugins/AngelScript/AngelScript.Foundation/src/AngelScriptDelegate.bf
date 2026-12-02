@@ -1,8 +1,7 @@
 using System;
-using AngelScript;
 using Sedulous.Script;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// A `ScriptCallback@` a script passed, held by native code: the function, a reference
 /// kept on it, and for a delegate to a method the object it is bound to.

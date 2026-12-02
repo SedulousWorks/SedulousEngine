@@ -3,7 +3,7 @@ using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Mcp.Script;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Fixture;
 
 namespace Sedulous.Mcp.Script.Tests;

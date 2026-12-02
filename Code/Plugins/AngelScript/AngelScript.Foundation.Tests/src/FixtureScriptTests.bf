@@ -5,7 +5,7 @@ using Sedulous.Scene;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// Scripts against the fixture surface: every kind of member the walker emits, reached
 /// from AngelScript through the generic trampoline.

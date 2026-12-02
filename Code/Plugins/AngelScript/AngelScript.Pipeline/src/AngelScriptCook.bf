@@ -3,11 +3,10 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Profiler; // a check's stages
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
 using Sedulous.Script.Pipeline;
 using Sedulous.Script.Resource;
 
-namespace Sedulous.Script.AngelScript.Pipeline;
+namespace AngelScript;
 
 /// The AngelScript cook: compiles the source in a cook owned runtime bound to the surface
 /// the host supplies, finds the class, harvests it.

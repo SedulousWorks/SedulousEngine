@@ -1,9 +1,9 @@
 using System;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// What keeps a module's code in use: an instance of one of its classes, a coroutine started in
 /// it, a delegate to one of its functions. Nothing else does, so it can go.

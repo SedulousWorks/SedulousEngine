@@ -2,10 +2,10 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// DescribeBoundApi answers what this backend bound, in AngelScript's own spelling, not
 /// what the surface lists: a static as `Type::Name`, a property as the type it reads, an

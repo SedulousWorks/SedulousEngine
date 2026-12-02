@@ -5,7 +5,7 @@ using Sedulous.Engine.GUI;
 using Sedulous.GUI;
 using Sedulous.Scene;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 
 namespace Sedulous.Engine.GUI.Tests;
 

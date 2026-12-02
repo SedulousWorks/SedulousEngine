@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Runtime;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
 
-namespace Sedulous.Script.AngelScript;
+namespace AngelScript;
 
 /// AngelScript.Engine: the Engine part of the engine's official AngelScript package, loaded by every
 /// host whose project enables it. Its load registers the AngelScript backend, so a run whose scripts

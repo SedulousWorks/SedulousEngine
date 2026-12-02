@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Sedulous.Script;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// The call budget: a call that runs past its seconds is stopped and fails alone, recursion
 /// that never ends fails at the depth limit, and a global initializer runs at load under the

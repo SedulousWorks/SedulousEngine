@@ -1,10 +1,10 @@
 using System;
 using System.Collections;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.Script.Fixture;
 
-namespace Sedulous.Script.AngelScript.Tests;
+namespace AngelScript.Tests;
 
 /// A source compiles with the files it includes, each a section named by its path: a class
 /// compiled from source failed on its #include line, since nothing preprocessed it.

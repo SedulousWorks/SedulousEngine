@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
+using AngelScript;
 using Sedulous.GUI;
 using Sedulous.GUI.Gamekit.ScriptSurface;
 
