@@ -242,8 +242,10 @@ class CookDriver
 
 		let record = mDb.Find(item.Source);
 		let productExists = mCookedDb.GetInstance(item.Source) != null;
-		let clean = !force && (record != null) && !record.Failed && !record.Skipped
-			&& (record.RecipeHash == item.RecipeHash) && productExists;
+		// A skipped record is clean while its recipe holds: what its builder waits for is in the
+		// recipe (IAssetBuilder.Build), so it cooks once that arrives, not at every cook.
+		let clean = !force && (record != null) && !record.Failed
+			&& (record.RecipeHash == item.RecipeHash) && (productExists || record.Skipped);
 
 		if (clean)
 		{

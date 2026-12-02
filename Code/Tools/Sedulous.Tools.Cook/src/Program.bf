@@ -101,9 +101,10 @@ class Program
 		let jobs = scope JobSystem();
 
 		let progress = scope CookProgress();
-		progress.OnItem = new (done, total, path, ok) =>
+		progress.OnItem = new (done, total, path, outcome) =>
 			{
-				Console.WriteLine("[{}/{}] {} {}", done, total, ok ? "ok  " : "FAIL", path);
+				StringView said = (outcome == .Built) ? "ok  " : ((outcome == .Skipped) ? "skip" : "FAIL");
+				Console.WriteLine("[{}/{}] {} {}", done, total, said, path);
 			};
 		defer delete progress.OnItem;
 

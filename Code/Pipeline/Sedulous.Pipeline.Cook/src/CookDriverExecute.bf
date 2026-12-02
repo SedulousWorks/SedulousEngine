@@ -51,7 +51,7 @@ extension CookDriver
 	{
 		outStats.OrphansSwept = plan.OrphansSweptCount;
 
-		let results = scope List<ItemOutcome>();
+		let results = scope List<CookItemOutcome>();
 		results.Count = plan.Dirty.Count;
 
 		var done = 0;
@@ -97,7 +97,7 @@ extension CookDriver
 
 				done++;
 				if ((progress != null) && (progress.OnItem != null))
-					progress.OnItem(done, plan.Dirty.Count, plan.Dirty[i].Path, built);
+					progress.OnItem(done, plan.Dirty.Count, plan.Dirty[i].Path, results[i]);
 			}
 			begin = end;
 		}
@@ -177,18 +177,9 @@ extension CookDriver
 		return group.CreateInstanceWithId(item.Source, source.Name, typeName);
 	}
 
-	/// What one item's build came to.
-	private enum ItemOutcome : uint8
-	{
-		Built,
-		Failed,
-		/// Its builder said what it needs is not here (ErrorCode.Unavailable).
-		Skipped
-	}
-
 	/// Cooks one item into its pre-created product and records what it did. Runs on a WORKER:
 	/// no database mutation, only reads and this product's own file writes.
-	private ItemOutcome CookOne(CookItem item)
+	private CookItemOutcome CookOne(CookItem item)
 	{
 		let source = item.SourceInstance;
 		let asset = (item.AssetObject != null)

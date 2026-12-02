@@ -15,8 +15,9 @@ class CookRecord
 	/// cook rather than being remembered as done.
 	public bool Failed = false;
 	/// Not built, through no fault of its own: its builder said what it needs is not here (a
-	/// script whose language's plugin is not loaded). Never clean, like a failure, so it builds
-	/// once that is here; not a failure.
+	/// script whose language's plugin is not loaded). Clean while its recipe holds, which carries
+	/// what the builder waits for (IAssetBuilder.Build), so it builds once that is here; not a
+	/// failure.
 	public bool Skipped = false;
 
 	public List<CookFileMemo> Files = new .() ~ DeleteContainerAndItems!(_);

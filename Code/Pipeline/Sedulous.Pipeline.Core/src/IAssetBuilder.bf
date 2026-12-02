@@ -33,6 +33,9 @@ interface IAssetBuilder
 	{
 	}
 
-	/// Cooks the asset into the context's output instance.
+	/// Cooks the asset into the context's output instance. ErrorCode.Unavailable says what it needs
+	/// is not here, no fault of the asset (a script whose language's plugin is not loaded): the
+	/// cook skips it. The asset is not cooked again until its recipe changes, so a builder
+	/// answering Unavailable folds what it waits for into Version or EnvironmentHash.
 	Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context);
 }

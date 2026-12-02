@@ -11,8 +11,9 @@ namespace Sedulous.Pipeline.Cook.Tests;
 class CookPersistenceTests
 {
 	/// A builder that says what it needs is not here (a script whose language's plugin is not
-	/// loaded): the item is skipped, not failed, and its record is not clean, so it cooks once
-	/// that is here.
+	/// loaded): the item is skipped, not failed, and is not cooked again while its recipe holds;
+	/// what the builder waits for is in its recipe (its version here), so it cooks once that
+	/// arrives.
 	[Test]
 	public static void AnItemWhoseBuilderIsUnavailableIsSkippedAndCooksOnceItIsAvailable()
 	{
@@ -27,15 +28,27 @@ class CookPersistenceTests
 			let plan = scope CookPlan();
 			driver.Plan(plan);
 			let stats = scope CookStats();
-			driver.Execute(plan, stats);
+			// The progress hook says the item was skipped, so a console line says skipped, not FAILED.
+			CookItemOutcome said = .Built;
+			let progress = scope CookProgress();
+			progress.OnItem = new [&said] (done, total, path, outcome) => { said = outcome; };
+			defer delete progress.OnItem;
+			driver.Execute(plan, stats, progress);
+			Test.Assert(said == .Skipped);
 			Test.Assert((stats.Skipped == 1) && (stats.Failed == 0) && (stats.Cooked == 0));
 			Test.Assert(stats.CookedProducts.IsEmpty);
 		}
 		let record = driver.Db.Find(a);
 		Test.Assert((record != null) && record.Skipped && !record.Failed);
-		Test.Assert(CookFixture.PlanDirty(driver) == 1, "never clean while skipped");
+		Test.Assert(CookFixture.PlanDirty(driver) == 0, "not cooked again while nothing it waits for changed");
+		// Nor once its empty product is gone (a cleared Cooked folder): a skip makes none to keep.
+		Test.Assert(fixture.CookedDb.DeleteInstance(a) case .Ok);
+		Test.Assert(CookFixture.PlanDirty(driver) == 0, "a skipped record needs no product");
 
-		CookWidgetBuilder.Unavailable = false; // the plugin arrives
+		CookWidgetBuilder.Unavailable = false; // the plugin arrives, which changes the builder's version
+		let version = CookWidgetBuilder.CurrentVersion;
+		CookWidgetBuilder.CurrentVersion = version + 1;
+		defer { CookWidgetBuilder.CurrentVersion = version; }
 		{
 			let plan = scope CookPlan();
 			driver.Plan(plan);

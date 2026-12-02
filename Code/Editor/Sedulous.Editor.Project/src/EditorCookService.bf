@@ -285,9 +285,10 @@ class EditorCookService
 		mWorker = new Thread(new () =>
 			{
 				let progress = scope CookProgress();
-				progress.OnItem = new (done, itemTotal, path, ok) =>
+				progress.OnItem = new (done, itemTotal, path, outcome) =>
 					{
-						Post(scope $"{ok ? "cooked " : "FAILED "}{path} ({done}/{total})");
+						StringView said = (outcome == .Built) ? "cooked " : ((outcome == .Skipped) ? "skipped " : "FAILED ");
+						Post(scope $"{said}{path} ({done}/{total})");
 					};
 				defer delete progress.OnItem;
 				let stats = scope CookStats();
