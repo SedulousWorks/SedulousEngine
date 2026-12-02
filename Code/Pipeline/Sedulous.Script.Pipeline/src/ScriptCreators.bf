@@ -12,29 +12,43 @@ namespace Sedulous.Script.Pipeline;
 /// The script domain's New Asset creators: for every language with a registered cook, an Entity,
 /// a Scene and a Run Behavior from the cook's starter for that kind, and for one whose
 /// classes build together its project file too. The source file lands in the sources folder and
-/// the asset points at it. Registered AFTER the cooks are.
+/// the asset points at it. A language's plugin adds its own as it loads (CreatorsFor); Register
+/// makes them for every language registered already.
 static class ScriptCreators
 {
+	/// File > New's creators for script language `language`, appended and owned by the caller:
+	/// one per behavior kind and, for a language whose classes build together, its project file.
+	/// None when the language has no cook registered.
+	public static void CreatorsFor(StringView language, List<AssetCreator> outCreators)
+	{
+		if (ScriptLanguageCooks.Find(language) == null)
+			return; // no cook to seed a starter from
+		let suffix = scope String();
+		ScriptLanguageCooks.ExtensionOf(language, suffix);
+		if (suffix.IsEmpty)
+			suffix.Set(language);
+		outCreators.Add(BehaviorCreator(language, suffix, .Entity));
+		outCreators.Add(BehaviorCreator(language, suffix, .Scene));
+		outCreators.Add(BehaviorCreator(language, suffix, .Run));
+		// A language whose classes build together needs its project file: one creator for it,
+		// seeded from the project build's template.
+		let project = ScriptAssemblyCooks.Find(language);
+		if (project != null)
+			outCreators.Add(ProjectCreator(language, project.ProjectExtension));
+	}
+
+	/// CreatorsFor every language registered, into `registry`: for a host that registers its
+	/// languages itself. Registered AFTER the cooks are.
 	public static void Register(AssetCreatorRegistry registry)
 	{
 		let languages = scope List<String>();
 		defer { ClearAndDeleteItems!(languages); }
 		ScriptLanguageCooks.CollectLanguages(languages);
+		let made = scope List<AssetCreator>();
 		for (let language in languages)
-		{
-			let suffix = scope String();
-			ScriptLanguageCooks.ExtensionOf(language, suffix);
-			if (suffix.IsEmpty)
-				suffix.Set(language);
-			Add(registry, language, suffix, .Entity);
-			Add(registry, language, suffix, .Scene);
-			Add(registry, language, suffix, .Run);
-			// A language whose classes build together needs its project file: one creator for it,
-			// seeded from the project build's template.
-			let project = ScriptAssemblyCooks.Find(language);
-			if (project != null)
-				AddProject(registry, language, project.ProjectExtension);
-		}
+			CreatorsFor(language, made);
+		for (let creator in made)
+			registry.Register(creator);
 	}
 
 	/// The Native Behavior creator's label, as File > New and asset_create name it.
@@ -95,14 +109,14 @@ static class ScriptCreators
 	/// those whose classes build in a project.
 	public static int CountFor(int languages, int projectLanguages) => languages * 3 + projectLanguages;
 
-	private static void AddProject(AssetCreatorRegistry registry, StringView language, StringView projectSuffix)
+	private static AssetCreator ProjectCreator(StringView language, StringView projectSuffix)
 	{
 		let languageId = new String(language);
 		let suffixCopy = new String(projectSuffix);
-		registry.Register(new AssetCreator(scope $"{language} Project", "Scripts", typeof(ScriptAssemblyAsset), new [=languageId, =suffixCopy](context) =>
+		return new AssetCreator(scope $"{language} Project", "Scripts", typeof(ScriptAssemblyAsset), new [=languageId, =suffixCopy](context) =>
 			{
 				return CreateProject(context, languageId, suffixCopy);
-			} ~ { delete languageId; delete suffixCopy; }));
+			} ~ { delete languageId; delete suffixCopy; });
 	}
 
 	/// A new script's name, and its class's when the asset gives none: NewEntityBehavior,
@@ -119,17 +133,17 @@ static class ScriptCreators
 
 	/// A creator for `language`'s behaviors of `kind`, named for the kind ("angelscript Entity
 	/// Behavior").
-	private static void Add(AssetCreatorRegistry registry, StringView language, StringView fileSuffix, BehaviorKind kind)
+	private static AssetCreator BehaviorCreator(StringView language, StringView fileSuffix, BehaviorKind kind)
 	{
 		let languageId = new String(language);
 		let suffixCopy = new String(fileSuffix);
 		let label = scope $"{language} {BehaviorKinds.TypeName(kind)}";
 		// "EntityBehavior" as the editor's menus write it: "Entity Behavior".
 		label.Replace("Behavior", " Behavior");
-		registry.Register(new AssetCreator(label, "Scripts", typeof(ScriptClassAsset), new [=languageId, =suffixCopy, =kind](context) =>
+		return new AssetCreator(label, "Scripts", typeof(ScriptClassAsset), new [=languageId, =suffixCopy, =kind](context) =>
 			{
 				return CreateScript(context, languageId, suffixCopy, kind, BaseNameOf(kind));
-			} ~ { delete languageId; delete suffixCopy; }));
+			} ~ { delete languageId; delete suffixCopy; });
 	}
 
 	/// A behaviour's class name from its asset's name: the letters, digits and underscores, a

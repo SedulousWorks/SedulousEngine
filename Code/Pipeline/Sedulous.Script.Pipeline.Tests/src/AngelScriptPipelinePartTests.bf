@@ -1,5 +1,7 @@
 using System;
 using Sedulous.Runtime;
+using Sedulous.Pipeline.Core;
+using Sedulous.Pipeline.Importer;
 using Sedulous.Script;
 using Sedulous.Script.Pipeline;
 
@@ -37,5 +39,51 @@ static class AngelScriptPipelinePartTests
 		host.Load(scope StringView[]("angelscript"), bare);
 		Test.Assert(ScriptLanguageCooks.Find("angelscript") == null);
 		host.Unload();
+	}
+
+	/// An editor registers its creators as it starts, before a project's plugins load, so the
+	/// language's plugin adds File > New's entries for its scripts as it loads (through the
+	/// pipeline's plugin services) and takes them back as it unloads.
+	[Test]
+	public static void FileNewsScriptEntriesArriveAndLeaveWithThePlugin()
+	{
+		let surface = scope ScriptSurface();
+		let before = ScriptLanguageCooks.CookSurface;
+		ScriptLanguageCooks.CookSurface = surface;
+		defer { ScriptLanguageCooks.CookSurface = before; }
+		ScriptLanguageCooks.Unregister("angelscript");
+
+		let creators = scope AssetCreatorRegistry();
+		let services = scope PipelinePluginServices(.(null, null, creators));
+		let subsystems = scope SubsystemManager();
+		let host = scope PluginHost(subsystems, .Editor, "0.1.0");
+		Test.Assert(services.Attach(host));
+		Test.Assert(host.AddRegistered() case .Ok);
+		Test.Assert(ScriptEntries(creators) == 0);
+
+		let report = scope PluginLoadReport();
+		host.Load(scope StringView[]("angelscript"), report);
+		Test.Assert(report.Loaded.Count == 1);
+		Test.Assert(ScriptEntries(creators) == 3, "an entity, a scene and a run behavior");
+		Test.Assert(creators.FindByLabel("angelscript Entity Behavior") != null);
+
+		host.Unload();
+		Test.Assert(ScriptEntries(creators) == 0);
+
+		// A language with no cook has no starter to seed: no entries.
+		let none = scope System.Collections.List<AssetCreator>();
+		ScriptCreators.CreatorsFor("lostlang", none);
+		Test.Assert(none.IsEmpty);
+	}
+
+	private static int ScriptEntries(AssetCreatorRegistry creators)
+	{
+		int count = 0;
+		for (let creator in creators)
+		{
+			if (creator.TypeName == typeof(ScriptClassAsset).GetFullName(.. scope .()))
+				count++;
+		}
+		return count;
 	}
 }
