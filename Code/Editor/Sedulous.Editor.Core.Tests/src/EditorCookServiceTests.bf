@@ -52,6 +52,42 @@ static class EditorCookServiceTests
 		cook.Update(scope [&](line) => { lines.Add(new String(line)); });
 	}
 
+	/// A script whose language's plugin is not loaded is skipped, not failed: the summary counts
+	/// it apart, and the Assets panel's badge says Skipped.
+	[Test]
+	public static void AScriptInALanguageNotLoadedIsSkippedAndItsBadgeSaysSo()
+	{
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_editor_cook_skipped", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Skipped", Span<StringView>()) case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		Sedulous.Script.Pipeline.ScriptPipeline.RegisterAll();
+		Sedulous.Script.Resource.ScriptResources.RegisterAll();
+		let text = "anything\n";
+		Test.Assert(WriteFile(PathJoin(project.SourcesRoot(.. scope .()), "lost.lost", .. scope .()), .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let instance = project.SourceDb.RootGroup.CreateInstance("Lost", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
+		let script = scope Sedulous.Script.Pipeline.ScriptClassAsset();
+		script.FileName.Set("lost.lost");
+		script.Language.Set("lostlang");
+		Test.Assert(instance.WriteObject(script) case .Ok);
+
+		let builders = scope BuilderRegistry();
+		builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		let cook = scope EditorCookService();
+		cook.Initialize(project, builders);
+		Test.Assert(cook.IsReady);
+		let lines = scope List<String>();
+		defer { ClearAndDeleteItems(lines); }
+		cook.RequestCook();
+		PumpUntilIdle(cook, lines);
+		let summary = cook.LastCookSummary;
+		Test.Assert((summary.Skipped == 1) && (summary.Failed == 0), scope $"{summary.Skipped} skipped, {summary.Failed} failed");
+		Test.Assert(cook.BadgeFor(instance) == .Skipped);
+	}
+
 	[Test]
 	public static void AProjectCooksOnTheWorkerAndTheBadgesFollow()
 	{

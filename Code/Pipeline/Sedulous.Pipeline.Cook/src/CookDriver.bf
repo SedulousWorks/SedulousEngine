@@ -242,7 +242,7 @@ class CookDriver
 
 		let record = mDb.Find(item.Source);
 		let productExists = mCookedDb.GetInstance(item.Source) != null;
-		let clean = !force && (record != null) && !record.Failed
+		let clean = !force && (record != null) && !record.Failed && !record.Skipped
 			&& (record.RecipeHash == item.RecipeHash) && productExists;
 
 		if (clean)

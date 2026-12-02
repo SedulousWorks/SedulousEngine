@@ -11,5 +11,8 @@ enum CookBadge : uint8
 	/// No record or no product yet: never cooked, or swept.
 	Missing,
 	/// The last cook of this asset failed; the console has the log.
-	Failed
+	Failed,
+	/// The last cook passed it over, through no fault of its own: its plugin is not loaded (the
+	/// console says which).
+	Skipped
 }

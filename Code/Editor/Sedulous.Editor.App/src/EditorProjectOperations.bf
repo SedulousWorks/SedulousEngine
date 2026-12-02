@@ -185,6 +185,7 @@ class EditorProjectOperations : IProjectOperations
 		outOutcome.Planned = summary.Planned;
 		outOutcome.Cooked = summary.Cooked;
 		outOutcome.Failed = summary.Failed;
+		outOutcome.Skipped = summary.Skipped;
 		outOutcome.OrphansSwept = summary.OrphansSwept;
 		outOutcome.UpToDate = summary.UpToDate;
 		outOutcome.Unbuildable = summary.Unbuildable;

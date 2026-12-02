@@ -63,6 +63,7 @@ class InlineProjectOperations : IProjectOperations
 		outOutcome.Planned = plan.Dirty.Count;
 		outOutcome.Cooked = stats.Cooked;
 		outOutcome.Failed = stats.Failed;
+		outOutcome.Skipped = stats.Skipped;
 		outOutcome.OrphansSwept = stats.OrphansSwept;
 		outOutcome.UpToDate = plan.UpToDate;
 		outOutcome.Unbuildable = plan.Unbuildable;

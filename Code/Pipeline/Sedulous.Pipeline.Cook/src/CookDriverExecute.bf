@@ -51,7 +51,7 @@ extension CookDriver
 	{
 		outStats.OrphansSwept = plan.OrphansSweptCount;
 
-		let results = scope List<bool>();
+		let results = scope List<ItemOutcome>();
 		results.Count = plan.Dirty.Count;
 
 		var done = 0;
@@ -71,30 +71,33 @@ extension CookDriver
 				mJobs.ParallelFor((int32)(end - begin), scope [&] (i) =>
 					{
 						let item = plan.Dirty[first + (int)i];
-						results[first + (int)i] = item.CopiedForward ? true : CookOne(item);
+						results[first + (int)i] = item.CopiedForward ? .Built : CookOne(item);
 					});
 			}
 			else
 			{
 				for (int i = begin; i < end; ++i)
-					results[i] = plan.Dirty[i].CopiedForward ? true : CookOne(plan.Dirty[i]);
+					results[i] = plan.Dirty[i].CopiedForward ? .Built : CookOne(plan.Dirty[i]);
 			}
 
 			for (int i = begin; i < end; ++i)
 			{
-				if (!results[i])
+				let built = results[i] == .Built;
+				if (results[i] == .Failed)
 					outStats.Failed++;
+				else if (results[i] == .Skipped)
+					outStats.Skipped++;
 				else if (plan.Dirty[i].CopiedForward)
 					outStats.CopiedForward++;
 				else
 					outStats.Cooked++;
 
-				if (results[i])
+				if (built)
 					outStats.CookedProducts.Add(plan.Dirty[i].Source);
 
 				done++;
 				if ((progress != null) && (progress.OnItem != null))
-					progress.OnItem(done, plan.Dirty.Count, plan.Dirty[i].Path, results[i]);
+					progress.OnItem(done, plan.Dirty.Count, plan.Dirty[i].Path, built);
 			}
 			begin = end;
 		}
@@ -119,14 +122,14 @@ extension CookDriver
 			return false;
 
 		let hostRecord = (mHostRecords != null) ? mHostRecords.Find(item.Source) : null;
-		if ((hostRecord == null) || hostRecord.Failed || (hostRecord.RecipeHash != item.RecipeHash))
+		if ((hostRecord == null) || hostRecord.Failed || hostRecord.Skipped || (hostRecord.RecipeHash != item.RecipeHash))
 			return false;
 
 		if (mCookedDb.CopyContentForward(item.Product, mHostCookedDb, item.Source) case .Err)
 			return false;
 
 		// Stamped NOW, on the main thread, so the next target's cook sees it clean.
-		StampRecord(item, false);
+		StampRecord(item, false, false);
 		return true;
 	}
 
@@ -174,16 +177,25 @@ extension CookDriver
 		return group.CreateInstanceWithId(item.Source, source.Name, typeName);
 	}
 
+	/// What one item's build came to.
+	private enum ItemOutcome : uint8
+	{
+		Built,
+		Failed,
+		/// Its builder said what it needs is not here (ErrorCode.Unavailable).
+		Skipped
+	}
+
 	/// Cooks one item into its pre-created product and records what it did. Runs on a WORKER:
 	/// no database mutation, only reads and this product's own file writes.
-	private bool CookOne(CookItem item)
+	private ItemOutcome CookOne(CookItem item)
 	{
 		let source = item.SourceInstance;
 		let asset = (item.AssetObject != null)
 			? Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(item.AssetObject)) as Asset
 			: null;
 		if ((source == null) || (asset == null) || (item.Product == null))
-			return false;
+			return .Failed;
 
 		let context = scope AssetBuildContext();
 		context.Sources = mSources;
@@ -197,9 +209,10 @@ extension CookDriver
 
 		let built = item.Builder.Build(asset, context);
 		let ok = built case .Ok;
+		let skipped = built case .Err(.Unavailable); // the builder said why
 
-		StampRecord(item, !ok);
-		if (!ok)
+		StampRecord(item, !ok && !skipped, skipped);
+		if (!ok && !skipped)
 			GlobalLog(.Error, "Cook: '{}' failed to cook", item.Path);
 
 		// The source object goes NOW rather than when the plan does: keeping every item's
@@ -207,18 +220,19 @@ extension CookDriver
 		// memory.
 		delete item.AssetObject;
 		item.AssetObject = null;
-		return ok;
+		return ok ? .Built : (skipped ? .Skipped : .Failed);
 	}
 
 	/// Updates the record for an item. A FAILURE keeps the last good product but stays dirty,
 	/// since a failed record never satisfies a clean check.
-	private void StampRecord(CookItem item, bool failed)
+	private void StampRecord(CookItem item, bool failed, bool skipped)
 	{
 		using (mRecordLock.Enter())
 		{
 			let record = mDb.Upsert(item.Source);
 			record.RecipeHash = item.RecipeHash;
 			record.Failed = failed;
+			record.Skipped = skipped;
 
 			if (mPendingMemos.GetAndRemove(item.Source) case .Ok(let entry))
 			{

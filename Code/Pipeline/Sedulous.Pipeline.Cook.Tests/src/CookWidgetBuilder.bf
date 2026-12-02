@@ -15,6 +15,8 @@ class CookWidgetBuilder : IAssetBuilder
 	public static uint64 CurrentEnvironment = 0;
 	/// Settable, so a case can make the build fail on demand.
 	public static bool ShouldFail = false;
+	/// Settable, so a case can say what the build needs is not here (a plugin not loaded).
+	public static bool Unavailable = false;
 	/// Settable, so a case can change the product type (and with it the data version) it says
 	/// it writes.
 	public static Type CurrentProductType = typeof(CookWidgetProduct);
@@ -28,6 +30,8 @@ class CookWidgetBuilder : IAssetBuilder
 	{
 		if (ShouldFail)
 			return .Err(.Unknown);
+		if (Unavailable)
+			return .Err(.Unavailable);
 
 		let widget = (CookWidgetAsset)asset;
 		let product = scope CookWidgetProduct();

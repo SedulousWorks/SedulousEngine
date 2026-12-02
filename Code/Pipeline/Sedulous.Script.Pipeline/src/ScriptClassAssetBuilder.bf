@@ -79,12 +79,12 @@ class ScriptClassAssetBuilder : IAssetBuilder
 		let authored = (ScriptClassAsset)asset;
 
 		// A language is a plugin, so no cook means the project does not enable it (or the host did
-		// not load it): said with the plugin to enable.
+		// not load it): the script is skipped, not failed, and says the plugin to enable.
 		let cook = ScriptLanguageCooks.Find(authored.Language);
 		if (cook == null)
 		{
-			GlobalLog(.Error, "Cook: '{}' is written in {}, whose plugin is not loaded here - enable plugin '{}' to cook it", authored.FileName.Value, authored.Language, authored.Language);
-			return .Err(.NotSupported);
+			GlobalLog(.Warning, "Cook: '{}' is written in {}, whose plugin is not loaded here - enable plugin '{}' to cook it", authored.FileName.Value, authored.Language, authored.Language);
+			return .Err(.Unavailable);
 		}
 
 		let source = scope String();

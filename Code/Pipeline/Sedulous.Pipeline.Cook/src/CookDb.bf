@@ -14,8 +14,8 @@ namespace Sedulous.Pipeline.Cook;
 /// wrong.
 class CookDb
 {
-	/// 2: a file memo records when it was hashed.
-	public const uint32 cVersion = 2;
+	/// 2: a file memo records when it was hashed; 3: a record says it was skipped.
+	public const uint32 cVersion = 3;
 	public const String cDefaultName = "cook.db";
 
 	private Dictionary<Guid, CookRecord> mRecords = new .() ~ delete _;

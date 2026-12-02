@@ -319,6 +319,7 @@ static class AssetWriteTools
 		outResult.Set("planned", JsonValue.MakeNumber((double)done.Planned));
 		outResult.Set("cooked", JsonValue.MakeNumber((double)done.Cooked));
 		outResult.Set("failed", JsonValue.MakeNumber((double)done.Failed));
+		outResult.Set("skipped", JsonValue.MakeNumber((double)done.Skipped));
 		outResult.Set("orphansSwept", JsonValue.MakeNumber((double)done.OrphansSwept));
 		outResult.Set("upToDate", JsonValue.MakeNumber((double)done.UpToDate));
 		outResult.Set("unbuildable", JsonValue.MakeNumber((double)done.Unbuildable));

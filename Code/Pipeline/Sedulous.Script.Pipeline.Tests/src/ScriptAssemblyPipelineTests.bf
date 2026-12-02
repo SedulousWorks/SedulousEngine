@@ -269,6 +269,30 @@ static class ScriptAssemblyPipelineTests
 		return false;
 	}
 
+	/// The cook skips a script or a project whose language's plugin is not loaded instead of
+	/// failing it: its builder answers Unavailable, which the driver counts as skipped.
+	[Test]
+	public static void TheBuildersSkipAScriptOrProjectWhoseLanguagesPluginIsNotLoaded()
+	{
+		let bed = scope Bed("scratch_scriptassembly_unavailable");
+		bed.Write("lost.lost", "anything");
+		bed.Write("Lost/Lost.lostproj", "project");
+
+		let script = scope ScriptClassAsset();
+		script.FileName.Set("lost.lost");
+		script.Language.Set("lostlang");
+		let classContext = scope AssetBuildContext();
+		bed.Context(classContext, bed.OutputDb.RootGroup.CreateInstance("lost", cClassType));
+		Test.Assert(scope ScriptClassAssetBuilder().Build(script, classContext) case .Err(.Unavailable));
+
+		let project = scope ScriptAssemblyAsset();
+		project.FileName.Set("Lost/Lost.lostproj");
+		project.Language.Set("lostlang");
+		let projectContext = scope AssetBuildContext();
+		bed.Context(projectContext, bed.OutputDb.RootGroup.CreateInstance("lostproj", cAssemblyType));
+		Test.Assert(scope ScriptAssemblyAssetBuilder().Build(project, projectContext) case .Err(.Unavailable));
+	}
+
 	[Test]
 	public static void AProjectBuildsEverySourceUnderItsFolderAndItsClassesCookFromIt()
 	{

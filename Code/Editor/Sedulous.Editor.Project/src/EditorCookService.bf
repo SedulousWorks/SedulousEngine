@@ -40,6 +40,8 @@ struct CookSummary
 	public int Planned = 0;
 	public int Cooked = 0;
 	public int Failed = 0;
+	/// Not built, no fault of their own: their plugin is not loaded.
+	public int Skipped = 0;
 	public int OrphansSwept = 0;
 	public int UpToDate = 0;
 	public int Unbuildable = 0;
@@ -290,14 +292,20 @@ class EditorCookService
 				defer delete progress.OnItem;
 				let stats = scope CookStats();
 				mDriver.ExecuteBuilds(mPlan, stats, progress);
-				if (stats.Cooked + stats.Failed + stats.OrphansSwept > 0)
-					Post(scope $"cook finished: {stats.Cooked} cooked, {stats.Failed} failed");
+				if (stats.Cooked + stats.Failed + stats.Skipped + stats.OrphansSwept > 0)
+				{
+					let done = scope $"cook finished: {stats.Cooked} cooked, {stats.Failed} failed";
+					if (stats.Skipped > 0)
+						done.AppendF(", {} skipped", stats.Skipped);
+					Post(done);
+				}
 				using (mQueueLock.Enter())
 				{
 					mLastCooked.Clear();
 					mLastCooked.AddRange(stats.CookedProducts);
 					mLastSummary.Cooked = stats.Cooked;
 					mLastSummary.Failed = stats.Failed;
+					mLastSummary.Skipped = stats.Skipped;
 					mLastSummary.OrphansSwept = stats.OrphansSwept;
 				}
 				Interlocked.Exchange(ref mCooking, 0);
@@ -487,6 +495,8 @@ class EditorCookService
 		let record = mDriver.Db.Find(instance.Id);
 		if ((record != null) && record.Failed)
 			return .Failed;
+		if ((record != null) && record.Skipped)
+			return .Skipped;
 		let productExists = mProject.CookedDb.GetInstance(instance.Id) != null;
 		return ((record != null) && productExists) ? .Cooked : .Missing;
 	}

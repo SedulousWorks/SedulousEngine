@@ -10,6 +10,44 @@ namespace Sedulous.Pipeline.Cook.Tests;
 /// What survives a session, what a failure leaves behind, and what a corrupt cache does.
 class CookPersistenceTests
 {
+	/// A builder that says what it needs is not here (a script whose language's plugin is not
+	/// loaded): the item is skipped, not failed, and its record is not clean, so it cooks once
+	/// that is here.
+	[Test]
+	public static void AnItemWhoseBuilderIsUnavailableIsSkippedAndCooksOnceItIsAvailable()
+	{
+		let fixture = scope CookFixture("scratch_cook_skipped");
+		let a = fixture.AddWidget("A", 5);
+		let driver = scope CookDriver(fixture.SourceDb, fixture.CookedDb, fixture.Builders,
+			fixture.SourcesFs, fixture.CacheFs);
+
+		CookWidgetBuilder.Unavailable = true;
+		defer { CookWidgetBuilder.Unavailable = false; }
+		{
+			let plan = scope CookPlan();
+			driver.Plan(plan);
+			let stats = scope CookStats();
+			driver.Execute(plan, stats);
+			Test.Assert((stats.Skipped == 1) && (stats.Failed == 0) && (stats.Cooked == 0));
+			Test.Assert(stats.CookedProducts.IsEmpty);
+		}
+		let record = driver.Db.Find(a);
+		Test.Assert((record != null) && record.Skipped && !record.Failed);
+		Test.Assert(CookFixture.PlanDirty(driver) == 1, "never clean while skipped");
+
+		CookWidgetBuilder.Unavailable = false; // the plugin arrives
+		{
+			let plan = scope CookPlan();
+			driver.Plan(plan);
+			let stats = scope CookStats();
+			driver.Execute(plan, stats);
+			Test.Assert(stats.Cooked == 1);
+		}
+		Test.Assert(!driver.Db.Find(a).Skipped);
+		Test.Assert(CookFixture.PlanDirty(driver) == 0);
+		Test.Assert(fixture.CookedValue(a) == 5);
+	}
+
 	[Test]
 	public static void AFailureStaysDirtyAndAnOrphanIsSwept()
 	{

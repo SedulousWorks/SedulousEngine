@@ -956,6 +956,9 @@ class AssetsView
 				case .Failed:
 					shown.Badge = "Failed";
 					shown.BadgeClass = "danger";
+				case .Skipped: // its plugin is not loaded (the Console says which)
+					shown.Badge = "Skipped";
+					shown.BadgeClass = "info";
 				case .NoBuilder:
 				}
 			}

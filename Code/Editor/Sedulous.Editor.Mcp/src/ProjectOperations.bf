@@ -22,6 +22,8 @@ struct CookOutcome
 	public int Planned = 0;
 	public int Cooked = 0;
 	public int Failed = 0;
+	/// Not built, no fault of their own: their plugin is not loaded.
+	public int Skipped = 0;
 	public int OrphansSwept = 0;
 	public int UpToDate = 0;
 	public int Unbuildable = 0;

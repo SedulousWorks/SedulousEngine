@@ -507,8 +507,12 @@ class EditorApplication : IApplication
 				// nothing, since the watcher fires those constantly.
 				let failed = mCookService.LastCookSummary.Failed;
 				let cooked = mCookService.LastCookSummary.Cooked;
+				// Skipped assets are no fault: their plugin is not loaded, which the Console names.
+				let skipped = mCookService.LastCookSummary.Skipped;
 				if (failed > 0)
 					ShowToast(.Error, scope $"Cook: {failed} failed, {cooked} cooked (see Console).");
+				else if (skipped > 0)
+					ShowToast(.Info, scope $"Cook: {cooked} cooked, {skipped} skipped: their plugin is not loaded (see Console).");
 				else if (cooked > 0)
 					ShowToast(.Success, scope $"Cook finished: {cooked} asset(s).");
 			};

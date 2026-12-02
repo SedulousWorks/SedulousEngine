@@ -20,5 +20,7 @@ enum ErrorCode
 	/// Told to stop through its CancelToken, and stopped.
 	Cancelled,
 	/// No longer matches what it serves (a swap chain its surface outgrew): make it again.
-	OutOfDate
+	OutOfDate,
+	/// What it needs is not here (a plugin not loaded): not done, and no fault of its own.
+	Unavailable
 }

@@ -8,6 +8,8 @@ class CookStats
 {
 	public int Cooked = 0;
 	public int Failed = 0;
+	/// Not built, no fault of their own (ErrorCode.Unavailable: a plugin not loaded).
+	public int Skipped = 0;
 	/// Invariant products carried over from the host database during a variant cook.
 	public int CopiedForward = 0;
 	public int OrphansSwept = 0;

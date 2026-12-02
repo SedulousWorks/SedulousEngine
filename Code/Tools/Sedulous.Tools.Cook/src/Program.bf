@@ -124,7 +124,7 @@ class Program
 		}
 		let hostStats = scope CookStats();
 		host.Execute(hostPlan, hostStats, progress);
-		Console.WriteLine("host cooked {}, failed {}, swept {} orphan(s)", hostStats.Cooked, hostStats.Failed, hostStats.OrphansSwept);
+		Console.WriteLine("host cooked {}, failed {}, skipped {}, swept {} orphan(s)", hostStats.Cooked, hostStats.Failed, hostStats.Skipped, hostStats.OrphansSwept);
 
 		// A source that did not read (named in the log above) cannot cook, and an export would ship
 		// without it: a failure, not a success with a warning.
