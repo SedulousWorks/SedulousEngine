@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using recastnavigation_Beef;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// A crowd bound to ONE mesh: agents steer toward their own targets and avoid one another.
 ///

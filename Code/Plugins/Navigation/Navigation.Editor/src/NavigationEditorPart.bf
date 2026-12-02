@@ -4,7 +4,7 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.Scene;
 using Sedulous.Editor.Mcp;
 
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 /// Navigation.Editor: the Editor part of the engine's official navigation package, which only the
 /// editor loads. Load adds the Navigation preferences, the zone's gizmo and its inspector's Bake

@@ -1,6 +1,6 @@
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 /// The navigation domain's per-user editor settings section, in the user store the app owns;
 /// the domain owns the shape, the first domain-contributed settings category.

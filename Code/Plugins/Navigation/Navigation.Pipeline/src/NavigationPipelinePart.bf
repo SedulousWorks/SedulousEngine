@@ -2,7 +2,7 @@ using System;
 using Sedulous.Runtime;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Navigation.Pipeline;
+namespace Navigation;
 
 /// Navigation.Pipeline: the Pipeline part of the engine's official navigation package, the part
 /// the editor and the command-line tools load. Its load registers the navigation zone's asset type

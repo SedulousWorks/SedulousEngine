@@ -2,7 +2,7 @@ using System;
 using Sedulous.Core;
 using recastnavigation_Beef;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// Pathfinding against a mesh, which it BORROWS: the mesh must outlive it.
 class NavigationMeshQuery

@@ -8,13 +8,12 @@ using Sedulous.Runtime.Client;
 using Sedulous.Shell;
 using Sedulous.Pipeline.Core;
 using Sedulous.Engine.DefaultApp;
-using Sedulous.Engine.Navigation;
+using Navigation;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Scene;
 using Sedulous.Editor.Mcp;
-using Sedulous.Editor.Navigation;
 
 namespace Sedulous.Integration.Plugins;
 

@@ -6,7 +6,7 @@ using Sedulous.Profiler;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The application level navigation broker.
 ///

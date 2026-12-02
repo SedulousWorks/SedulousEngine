@@ -1,10 +1,8 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// One live zone: its crowd, its query, and the frame it was baked in.
 ///

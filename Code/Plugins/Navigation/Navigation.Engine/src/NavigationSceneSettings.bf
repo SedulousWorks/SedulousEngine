@@ -3,7 +3,7 @@ using Sedulous.Core.Serialization;
 
 using Sedulous.Core;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The per scene navigation settings, which is what the debug overlay is gated on.
 ///

@@ -8,17 +8,15 @@ using Sedulous.Scene;
 using Sedulous.Geometry;
 using Sedulous.Heightfield;
 using Terrain;
-using Sedulous.Engine.Navigation;
-using Sedulous.Navigation;
 using Sedulous.Physics;
 using Sedulous.Engine.Physics;
 
-namespace Sedulous.Editor.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The static bodies, in-memory terrains and bake helpers the cases share.
 static class BakeFixtures
 {
-	public const String cZoneAssetType = "Sedulous.Navigation.Pipeline.NavigationZoneAsset";
+	public const String cZoneAssetType = "Navigation.NavigationZoneAsset";
 
 	/// A wall-like render mesh across a zone (x nought, z from -15 to 15, three high), both
 	/// faces: it blocks nothing, since render meshes are not level geometry. OWNED by the caller.

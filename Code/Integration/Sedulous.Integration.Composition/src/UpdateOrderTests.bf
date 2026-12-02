@@ -2,7 +2,7 @@ using System;
 using Sedulous.Scene;
 using Sedulous.Engine.Composition;
 using Sedulous.Engine.Behavior;
-using Sedulous.Engine.Navigation;
+using Navigation;
 
 namespace Sedulous.Integration.Composition;
 

@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Navigation.Pipeline;
+namespace Navigation;
 
 /// The baked navmesh for one zone.
 ///

@@ -1,4 +1,4 @@
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// One agent's steering profile.
 struct NavigationAgentParams

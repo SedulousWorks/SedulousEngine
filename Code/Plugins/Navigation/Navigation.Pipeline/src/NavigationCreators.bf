@@ -4,7 +4,7 @@ using Sedulous.Content;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 
-namespace Sedulous.Navigation.Pipeline;
+namespace Navigation;
 
 /// The navigation domain's New Asset creator: an empty zone, which Bake fills with its navmesh
 /// sidecar later.

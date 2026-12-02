@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Navigation;
 
-namespace Sedulous.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The geometry every navigation test bakes.
 static class NavigationFixture

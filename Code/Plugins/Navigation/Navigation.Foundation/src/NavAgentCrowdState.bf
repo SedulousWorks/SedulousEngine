@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// What a live agent is doing, as OUR stable contract rather than the backend's internals,
 /// so a script or a tool may key on it.

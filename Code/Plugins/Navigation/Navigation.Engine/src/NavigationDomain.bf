@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Engine.Domain;
-using Sedulous.Navigation.Resource;
 using Sedulous.Resource;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The navigation domain the plugin adds to the engine composition: the resource library it brings
 /// (the zone's factory). Its scene managers come through the plugin's scene contributions. Built on

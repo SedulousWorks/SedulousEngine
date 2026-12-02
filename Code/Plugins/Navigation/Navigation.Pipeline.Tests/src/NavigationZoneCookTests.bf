@@ -4,13 +4,11 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
 using Sedulous.Pipeline.Core;
 using Sedulous.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Navigation.Pipeline.Tests;
+namespace Navigation.Tests;
 
 /// A baked zone from the bake to a query: the blob into an asset, cooked into a product, bound
 /// through the factory, and pathed across.
@@ -21,8 +19,8 @@ class NavigationZoneCookTests
 {
 	private const String cSourceRoot = "scratch_nav_pipeline_src";
 	private const String cCookedRoot = "scratch_nav_pipeline_out";
-	private const String cAssetType = "Sedulous.Navigation.Pipeline.NavigationZoneAsset";
-	private const String cProductType = "Sedulous.Navigation.Resource.NavigationZoneSource";
+	private const String cAssetType = "Navigation.NavigationZoneAsset";
+	private const String cProductType = "Navigation.NavigationZoneSource";
 
 	/// A twenty by twenty ground quad on the zero plane, wound so both triangles are walkable.
 	private static void GroundSoup(List<Float3> outVertices, List<uint32> outIndices)

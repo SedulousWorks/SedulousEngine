@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// The agent profile a navmesh is baked FOR.
 ///

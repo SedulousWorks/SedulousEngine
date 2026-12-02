@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Navigation;
-using static Sedulous.Navigation.Tests.NavigationFixture;
+using static Navigation.Tests.NavigationFixture;
 
-namespace Sedulous.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The crowd: agents that steer to their targets and avoid one another.
 class NavigationCrowdTests

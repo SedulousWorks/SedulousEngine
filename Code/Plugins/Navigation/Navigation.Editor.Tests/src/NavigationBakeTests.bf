@@ -7,14 +7,10 @@ using Sedulous.VFS;
 using Sedulous.Content;
 using Sedulous.Scene;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Navigation;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
-using Sedulous.Navigation.Pipeline;
 using Sedulous.Physics;
 using Sedulous.Engine.Physics;
 
-namespace Sedulous.Editor.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The editor navigation bake: a scene with a static ground body and a zone, the in-zone geometry in
 /// zone-local space, the Recast bake, the NavigationZoneAsset sidecar. The written blob loads

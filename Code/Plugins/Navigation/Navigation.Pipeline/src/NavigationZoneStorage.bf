@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Content;
 using Sedulous.Core;
 
-namespace Sedulous.Navigation.Pipeline;
+namespace Navigation;
 
 /// Keeping a zone's envelope and its baked navmesh in step.
 ///

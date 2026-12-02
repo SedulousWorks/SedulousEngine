@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using recastnavigation_Beef;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// The bake.
 ///

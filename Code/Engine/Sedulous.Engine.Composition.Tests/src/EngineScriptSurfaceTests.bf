@@ -167,7 +167,7 @@ static class EngineScriptSurfaceTests
 		Test.Assert((id != null) && !id.CanWrite && (id.Set == null));
 		Test.Assert(Field(network, "Prefab") == null);
 		// The navigation agent is the navigation plugin's, on its own surface.
-		Test.Assert(s.Find("Sedulous.Engine.Navigation.NavAgentComponent") == null);
+		Test.Assert(s.Find("Navigation.NavAgentComponent") == null);
 
 		// And what the engine keeps to itself: no subsystem or manager is a script contract by
 		// being linked, and neither is a component with nothing for gameplay code.

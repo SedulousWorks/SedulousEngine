@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// The tile grid a blob was baked on, which a partial rebake needs to stay aligned to.
 struct NavigationTileGridDesc

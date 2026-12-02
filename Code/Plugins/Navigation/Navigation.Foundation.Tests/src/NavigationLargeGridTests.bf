@@ -1,11 +1,10 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Navigation;
 using recastnavigation_Beef;
-using static Sedulous.Navigation.Tests.NavigationFixture;
+using static Navigation.Tests.NavigationFixture;
 
-namespace Sedulous.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// A navmesh of more than 256 tiles.
 class NavigationLargeGridTests

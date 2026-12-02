@@ -1,11 +1,10 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation.Resource;
 using Sedulous.Resource;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// A navigation zone: the region a navmesh was baked over, the profile it was baked with, and
 /// the cooked mesh the runtime loads.

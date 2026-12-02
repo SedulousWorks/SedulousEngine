@@ -1,4 +1,4 @@
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 struct RegionRebakeResult
 {

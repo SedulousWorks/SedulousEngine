@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Render;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// Drawing what a scene's navigation actually holds.
 ///

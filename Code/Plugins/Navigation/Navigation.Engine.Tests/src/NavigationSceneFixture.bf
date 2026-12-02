@@ -4,18 +4,16 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
 using Sedulous.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Engine.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// A scratch mount, a database and the zone factory: the real cook and resolve stack, so a
 /// scene's zone is the same product the runtime would load.
 class NavigationSceneFixture
 {
-	private const String cZoneTypeName = "Sedulous.Navigation.Resource.NavigationZoneSource";
+	private const String cZoneTypeName = "Navigation.NavigationZoneSource";
 
 	public NativeFileSystem Mount ~ delete _;
 	public SerializerFactory Serializers ~ delete _;

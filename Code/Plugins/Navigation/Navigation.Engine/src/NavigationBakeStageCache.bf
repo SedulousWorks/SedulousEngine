@@ -3,7 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The last bake's intermediate capture, in ZONE LOCAL space, with the entity that places it.
 ///

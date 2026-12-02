@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Navigation;
-using static Sedulous.Navigation.Tests.NavigationFixture;
+using static Navigation.Tests.NavigationFixture;
 
-namespace Sedulous.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// Pathfinding, and the debug surface the mesh reports.
 class NavigationQueryTests

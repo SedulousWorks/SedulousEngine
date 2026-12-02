@@ -2,9 +2,9 @@ using System;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Engine.Scene;
-using internal Sedulous.Engine.Navigation;
+using internal Navigation;
 
-namespace Sedulous.Engine.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The subsystem a run gets with the plugin: it watches every scene for the debug overlay, the ones
 /// already live when it joins (the plugin enabled after they were made) included.

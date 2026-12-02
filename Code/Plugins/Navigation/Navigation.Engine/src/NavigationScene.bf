@@ -1,6 +1,6 @@
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// THE navigation manager set for a scene.
 ///

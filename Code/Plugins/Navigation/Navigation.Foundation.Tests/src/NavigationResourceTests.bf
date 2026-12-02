@@ -4,17 +4,15 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
 using Sedulous.Resource;
 using Sedulous.VFS;
 
-namespace Sedulous.Navigation.Resource.Tests;
+namespace Navigation.Tests;
 
 /// A cooked navigation zone built into the loaded mesh a component binds.
 class NavigationResourceTests
 {
-	private const String cZoneTypeName = "Sedulous.Navigation.Resource.NavigationZoneSource";
+	private const String cZoneTypeName = "Navigation.NavigationZoneSource";
 
 	/// A scratch mount, a database and the zone factory.
 	private class Fixture
@@ -72,6 +70,16 @@ class NavigationResourceTests
 		indices.Add(0); indices.Add(2); indices.Add(1);
 
 		Test.Assert(NavigationMeshBuilder.Build(verts, indices, .(), outBlob) case .Ok);
+	}
+
+	/// The cooked zone registers by name: left out, a cooked zone reads back as nothing.
+	[Test]
+	public static void TheCookedZoneIsRegistered()
+	{
+		let registry = scope SerializableRegistry();
+		NavigationResources.RegisterAll(registry);
+		Test.Assert(registry.IsRegistered(NavigationZoneSource.TypeId));
+		Test.Assert(registry.Count == 1, "the plugin's other parts' types are theirs to register");
 	}
 
 	[Test]

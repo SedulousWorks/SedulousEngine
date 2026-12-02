@@ -6,9 +6,8 @@ using Sedulous.Scene;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Scene;
 using Sedulous.Editor.Mcp;
-using Sedulous.Engine.Navigation;
 
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 /// A zone's bake extents: the entity-oriented box of the component's half-extents. Read-only, as
 /// the extents are edited in the inspector; drawn when the zone is selected.

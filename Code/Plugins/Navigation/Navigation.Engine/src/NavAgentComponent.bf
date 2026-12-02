@@ -1,10 +1,9 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// An agent that steers to a destination through its zone's crowd.
 ///

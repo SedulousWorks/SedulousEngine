@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// The serialized navmesh blob: a self describing header, the tile grid it was baked on, and
 /// one record per non empty tile.

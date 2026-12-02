@@ -10,10 +10,8 @@ using Sedulous.Render;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Scene;
 using Sedulous.Editor.Mcp;
-using Sedulous.Editor.Navigation;
-using Sedulous.Engine.Navigation;
 
-namespace Sedulous.Editor.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// What the navigation plugin's Editor part adds to the scene editor, and the counterpart that
 /// takes each back as the plugin unloads: the zone's gizmo, the inspector's Bake Navigation, the
@@ -239,6 +237,17 @@ class NavigationEditorTests
 		Test.Assert(left == 0);
 	}
 
+	/// The preference section registers by name: left out, the user's saved section stays kept and
+	/// the preference reads as its default.
+	[Test]
+	public static void ThePreferenceSectionIsRegistered()
+	{
+		let registry = scope Sedulous.Core.Serialization.SerializableRegistry();
+		NavigationEditorSerializables.RegisterAll(registry);
+		Test.Assert(registry.IsRegistered(NavigationEditorSettings.TypeId));
+		Test.Assert(registry.Count == 1, "the plugin's other parts' types are theirs to register");
+	}
+
 	/// The Navigation preferences tab comes with the plugin and goes with it, and the parallel
 	/// bake reads the user's store when there is one.
 	[Test]
@@ -264,7 +273,7 @@ class NavigationEditorTests
 	[Test]
 	public static void NavigationBakeBakesAPagesZoneIntoItsAssetAndSaysWhyNot()
 	{
-		Sedulous.Navigation.Pipeline.NavigationPipeline.RegisterAll();
+		Navigation.NavigationPipeline.RegisterAll();
 		let dir = "scratch_navigation_bake_project";
 		Sedulous.Core.IO.RemoveDirectoryRecursive(dir);
 		defer Sedulous.Core.IO.RemoveDirectoryRecursive(dir);
@@ -287,7 +296,7 @@ class NavigationEditorTests
 		context.SetActivePage(page);
 		let edit = page.EditContext;
 		let scene = edit.Scene;
-		Sedulous.Engine.Navigation.NavigationScene.AddNavigationSceneManagers(scene);
+		Navigation.NavigationScene.AddNavigationSceneManagers(scene);
 		scene.AddSystem<Sedulous.Engine.Physics.RigidBodyComponentManager>();
 
 		// A static ground slab and a zone over it.
@@ -298,7 +307,7 @@ class NavigationEditorTests
 		body.Motion = .Static;
 		body.HalfExtents = .(10, 0.5f, 10);
 		let zoneId = edit.CreateEntity("Zone");
-		let zone = scene.GetSystem<Sedulous.Engine.Navigation.NavMeshZoneComponentManager>().Add(edit.Resolve(zoneId));
+		let zone = scene.GetSystem<Navigation.NavMeshZoneComponentManager>().Add(edit.Resolve(zoneId));
 		zone.Extents = .(15, 10, 15);
 
 		// No project: refused.
@@ -326,7 +335,7 @@ class NavigationEditorTests
 		}
 
 		// With the asset: baked, the scene's only zone found without naming it.
-		let asset = project.SourceDb.RootGroup.CreateInstance("BlockZone", "Sedulous.Navigation.Pipeline.NavigationZoneAsset");
+		let asset = project.SourceDb.RootGroup.CreateInstance("BlockZone", "Navigation.NavigationZoneAsset");
 		Test.Assert(asset != null);
 		zone.Zone.SetId(asset.Id);
 		{
@@ -341,9 +350,9 @@ class NavigationEditorTests
 		{
 			let object = asset.ReadObject();
 			defer delete object;
-			let stored = object as Sedulous.Navigation.Pipeline.NavigationZoneAsset;
+			let stored = object as Navigation.NavigationZoneAsset;
 			Test.Assert(stored != null);
-			Test.Assert(Sedulous.Navigation.Pipeline.NavigationZoneStorage.EnsureNavMeshLoaded(asset, stored) case .Ok);
+			Test.Assert(Navigation.NavigationZoneStorage.EnsureNavMeshLoaded(asset, stored) case .Ok);
 			Test.Assert(!stored.NavMeshBlob.IsEmpty);
 		}
 

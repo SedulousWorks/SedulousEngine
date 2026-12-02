@@ -2,7 +2,7 @@ using System;
 using Sedulous.Content;
 using Sedulous.Resource;
 
-namespace Sedulous.Navigation.Resource;
+namespace Navigation;
 
 /// Builds a cooked zone into the loaded navmesh a zone component binds.
 ///

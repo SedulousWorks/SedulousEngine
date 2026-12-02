@@ -1,8 +1,7 @@
 using System.Collections;
-using Sedulous.Navigation;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The pool of navigation agents.
 class NavAgentComponentManager : SerializableComponentManager<NavAgentComponent>

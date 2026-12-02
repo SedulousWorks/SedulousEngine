@@ -2,12 +2,11 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
-using Sedulous.Navigation.Resource;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The navigation plugin's Engine part: what a project that enables it gets, and what leaves with it.
 static class NavigationEnginePartTests

@@ -1,4 +1,4 @@
-namespace Sedulous.Navigation.Resource;
+namespace Navigation;
 
 /// The runtime product a zone binds: the loaded navmesh.
 ///

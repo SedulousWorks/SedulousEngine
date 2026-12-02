@@ -2,12 +2,11 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Engine.Composition;
-using Sedulous.Navigation.Resource;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// Navigation.Engine: the Engine part of the engine's official navigation package, loaded by
 /// every host whose project enables it. Its load registers the cooked navigation zone's type in
@@ -77,7 +76,7 @@ static class NavigationScriptSurface
 	[OnCompile(.TypeInit), Comptime]
 	private static void Generate()
 	{
-		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Sedulous.Engine.Navigation.", "Sedulous.Navigation."),
+		ScriptSurfaceWalker.Emit(typeof(Self), scope StringView[]("Navigation."),
 			scope StringView[](ScriptDomains.Runtime), .Runtime);
 	}
 }

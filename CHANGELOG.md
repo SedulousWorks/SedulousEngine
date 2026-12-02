@@ -214,6 +214,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   project written before (project data version 14 or older) enables it as it is read; a new
   project starts without it. The sample projects enable it. Its Preferences tab, the zone's
   gizmo and Bake Navigation button, and the `navigation_bake` MCP tool come with the plugin.
+- Navigation types are named under `Navigation.` (`Navigation.NavigationZoneAsset`), and their
+  asset files store those names. A navigation zone saved before does not read until the old name
+  in it (`Sedulous.Navigation.Pipeline.NavigationZoneAsset`) is changed to the new one and its
+  asset type number is rewritten; the sample projects' are updated. Scenes are unaffected. The
+  editor's Parallel navmesh bake preference starts again at its default.
 - Terrain and vegetation types are named under `Terrain.` (`Terrain.TerrainAsset`,
   `Terrain.SplatmapAsset`, `Terrain.VegetationMaskAsset`), and their asset files store those names.
   A terrain, splatmap or vegetation mask saved before does not read until the old names in it

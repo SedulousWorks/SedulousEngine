@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core.Serialization;
 
-namespace Sedulous.Navigation.Resource;
+namespace Navigation;
 
 /// The cooked record for a zone: the serialized navmesh blob, and nothing else.
 ///

@@ -4,7 +4,7 @@ using Sedulous.Core;
 using Sedulous.Core.Logging;
 using recastnavigation_Beef;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// A LOADED navmesh: the blob turned into something queries and crowds run against.
 ///

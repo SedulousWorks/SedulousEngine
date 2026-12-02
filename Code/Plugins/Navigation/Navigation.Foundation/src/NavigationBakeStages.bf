@@ -1,7 +1,7 @@
 using System.Collections;
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// OPT IN capture of the bake's intermediate stages, which is what a failed or surprising
 /// bake is debugged with.

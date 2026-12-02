@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 struct NavigationAgentTag
 {

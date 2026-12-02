@@ -1,6 +1,6 @@
 using Sedulous.Core;
 
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// Where an agent's move request has got to.
 [Scriptable(.AllPublic)]

@@ -1,9 +1,8 @@
 using System;
 using Sedulous.Core;
-using Sedulous.Navigation.Resource;
 using Sedulous.Pipeline.Core;
 
-namespace Sedulous.Navigation.Pipeline;
+namespace Navigation;
 
 /// Cooks a zone's baked navmesh into its product.
 class NavigationZoneAssetBuilder : IAssetBuilder

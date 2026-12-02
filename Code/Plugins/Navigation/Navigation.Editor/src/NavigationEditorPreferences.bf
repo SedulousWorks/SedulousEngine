@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Editor.Core;
 
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 /// The Preferences contribution and the live toggle values.
 static class NavigationEditorPreferences

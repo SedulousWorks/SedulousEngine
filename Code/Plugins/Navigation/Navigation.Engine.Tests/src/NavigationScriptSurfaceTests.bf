@@ -1,8 +1,7 @@
 using System;
 using Sedulous.Script;
-using Sedulous.Engine.Navigation;
 
-namespace Sedulous.Engine.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The navigation's script types, which the plugin's Engine part puts on the process's script
 /// surfaces while it is enabled: the agent component and the states it reports.
@@ -28,19 +27,19 @@ static class NavigationScriptSurfaceTests
 		// reports. A tripwire like the engine's count.
 		Test.Assert(s.Types.Count == NavigationScriptSurface.TypeCount);
 		Test.Assert(NavigationScriptSurface.TypeCount == 3, scope $"the navigation surface has {NavigationScriptSurface.TypeCount} types");
-		let agent = s.Find("Sedulous.Engine.Navigation.NavAgentComponent");
+		let agent = s.Find("Navigation.NavAgentComponent");
 		Test.Assert((agent != null) && (agent.Role == .Component));
 		for (let name in StringView[?]("CrowdState", "CrowdTargetState", "CrowdDesiredSpeed", "PathCorners", "Finished", "DesiredVelocity"))
 		{
 			let field = Field(agent, name);
 			Test.Assert((field != null) && !field.CanWrite && (field.Set == null), scope String(name));
 		}
-		Test.Assert(s.Find("Sedulous.Navigation.NavAgentCrowdState") != null);
-		Test.Assert(s.Find("Sedulous.Navigation.NavAgentTargetState") != null);
+		Test.Assert(s.Find("Navigation.NavAgentCrowdState") != null);
+		Test.Assert(s.Find("Navigation.NavAgentTargetState") != null);
 		// The zone has nothing for gameplay code, the scene's settings block is the editor's, and
 		// no manager is a script contract.
-		Test.Assert(s.Find("Sedulous.Engine.Navigation.NavMeshZoneComponent") == null);
-		Test.Assert(s.Find("Sedulous.Engine.Navigation.NavigationSceneSettings") == null);
+		Test.Assert(s.Find("Navigation.NavMeshZoneComponent") == null);
+		Test.Assert(s.Find("Navigation.NavigationSceneSettings") == null);
 		for (let t in s.Types)
 			Test.Assert((t.Role != .SceneSystem) && (t.Role != .ComponentManager), t.FullName);
 	}

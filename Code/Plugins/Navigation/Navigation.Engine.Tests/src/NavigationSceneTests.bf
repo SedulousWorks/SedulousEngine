@@ -4,11 +4,9 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Core.Serialization;
-using Sedulous.Engine.Navigation;
-using Sedulous.Navigation;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// A baked zone and an agent inside a live scene: the scene start loads the zone and registers
 /// the agent, and the tick steers it and writes the steered position back.
@@ -345,7 +343,7 @@ class NavigationSceneTests
 	public static void AZonesMaxAgentsIsHowManyAgentsItsCrowdMoves()
 	{
 		let fixture = scope NavigationSceneFixture("scratch_navmax_db");
-		let zoneId = fixture.Database.RootGroup.CreateInstance("zone", "Sedulous.Navigation.Resource.NavigationZoneSource").Id;
+		let zoneId = fixture.Database.RootGroup.CreateInstance("zone", "Navigation.NavigationZoneSource").Id;
 		fixture.WriteGroundZone(zoneId, 30.0f);
 
 		int Joined(int32 limit, int count)

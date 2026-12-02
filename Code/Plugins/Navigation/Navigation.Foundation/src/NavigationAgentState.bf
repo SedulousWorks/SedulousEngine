@@ -1,4 +1,4 @@
-namespace Sedulous.Navigation;
+namespace Navigation;
 
 /// A snapshot of a live agent: the debugging window into WHY it is or is not moving.
 struct NavigationAgentState

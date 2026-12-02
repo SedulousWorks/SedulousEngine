@@ -4,11 +4,8 @@ using Sedulous.Core;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
 using Sedulous.Scene;
-using Sedulous.Engine.Navigation;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Pipeline;
 
-namespace Sedulous.Editor.Navigation;
+namespace Navigation;
 
 /// The "Bake Navigation" flow: the scene's static geometry touching a zone's box (what its
 /// systems answer through AsStaticGeometrySource, never render meshes) is transformed into

@@ -3,7 +3,7 @@ using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Runtime;
 
-namespace Sedulous.Navigation.Pipeline.Tests;
+namespace Navigation.Tests;
 
 /// The navigation plugin's Pipeline part: what a tool that loads it can cook and create, and what
 /// leaves with it.
@@ -42,5 +42,6 @@ static class NavigationPipelinePartTests
 		let registry = scope Sedulous.Core.Serialization.SerializableRegistry();
 		NavigationPipeline.RegisterAll(registry);
 		Test.Assert(registry.IsRegistered(NavigationZoneAsset.TypeId));
+		Test.Assert(registry.Count == 1, "the plugin's other parts' types are theirs to register");
 	}
 }

@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Navigation;
-using static Sedulous.Navigation.Tests.NavigationFixture;
+using static Navigation.Tests.NavigationFixture;
 
-namespace Sedulous.Navigation.Tests;
+namespace Navigation.Tests;
 
 /// The partial rebake: one tile regenerated against the recorded grid, patched into the blob,
 /// and swapped into a live mesh.

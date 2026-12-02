@@ -3,12 +3,10 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.Logging;
 using Sedulous.Core.Serialization;
-using Sedulous.Navigation;
-using Sedulous.Navigation.Resource;
 using Sedulous.Profiler;
 using Sedulous.Scene;
 
-namespace Sedulous.Engine.Navigation;
+namespace Navigation;
 
 /// The per scene navigation runtime.
 ///
