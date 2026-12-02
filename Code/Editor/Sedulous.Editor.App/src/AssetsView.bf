@@ -415,7 +415,10 @@ class AssetsView
 		let db = Sources();
 		if (db !== mDb)
 		{
-			// Another project (or none): back to its top, as it opens, in its own view.
+			// Another project (or none): back to its top, as it opens, in its own view. The rows
+			// point into the old database, which may be gone: they go before anything resets the
+			// list (LoadTiles does), since the list reads the rows it keeps selected.
+			mRows.Clear();
 			mDb = db;
 			mCurrent = null;
 			mSearch.Clear();

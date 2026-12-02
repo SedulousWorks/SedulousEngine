@@ -800,6 +800,34 @@ static class AssetsViewTests
 		bed.Context.SetProject(bed.Project);
 	}
 
+	/// Another project's database replaces the one shown (a project opened, or the same one opened
+	/// again): the view lets go of the old rows before it asks its list to reset, since the list
+	/// reads the rows it keeps selected and the old rows point into a database already gone.
+	[Test]
+	public static void AnotherProjectsDatabaseShownAfterTheFirstIsGoneWithAGroupSelectedBuildsAnew()
+	{
+		let bed = scope Bed("scratch_assets_view_second");
+		let view = bed.View;
+		let models = bed.RowOf("Models");
+		Test.Assert(models >= 0);
+		view.List.SelectedItem = models;
+		Test.Assert(view.List.SelectedItem == models);
+
+		// The second project inside the bed's folder, which goes with it.
+		let secondDir = PathJoin(bed.Dir, "Second", .. scope .());
+		Test.Assert(EditorProject.Create(secondDir, "Second") case .Ok);
+		let second = EditorProject.Open(secondDir);
+		Test.Assert(second != null);
+		Test.Assert(second.SourceDb.RootGroup.CreateGroup("Levels") != null);
+		let first = bed.Project;
+		bed.Context.SetProject(second);
+		bed.Project = second; // the bed's to delete now
+		delete first; // the first project's groups go with it
+		view.Refresh();
+		Test.Assert(bed.RowOf("Levels") >= 0);
+		Test.Assert(bed.RowOf("Models") < 0);
+	}
+
 	/// A drag of the selection carries its assets, in their order, labelled by how many; a group's
 	/// row carries none.
 	[Test]
