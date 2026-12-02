@@ -155,6 +155,43 @@ static class BehaviorPropertyTests
 		}
 	}
 
+	/// A language is a plugin the host loads before a run starts. A run whose behaviors are in a
+	/// language with no backend here says so once, naming the plugin to enable, and leaves them
+	/// disabled.
+	[Test]
+	public static void BehaviorsInALanguageWithNoBackendSayOnceWhichPluginIsMissing()
+	{
+		let ring = scope RingLogger(32, .Warning);
+		bool previousOwned = false;
+		let previous = DetachGlobalLogger(out previousOwned);
+		InitGlobalLogger(ring);
+
+		let play = scope ScriptPlayScene();
+		let lost = play.LanguageClass("lostlang", "Lost", scope StringView[]("onUpdate"));
+		play.AddBehavior(lost, "first");
+		play.AddBehavior(lost, "second");
+		play.Start();
+		play.Step();
+		play.Step();
+
+		bool ringOwned = false;
+		DetachGlobalLogger(out ringOwned); // the ring is the test's
+		InitGlobalLogger(previous, previousOwned);
+
+		int missing = 0;
+		for (int i < ring.Count)
+		{
+			let message = ring.GetMessage(i, .. scope .());
+			if (message.Contains("no script backend for language 'lostlang'"))
+			{
+				missing++;
+				Test.Assert(message.Contains("plugin 'lostlang'"), message);
+			}
+		}
+		Test.Assert(missing == 1, scope $"said {missing} times");
+		Test.Assert(!play.Host.Scripts.IsActive, "no runtime: its behaviors stay disabled");
+	}
+
 	[Test]
 	public static void TheComponentRoundTripsTheWire()
 	{

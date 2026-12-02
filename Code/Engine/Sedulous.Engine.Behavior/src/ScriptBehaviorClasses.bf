@@ -102,6 +102,8 @@ class ScriptBehaviorClasses
 	/// resets a module's globals, which an instance made before the reload may still read.
 	private List<String> mReplaced = new .() ~ DeleteContainerAndItems!(_);
 	private bool mWarnedLanguage = false;
+	/// The languages a run found no backend for, said once each (ReportMissingLanguageOnce).
+	private List<String> mMissingLanguages = new .() ~ DeleteContainerAndItems!(_);
 	/// Why the last class failed to load or instantiate, kept until taken (TakeLastError).
 	private String mLastError = new .() ~ delete _;
 
@@ -120,6 +122,20 @@ class ScriptBehaviorClasses
 	{
 		outText.Append(mLastError);
 		mLastError.Clear();
+	}
+
+	/// A language is a plugin: a run finds its backend only where the project enables that plugin
+	/// and the host loaded it before the run started. Said once per language, since every behavior
+	/// in it asks.
+	private void ReportMissingLanguageOnce(StringView language)
+	{
+		for (let reported in mMissingLanguages)
+		{
+			if (reported == language)
+				return;
+		}
+		mMissingLanguages.Add(new .(language));
+		GlobalLog(.Error, scope $"Script: no script backend for language '{language}': its plugin is not loaded here (the project enables plugin '{language}' on this platform, and the host loads it before the run starts); its behaviors stay disabled");
 	}
 
 	/// The runtime for the language, created on first use.
@@ -142,8 +158,8 @@ class ScriptBehaviorClasses
 		let runtime = ScriptBackends.Create(language);
 		if (runtime == null)
 		{
-			GlobalLog(.Error, scope $"Script: no backend registered for '{language}'");
-			mLastError.Set(scope $"no backend registered for '{language}'");
+			ReportMissingLanguageOnce(language);
+			mLastError.Set(scope $"no script backend for language '{language}': its plugin is not loaded here");
 			return null;
 		}
 		mRuntime = runtime;

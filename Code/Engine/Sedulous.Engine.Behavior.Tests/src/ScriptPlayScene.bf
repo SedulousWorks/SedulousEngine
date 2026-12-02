@@ -103,6 +103,21 @@ class ScriptPlayScene
 		return product;
 	}
 
+	/// A product of `className` in `language`, its `handlers` named, as a cook in that language
+	/// would record it; no backend need be here to make it.
+	public BehaviorClass LanguageClass(StringView language, StringView className, Span<StringView> handlers)
+	{
+		let product = new BehaviorClass();
+		product.Language.Set(language);
+		product.ClassName.Set(className);
+		product.SourceName.Set(className);
+		product.Kind = .Entity;
+		for (let handler in handlers)
+			product.Handlers.Add(new String(handler));
+		mClasses.Add(product);
+		return product;
+	}
+
 	/// A native class's product: its full name, kind and handlers, and its properties' floats
 	/// (name and default), as its cook would record them.
 	public BehaviorClass NativeClass(StringView fullName, BehaviorKind kind, Span<StringView> handlers, Span<(StringView name, float value)> floats = default)
