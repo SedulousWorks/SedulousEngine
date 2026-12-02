@@ -4,9 +4,11 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
+using Sedulous.Engine.Project;
 using Sedulous.Runtime;
 using Sedulous.Script;
 using Sedulous.Script.Pipeline;
+using internal Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Project;
 
@@ -63,7 +65,8 @@ static class ExportPlugins
 	/// template, and no template carries a project's package); else the template's, when it carries
 	/// every plugin enabled there at a version at least the one the plugin's manifest names. Refused
 	/// for an entry enabled on a platform its plugin does not support, a plugin in no package the
-	/// export can find, and a plugin the template lacks or carries older, each named.
+	/// export can find, a plugin the template lacks or carries older, and a script in an official
+	/// language whose plugin the project does not enable on `platform`, each named.
 	public static void ChoosePlayer(EditorProject project, ExportTemplate template, StringView platform, PlayerChoice outChoice)
 	{
 		for (let entry in project.Settings.Plugins)
@@ -108,6 +111,31 @@ static class ExportPlugins
 			if ((have case .Err) || (want case .Err) || !PluginVersion.AtLeast(have.Get(), want.Get()))
 			{
 				outChoice.Refusal.AppendF("template '{}' carries plugin '{}' {}, older than {}", template.Id, entry.Id, carried.Version, manifest.Version);
+				return;
+			}
+		}
+		// A script runs only where its language's plugin is enabled: one in a language the project
+		// does not enable here would not run in the game the export makes.
+		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
+		let instances = scope List<Instance>();
+		EditorProject.CollectInstances(project.SourceDb.RootGroup, instances);
+		for (let instance in instances)
+		{
+			if (instance.TypeName != scriptType)
+				continue;
+			let object = instance.ReadObject();
+			defer delete object;
+			let script = object as ScriptClassAsset;
+			let language = ((script == null) || script.Language.IsEmpty) ? StringView("angelscript") : StringView(script.Language);
+			bool official = false;
+			for (let former in ProjectSettings.LanguagesBecamePlugins)
+				official = official || (former.Id == language);
+			bool enabledHere = false;
+			for (let id in outChoice.Enabled)
+				enabledHere = enabledHere || (id == language);
+			if (official && !enabledHere)
+			{
+				outChoice.Refusal.AppendF("script '{}' is written in {}, and the project does not enable plugin '{}' on {}", instance.Name, language, language, platform);
 				return;
 			}
 		}

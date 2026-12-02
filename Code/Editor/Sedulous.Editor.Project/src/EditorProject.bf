@@ -202,7 +202,8 @@ class EditorProject
 		}
 	}
 
-	private static void CollectInstances(Group group, List<Instance> outInstances)
+	/// Every instance under `group`, its subgroups' included, appended.
+	internal static void CollectInstances(Group group, List<Instance> outInstances)
 	{
 		outInstances.AddRange(group.Instances);
 		for (let child in group.Groups)

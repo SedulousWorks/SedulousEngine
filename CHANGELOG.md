@@ -221,10 +221,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   editor's Parallel navmesh bake preference starts again at its default.
 - AngelScript is an official plugin, `angelscript`. A new project enables it, unless New
   Project's Languages check boxes or `project_create`'s new `languages` name others (none is a
-  choice too). A project written before
-  (project data version 15 or older) whose scripts use AngelScript enables it as the editor opens
-  it; one with no AngelScript scripts starts without it and carries no AngelScript runtime. The
-  samples that use it enable it.
+  choice too). A project written before (project data version 15 or older) whose scripts use
+  AngelScript enables it as the editor opens it; one with no AngelScript scripts starts without it
+  and carries no AngelScript runtime. The samples that use it enable it.
+- An export refuses a script whose language's plugin the project does not enable on the preset's
+  platform, naming the script and the plugin.
 - Terrain and vegetation types are named under `Terrain.` (`Terrain.TerrainAsset`,
   `Terrain.SplatmapAsset`, `Terrain.VegetationMaskAsset`), and their asset files store those names.
   A terrain, splatmap or vegetation mask saved before does not read until the old names in it

@@ -463,10 +463,10 @@ static class ExportDriverTests
 		Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false) case .Err(.InvalidArgument), "a package changed since");
 	}
 
-	/// A template of the host's platform carrying the meter plugin at `listed`, its files under
-	/// plugins/meter/ at `carried` (the manifest's version), its deploy file beside it; installed
-	/// under `templatesRoot` as "meter-template".
-	private static void MeterTemplate(StringView templatesRoot, StringView listed, StringView carried, bool supportsHost = true)
+	/// A template of the host's platform carrying the plugin `id` (the meter plugin unless named) at
+	/// `listed`, its files under plugins/<id>/ at `carried` (the manifest's version), its deploy file
+	/// beside it; installed under `templatesRoot` as "meter-template".
+	private static void MeterTemplate(StringView templatesRoot, StringView listed, StringView carried, bool supportsHost = true, StringView id = "meter")
 	{
 		let dir = PathJoin(templatesRoot, "meter-template", .. scope .());
 		RemoveDirectoryRecursive(dir);
@@ -479,21 +479,21 @@ static class ExportDriverTests
 		template.EngineVersion.Set(EngineVersion.String);
 		BuildLayout.ExecutableName(BuildLayout.cPlayerBaseName, template.PlayerBinary);
 		let plugin = new TemplatePlugin();
-		plugin.Id.Set("meter");
+		plugin.Id.Set(id);
 		plugin.Version.Set(listed);
 		template.Plugins.Add(plugin);
 		Test.Assert(ExportTemplates.SaveManifest(scope NativeFileSystem(dir), template) case .Ok);
 		let player = "#!meter player\n";
 		Test.Assert(WriteFile(PathJoin(dir, template.PlayerBinary, .. scope .()), .((uint8*)player.Ptr, player.Length)) case .Ok);
 		let manifest = scope PluginManifest();
-		manifest.Id.Set("meter");
+		manifest.Id.Set(id);
 		manifest.Version.Set(carried);
 		manifest.EngineVersion.Set("0.1");
 		let platform = new PluginPlatform();
 		platform.Platform.Set(supportsHost ? BuildLayout.HostPlatformName : "Web");
 		platform.Deploy.Add(new .("libmeter.so"));
 		manifest.Platforms.Add(platform);
-		let files = PathJoin(dir, "plugins/meter", .. scope .());
+		let files = PathJoin(PathJoin(dir, "plugins", .. scope .()), id, .. scope .());
 		CreateDirectory(PathJoin(dir, "plugins", .. scope .()));
 		CreateDirectory(files);
 		let xml = manifest.Write(.. scope .());
@@ -554,6 +554,56 @@ static class ExportDriverTests
 		let lacking = scope ExportResult();
 		Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, lacking) case .Err(.InvalidArgument));
 		Test.Assert(lacking.Refusal.Contains("plugin 'meter'"), lacking.Refusal);
+	}
+
+	/// A script runs only where its language's plugin is enabled: an export to a platform where the
+	/// project does not enable it is refused, naming the script; one in a language that is no
+	/// official plugin is not the export's to judge.
+	[Test]
+	public static void AScriptInALanguageTheProjectDoesNotEnableOnThePlatformIsRefused()
+	{
+		let fx = scope ExportProjectFixture("scratch_export_script_language");
+		Sedulous.Script.Pipeline.ScriptPipeline.RegisterAll(); // a script reads back as its asset
+		let templatesRoot = PathJoin(fx.ToolDir, "templates", .. scope .());
+		MeterTemplate(templatesRoot, "1.0.0", "1.0.0", true, "angelscript");
+		fx.Templates.Refresh(templatesRoot, fx.ToolDir);
+		let template = fx.Templates.FindById("meter-template");
+		Test.Assert(template != null);
+		let script = fx.Project.SourceDb.RootGroup.CreateInstance("Mover", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
+		let asset = scope Sedulous.Script.Pipeline.ScriptClassAsset();
+		asset.FileName.Set("Mover.as");
+		asset.Language.Set("angelscript");
+		Test.Assert(script.WriteObject(asset) case .Ok);
+		let host = BuildLayout.HostPlatformName;
+
+		let refused = scope PlayerChoice();
+		ExportPlugins.ChoosePlayer(fx.Project, template, host, refused);
+		Test.Assert(refused.Refusal == scope $"script 'Mover' is written in angelscript, and the project does not enable plugin 'angelscript' on {host}", refused.Refusal);
+
+		// Enabled on another platform only: still not here.
+		let entry = new EnabledPlugin();
+		entry.Id.Set("angelscript");
+		entry.Platforms.Add(new .("Web"));
+		fx.Project.Settings.Plugins.Add(entry);
+		let elsewhere = scope PlayerChoice();
+		ExportPlugins.ChoosePlayer(fx.Project, template, host, elsewhere);
+		Test.Assert(elsewhere.Refusal.Contains("does not enable plugin 'angelscript'"), elsewhere.Refusal);
+
+		// Enabled here: the template's player runs it.
+		ClearAndDeleteItems!(entry.Platforms);
+		let here = scope PlayerChoice();
+		ExportPlugins.ChoosePlayer(fx.Project, template, host, here);
+		Test.Assert(here.Refusal.IsEmpty, here.Refusal);
+		Test.Assert(here.Reason.Contains("carries every plugin"), here.Reason);
+
+		// A language no official plugin brings: not refused for it.
+		fx.Project.Settings.Plugins.Remove(entry);
+		delete entry;
+		asset.Language.Set("cobol");
+		Test.Assert(script.WriteObject(asset) case .Ok);
+		let other = scope PlayerChoice();
+		ExportPlugins.ChoosePlayer(fx.Project, template, host, other);
+		Test.Assert(other.Refusal.IsEmpty, other.Refusal);
 	}
 
 	/// A plugin's export hooks run over the staged dist, in order, the dist there to read; one that
