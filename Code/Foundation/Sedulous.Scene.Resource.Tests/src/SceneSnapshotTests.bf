@@ -5,6 +5,8 @@ using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
+using Sedulous.Xml;
+using Sedulous.Xml.Serialization;
 
 namespace Sedulous.Scene.Resource.Tests;
 
@@ -12,6 +14,75 @@ namespace Sedulous.Scene.Resource.Tests;
 class SceneSnapshotTests
 {
 	private static Guid PrefabId => .(0xABCD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+
+	/// A snapshot (Simulate, a snapshot command's undo) is binary, whatever the
+	/// scene was read from: records kept unresolved survive its round trip, once each, and
+	/// resolve when their plugin has arrived by the time it is restored.
+	private static void SnapshotKeepsUnresolved(bool text)
+	{
+		let source = scope Scene();
+		let sourceManager = source.AddSystem<HealthManager>();
+		let sourceWorld = source.AddSystem<WorldSystem>();
+		sourceWorld.Settings.Gravity = -4.25f;
+		sourceManager.Add(source.CreateEntity("Hero")).Value = 64.0f;
+
+		// Read where neither the manager nor the system is (their plugin not loaded).
+		let bare = scope Scene();
+		if (text)
+		{
+			let writer = scope XmlSerializer();
+			SceneSerializer.SerializeScene(writer, source, .Referenced, true, .Text);
+			Test.Assert(writer.IsOk);
+			let markup = writer.GetOutput(.. scope .());
+			let document = scope XmlDocument();
+			Test.Assert(document.Parse(markup) == .Ok);
+			SceneSerializer.SerializeScene(scope XmlSerializer(document), bare, .Referenced, true, .Text);
+		}
+		else
+		{
+			let buffer = scope MemoryStream();
+			SceneSerializer.SerializeScene(scope BinarySerializer(buffer, .Write), source, .Referenced, true, .Binary);
+			buffer.Seek(0, .Begin);
+			SceneSerializer.SerializeScene(scope BinarySerializer(buffer, .Read), bare, .Referenced, true, .Binary);
+		}
+		Test.Assert((bare.UnresolvedComponents.Length == 1) && (bare.UnresolvedSettingsRecords.Length == 1));
+
+		let snapshot = SceneSnapshot.Capture(bare);
+		Test.Assert(snapshot != null);
+		defer delete snapshot;
+		Test.Assert(bare.UnresolvedComponents.Length == 1, "capturing takes nothing from the scene");
+		Test.Assert(bare.UnresolvedSettingsRecords.Length == 1);
+
+		// Restored with the plugin still absent: kept, once each, in their encoding.
+		Test.Assert(snapshot.Restore(bare) case .Ok);
+		Test.Assert(bare.UnresolvedComponents.Length == 1, scope $"{bare.UnresolvedComponents.Length} component records");
+		Test.Assert(bare.UnresolvedComponents[0].TypeId == "test.Health");
+		Test.Assert(bare.UnresolvedComponents[0].Text == text);
+		Test.Assert(bare.UnresolvedSettingsRecords.Length == 1, scope $"{bare.UnresolvedSettingsRecords.Length} settings records");
+
+		// The plugin arrives between capture and restore (a reload): the records resolve.
+		let manager = bare.AddSystem<HealthManager>();
+		let world = bare.AddSystem<WorldSystem>();
+		Test.Assert(snapshot.Restore(bare) case .Ok);
+		Test.Assert(bare.UnresolvedComponents.IsEmpty);
+		Test.Assert(bare.UnresolvedSettingsRecords.IsEmpty);
+		let hero = bare.FindEntityByName("Hero");
+		Test.Assert(hero.IsAssigned);
+		Test.Assert((manager.Get(hero) != null) && (manager.Get(hero).Value == 64.0f));
+		Test.Assert(world.Settings.Gravity == -4.25f);
+	}
+
+	[Test]
+	public static void ASnapshotKeepsATextScenesUnresolvedRecordsAndResolvesThemOnceThePluginIsBack()
+	{
+		SnapshotKeepsUnresolved(true);
+	}
+
+	[Test]
+	public static void ASnapshotKeepsABinaryScenesUnresolvedRecordsOnceAndResolvesThemOnceThePluginIsBack()
+	{
+		SnapshotKeepsUnresolved(false);
+	}
 
 	[Test]
 	public static void ASnapshotRestoresTheSceneItCaptured()

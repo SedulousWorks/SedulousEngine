@@ -224,6 +224,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   choice too). A project written before (project data version 15 or older) whose scripts use
   AngelScript enables it as the editor opens it; one with no AngelScript scripts starts without it
   and carries no AngelScript runtime. The samples that use it enable it.
+- A scene's components and settings of a plugin that is not loaded survive Simulate and an undone
+  prefab apply or revert. They were dropped from a scene read from its file (a save after would have
+  lost them), and they resolve if the plugin has loaded by the time the scene is restored.
 - A script in a language the project does not enable says so with the plugin to enable: in the cook,
   in the script page's check, and once per language when a run starts its behaviors.
 - An export refuses a script whose language's plugin the project does not enable on the preset's

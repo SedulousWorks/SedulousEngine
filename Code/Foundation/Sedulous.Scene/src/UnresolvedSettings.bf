@@ -12,4 +12,14 @@ class UnresolvedSettings
 	public String SystemId = new .() ~ delete _;
 	public List<uint8> Payload = new .() ~ delete _;
 	public bool Text = false;
+
+	/// A copy of the record, owned by the caller.
+	public UnresolvedSettings Clone()
+	{
+		let copy = new UnresolvedSettings();
+		copy.SystemId.Set(SystemId);
+		copy.Payload.AddRange(Payload);
+		copy.Text = Text;
+		return copy;
+	}
 }

@@ -16,4 +16,15 @@ class UnresolvedComponent
 	public String TypeId = new .() ~ delete _;
 	public List<uint8> Payload = new .() ~ delete _;
 	public bool Text = false;
+
+	/// A copy of the record, owned by the caller.
+	public UnresolvedComponent Clone()
+	{
+		let copy = new UnresolvedComponent();
+		copy.Owner = Owner;
+		copy.TypeId.Set(TypeId);
+		copy.Payload.AddRange(Payload);
+		copy.Text = Text;
+		return copy;
+	}
 }

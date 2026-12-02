@@ -992,6 +992,18 @@ class Scene : IScriptWeaklyHeld
 
 	public void ClearUnresolvedComponents() => ClearAndDeleteItems!(mUnresolvedComponents);
 
+	public void ClearUnresolvedSettings() => ClearAndDeleteItems!(mUnresolvedSettings);
+
+	/// Moves out every unresolved component and settings record, in order; the caller takes
+	/// ownership of what it gets.
+	public void TakeUnresolvedRecords(List<UnresolvedComponent> outComponents, List<UnresolvedSettings> outSettings)
+	{
+		outComponents.AddRange(mUnresolvedComponents);
+		mUnresolvedComponents.Clear();
+		outSettings.AddRange(mUnresolvedSettings);
+		mUnresolvedSettings.Clear();
+	}
+
 	public void AddUnresolvedSettings(UnresolvedSettings record) => mUnresolvedSettings.Add(record);
 
 	public Span<UnresolvedSettings> UnresolvedSettingsRecords => mUnresolvedSettings;
