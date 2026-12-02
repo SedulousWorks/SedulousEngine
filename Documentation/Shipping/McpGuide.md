@@ -445,7 +445,8 @@ and writes as the Guid it holds). A member with `readOnly: true` (a network iden
 `Authority`, for one) reads and refuses assignment. `script_create` seeds a starter asset (`kind`: an entity, scene or run behavior; its file in the
 project's Code/ folder, `Code/<group>/<name>.<ext>`), then
 edit the returned source FILE, loop on `script_validate`, and `asset_cook` to make the
-class attachable. A script file may declare several classes (data, helpers); the one it plays is
+class attachable. Their `language` is one the host has a cook for; an unknown one is refused with
+the list. A script file may declare several classes (data, helpers); the one it plays is
 the one deriving from a kind (`class Coin : EntityBehavior`), of any name. A script with none is
 a module of helpers, refused where a behavior is set; two that derive from a kind fail the cook,
 naming them. `script_validate` returns the class it plays as `className`, and its `kind`.

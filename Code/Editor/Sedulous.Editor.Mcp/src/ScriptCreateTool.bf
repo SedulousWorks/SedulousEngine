@@ -33,16 +33,9 @@ static class ScriptCreateTool
 
 	public static void Register(McpServer server, ProjectSession session)
 	{
-		let languages = scope List<String>();
-		defer { ClearAndDeleteItems(languages); }
-		ScriptValidateTool.LanguageChoices(languages);
-		let choices = scope List<StringView>();
-		for (let language in languages)
-			choices.Add(language);
-
 		let schema = scope SchemaBuilder();
 		schema.Str("name", "the asset name (also the source file stem)", true);
-		schema.Enum("language", choices, "the script backend", true);
+		schema.Str("language", "the script language: one whose plugin the project enables (angelscript); an unknown one is refused with the list", true);
 		schema.Enum("kind", cKinds, "the kind of behavior whose starter it seeds (default entity)");
 		schema.Str("group", "source-DB group path to place it in (slash-joined; default root)");
 		server.RegisterTool("script_create",
@@ -71,7 +64,7 @@ static class ScriptCreateTool
 		let suffix = ScriptLanguageCooks.ExtensionOf(language, .. scope .());
 		if ((cook == null) || suffix.IsEmpty)
 		{
-			outError.AppendF("the '{}' backend is not available in this host (it may be disabled in this build)", language);
+			ScriptValidateTool.NoLanguage(language, outError);
 			return false;
 		}
 		let kind = ParseKind(McpTools.ArgString(arguments, "kind", .. scope .()));

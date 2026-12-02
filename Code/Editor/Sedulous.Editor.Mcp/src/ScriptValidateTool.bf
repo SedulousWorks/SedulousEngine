@@ -21,22 +21,37 @@ namespace Sedulous.Editor.Mcp;
 /// for that platform checks it.
 static class ScriptValidateTool
 {
-	/// The languages the host's cooks claim, read at registration for the schema's enum.
-	public static void LanguageChoices(List<String> outLanguages) => ScriptLanguageCooks.CollectLanguages(outLanguages);
+	/// The languages this host can check and create scripts in, those whose cook is registered,
+	/// which a language plugin adds as it loads: "none" when there are none. Asked at each call,
+	/// since a project's plugins load after the tools are registered.
+	public static void LanguageList(String outList)
+	{
+		let languages = scope List<String>();
+		defer { ClearAndDeleteItems(languages); }
+		ScriptLanguageCooks.CollectLanguages(languages);
+		for (let language in languages)
+		{
+			if (!outList.IsEmpty)
+				outList.Append(", ");
+			outList.Append(language);
+		}
+		if (outList.IsEmpty)
+			outList.Append("none");
+	}
+
+	/// The refusal for a language this host has no cook for, with the ones it has.
+	public static void NoLanguage(StringView language, String outError)
+	{
+		outError.AppendF("no '{}' language here: its plugin is not enabled or not loaded (this host has: {})", language,
+			LanguageList(.. scope .()));
+	}
 
 	/// `session` (BORROWED; null: no `platform` check) is the open project's, with its plugins.
 	public static void Register(McpServer server, ProjectSession session = null)
 	{
-		let languages = scope List<String>();
-		defer { ClearAndDeleteItems(languages); }
-		LanguageChoices(languages);
-		let choices = scope List<StringView>();
-		for (let language in languages)
-			choices.Add(language);
-
 		let schema = scope SchemaBuilder();
 		schema.Str("source", "the full script source text", true);
-		schema.Enum("language", choices, "the script backend to compile against", true);
+		schema.Str("language", "the script language to compile against: one whose plugin the project enables (angelscript); an unknown one is refused with the list", true);
 		schema.Str("name", "a display name for error messages (e.g. the intended file name; default 'script')");
 		schema.Str("platform", scope $"also check it for this platform's plugins ({ExportPlatform.List(.. scope .())}); needs an open project");
 		server.RegisterTool("script_validate",
@@ -62,7 +77,7 @@ static class ScriptValidateTool
 		let cook = ScriptLanguageCooks.Find(language);
 		if (cook == null)
 		{
-			outError.AppendF("the '{}' backend is not available in this host (its cook did not register - the backend may be disabled in this build)", language);
+			NoLanguage(language, outError);
 			return false;
 		}
 		let source = McpTools.ArgString(arguments, "source", .. scope .());

@@ -66,14 +66,27 @@ static class ScriptToolsTests
 		defer delete response;
 		Test.Assert((response.Get("error") != null) && (response.Get("error").Get("code").AsInt() == -32602));
 
-		// A backend this host has no cook for is a tool error with guidance; the schema
-		// enum stops "cobol" earlier, so the check is on a host with no cooks at all.
+		// A language with no cook here is refused by name, with the languages the host has: they
+		// are the registered cooks, not a list fixed in the tool.
+		let cobol = CallResponse(server, "script_validate", With(With(Obj(), "source", "x"), "language", "cobol"));
+		defer delete cobol;
+		let refusal = cobol.Get("result").Get("content").At(0).Get("text").AsString();
+		Test.Assert(cobol.Get("result").Get("isError").AsBool(), scope String(refusal));
+		Test.Assert(refusal.StartsWith("no 'cobol' language here") && refusal.Contains("(this host has: ") && refusal.Contains("angelscript"), scope String(refusal));
+
+		// With no cook at all the list says so; and a language whose cook registers after the tool
+		// did (its plugin loading with a project) is checked at the call.
 		PipelineRegistration.Teardown();
 		let bare = scope McpServer();
 		ScriptValidateTool.Register(bare);
 		let none = CallResponse(bare, "script_validate", With(With(Obj(), "source", "x"), "language", "angelscript"));
 		defer delete none;
-		Test.Assert((none.Get("error") != null) || none.Get("result").Get("isError").AsBool(), "refused one way or the other");
+		let noneText = none.Get("result").Get("content").At(0).Get("text").AsString();
+		Test.Assert(none.Get("result").Get("isError").AsBool() && noneText.EndsWith("(this host has: none)"), scope String(noneText));
+		PipelineRegistration.RegisterPipelineTypes();
+		let later = CallOk(bare, "script_validate", With(With(Obj(), "source", "class Later {}\n"), "language", "angelscript"));
+		defer delete later;
+		Test.Assert(later.Get("valid").AsBool(), later.Get("errors").ToString(.. scope .()));
 	}
 
 	[Test]
