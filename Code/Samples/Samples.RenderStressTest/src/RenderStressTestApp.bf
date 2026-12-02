@@ -327,25 +327,58 @@ class RenderStressTestApp : DefaultApplication
 
 	// ---- the grid ----
 
-	/// The position depends only on a GLOBAL index, so widening the grid leaves every existing
-	/// sphere where it was.
-	private Float3 SphereTranslation(int32 index)
+	/// The ring of the square spiral that sphere `index` sits on: ring 0 is the centre, and ring k
+	/// holds the 8k indices from (2k-1)^2 to (2k+1)^2 - 1.
+	private static int32 SpiralRing(int32 index)
 	{
-		let gx = index % mGridSize;
-		let gz = index / mGridSize;
-		let x = ((float)gx - (float)mGridSize * 0.5f) * cSphereSpacing;
-		let z = ((float)gz - (float)mGridSize * 0.5f) * cSphereSpacing;
-		return .(x, cSphereHeight, z);
+		var k = (int32)Ceil((Sqrt((float)(index + 1)) - 1.0f) * 0.5f);
+		// The square root is a float: settle k on the integers.
+		while (k > 0 && (2 * k - 1) * (2 * k - 1) > index)
+			k--;
+		while ((2 * k + 1) * (2 * k + 1) <= index)
+			k++;
+		return k;
 	}
 
-	/// Spawns a batch of spheres (cSpheresPerBatch, or fewer for a small scene) on the auto sized
-	/// grid. A position depends only on a sphere's global index, so the existing spheres keep their
-	/// places when the grid widens.
+	/// Where sphere `index` sits: on a square spiral of rings around the centre, cSphereSpacing
+	/// apart. Every index has one spot whatever the count, no two share one, and any count fills a
+	/// centred square (its last ring in part), so spheres added later leave the others where they are.
+	private static Float3 SphereTranslation(int32 index)
+	{
+		int32 gx = 0;
+		int32 gz = 0;
+		if (index > 0)
+		{
+			// Ring k is walked as four sides of 2k spots each.
+			let k = SpiralRing(index);
+			let t = index - (2 * k - 1) * (2 * k - 1);
+			let along = t % (2 * k);
+			switch (t / (2 * k))
+			{
+			case 0:
+				gx = k;
+				gz = -k + 1 + along;
+			case 1:
+				gx = k - 1 - along;
+				gz = k;
+			case 2:
+				gx = -k;
+				gz = k - 1 - along;
+			default:
+				gx = -k + 1 + along;
+				gz = -k;
+			}
+		}
+		return .((float)gx * cSphereSpacing, cSphereHeight, (float)gz * cSphereSpacing);
+	}
+
+	/// Spawns a batch of spheres (cSpheresPerBatch, or fewer for a small scene) on the spiral. A
+	/// position depends only on its index, so the existing spheres keep theirs as the square grows.
 	private void AddSphereBatch(int32 count = cSpheresPerBatch)
 	{
 		let startIndex = (int32)(mMultiMesh ? mInstanceTransforms.Count : mSpheres.Count);
 		let newTotal = startIndex + count;
-		mGridSize = (int32)Ceil(Sqrt((float)newTotal));
+		mGridSize = 2 * SpiralRing(newTotal - 1) + 1; // the side of the square the spiral fills
 
 		if (mMultiMesh)
 		{
