@@ -314,4 +314,111 @@ class TransformTests
 		let d = scope Scene();
 		Test.Assert(d.Serial != first, "a later scene, in the same place, is another serial");
 	}
+
+	/// How many times `entity` is in `moved`.
+	private static int CountIn(Span<EntityHandle> moved, EntityHandle entity)
+	{
+		int count = 0;
+		for (let listed in moved)
+		{
+			if (listed == entity)
+				count++;
+		}
+		return count;
+	}
+
+	/// An entity moved in two updates before one read is listed once, with its subtree; cleared,
+	/// it is listed again when it next moves.
+	[Test]
+	public static void AMovedListHoldsAnEntityMovedTwiceOnceWithItsSubtree()
+	{
+		let scene = scope Scene();
+		let parent = scene.CreateEntity();
+		let child = scene.CreateEntity();
+		let still = scene.CreateEntity();
+		scene.SetParent(child, parent);
+		scene.UpdateTransforms(); // settled before the list exists: nothing to report
+		let list = scene.AddMovedList();
+		Test.Assert(list.IsValid);
+		Test.Assert(scene.Moved(list).IsEmpty);
+
+		scene.SetLocalPosition(parent, .(1, 0, 0));
+		scene.UpdateTransforms();
+		scene.SetLocalPosition(parent, .(2, 0, 0));
+		scene.UpdateTransforms();
+		Test.Assert(CountIn(scene.Moved(list), parent) == 1);
+		Test.Assert(CountIn(scene.Moved(list), child) == 1, "moved with its parent");
+		Test.Assert(CountIn(scene.Moved(list), still) == 0);
+		Test.Assert(scene.Moved(list).Length == 2);
+
+		scene.ClearMoved(list);
+		Test.Assert(scene.Moved(list).IsEmpty);
+		scene.UpdateTransforms(); // nothing moved
+		Test.Assert(scene.Moved(list).IsEmpty);
+		scene.SetLocalPosition(child, .(0, 1, 0));
+		scene.UpdateTransforms();
+		Test.Assert(scene.Moved(list).Length == 1, "listed again once cleared");
+		Test.Assert(scene.Moved(list)[0] == child);
+	}
+
+	/// An update from outside the frame (a tool's) loses nothing a consumer reads once a frame,
+	/// where the per-frame list holds only the last update's.
+	[Test]
+	public static void AMovedListKeepsAnUpdateFromOutsideTheFrame()
+	{
+		let scene = scope Scene();
+		let first = scene.CreateEntity();
+		let second = scene.CreateEntity();
+		let list = scene.AddMovedList();
+		scene.SetLocalPosition(first, .(1, 0, 0));
+		scene.UpdateTransforms(); // a tool's update between two frames
+		scene.SetLocalPosition(second, .(1, 0, 0));
+		scene.UpdateTransforms(); // the frame's
+		Test.Assert(scene.TransformsUpdatedThisFrame.Length == 1);
+		Test.Assert(CountIn(scene.Moved(list), first) == 1);
+		Test.Assert(CountIn(scene.Moved(list), second) == 1);
+	}
+
+	/// A destroyed entity's entry reads as invalid, and its slot's next entity is listed afresh.
+	[Test]
+	public static void AMovedListsDestroyedEntryReadsInvalidAndItsSlotsNextIsListedAfresh()
+	{
+		let scene = scope Scene();
+		let gone = scene.CreateEntity();
+		let list = scene.AddMovedList();
+		scene.SetLocalPosition(gone, .(1, 0, 0));
+		scene.UpdateTransforms();
+		scene.DestroyEntity(gone);
+		let next = scene.CreateEntity(); // takes the freed slot
+		Test.Assert(next.Index == gone.Index);
+		scene.SetLocalPosition(next, .(2, 0, 0));
+		scene.UpdateTransforms();
+		Test.Assert(scene.Moved(list).Length == 2);
+		Test.Assert(!scene.IsValid(scene.Moved(list)[0]), "the destroyed one, never read as the next");
+		Test.Assert(scene.Moved(list)[1] == next);
+	}
+
+	/// Lists are independent, a removed one is reused, and an unknown id reads empty.
+	[Test]
+	public static void MovedListsAreIndependentReusedAndAnUnknownIdReadsEmpty()
+	{
+		let scene = scope Scene();
+		let entity = scene.CreateEntity();
+		let a = scene.AddMovedList();
+		let b = scene.AddMovedList();
+		Test.Assert(!(a == b));
+		scene.SetLocalPosition(entity, .(1, 0, 0));
+		scene.UpdateTransforms();
+		scene.ClearMoved(a);
+		Test.Assert(scene.Moved(a).IsEmpty);
+		Test.Assert(scene.Moved(b).Length == 1, "b's reader has not read yet");
+
+		scene.RemoveMovedList(a);
+		Test.Assert(scene.Moved(a).IsEmpty);
+		let again = scene.AddMovedList();
+		Test.Assert(again == a, "the slot reused, starting empty");
+		Test.Assert(scene.Moved(again).IsEmpty);
+		Test.Assert(scene.Moved(MovedListId()).IsEmpty);
+		scene.ClearMoved(MovedListId()); // harmless
+	}
 }
