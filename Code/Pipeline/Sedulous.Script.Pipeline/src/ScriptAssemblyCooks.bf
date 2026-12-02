@@ -32,6 +32,22 @@ static class ScriptAssemblyCooks
 		sEntries.Add(entry);
 	}
 
+	/// Removes the language's project build (the plugin that registered it unloading); false when
+	/// none is registered.
+	public static bool Unregister(StringView language)
+	{
+		for (int i < sEntries.Count)
+		{
+			if (sEntries[i].Language == language)
+			{
+				delete sEntries[i];
+				sEntries.RemoveAt(i);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static IScriptAssemblyCook Find(StringView language)
 	{
 		for (let entry in sEntries)

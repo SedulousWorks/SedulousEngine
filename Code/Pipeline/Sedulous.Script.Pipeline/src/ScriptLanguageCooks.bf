@@ -33,6 +33,22 @@ static class ScriptLanguageCooks
 		sEntries.Add(entry);
 	}
 
+	/// Removes the language's cook (the plugin that registered it unloading); false when none is
+	/// registered.
+	public static bool Unregister(StringView language)
+	{
+		for (int i < sEntries.Count)
+		{
+			if (sEntries[i].Language == language)
+			{
+				delete sEntries[i];
+				sEntries.RemoveAt(i);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/// Has every cook build what its checks use (PrepareCheck), so the first check of each
 	/// language does not wait for it. For a worker thread, while no cook is registered.
 	public static void PrepareChecks()

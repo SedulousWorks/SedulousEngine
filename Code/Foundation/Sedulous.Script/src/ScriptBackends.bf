@@ -43,6 +43,21 @@ static class ScriptBackends
 		return null;
 	}
 
+	/// Removes the language's backend and its tooling (the plugin that registered them unloading);
+	/// false when none is registered. A runtime it created stays valid: its owner holds it.
+	public static bool Unregister(StringView language)
+	{
+		if (!(sFactories.GetAndRemove(scope String(language)) case .Ok(let factory)))
+			return false;
+		delete factory.key;
+		if (sTooling.GetAndRemove(scope String(language)) case .Ok(let tooling))
+		{
+			delete tooling.key;
+			delete tooling.value;
+		}
+		return true;
+	}
+
 	public static bool Has(StringView language) => sFactories.ContainsKey(scope String(language));
 
 	/// Every registered language id, in registration order. A host describing its backends,
