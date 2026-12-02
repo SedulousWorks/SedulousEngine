@@ -374,6 +374,27 @@ class SceneSystemTests
 		Test.Assert(scene.EntityCount == 3);
 	}
 
+	/// An entity parented under one by that one's own destroy hook goes with it, never left
+	/// naming the freed slot as its parent.
+	[Test]
+	public static void AnEntityParentedUnderOneByItsOwnDestroyHookGoesWithIt()
+	{
+		let scene = scope Scene("own hook");
+		let hooks = scene.AddSystem<Reparenter>();
+		let parent = scene.CreateEntity("parent");
+		let outsider = scene.CreateEntity("outsider");
+		hooks.Trigger = parent; // the parent's own hook moves the outsider in
+		hooks.Into = outsider;
+		hooks.Parent = parent;
+		scene.DestroyEntity(parent);
+		Test.Assert(!scene.IsValid(parent));
+		Test.Assert(!scene.IsValid(outsider), "a child by then: it went with the parent");
+		Test.Assert(scene.EntityCount == 0);
+		let reused = scene.CreateEntity("reused"); // takes a freed slot
+		Test.Assert(!scene.GetFirstChild(reused).IsAssigned);
+		Test.Assert(!scene.GetParent(reused).IsAssigned);
+	}
+
 	/// During its update, removes `Target`'s Health and records what the pool shows after.
 	private class Remover : SceneSystem
 	{

@@ -1275,9 +1275,35 @@ class Scene : IScriptWeaklyHeld
 			return; // gone already (a destroy queued twice)
 		let index = entity.Index;
 
-		// The subtree goes first. The first child is read again after each one goes: each
-		// unlinks itself, and a destroy hook may have moved a sibling (reparented it here or
-		// away), so a next sibling read before the destroy could name an entity no longer there.
+		// The subtree goes first.
+		DestroyChildren(index);
+
+		RemoveFromParent(entity);
+
+		// Managers free their components here.
+		for (let system in mSortedSystems)
+			system.OnEntityDestroyed(entity);
+		// Its own hooks ran while it was still valid, so one may have parented an entity under it.
+		// That child goes with it, as one moved in during a child's destroy does; left linked, it
+		// would name the freed slot as its parent and sit in no child list and among no roots.
+		DestroyChildren(index);
+
+		let slot = mEntities[(int)index];
+		mIdMap.Remove(slot.PersistentId);
+		slot.Reset();
+
+		mFreeList.Add(index);
+		mAliveCount--;
+		mRevision++;
+		mTransforms[(int)index] = .();
+	}
+
+	/// Destroys every child of the entity at `index`, following the list as hooks change it. The
+	/// first child is read again after each one goes: each unlinks itself, and a destroy hook may
+	/// have moved a sibling (reparented it here or away), so a next sibling read before the destroy
+	/// could name an entity no longer there.
+	private void DestroyChildren(uint32 index)
+	{
 		var child = mTransforms[(int)index].FirstChild;
 		while (child.IsAssigned)
 		{
@@ -1291,21 +1317,6 @@ class Scene : IScriptWeaklyHeld
 			DestroyEntityImmediate(child);
 			child = mTransforms[(int)index].FirstChild;
 		}
-
-		RemoveFromParent(entity);
-
-		// Managers free their components here.
-		for (let system in mSortedSystems)
-			system.OnEntityDestroyed(entity);
-
-		let slot = mEntities[(int)index];
-		mIdMap.Remove(slot.PersistentId);
-		slot.Reset();
-
-		mFreeList.Add(index);
-		mAliveCount--;
-		mRevision++;
-		mTransforms[(int)index] = .();
 	}
 
 	/// Recomputes the cached effective active bit for `entity`'s whole subtree against its
