@@ -25,7 +25,8 @@ namespace Samples.RenderStressTest;
 /// static. MultiMesh is the opposite end: the whole grid as one instanced set.
 ///
 /// Measuring, for numbers that compare across builds: `--spheres N` starts with N spheres, `--bob`
-/// starts them moving, `--unique` gives each its own material (no batching), and the base app's
+/// starts them moving (`--bob-count N` moves only the first N, the rest at rest), `--unique` gives
+/// each its own material (no batching), and the base app's
 /// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits.
 /// Measure a Release build; Debug says nothing about speed.
 class RenderStressTestApp : DefaultApplication
@@ -58,6 +59,8 @@ class RenderStressTestApp : DefaultApplication
 	private int32 mGridSize = 0;
 	private bool mUnique = false;
 	private bool mBob = false;
+	/// How many spheres the bob moves, the first ones; 0 is all.
+	private int32 mBobCount = 0;
 	private bool mMultiMesh = false;
 	private bool mShowStats = true;
 	/// --spheres and --bob: the scene a measure starts with.
@@ -314,8 +317,10 @@ class RenderStressTestApp : DefaultApplication
 		const float cAmplitude = 1.0f;
 		const float cSpeed = 2.0f;
 
-		for (let entity in mSpheres)
+		let moving = (mBobCount > 0) ? Math.Min((int)mBobCount, mSpheres.Count) : mSpheres.Count;
+		for (int i < moving)
 		{
+			let entity = mSpheres[i];
 			var transform = mScene.GetLocalTransform(entity);
 			let phase = (transform.Position.X + transform.Position.Z) * 0.2f;
 			// AROUND the base height rather than from it, so the spheres stay clear of the
@@ -421,6 +426,11 @@ class RenderStressTestApp : DefaultApplication
 				mStartSpheres = NumberArgument(args[++i]);
 			else if (args[i] == "--bob")
 				mStartBob = true;
+			else if ((args[i] == "--bob-count") && hasValue)
+			{
+				mStartBob = true;
+				mBobCount = NumberArgument(args[++i]);
+			}
 			else if (args[i] == "--unique")
 				mUnique = true; // a material per sphere: every sphere draws alone
 		}
