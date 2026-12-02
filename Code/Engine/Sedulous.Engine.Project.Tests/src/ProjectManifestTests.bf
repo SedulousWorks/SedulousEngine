@@ -177,6 +177,44 @@ class ProjectManifestTests
 	/// Systems left the engine for official plugins: particles at version 13, terrain (its
 	/// vegetation with it) at 14, navigation at 15. A manifest written before one left had it built in and reads with
 	/// its plugin enabled, once; one written since without it keeps it off, as its author chose.
+	/// A plugin turned off keeps its entry, settings and platforms, saved with the manifest, and
+	/// turning it on again brings them back; turning off one the project does not enable is
+	/// refused, and turning one off twice keeps one entry.
+	[Test]
+	public static void APluginTurnedOffKeepsItsSettingsThroughASaveAndBack()
+	{
+		FreshScratch();
+		let fs = scope NativeFileSystem(kScratch);
+		let settings = scope ProjectSettings();
+		let entry = settings.EnablePlugin("dialogue");
+		entry.Platforms.Add(new .("Linux64"));
+		let configured = "<b name=\"strict\">true</b>";
+		entry.Settings.AddRange(Span<uint8>((uint8*)configured.Ptr, configured.Length));
+		Test.Assert(settings.EnablePlugin("dialogue") == entry, "enabled already: the same entry");
+		Test.Assert(!settings.DisablePlugin("absent"));
+		Test.Assert(settings.DisablePlugin("dialogue"));
+		Test.Assert(settings.FindPlugin("dialogue") == null);
+		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
+
+		let reread = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
+		Test.Assert(reread.FindPlugin("dialogue") == null, "nothing loads it");
+		let kept = reread.FindDisabledPlugin("dialogue");
+		Test.Assert((kept != null) && (kept.Platforms.Count == 1) && (kept.Platforms[0] == "Linux64"));
+		Test.Assert(StringView((char8*)kept.Settings.Ptr, kept.Settings.Count) == configured);
+
+		let back = reread.EnablePlugin("dialogue");
+		Test.Assert(back == kept, "the kept entry, settings and all");
+		Test.Assert(reread.FindDisabledPlugin("dialogue") == null);
+		Test.Assert(reread.DisablePlugin("dialogue"));
+		reread.EnablePlugin("dialogue");
+		Test.Assert(reread.DisablePlugin("dialogue"));
+		Test.Assert(reread.DisabledPlugins.Count == 1, "turned off twice: one entry kept");
+
+		let fresh = reread.EnablePlugin("terrain");
+		Test.Assert(fresh.Settings.IsEmpty && (reread.FindPlugin("terrain") == fresh), "never on before: defaults");
+	}
+
 	[Test]
 	public static void AManifestFromBeforeASystemLeftTheEngineEnablesItsPlugin()
 	{

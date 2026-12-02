@@ -15,8 +15,8 @@ namespace Sedulous.Editor.Mcp;
 
 /// The open project's plugins over MCP: plugin_list reports each entry of the project's list as
 /// the process's plugin host left it (loaded, not enabled here, refused, missing) with its
-/// settings, plugin_enable adds an entry or changes its path and platforms, plugin_disable removes
-/// one, plugin_settings_set changes a loaded plugin's settings, and plugin_scaffold makes the
+/// settings, plugin_enable adds an entry or changes its path and platforms, plugin_disable turns
+/// one off (the project keeping its settings), plugin_settings_set changes a loaded plugin's settings, and plugin_scaffold makes the
 /// game's own package or adds parts to it (what the editor's Add Native Code does). A plugin's
 /// settings are its own
 /// reflected type, labelled as the project's settings are ([Setting]), so both read and check them
@@ -51,7 +51,7 @@ static class PluginTools
 			new (arguments, outResult, outError) => Enable(session, arguments, outResult, outError));
 
 		server.RegisterTool("plugin_disable",
-			"Disable a plugin in the open project: its entry leaves the list, and its settings with it (plugin_list shows them first). The plugin stays enabled in a host until it next opens the project. Returns the list as plugin_list does.",
+			"Disable a plugin in the open project: its entry leaves the list, and the project keeps its settings, which a plugin_enable of it later brings back. The plugin stays enabled in a host until it next opens the project. Returns the list as plugin_list does.",
 			scope SchemaBuilder().Str("id", "the plugin's id, as plugin_list names it", true).Build(),
 			.Adjusts,
 			new (arguments, outResult, outError) =>
@@ -62,15 +62,8 @@ static class PluginTools
 					return false;
 				}
 				let id = arguments.Get("id").AsString();
-				let plugins = session.Project.Settings.Plugins;
-				for (int i < plugins.Count)
-				{
-					if (plugins[i].Id != id)
-						continue;
-					delete plugins[i];
-					plugins.RemoveAt(i);
+				if (session.Project.Settings.DisablePlugin(id))
 					return SaveList(session, outResult, outError);
-				}
 				outError.AppendF("the project enables no plugin '{}' (plugin_list names them)", id);
 				return false;
 			});
@@ -330,13 +323,8 @@ static class PluginTools
 				return false;
 			}
 		}
-		var entry = existing;
-		if (entry == null)
-		{
-			entry = new EnabledPlugin();
-			entry.Id.Set(id);
-			project.Settings.Plugins.Add(entry);
-		}
+		// An entry turned off before comes back with its settings.
+		let entry = existing ?? project.Settings.EnablePlugin(id);
 		entry.Path.Set(path);
 		ClearAndDeleteItems!(entry.Platforms);
 		for (let platform in platforms)

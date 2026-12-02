@@ -148,7 +148,12 @@ class ProjectSettings
 	[Appended, Setting("MCP folders", "General")]
 	public List<String> McpFolders = new .() ~ DeleteContainerAndItems!(_);
 
-	/// The project's entry for plugin `id`, or null when it enables no such plugin. BORROWED.
+	/// The entries of plugins turned off, kept with their platforms and settings so turning one
+	/// on again brings its configuration back. Nothing loads or exports them. [Appended], so a
+	/// manifest saved before it reads none.
+	[Appended]
+	public List<EnabledPlugin> DisabledPlugins = new .() ~ DeleteContainerAndItems!(_);
+
 	/// The data version the manifest was read at: nought when it carried none (a type unregistered
 	/// where it was written). Never written. A project open asks it whether to enable what an older
 	/// project used (ReadBefore).
@@ -196,6 +201,7 @@ class ProjectSettings
 		}
 	}
 
+	/// The project's entry for plugin `id`, or null when it enables no such plugin. BORROWED.
 	public EnabledPlugin FindPlugin(StringView id)
 	{
 		for (let entry in Plugins)
@@ -204,6 +210,68 @@ class ProjectSettings
 				return entry;
 		}
 		return null;
+	}
+
+	/// The entry kept for plugin `id` while it is turned off, or null. BORROWED.
+	public EnabledPlugin FindDisabledPlugin(StringView id)
+	{
+		for (let entry in DisabledPlugins)
+		{
+			if (entry.Id == id)
+				return entry;
+		}
+		return null;
+	}
+
+	/// Turns plugin `id` off: its entry moves to DisabledPlugins, settings and all, over any entry
+	/// kept there for it before. False when the project enables no such plugin.
+	public bool DisablePlugin(StringView id)
+	{
+		for (int i < Plugins.Count)
+		{
+			let entry = Plugins[i];
+			if (entry.Id != id)
+				continue;
+			Plugins.RemoveAt(i);
+			ForgetDisabledPlugin(entry.Id);
+			DisabledPlugins.Add(entry);
+			return true;
+		}
+		return false;
+	}
+
+	/// Turns plugin `id` on and answers its entry (BORROWED): the enabled one when there is one,
+	/// else the entry kept when it was turned off (its settings back), else a new entry with
+	/// defaults.
+	public EnabledPlugin EnablePlugin(StringView id)
+	{
+		if (let entry = FindPlugin(id))
+			return entry;
+		for (int i < DisabledPlugins.Count)
+		{
+			let entry = DisabledPlugins[i];
+			if (entry.Id != id)
+				continue;
+			DisabledPlugins.RemoveAt(i);
+			Plugins.Add(entry);
+			return entry;
+		}
+		let entry = new EnabledPlugin();
+		entry.Id.Set(id);
+		Plugins.Add(entry);
+		return entry;
+	}
+
+	/// Drops the entry kept for plugin `id` while it was off, if any.
+	public void ForgetDisabledPlugin(StringView id)
+	{
+		for (int i = DisabledPlugins.Count - 1; i >= 0; i--)
+		{
+			if (DisabledPlugins[i].Id != id)
+				continue;
+			delete DisabledPlugins[i];
+			DisabledPlugins.RemoveAt(i);
+		}
 	}
 
 	/// Whether `id` is one of the game's quality levels, the only ones a default or a preset may

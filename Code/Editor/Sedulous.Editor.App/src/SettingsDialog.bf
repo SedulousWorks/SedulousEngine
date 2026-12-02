@@ -274,7 +274,7 @@ class ProjectSettingsDialog
 			let enabled = mBag.Add(scope $"{group}.enabled", .Bool, Sedulous.GUI.Variant(true));
 			enabled.DisplayName.Set("Enabled");
 			enabled.Category.Set(cPluginsCategory);
-			enabled.Description.Set("Unchecked, Save removes it and its settings from the project; a package's folder stays.");
+			enabled.Description.Set("Unchecked, Save turns it off; the project keeps its settings for when it is enabled again, and a package's folder stays.");
 			let status = scope Sedulous.Engine.Project.PluginStatus();
 			Sedulous.Engine.Project.PluginStatus.Of(entry, host, status);
 			let state = scope String(status.State.Name);
@@ -384,8 +384,9 @@ class ProjectSettingsDialog
 		}
 	}
 
-	/// The entries left unchecked go, with their settings (a package's folder stays); the plugins
-	/// checked join, on every platform their manifests support. Whether anything changed.
+	/// The entries left unchecked turn off, the project keeping their settings (a package's folder
+	/// stays); the plugins checked join (with the settings they had, if they were on before), on
+	/// every platform their manifests support. Whether anything changed.
 	private bool ApplyPluginChanges(ProjectSettings settings)
 	{
 		bool changed = false;
@@ -398,8 +399,7 @@ class ProjectSettingsDialog
 			defer value.Dispose();
 			if (value.AsBool)
 				continue;
-			delete settings.Plugins[i];
-			settings.Plugins.RemoveAt(i);
+			settings.DisablePlugin(scope String(settings.Plugins[i].Id));
 			changed = true;
 		}
 		for (int i < mAvailable.Count)
@@ -412,10 +412,7 @@ class ProjectSettingsDialog
 			defer value.Dispose();
 			if (!value.AsBool)
 				continue;
-			let entry = new EnabledPlugin();
-			entry.Id.Set(plugin.Id);
-			entry.Path.Set(plugin.Path);
-			settings.Plugins.Add(entry);
+			settings.EnablePlugin(plugin.Id).Path.Set(plugin.Path);
 			changed = true;
 		}
 		return changed;

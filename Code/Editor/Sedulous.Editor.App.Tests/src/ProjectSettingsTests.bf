@@ -493,8 +493,9 @@ class ProjectSettingsTests
 	}
 
 	/// The plugins section: the entries under "In this project", each with an Enabled box; what the
-	/// project could enable under "Available", unchecked. Save removes an entry left unchecked and
-	/// adds a plugin checked, saying the plugins changed.
+	/// project could enable under "Available", unchecked. Save turns off an entry left unchecked,
+	/// the project keeping its settings, and adds a plugin checked, saying the plugins changed;
+	/// checking a package turned off brings its settings back.
 	[Test]
 	public static void ThePluginsSectionShowsEntriesAndWhatCouldBeEnabledAndSaveAddsAndRemoves()
 	{
@@ -503,6 +504,8 @@ class ProjectSettingsTests
 		let settings = bed.Project.Settings;
 		let steam = new EnabledPlugin();
 		steam.Id.Set("steam");
+		let configured = "<i32 name=\"appId\">480</i32>";
+		steam.Settings.AddRange(Span<uint8>((uint8*)configured.Ptr, configured.Length));
 		settings.Plugins.Add(steam);
 		{
 			let lantern = scope PluginManifest();
@@ -548,11 +551,31 @@ class ProjectSettingsTests
 		bed.Edit("plugins.steam.enabled", Sedulous.GUI.Variant(false));
 		bed.Edit("available.0.enabled", Sedulous.GUI.Variant(true));
 		Test.Assert(bed.Dialog.Save());
-		Test.Assert(settings.FindPlugin("steam") == null, "removed");
+		Test.Assert(settings.FindPlugin("steam") == null, "turned off");
+		let off = settings.FindDisabledPlugin("steam");
+		Test.Assert((off != null) && (StringView((char8*)off.Settings.Ptr, off.Settings.Count) == configured), "its settings kept");
 		let added = settings.FindPlugin("lantern");
 		Test.Assert((added != null) && (added.Path == "Plugins/Lantern") && added.Platforms.IsEmpty, "added, on every platform it supports");
 		Test.Assert(DirectoryExists(PathJoin(bed.Project.Directory, "Plugins/Lantern", .. scope .())), "a package's folder stays");
 		Test.Assert(said.Contains("The plugins changed"), said);
+
+		// The package configured, turned off, then checked again: its settings come back.
+		let wick = "<i32 name=\"wick\">7</i32>";
+		added.Settings.AddRange(Span<uint8>((uint8*)wick.Ptr, wick.Length));
+		bed.Dialog.Close();
+		Test.Assert(bed.Dialog.Open(bed.Root));
+		bed.Edit("plugins.lantern.enabled", Sedulous.GUI.Variant(false));
+		Test.Assert(bed.Dialog.Save());
+		Test.Assert((settings.FindPlugin("lantern") == null) && (settings.FindDisabledPlugin("lantern") != null));
+		bed.Dialog.Close();
+		Test.Assert(bed.Dialog.Open(bed.Root));
+		Test.Assert(bed.Bag.FindInfo("available.0") != null, "offered again");
+		bed.Edit("available.0.enabled", Sedulous.GUI.Variant(true));
+		Test.Assert(bed.Dialog.Save());
+		let back = settings.FindPlugin("lantern");
+		Test.Assert((back != null) && (back.Path == "Plugins/Lantern"));
+		Test.Assert(StringView((char8*)back.Settings.Ptr, back.Settings.Count) == wick, "its settings back");
+		Test.Assert(settings.FindDisabledPlugin("lantern") == null);
 	}
 
 	[Test]

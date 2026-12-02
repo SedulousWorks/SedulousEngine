@@ -299,13 +299,18 @@ static class PluginToolsTests
 		Test.Assert(entry.Platforms.IsEmpty);
 		Test.Assert(SettingsText(entry) == kept);
 
-		// Disabling removes the entry; one the project does not enable is refused.
+		// Disabling removes the entry and keeps its settings, which enabling it again brings back;
+		// one the project does not enable is refused.
 		{
 			let gone = CallOk(server, "plugin_disable", With(Obj(), "id", "steam"));
 			defer delete gone;
 			Test.Assert(gone.Get("plugins").Count == 1);
 		}
 		CallErr(server, "plugin_disable", With(Obj(), "id", "steam"), refused..Clear());
+		delete CallOk(server, "plugin_enable", EnableArgs("steam", "Linux64"));
+		entry = session.Project.Settings.FindPlugin("steam");
+		Test.Assert((entry != null) && (SettingsText(entry) == kept), "its settings back");
+		delete CallOk(server, "plugin_disable", With(Obj(), "id", "steam"));
 
 		session.Plugins = null;
 		session.Project = null;
@@ -315,6 +320,10 @@ static class PluginToolsTests
 		defer delete reopened;
 		Test.Assert(reopened.Settings.Plugins.Count == 1);
 		Test.Assert(reopened.Settings.Plugins[0].Id == "meter");
+		let off = reopened.Settings.FindDisabledPlugin("steam");
+		Test.Assert(off != null, "saved with the project");
+		Test.Assert(SettingsText(off) == kept);
+		Test.Assert((off.Platforms.Count == 1) && (off.Platforms[0] == "Linux64"));
 	}
 
 	/// plugin_list offers what the project could enable: a package extracted into its Plugins folder,

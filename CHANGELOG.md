@@ -224,6 +224,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   choice too). A project written before (project data version 15 or older) whose scripts use
   AngelScript enables it as the editor opens it; one with no AngelScript scripts starts without it
   and carries no AngelScript runtime. The samples that use it enable it.
+- A plugin turned off keeps its settings: unchecking it in Project Settings, or `plugin_disable`,
+  leaves them in the project (`disabledPlugins`), and turning it on again brings them back. They
+  were lost, so a plugin turned off and on started again from its defaults.
 - A scene's components and settings of a plugin that is not loaded survive Simulate and an undone
   prefab apply or revert. They were dropped from a scene read from its file (a save after would have
   lost them), and they resolve if the plugin has loaded by the time the scene is restored.

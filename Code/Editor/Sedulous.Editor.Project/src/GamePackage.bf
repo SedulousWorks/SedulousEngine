@@ -99,12 +99,7 @@ static class GamePackage
 			|| (WriteText(PathJoin(packageDir, PluginManifest.cFileName, .. scope .()), manifestXml) case .Err))
 			return .Err(.Internal);
 		if (project.Settings.FindPlugin(info.Id) == null)
-		{
-			let entry = new EnabledPlugin();
-			entry.Id.Set(info.Id);
-			entry.Path.Set(info.Path);
-			project.Settings.Plugins.Add(entry);
-		}
+			project.Settings.EnablePlugin(info.Id).Path.Set(info.Path);
 		return project.SaveSettings();
 	}
 
