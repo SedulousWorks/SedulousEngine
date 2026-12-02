@@ -21,6 +21,7 @@ static class ScriptToolsTests
 	public static void EveryStartersCompilesAndBrokenSourceReportsALine()
 	{
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		defer PipelineRegistration.Teardown();
 		let server = scope McpServer();
 		AllowScratch(server); // the test's scratch folder, as a host allows its own
@@ -84,6 +85,7 @@ static class ScriptToolsTests
 		let noneText = none.Get("result").Get("content").At(0).Get("text").AsString();
 		Test.Assert(none.Get("result").Get("isError").AsBool() && noneText.EndsWith("(this host has: none)"), scope String(noneText));
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		let later = CallOk(bare, "script_validate", With(With(Obj(), "source", "class Later {}\n"), "language", "angelscript"));
 		defer delete later;
 		Test.Assert(later.Get("valid").AsBool(), later.Get("errors").ToString(.. scope .()));
@@ -95,6 +97,7 @@ static class ScriptToolsTests
 		let dir = Scratch("mcp_script_project", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		defer PipelineRegistration.Teardown();
 		let server = scope McpServer();
 		AllowScratch(server); // the test's scratch folder, as a host allows its own

@@ -1,9 +1,8 @@
 FileVersion = 1
 
 [Project]
-Name = "Sedulous.Script.AngelScript.Tests"
+Name = "AngelScript.Foundation.Tests"
 TargetType = "BeefTest"
-StartupObject = "Sedulous.Script.AngelScript.Tests.Program"
 
 [Dependencies]
 corlib = "*"
@@ -14,4 +13,4 @@ corlib = "*"
 "Sedulous.Script" = "*"
 "Sedulous.Script.Scene" = "*"
 "Sedulous.Script.Fixture" = "*"
-"Sedulous.Script.AngelScript" = "*"
+"AngelScript.Foundation" = "*"

@@ -36,8 +36,10 @@ namespace Sedulous.Engine.Project;
 /// and reads with the plugin enabled (AfterRead), so nothing it did with them stops working.
 /// Version 14 is the one terrain left at, its vegetation with it: a manifest of 9 to 13 reads
 /// with the terrain plugin enabled the same way. Version 15 is navigation's: a manifest of 9 to 14
-/// reads with the navigation plugin enabled.
-[Serializable(15, true, 9)]
+/// reads with the navigation plugin enabled. Version 16 is AngelScript's: a project of 9 to 15 had
+/// it in the engine, and enables it as the editor opens it when its scripts use it, and no other
+/// (that takes its assets: EditorProject.EnableLanguagesInUse).
+[Serializable(16, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -147,8 +149,17 @@ class ProjectSettings
 	public List<String> McpFolders = new .() ~ DeleteContainerAndItems!(_);
 
 	/// The project's entry for plugin `id`, or null when it enables no such plugin. BORROWED.
+	/// The data version the manifest was read at: nought when it carried none (a type unregistered
+	/// where it was written). Never written. A project open asks it whether to enable what an older
+	/// project used (ReadBefore).
+	[NotSerialized]
+	public uint32 ReadDataVersion = 0;
+
+	/// Whether the manifest was read at a version older than `version` (and recorded one).
+	public bool ReadBefore(uint32 version) => (ReadDataVersion >= 9) && (ReadDataVersion < version);
+
 	/// An engine system that became an official plugin, with the data version it left at.
-	private struct FormerlyBuiltIn
+	public struct FormerlyBuiltIn
 	{
 		public String Id;
 		public uint32 LeftAt;
@@ -162,11 +173,18 @@ class ProjectSettings
 
 	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15));
 
+	/// The script languages that became official plugins, each by its language id (its plugin's id)
+	/// and the data version it left at. A project read at an older version enables the ones its
+	/// scripts use, and no other: that takes its assets, so the editor's project open does it.
+	private static FormerlyBuiltIn[?] sLanguagesBecamePlugins = .(.("angelscript", 16));
+	public static Span<FormerlyBuiltIn> LanguagesBecamePlugins => sLanguagesBecamePlugins;
+
 	/// Once read (the [Serializable] hook): a system that left the engine for an official plugin
 	/// stays on in a project written before it left. Nought is a read with no version recorded,
 	/// never an old one.
 	public void AfterRead(uint32 readVersion)
 	{
+		ReadDataVersion = readVersion;
 		for (let former in sFormerlyBuiltIn)
 		{
 			if ((readVersion >= 9) && (readVersion < former.LeftAt) && (FindPlugin(former.Id) == null))

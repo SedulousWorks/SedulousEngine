@@ -758,6 +758,9 @@ static class ExportDriverTests
 		let fx = scope ExportProjectFixture("scratch_export_script");
 		Sedulous.Pipeline.Registration.PipelineRegistration.RegisterPipelineTypes();
 		defer Sedulous.Pipeline.Registration.PipelineRegistration.Teardown();
+		// The script's language, its cook registered as the angelscript plugin registers it (this
+		// host loads no plugins).
+		Sedulous.Script.AngelScript.Pipeline.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let source = "class Game : RunBehavior\n{\n\tvoid onStart() {}\n\tvoid onUpdate(float dt) {}\n}\n";
 		Test.Assert(WriteFile(PathJoin(fx.Project.SourcesRoot(.. scope .()), "Game.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 		let scriptInstance = fx.Project.SourceDb.RootGroup.CreateInstance("Game", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
@@ -1153,7 +1156,7 @@ static class ExportDriverTests
 		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_scene_streams", .. scope .());
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "Streams") case .Ok);
+		Test.Assert(EditorProject.Create(dir, "Streams", Span<StringView>()) case .Ok);
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;

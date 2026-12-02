@@ -63,7 +63,10 @@ static class ExportFlowTests
 		let noProject = scope String();
 		CallErr(server, "project_export", Obj(), noProject);
 		Test.Assert(noProject.Contains("project_open"));
-		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Exportable"));
+		// No script language: the staged template's player links none.
+		let create = With(With(Obj(), "directory", dir), "name", "Exportable");
+		create.Set("languages", JsonValue.MakeArray());
+		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
 		{
 			let authored = scope Scene("main");

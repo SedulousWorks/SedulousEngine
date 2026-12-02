@@ -47,7 +47,8 @@ class ExportProjectFixture
 		SceneResources.RegisterAll();
 		GeometryPipeline.RegisterAll();
 
-		Test.Assert(EditorProject.Create(ProjectDir, "Export") case .Ok);
+		// No script language: the staging templates' player links none.
+		Test.Assert(EditorProject.Create(ProjectDir, "Export", Span<StringView>()) case .Ok);
 		Project = EditorProject.Open(ProjectDir);
 		Test.Assert(Project != null);
 		let meshes = Project.SourceDb.RootGroup.CreateGroup("Meshes");

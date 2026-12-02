@@ -235,7 +235,7 @@ static class ExportAndroidTests
 		let dir = "scratch_android_relative_proj";
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "Relative") case .Ok);
+		Test.Assert(EditorProject.Create(dir, "Relative", Span<StringView>()) case .Ok);
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;

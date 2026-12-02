@@ -84,6 +84,7 @@ class ProjectSettingsTests
 		public EditorContext Context = new .();
 		/// Outlives the dialog: its slots borrow it.
 		public ResourceRefServices Refs = new .();
+		public List<Sedulous.Runtime.PluginPart> NoParts = new .() ~ delete _;
 		public SceneRoot Root;
 		public ProjectSettingsDialog Dialog;
 		public Guid Scene;
@@ -93,7 +94,7 @@ class ProjectSettingsTests
 		public this()
 		{
 			RemoveDirectoryRecursive(cDir);
-			Test.Assert(EditorProject.Create(cDir, "Settings") case .Ok);
+			Test.Assert(EditorProject.Create(cDir, "Settings", Span<StringView>()) case .Ok); // no plugin: the sections are the settings'
 			Project = EditorProject.Open(cDir);
 			Test.Assert(Project != null);
 			let scene = Project.SourceDb.RootGroup.CreateInstance("Level", typeof(Sedulous.Scene.Resource.SceneDocument).GetFullName(.. scope .()));
@@ -111,6 +112,8 @@ class ProjectSettingsTests
 			gui.ReleaseRef(); // the root's keeps it
 			Root.Size = .(900.0f, 700.0f);
 			Dialog = new ProjectSettingsDialog(Context, Refs, LoadSettings());
+			// No plugin the project could enable either: the sections are the settings'.
+			Dialog.LinkedParts = NoParts;
 			Test.Assert(Dialog.Open(Root));
 			Root.UpdateLayout();
 		}
@@ -281,7 +284,13 @@ class ProjectSettingsTests
 			if (row.Category)
 				headers.Add(new String(row.Info.Name));
 		}
-		Test.Assert(headers.Count == categories.Count);
+		let shown = scope String();
+		for (let header in headers)
+			shown.AppendF("{}, ", header);
+		shown.Append("/ ");
+		for (let category in categories)
+			shown.AppendF("{}, ", category);
+		Test.Assert(headers.Count == categories.Count, shown);
 		for (int i < categories.Count)
 			Test.Assert(headers[i] == categories[i], scope String(categories[i]));
 

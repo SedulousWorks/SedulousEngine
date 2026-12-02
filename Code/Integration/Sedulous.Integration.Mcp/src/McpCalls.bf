@@ -8,6 +8,9 @@ using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.Registration;
 using Sedulous.VFS;
+using Sedulous.Script.Pipeline;
+using Sedulous.Script.AngelScript;
+using Sedulous.Script.AngelScript.Pipeline;
 
 namespace Sedulous.Integration.Mcp;
 
@@ -101,6 +104,15 @@ static class McpCalls
 	}
 
 	/// A fresh scratch directory under the working directory, removed first.
+	/// AngelScript's backend and cook, registered as the angelscript plugin registers them, for a
+	/// test host that loads no plugins but writes AngelScript. After RegisterPipelineTypes, whose
+	/// surface the cook compiles against.
+	public static void AngelScriptAsItsPluginRegisters()
+	{
+		AngelScriptBackend.Register();
+		AngelScriptCook.Register(ScriptLanguageCooks.CookSurface);
+	}
+
 	public static void Scratch(StringView name, String outPath)
 	{
 		PathJoin(Directory.GetCurrentDirectory(.. scope .()), name, outPath);

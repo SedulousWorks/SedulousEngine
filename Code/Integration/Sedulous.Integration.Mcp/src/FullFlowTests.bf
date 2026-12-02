@@ -33,6 +33,7 @@ static class FullFlowTests
 		defer RemoveDirectoryRecursive(dir);
 		PipelineRegistration.RegisterPipelineTypes();
 		defer PipelineRegistration.Teardown();
+		AngelScriptAsItsPluginRegisters(); // the language the flow writes; this host loads no plugins
 		let builders = scope BuilderRegistry();
 		let importers = scope ImporterRegistry();
 		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
@@ -324,7 +325,8 @@ static class FullFlowTests
 			Test.Assert(result.Get("isError").AsBool());
 		}
 		Test.Assert(slow.ImportEntries == 0);
-		let import = ToolCallLine("asset_import", "{\"source\":\"Mover.as\"}", .. scope .());
+		// A vector image, not a script: the tool's routing is under test, and no language is here.
+		let import = ToolCallLine("asset_import", "{\"source\":\"Mover.svg\"}", .. scope .());
 		Test.Assert(server.HandleLine(import, ignored) == .NotFinished);
 		Test.Assert(server.HandleLine(import, ignored) == .NotFinished);
 		{
@@ -335,7 +337,7 @@ static class FullFlowTests
 			let payload = JsonValue.Parse(result.Get("content").At(0).Get("text").AsString());
 			defer delete payload;
 			Test.Assert(payload.Get("name").AsString() == "Mover");
-			Test.Assert(!payload.Has("options"), "a script importer has no options");
+			Test.Assert(!payload.Has("options"), "the vector image importer has no options");
 		}
 		Test.Assert(!slow.SawModelOptions);
 
@@ -357,7 +359,7 @@ static class FullFlowTests
 			defer delete response;
 			let text = response.Get("result").Get("content").At(0).Get("text").AsString();
 			Test.Assert(text.StartsWith("the Model importer has no option 'wings'; its options are: Scale, Up axis, Textures, Materials"), scope String(text));
-			let none = Answered(server, ToolCallLine("asset_import", "{\"source\":\"Mover.as\",\"options\":{\"x\":true}}", .. scope .()));
+			let none = Answered(server, ToolCallLine("asset_import", "{\"source\":\"Mover.svg\",\"options\":{\"x\":true}}", .. scope .()));
 			defer delete none;
 			Test.Assert(none.Get("result").Get("content").At(0).Get("text").AsString().EndsWith("its options are: none"));
 		}

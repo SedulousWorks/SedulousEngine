@@ -19,7 +19,6 @@ using Sedulous.Engine.Composition;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Script.Facades;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
 using Sedulous.Script.Resource;
 using Sedulous.Graphics;
 using Sedulous.Image;
@@ -400,9 +399,9 @@ class DefaultApplication : IApplication, ISceneObserver
 
 		mPhysics = host.Subsystems.AddSubsystem<PhysicsSubsystem>();
 
-		// Scripting: the backend, and the run's surface. The COMPLETE runtime surface, from
-		// the composition root, never a hand picked subset: a list kept here would drift.
-		AngelScriptBackend.Register();
+		// Scripting: the run's surface. The COMPLETE runtime surface, from the composition root,
+		// never a hand picked subset: a list kept here would drift. A script language is a plugin,
+		// whose backend registers as the host loads it.
 		let scripts = host.Subsystems.AddSubsystem<BehaviorSubsystem>();
 		scripts.Configure = new (runtime) =>
 			{

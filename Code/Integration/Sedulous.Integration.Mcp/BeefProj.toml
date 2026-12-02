@@ -45,6 +45,9 @@ corlib = "*"
 # A Web export's WGSL cook needs naga and tint beside the executable.
 "Navigation.Engine" = "*"
 "Navigation.Pipeline" = "*"
+"AngelScript.Engine" = "*"
+"AngelScript.Pipeline" = "*"
+"AngelScript.Foundation" = "*"
 [Configs.Test.Linux64]
 PostBuildCmds = ["CopyToTarget(\"$(WorkspaceDir)/../Bin/Naga/bin/linux-x86_64/naga\")", "CopyToTarget(\"$(WorkspaceDir)/../Bin/Tint/bin/linux-x86_64/tint\")", "ExecuteRaw(\"chmod +x \\\"$(TargetDir)/naga\\\" \\\"$(TargetDir)/tint\\\"\")"]
 

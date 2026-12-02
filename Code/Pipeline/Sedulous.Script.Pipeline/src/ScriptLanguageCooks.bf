@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Sedulous.Script;
 
 namespace Sedulous.Script.Pipeline;
 
@@ -14,6 +15,11 @@ static class ScriptLanguageCooks
 	}
 
 	private static List<Entry> sEntries = new .() ~ DeleteContainerAndItems!(_);
+
+	/// The surface the host's cooks compile against, which a language plugin's cook takes as it
+	/// registers. Set by the host before it loads its plugins (PipelineRegistration); null in a host
+	/// that cooks nothing. BORROWED.
+	public static ScriptSurface CookSurface;
 
 	/// TAKES OWNERSHIP of the cook. `suffix` is the file extension, lowercase, without the dot.
 	public static void Register(StringView language, StringView suffix, IScriptLanguageCook cook)

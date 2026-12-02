@@ -64,6 +64,9 @@ static class EditorCookServiceTests
 		defer delete project;
 		PipelineRegistration.RegisterPipelineTypes();
 		defer PipelineRegistration.Teardown();
+		// The script's language, its cook registered as the angelscript plugin registers it (this
+		// host loads no plugins).
+		Sedulous.Script.AngelScript.Pipeline.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let builders = scope BuilderRegistry();
 		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
 		let importers = scope ImporterRegistry();

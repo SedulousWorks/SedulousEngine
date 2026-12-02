@@ -46,6 +46,7 @@ corlib = "*"
 # the player tell the page what it is doing (WebPage). TargetName carries the .html because
 # emcc decides what to emit from the extension and silently drops --shell-file without one.
 "Navigation.Engine" = "*"
+"AngelScript.Engine" = "*"
 [Configs.Debug.wasm32]
 TargetName = "$(ProjectName).html"
 TargetDirectory = "$(ProjectDir)/dist"

@@ -79,7 +79,10 @@ static class SampleProjectTests
 			defer delete project;
 			// The plugins the sample enables, loaded as a tool host loads them: their types read.
 			let plugins = scope ToolPlugins(.Mcp, project);
-			Test.Assert(plugins.Report.Refused.IsEmpty, scope $"{name}: a plugin it enables was refused");
+			let refusals = scope String();
+			for (let refusal in plugins.Report.Refused)
+				refusals.AppendF(" {}: {}", refusal.Id, refusal.Reason);
+			Test.Assert(plugins.Report.Refused.IsEmpty, scope $"{name}: a plugin it enables was refused:{refusals}");
 			let read = ReadAllInstances(project.SourceDb.RootGroup);
 			Test.Assert(read >= readFloor, scope $"{name}: read {read} instances");
 		}

@@ -1,15 +1,15 @@
 FileVersion = 1
 
 [Project]
-Name = "Sedulous.Script.AngelScript.Pipeline"
+Name = "AngelScript.Pipeline"
 TargetType = "BeefLib"
-StartupObject = "Sedulous.Script.AngelScript.Pipeline.Program"
 
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
 "Sedulous.Profiler" = "*"
 "Sedulous.Script" = "*"
-"Sedulous.Script.AngelScript" = "*"
+"AngelScript.Foundation" = "*"
 "Sedulous.Script.Resource" = "*"
 "Sedulous.Script.Pipeline" = "*"
+"Sedulous.Runtime" = "*"

@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Editor.Project;
+using Sedulous.Engine.Project;
 
 namespace Sedulous.Editor.Mcp;
 
@@ -24,11 +25,12 @@ static class ProjectOpenTools
 		let createSchema = scope SchemaBuilder();
 		createSchema.Str("directory", "path to create the project at", true);
 		createSchema.Str("name", "the project's display name", true);
+		createSchema.Arr("languages", "string", "the script languages to enable, by plugin id (angelscript); [] for none. Default: angelscript");
 		let seedRoot = new String(dataRoot);
 		let answers = new String(answersDirectory);
 		let paths = server.Paths;
 		server.RegisterTool("project_create",
-			"Scaffold a new project (the manifest + the standard directory layout) at a directory, seeded with the editor's starter content (Roboto as the default UI font, the default sky, every primitive). Does not open it - call project_open next.",
+			"Scaffold a new project (the manifest + the standard directory layout) at a directory, seeded with the editor's starter content (Roboto as the default UI font, the default sky, every primitive), with the script languages it writes enabled (default: angelscript). Does not open it - call project_open next.",
 			createSchema.Build(), ToolAnnotations.Creates.OpenWorld,
 			new (arguments, outResult, outError) => Create(paths, seedRoot, arguments, outResult, outError),
 			seedRoot);
@@ -48,7 +50,35 @@ static class ProjectOpenTools
 		if (!paths.Check(McpTools.ArgString(arguments, "directory", .. scope .()), directory, outError))
 			return false;
 		let name = McpTools.ArgString(arguments, "name", .. scope .());
-		if (EditorProject.Create(directory, name) case .Err(let error))
+		// The languages asked for, each an official language plugin; the new project's default
+		// when none are named.
+		let languages = scope List<StringView>();
+		let list = arguments.Get("languages");
+		if ((list != null) && !list.IsNull)
+		{
+			for (int i < list.Count)
+			{
+				let language = list.At(i).AsString();
+				bool official = false;
+				for (let known in ProjectSettings.LanguagesBecamePlugins)
+					official = official || (known.Id == language);
+				if (!official)
+				{
+					outError.AppendF("no script language '{}' (languages: ", language);
+					for (let known in ProjectSettings.LanguagesBecamePlugins)
+						outError.AppendF("{}{}", (@known.Index == 0) ? "" : ", ", known.Id);
+					outError.Append(")");
+					return false;
+				}
+				languages.Add(language);
+			}
+		}
+		else
+		{
+			for (let language in EditorProject.NewProjectLanguages)
+				languages.Add(language);
+		}
+		if (EditorProject.Create(directory, name, languages) case .Err(let error))
 		{
 			outError.AppendF("could not create project at '{}' ({})", directory, error);
 			return false;

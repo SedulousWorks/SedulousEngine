@@ -1,0 +1,13 @@
+FileVersion = 1
+
+[Project]
+Name = "AngelScript.Engine.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Script" = "*"
+"AngelScript.Foundation" = "*"
+"AngelScript.Engine" = "*"

@@ -28,13 +28,16 @@ static class ScriptClassCookTests
 
 	private static void Registered()
 	{
-		if (sSurface != null)
-			return;
-		sSurface = new ScriptSurface();
-		FixtureSurface.Populate(sSurface);
-		AngelScriptCook.Register(sSurface);
-		ScriptResources.RegisterAll();
-		ScriptPipeline.RegisterAll();
+		if (sSurface == null)
+		{
+			sSurface = new ScriptSurface();
+			FixtureSurface.Populate(sSurface);
+			ScriptResources.RegisterAll();
+			ScriptPipeline.RegisterAll();
+		}
+		// Again when a test of the plugin took it back.
+		if (ScriptLanguageCooks.Find("angelscript") == null)
+			AngelScriptCook.Register(sSurface);
 	}
 
 	[Test]

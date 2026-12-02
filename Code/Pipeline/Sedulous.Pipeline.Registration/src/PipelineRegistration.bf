@@ -2,7 +2,6 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Script;
-using Sedulous.Script.AngelScript;
 using Sedulous.Animation.Resource;
 using Sedulous.Audio.Resource;
 using Sedulous.Fonts.Resource;
@@ -40,7 +39,6 @@ using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.ScriptSurface;
 using Sedulous.PropertyAnimation.Pipeline;
 using Sedulous.Sequence.Pipeline;
-using Sedulous.Script.AngelScript.Pipeline;
 using Sedulous.Script.Pipeline;
 using Sedulous.Scene.Pipeline;
 using Sedulous.Shaders.Pipeline;
@@ -133,16 +131,15 @@ static class PipelineRegistration
 		VGPipeline.RegisterAll();
 		GuiPipeline.RegisterAll();
 
-		// The script languages and their cooks, against the pipeline surface.
-		AngelScriptBackend.Register();
+		// The pipeline surface the script cooks compile against. A language is a plugin: its cook
+		// registers against this surface as the host loads it.
 		if (sSurface == null)
 		{
 			sSurface = new ScriptSurface();
 			PipelineScriptSurface.Populate(sSurface);
 			ScriptSurfaces.Register(sSurface); // the plugins' own types join it while they are enabled
 		}
-		if (ScriptLanguageCooks.Find(AngelScriptBackend.cLanguage) == null)
-			AngelScriptCook.Register(sSurface);
+		ScriptLanguageCooks.CookSurface = sSurface;
 	}
 
 	/// Releases what RegisterPipelineTypes made: the cooks and the surface they borrow.
@@ -150,6 +147,7 @@ static class PipelineRegistration
 	{
 		ScriptLanguageCooks.Clear();
 		ScriptAssemblyCooks.Clear();
+		ScriptLanguageCooks.CookSurface = null;
 		ScriptSurfaces.Unregister(sSurface);
 		delete sSurface;
 		sSurface = null;

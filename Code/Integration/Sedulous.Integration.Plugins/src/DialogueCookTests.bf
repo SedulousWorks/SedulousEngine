@@ -57,7 +57,7 @@ static class DialogueCookTests
 	static Guid MakeProject(StringView dir, out Guid lane, out Guid castId, out Guid assetsId)
 	{
 		RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "Dialogue Cook") case .Ok);
+		Test.Assert(EditorProject.Create(dir, "Dialogue Cook", Span<StringView>()) case .Ok); // no script language: it writes none
 		let project = EditorProject.Open(dir);
 		defer delete project;
 		let root = project.SourceDb.RootGroup;

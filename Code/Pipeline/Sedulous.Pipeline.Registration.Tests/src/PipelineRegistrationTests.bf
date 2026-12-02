@@ -54,8 +54,9 @@ static class PipelineRegistrationTests
 
 		Test.Assert(PipelineRegistration.Surface != null);
 		Test.Assert(PipelineRegistration.Surface.Types.Count == Sedulous.Pipeline.ScriptSurface.PipelineScriptSurface.TypeCount, "the pipeline surface is populated, whole");
-		Test.Assert(ScriptLanguageCooks.Find("angelscript") != null, "the AngelScript cook is registered behind the surface");
-		Test.Assert(ScriptLanguageCooks.LanguageOf("as", .. scope .()) == "angelscript");
+		// The surface is published for a language plugin's cook; no language is the engine's own.
+		Test.Assert(ScriptLanguageCooks.CookSurface === PipelineRegistration.Surface, "the cooks' surface");
+		Test.Assert(ScriptLanguageCooks.Find("angelscript") == null, "AngelScript is its plugin's");
 
 		// Routing still works after registration.
 		let registry = scope BuilderRegistry();

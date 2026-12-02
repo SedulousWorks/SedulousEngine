@@ -189,6 +189,7 @@ static class ProjectFlowTests
 		defer RemoveDirectoryRecursive(dir);
 		// The host assembles the registries once, from the composition root.
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		defer PipelineRegistration.Teardown();
 		let builders = scope BuilderRegistry();
 		let importers = scope ImporterRegistry();
@@ -315,6 +316,7 @@ static class ProjectFlowTests
 	public static void ScriptApiReportsTheCompleteEngineSurfaceHeadless()
 	{
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		defer PipelineRegistration.Teardown();
 		let server = scope McpServer();
 		AllowScratch(server); // the test's scratch folder, as a host allows its own
@@ -349,6 +351,7 @@ static class ProjectFlowTests
 	public static void ScriptApiListsThePropertiesAScriptCanUseInheritedOnesToo()
 	{
 		PipelineRegistration.RegisterPipelineTypes();
+		AngelScriptAsItsPluginRegisters(); // this host loads no plugins
 		defer PipelineRegistration.Teardown();
 		let server = scope McpServer();
 		AllowScratch(server); // the test's scratch folder, as a host allows its own
@@ -890,7 +893,7 @@ static class ProjectFlowTests
 		Test.Assert(refused.Contains("is outside the folders this host allows"), refused);
 		CallErr(server, "plugin_enable", With(With(Obj(), "id", "game"), "path", "../Elsewhere"), refused..Clear());
 		Test.Assert(refused.Contains("'../Elsewhere' is not a path inside the project"), refused);
-		Test.Assert(session.Project.Settings.Plugins.IsEmpty);
+		Test.Assert(session.Project.Settings.FindPlugin("game") == null, "refused: the list is as it was");
 
 		let listed = Ask(server, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
 		defer delete listed;

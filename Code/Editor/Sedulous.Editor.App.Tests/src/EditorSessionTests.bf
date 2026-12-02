@@ -294,9 +294,15 @@ class EditorSessionTests
 		Test.Assert(session.Open(seeded, options));
 		Test.Assert(bench.EventsAre("opened", "seed"));
 		Test.Assert(!bench.Cook.IsIdle, "the seed's cook");
-		Test.Assert(bench.Said.Count == 2);
-		Test.Assert(bench.Said[0] == "Project created with starter content.");
-		Test.Assert(bench.Said[1] == scope $"Project: Fresh  ({seeded})");
+		let said = scope String();
+		for (let line in bench.Said)
+			said.AppendF("{} | ", line);
+		// A new project enables AngelScript, which this bench (no embedded runtime) loads no plugin
+		// for: said first.
+		Test.Assert(bench.Said.Count == 3, said);
+		Test.Assert(bench.Said[0].StartsWith("Plugins not loaded: angelscript"), said);
+		Test.Assert(bench.Said[1] == "Project created with starter content.");
+		Test.Assert(bench.Said[2] == scope $"Project: Fresh  ({seeded})");
 		{
 			// Saved: a fresh read of the manifest has the seed's default.
 			let reopened = EditorProject.Open(seeded);

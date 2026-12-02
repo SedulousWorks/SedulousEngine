@@ -1,9 +1,8 @@
 FileVersion = 1
 
 [Project]
-Name = "Sedulous.Script.AngelScript"
+Name = "AngelScript.Foundation"
 TargetType = "BeefLib"
-StartupObject = "Sedulous.Script.AngelScript.Program"
 
 [Dependencies]
 corlib = "*"

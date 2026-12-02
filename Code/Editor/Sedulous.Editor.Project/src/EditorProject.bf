@@ -9,6 +9,8 @@ using Sedulous.Content;
 using Sedulous.VFS;
 using Sedulous.Xml.Serialization;
 using Sedulous.Engine.Project;
+using Sedulous.Runtime;
+using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Project;
 
@@ -56,9 +58,19 @@ class EditorProject
 	private static String[5] sDirectories = .(ProjectLayout.ContentDir, ProjectLayout.SourcesDir,
 		ProjectLayout.CookedDir, ProjectLayout.EditorDir, ProjectLayout.CacheDir);
 
+	/// The script languages a new project enables unless it is given others: AngelScript, the
+	/// language a script with none recorded is written in.
+	public static StringView[1] NewProjectLanguages = .("angelscript");
+
 	/// Scaffolds a new project at `directory`, created when absent, its PARENT existing:
-	/// the manifest and the fixed subdirectories. AlreadyExists when a manifest is there.
+	/// the manifest, enabling the script `languages` (their plugin ids; default
+	/// NewProjectLanguages), and the fixed subdirectories. AlreadyExists when a manifest is there.
 	public static Result<void, ErrorCode> Create(StringView directory, StringView name)
+	{
+		return Create(directory, name, NewProjectLanguages);
+	}
+
+	public static Result<void, ErrorCode> Create(StringView directory, StringView name, Span<StringView> languages)
 	{
 		if (!DirectoryExists(directory) && !CreateDirectory(directory))
 			return .Err(.NotFound);
@@ -69,6 +81,12 @@ class EditorProject
 			return .Err(.Internal);
 		let settings = scope ProjectSettings();
 		settings.Name.Set(name);
+		for (let language in languages)
+		{
+			let entry = new EnabledPlugin();
+			entry.Id.Set(language);
+			settings.Plugins.Add(entry);
+		}
 		return ProjectManifest.Save(root, settings);
 	}
 
@@ -110,7 +128,53 @@ class EditorProject
 		// An older project's files, flat under Sources/ with its code among them, into their
 		// groups' folders, code under Code/.
 		PlaceFilesAtOpen(project);
+		EnableLanguagesInUse(project);
 		return project;
+	}
+
+	/// A project written before a script language became a plugin keeps the languages its scripts
+	/// are written in: each one its script assets use (a script with no language is AngelScript) is
+	/// enabled, and no other. The manifest keeps it from the next save.
+	public static void EnableLanguagesInUse(EditorProject project)
+	{
+		let settings = project.mSettings;
+		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
+		let instances = scope List<Instance>();
+		bool collected = false;
+		for (let language in ProjectSettings.LanguagesBecamePlugins)
+		{
+			if (!settings.ReadBefore(language.LeftAt) || (settings.FindPlugin(language.Id) != null))
+				continue;
+			if (!collected)
+			{
+				CollectInstances(project.mSourceDb.RootGroup, instances);
+				collected = true;
+			}
+			for (let instance in instances)
+			{
+				if (instance.TypeName != scriptType)
+					continue;
+				let object = instance.ReadObject();
+				defer delete object;
+				let script = object as ScriptClassAsset;
+				let used = ((script == null) || script.Language.IsEmpty) ? "angelscript" : script.Language;
+				if (used == language.Id)
+				{
+					let entry = new EnabledPlugin();
+					entry.Id.Set(language.Id);
+					settings.Plugins.Add(entry);
+					GlobalLog(.Information, "Project: enabled the {} plugin: the project's scripts use it", language.Id);
+					break;
+				}
+			}
+		}
+	}
+
+	private static void CollectInstances(Group group, List<Instance> outInstances)
+	{
+		outInstances.AddRange(group.Instances);
+		for (let child in group.Groups)
+			CollectInstances(child, outInstances);
 	}
 
 	private static bool EnsureDirectories(StringView directory)

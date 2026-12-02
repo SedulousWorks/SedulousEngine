@@ -108,7 +108,10 @@ static class PluginToolsTests
 		PluginTools.Register(server, session);
 		int changed = 0;
 		session.OnSettingsChanged = new [&changed] () => { changed++; };
-		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Plugins"));
+		// No script language, so the list holds only what this test enables.
+		let create = With(With(Obj(), "directory", dir), "name", "Plugins");
+		create.Set("languages", JsonValue.MakeArray());
+		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
 
 		// The project enables the meter (here and on the web, which its manifest lacks) and a plugin
@@ -243,7 +246,10 @@ static class PluginToolsTests
 		let owner = scope ProjectOwner();
 		ProjectOpenTools.Register(server, session, owner);
 		PluginTools.Register(server, session);
-		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Enable"));
+		// No script language, so the list holds only what this test enables.
+		let create = With(With(Obj(), "directory", dir), "name", "Enable");
+		create.Set("languages", JsonValue.MakeArray());
+		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
 
 		// The host knows the meter (this platform only), so its platforms are checked against it.

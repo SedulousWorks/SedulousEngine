@@ -73,7 +73,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">16</u32>"));
 		Test.Assert(!saved.Contains("defaultUiThemeId") && !saved.Contains("name=\"loadingDocumentId\""));
 		Test.Assert(!saved.Contains("renderMsaaSamples"), "the count is a quality level's now");
 	}
@@ -123,7 +123,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">16</u32>"));
 		Test.Assert(!saved.Contains("nativeModule") && !saved.Contains("renderMsaaSamples"));
 	}
 
@@ -163,7 +163,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">15</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">16</u32>"));
 		Test.Assert(saved.Contains("<string name=\"runBehavior\">Scripts/Game</string>"), saved);
 		Test.Assert(saved.Contains("<string name=\"runBehaviorId\">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>"), saved);
 		Test.Assert(!saved.Contains("startupScript"), "the old keys are not written");
@@ -181,7 +181,7 @@ class ProjectManifestTests
 	public static void AManifestFromBeforeASystemLeftTheEngineEnablesItsPlugin()
 	{
 		FreshScratch();
-		// A manifest as version 12 wrote it: versions 13 to 15 changed no field, so the current
+		// A manifest as version 12 wrote it: versions 13 to 16 changed no field, so the current
 		// one with its version set back.
 		let fs = scope NativeFileSystem(kScratch);
 		{
@@ -191,9 +191,9 @@ class ProjectManifestTests
 		}
 		let current = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
-		Test.Assert(current.Contains("<u32 name=\"version\">15</u32>"));
+		Test.Assert(current.Contains("<u32 name=\"version\">16</u32>"));
 		let text = scope String(current);
-		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">12</u32>");
+		text.Replace("<u32 name=\"version\">16</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let settings = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
@@ -212,8 +212,8 @@ class ProjectManifestTests
 		// keeps the one entry each.
 		text.Clear();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
-		Test.Assert(text.Contains("<u32 name=\"version\">15</u32>") && text.Contains("particles"));
-		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(text.Contains("<u32 name=\"version\">16</u32>") && text.Contains("particles"));
+		text.Replace("<u32 name=\"version\">16</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let listed = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, listed, "Project.xml") case .Ok);
@@ -221,7 +221,7 @@ class ProjectManifestTests
 
 		// Version 13, written after particles left and before terrain did: terrain and navigation.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">13</u32>");
+		text.Replace("<u32 name=\"version\">16</u32>", "<u32 name=\"version\">13</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let between = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, between, "Project.xml") case .Ok);
@@ -230,11 +230,26 @@ class ProjectManifestTests
 
 		// Version 14, written after terrain left and before navigation did: navigation alone.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">15</u32>", "<u32 name=\"version\">14</u32>");
+		text.Replace("<u32 name=\"version\">16</u32>", "<u32 name=\"version\">14</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let later = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, later, "Project.xml") case .Ok);
 		Test.Assert((later.Plugins.Count == 1) && (later.FindPlugin("navigation") != null), "terrain was a plugin by then");
+
+		// A language is not enabled by the read: AngelScript, which left at 16, is enabled as the
+		// editor opens a project whose scripts use it. The read only records its version.
+		text.Set(current);
+		text.Replace("<u32 name=\"version\">16</u32>", "<u32 name=\"version\">15</u32>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let fifteen = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, fifteen, "Project.xml") case .Ok);
+		Test.Assert(fifteen.Plugins.IsEmpty && (fifteen.FindPlugin("angelscript") == null));
+		Test.Assert((fifteen.ReadDataVersion == 15) && fifteen.ReadBefore(16) && !fifteen.ReadBefore(15));
+		Test.Assert(later.ReadDataVersion == 14);
+		Test.Assert(fs.Save("Project.xml", .((uint8*)current.Ptr, current.Length)) case .Ok);
+		let currentRead = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, currentRead, "Project.xml") case .Ok);
+		Test.Assert((currentRead.ReadDataVersion == 16) && !currentRead.ReadBefore(16), "a current manifest enables no language");
 
 		// Turned off at the current version: they stay off.
 		DeleteContainerAndItems!(reread.Plugins);

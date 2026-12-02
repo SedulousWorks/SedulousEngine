@@ -34,6 +34,8 @@ corlib = "*"
 # ShaderPackCooker looks for them, exactly as Tools.ShaderPack ships them.
 "Navigation.Engine" = "*"
 "Navigation.Pipeline" = "*"
+"AngelScript.Engine" = "*"
+"AngelScript.Pipeline" = "*"
 [Configs.Debug.Linux64]
 PostBuildCmds = ["CopyToTarget(\"$(WorkspaceDir)/../Bin/Naga/bin/linux-x86_64/naga\")", "CopyToTarget(\"$(WorkspaceDir)/../Bin/Tint/bin/linux-x86_64/tint\")", "ExecuteRaw(\"chmod +x \\\"$(TargetDir)/naga\\\" \\\"$(TargetDir)/tint\\\"\")"]
 

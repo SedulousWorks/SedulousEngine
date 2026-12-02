@@ -229,7 +229,9 @@ behaviour's properties under `live` beside what is authored.
 **Project**: `project_create` makes the project with the editor's starter content, as New
 Project does: Roboto as a distance-field font set as the default UI font (what an exported
 game's text draws with: the engine's built-in font is not in a dist), the default sky, and every
-primitive (cube, sphere, plane, cylinder, cone and torus). Then `project_open` then `project_info`, which also reports the
+primitive (cube, sphere, plane, cylinder, cone and torus), with the script languages it writes
+enabled: `languages` names them by plugin id, AngelScript (`angelscript`) by default and `[]` for
+none (a game of native behaviors needs none). Then `project_open` then `project_info`, which also reports the
 settings play reads, keyed by their names: the asset settings (`defaultSceneId`,
 `runBehaviorId`, `defaultInputMapId`, `defaultBusLayoutId`, `defaultUiFontId`, each
 {guid, path} or null), `uiFontIds`, the other fonts
