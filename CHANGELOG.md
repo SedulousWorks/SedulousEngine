@@ -224,6 +224,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   choice too). A project written before (project data version 15 or older) whose scripts use
   AngelScript enables it as the editor opens it; one with no AngelScript scripts starts without it
   and carries no AngelScript runtime. The samples that use it enable it.
+- A script in a language the project does not enable says so with the plugin to enable: in the cook,
+  in the script page's check, and once per language when a run starts its behaviors.
 - An export refuses a script whose language's plugin the project does not enable on the preset's
   platform, naming the script and the plugin.
 - Terrain and vegetation types are named under `Terrain.` (`Terrain.TerrainAsset`,

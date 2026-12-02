@@ -44,10 +44,12 @@ class ScriptAssemblyAssetBuilder : IAssetBuilder
 			return .Err(.InvalidArgument);
 		let project = (ScriptAssemblyAsset)asset;
 
+		// A language is a plugin, so no project build means the project does not enable it (or the
+		// host did not load it): said with the plugin to enable.
 		let cook = ScriptAssemblyCooks.Find(project.Language);
 		if (cook == null)
 		{
-			GlobalLog(.Error, "Cook: no project build for language '{}' ({})", project.Language, project.FileName.Value);
+			GlobalLog(.Error, "Cook: '{}' is a {} project, whose plugin is not loaded here - enable plugin '{}' to build it", project.FileName.Value, project.Language, project.Language);
 			return .Err(.NotSupported);
 		}
 

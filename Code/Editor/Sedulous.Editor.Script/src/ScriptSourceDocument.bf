@@ -76,7 +76,7 @@ class ScriptSourceDocument
 		if (cook == null)
 		{
 			let error = new ScriptCompileError();
-			error.Message.AppendF("no script cook registered for language '{}'", mLanguage);
+			error.Message.AppendF("written in {}, whose plugin is not loaded here - enable plugin '{}' to check it", mLanguage, mLanguage);
 			mErrors.Add(error);
 			mLastCompileOk = false;
 			return false;

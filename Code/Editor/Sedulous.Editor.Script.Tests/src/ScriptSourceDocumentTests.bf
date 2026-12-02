@@ -44,6 +44,19 @@ class ScriptSourceDocumentTests
 		AngelScriptCook.Register(sCookSurface);
 	}
 
+	/// A language is a plugin: a script in one whose cook is not registered checks as one error
+	/// that names the plugin to enable, rather than a compile failure.
+	[Test]
+	public static void AScriptInALanguageWhosePluginIsNotLoadedNamesThePluginToEnable()
+	{
+		let doc = scope ScriptSourceDocument();
+		doc.Bind("", "lost.lost", "lostlang");
+		doc.SetSource("anything\n");
+		Test.Assert(!doc.Validate());
+		Test.Assert(doc.Errors.Count == 1);
+		Test.Assert(doc.Errors[0].Message == "written in lostlang, whose plugin is not loaded here - enable plugin 'lostlang' to check it", doc.Errors[0].Message);
+	}
+
 	/// The page's check, a moment after each edit: it compiles, runs nothing, and an error
 	/// keeps its column.
 	[Test]
