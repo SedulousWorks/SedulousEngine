@@ -186,4 +186,26 @@ class ResourceCompositionTests
 		Test.Assert(hosted != null);
 		Test.Assert((hosted as OptionalFactory).Device === device);
 	}
+
+	/// The inverse of Create for one module, as its plugin unloads: its factories destroyed and its
+	/// skips forgotten, so the set keeps nothing of the module's tables.
+	[Test]
+	public static void RemovingAModuleDestroysItsFactoriesAndForgetsWhatItSkipped()
+	{
+		ResourceModule[1] modules = .(sFakeModule);
+		let set = scope ResourceFactorySet();
+		let none = scope NoResourceServices();
+		set.Create(modules, none);
+		Test.Assert(set.Count == 1);
+		Test.Assert(set.Skipped.Length == 1, "the gated factory, for want of the device");
+
+		set.Remove(sFakeModule);
+		Test.Assert(set.Count == 0);
+		Test.Assert(!set.Has(typeof(PlainProduct)));
+		Test.Assert(set.Skipped.IsEmpty);
+
+		// Created again, as when its plugin loads again.
+		set.Create(modules, none);
+		Test.Assert(set.Has(typeof(PlainProduct)));
+	}
 }

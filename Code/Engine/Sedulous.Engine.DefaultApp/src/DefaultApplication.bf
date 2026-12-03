@@ -52,7 +52,7 @@ namespace Sedulous.Engine.DefaultApp;
 ///
 /// It also owns the GAME SCRIPT lifecycle: the run host wiring, the facade surface, the
 /// backends, the per context configurator, the load facade and the script tick.
-class DefaultApplication : IApplication, ISceneObserver
+class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 {
 	/// BORROWED: stable for the application's lifetime.
 	private IApplicationHost mHost = null;
@@ -262,7 +262,10 @@ class DefaultApplication : IApplication, ISceneObserver
 		mClientServices.Host = mHost;
 		mClientServices.Data = mDataMount;
 		if (mEnginePluginServices == null)
+		{
 			mEnginePluginServices = new .();
+			mEnginePluginServices.SetObserver(this); // the plugins' factories follow their domains
+		}
 		plugins.Provide(mClientServices); // a new host has enabled nothing: both are accepted
 		mEnginePluginServices.Attach(plugins);
 		mPlugins = plugins;

@@ -171,6 +171,29 @@ class ResourceFactorySet
 			manager.RemoveFactory(factory);
 	}
 
+	/// Destroys the factories `module` describes and forgets the ones it skipped, the inverse of
+	/// Create for one module: its plugin is going, and the set keeps nothing of it. A manager they
+	/// were registered into takes them out first (ResourceManager.RemoveFactory).
+	public void Remove(ResourceModule module)
+	{
+		for (var desc in ref module.Factories)
+		{
+			Forget(&desc);
+			if (desc.Product == null)
+				continue;
+			let productTypeId = ResourceManager.ProductTypeIdOf(desc.Product);
+			for (int i < mFactories.Count)
+			{
+				if (mFactories[i].ProductTypeId == productTypeId)
+				{
+					delete (Object)mFactories[i];
+					mFactories.RemoveAt(i);
+					break;
+				}
+			}
+		}
+	}
+
 	public bool Has(Type product) => Has(ResourceManager.ProductTypeIdOf(product));
 
 	public bool Has(uint64 productTypeId)

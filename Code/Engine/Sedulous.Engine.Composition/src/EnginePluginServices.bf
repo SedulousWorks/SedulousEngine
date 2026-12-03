@@ -10,6 +10,17 @@ using Sedulous.Engine.Run;
 
 namespace Sedulous.Engine.Composition;
 
+/// Told as a plugin's domain joins the composition and as it leaves, so what a host made from the
+/// composition (its resource factories) follows it whenever the plugin loads: before the host made
+/// it, or after.
+interface IPluginDomainObserver
+{
+	/// After the domain has joined the composition.
+	void OnDomainAdded(DomainModule module);
+	/// As the plugin unloads: nothing of the domain's may be used after this returns.
+	void OnDomainRemoved(DomainModule module);
+}
+
 /// What a plugin's Engine part adds to the engine, through the service its host provides
 /// (PluginContext.Find<EnginePluginServices>): a domain (its resource modules join the
 /// composition), a scene manager (it reaches live scenes and new ones), a run service (its per-run
@@ -21,6 +32,10 @@ class EnginePluginServices : IRegistrationRecorder
 	/// This service's token for a domain added, and the composition's for it.
 	private List<uint64> mTokens = new .() ~ delete _;
 	private List<uint64> mDomains = new .() ~ delete _;
+	/// Each domain added, BORROWED (its plugin's), told to the observer as it leaves.
+	private List<DomainModule> mDomainModules = new .() ~ delete _;
+	/// Who hears the domains plugins add and remove. BORROWED; null for no one.
+	private IPluginDomainObserver mObserver = null;
 	/// This service's token for a plugin's script types, and the plugin's id.
 	private List<uint64> mScriptTokens = new .() ~ delete _;
 	private List<String> mScriptPlugins = new .() ~ DeleteContainerAndItems!(_);
@@ -42,6 +57,10 @@ class EnginePluginServices : IRegistrationRecorder
 		return true;
 	}
 
+	/// Who hears the domains plugins add and remove (null: no one). BORROWED: it outlives the
+	/// plugins it hears about.
+	public void SetObserver(IPluginDomainObserver observer) => mObserver = observer;
+
 	/// Adds a domain to the composition (EngineComposition.AddPluginDomain). False, with nothing
 	/// added, for a domain with scene content: scene managers come through AddSceneManager.
 	/// `module` is BORROWED (the plugin's) and outlives its unload.
@@ -53,8 +72,11 @@ class EnginePluginServices : IRegistrationRecorder
 		let token = mNextToken++;
 		mTokens.Add(token);
 		mDomains.Add(domain);
+		mDomainModules.Add(module);
 		if (mSink != null)
 			mSink.Add(token);
+		if (mObserver != null)
+			mObserver.OnDomainAdded(module);
 		return true;
 	}
 
@@ -138,8 +160,12 @@ class EnginePluginServices : IRegistrationRecorder
 		if (index < 0)
 			return;
 		let domain = mDomains[index];
+		let module = mDomainModules[index];
 		mTokens.RemoveAt(index);
 		mDomains.RemoveAt(index);
+		mDomainModules.RemoveAt(index);
+		if (mObserver != null)
+			mObserver.OnDomainRemoved(module);
 		EngineComposition.RemovePluginDomain(domain);
 	}
 }

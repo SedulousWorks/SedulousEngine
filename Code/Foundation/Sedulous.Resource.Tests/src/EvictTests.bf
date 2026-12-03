@@ -7,7 +7,8 @@ namespace Sedulous.Resource.Tests;
 
 /// An evicted resource reads unbound: its handle stays, Failed and empty, its product waits out
 /// the frames in flight, and a reload of the identity revives the same handle. Every change of a
-/// handle's product moves the manager's product generation, and nothing else does.
+/// handle's product moves the manager's product generation, and nothing else does. A factory taken
+/// out (its plugin unloading) takes what it made with it, parked products included, at once.
 class EvictTests
 {
 	[Test]
@@ -167,5 +168,77 @@ class EvictTests
 		manager.CollectGarbage();
 		Test.Assert(pending.Get == null);
 		Test.Assert(Moved(), "released");
+	}
+
+	[Test]
+	public static void AFactoryTakenOutReleasesWhatItMadeAtOnceAndABindAfterItIsAddedAgainRebuilds()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_remove_factory");
+		let factory = scope TestProductFactory();
+		fixture.Manager.AddFactory(factory);
+		let kept = fixture.Author("kept", 2, 3);
+		let parked = fixture.Author("parked", 1, 4);
+		var held = Ref<TestProduct>(kept);
+		held.Bind(fixture.Manager);
+		Test.Assert(held.Get != null);
+		let handle = fixture.Manager.FindHandle(kept);
+		let other = fixture.Manager.Bind<TestProduct>(parked);
+		Test.Assert(other.Get != null);
+		fixture.Manager.Evict(parked); // its product waits out the frames in the graveyard
+		Test.Assert(fixture.Manager.GraveyardCount == 1);
+
+		let destroyedBefore = TestProduct.Destroyed;
+		let generation = fixture.Manager.ProductGeneration;
+		fixture.Manager.RemoveFactory(typeof(TestProduct));
+		Test.Assert(!fixture.Manager.HasFactory(ResourceManager.ProductTypeIdOf<TestProduct>()));
+		// Both products gone now, the parked one too: the factory's code may go next.
+		Test.Assert(TestProduct.Destroyed == destroyedBefore + 2);
+		Test.Assert(fixture.Manager.GraveyardCount == 0);
+		Test.Assert(fixture.Manager.ProductGeneration > generation);
+		Test.Assert(held.Get == null, "the held reference reads nothing");
+		Test.Assert(fixture.Manager.FindHandle(kept) === handle);
+		Test.Assert(handle.State == .Unloaded);
+
+		fixture.Manager.ReportsMissingFactories = false;
+		Test.Assert(fixture.Manager.Bind<TestProduct>(kept).Get == null, "nothing builds it now");
+		fixture.Manager.AddFactory(factory);
+		let again = fixture.Manager.Bind<TestProduct>(kept);
+		Test.Assert(again.Get != null);
+		Test.Assert(again.Get.Area == 6);
+		Test.Assert(again.Handle === handle, "into the handle the reference holds");
+		Test.Assert(held.Get != null);
+	}
+
+	[Test]
+	public static void AFactoryTakenOutDuringALoadFinishesTheLoadFirst()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_remove_factory_pending");
+		let factory = scope AsyncProductFactory();
+		let tasks = scope TaskPool(2);
+		let manager = scope ResourceManager(fixture.Database, tasks);
+		factory.Gate = new WaitEvent();
+		manager.AddFactory(factory);
+
+		let id = fixture.Author("mesh", 4, 4);
+		let proxy = manager.BindAsync<TestProduct>(id);
+		Test.Assert(proxy.State == .Pending);
+
+		let destroyedBefore = TestProduct.Destroyed;
+		factory.Gate.Set(true);
+		manager.RemoveFactory(typeof(TestProduct));
+		Test.Assert(manager.PendingCount == 0, "the decode ran that factory: it finished before it went");
+		Test.Assert(proxy.State == .Unloaded);
+		Test.Assert(proxy.Get == null);
+		Test.Assert(TestProduct.Destroyed == destroyedBefore + 1, "and what it made went with it");
+		manager.WaitAll();
+		Test.Assert(proxy.Get == null);
+	}
+
+	[Test]
+	public static void TakingOutAFactoryTheManagerDoesNotHaveDoesNothing()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_remove_factory_unknown");
+		fixture.Manager.RemoveFactory(typeof(TestProduct));
+		Test.Assert(fixture.Manager.FactoryCount == 0);
 	}
 }

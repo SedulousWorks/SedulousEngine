@@ -1,5 +1,6 @@
 using System;
 using Sedulous.Engine.Composition;
+using Sedulous.Engine.Domain;
 using Sedulous.Engine.Render;
 using Sedulous.Resource;
 using Sedulous.RHI;
@@ -40,14 +41,55 @@ extension DefaultApplication
 	private void RegisterStandardFactories(ResourceManager resources, IApplicationHost host)
 	{
 		let services = scope ResourceServiceTable();
+		AddFactoryServices(services, host);
+		EngineComposition.CreateFactories(mFactories, services);
+		mFactories.Register(resources);
+	}
+
+	/// What this host offers a factory beyond itself: the graphics device, the shader system, the
+	/// scene composer.
+	private void AddFactoryServices(ResourceServiceTable services, IApplicationHost host)
+	{
 		let graphics = host.Graphics;
 		if (graphics != null)
 			services.Add(typeof(IDevice), graphics.Raw);
 		if (let render = host.Subsystems.GetSubsystem<RenderSubsystem>())
 			services.Add(typeof(ShaderSystem), render.Shaders);
 		services.Add(typeof(SceneComposer), mSceneComposer);
-		EngineComposition.CreateFactories(mFactories, services);
-		mFactories.Register(resources);
+	}
+
+	/// IPluginDomainObserver: a plugin's resource factories follow its domain. One that loads
+	/// after the manager exists (the player's, loaded after its startup; the editor's, on a reload)
+	/// has its factories created and registered as it loads; one that unloads has them taken out
+	/// of the manager, with what they made, before its code could go.
+	public void OnDomainAdded(DomainModule module)
+	{
+		// No manager yet: the domain is in the composition when one is attached, and its
+		// factories come with the rest.
+		let resources = Resources;
+		if ((resources == null) || (mHost == null))
+			return;
+		let services = scope ResourceServiceTable();
+		AddFactoryServices(services, mHost);
+		mFactories.Create(module.Resources, services);
+		mFactories.Register(resources); // the set's others are there already: AddFactory replaces by product
+	}
+
+	public void OnDomainRemoved(DomainModule module)
+	{
+		let resources = Resources;
+		for (let resourceModule in module.Resources)
+		{
+			if (resources != null)
+			{
+				for (let desc in resourceModule.Factories)
+				{
+					if (desc.Product != null)
+						resources.RemoveFactory(desc.Product);
+				}
+			}
+			mFactories.Remove(resourceModule);
+		}
 	}
 
 	/// The factory set: what this application created, and what it skipped for want of a

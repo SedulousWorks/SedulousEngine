@@ -149,6 +149,55 @@ class ResourceManager
 			mFactories.Remove(factory.ProductTypeId);
 	}
 
+	/// Takes the factory for `productType` out, because its code is about to go (the plugin that
+	/// declared it is unloading). A load of its product still decoding is finished first, since
+	/// the decode runs that factory. Then every product it made is released, including those
+	/// parked for the frames in flight: they are the plugin's objects, and the plugin may go next.
+	/// The handles stay bound and Unloaded, so a held reference reads null. A bind with no
+	/// factory then reports it, and one made after the factory is added again rebuilds.
+	public void RemoveFactory(Type productType)
+	{
+		let productTypeId = ProductTypeIdOf(productType);
+		if (!mFactories.ContainsKey(productTypeId))
+			return;
+		let made = scope List<Guid>();
+		for (let entry in mHandles)
+		{
+			if (entry.value.ProductTypeId == productTypeId)
+				made.Add(entry.key);
+		}
+		for (let id in made)
+		{
+			if (mPending.ContainsKey(id))
+				CompletePending(id);
+		}
+		// Destroyed below, with the maps consistent.
+		let released = scope List<Object>();
+		for (let id in made)
+		{
+			if (!mHandles.TryGetValue(id, let handle))
+				continue;
+			ClearForwardDependencies(id);
+			if (let product = handle.Detach(null))
+				released.Add(product);
+			handle.SetState(.Unloaded);
+		}
+		for (int i = mGraveyard.Count - 1; i >= 0; i--)
+		{
+			let product = mGraveyard[i].Product;
+			if ((product != null) && product.GetType().IsSubtypeOf(productType))
+			{
+				released.Add(product);
+				mGraveyard.RemoveAt(i);
+			}
+		}
+		mFactories.Remove(productTypeId);
+		if (!made.IsEmpty)
+			mProductGeneration++; // a holder's product changed
+		for (let product in released)
+			delete product;
+	}
+
 	/// The stable id for a product type, which is what factories are keyed on.
 	public static uint64 ProductTypeIdOf<T>() where T : class
 	{
