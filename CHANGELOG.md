@@ -207,6 +207,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   per-instance vertex stream, which makes the depth prepass and shadows cheaper for many small
   meshes. A shader of a project's own that includes the engine's `forward_vs.hlsli` follows
   without change.
+- Rendering: a view with no TAA, temporal SSR or SSGI writes no motion vectors, and the transparent
+  pass none in any view, so the forward pass passes 8 fewer values a vertex and costs less for
+  many small meshes. Surface shaders follow after a recook; a low-level shader opts in by
+  declaring `NO_MOTION` in both stages' variants.
 - Particles are an official plugin, `particles`: a project enables them in its plugins list. A
   project written before (project data version 12 or older) enables them as it is read; a new
   project starts without them. The sample projects enable them.

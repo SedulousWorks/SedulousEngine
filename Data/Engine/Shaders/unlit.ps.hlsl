@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026-Present Robert Campbell
 
-// variants: GBUFFER
+// variants: GBUFFER NO_MOTION
 // preserve-interface
 // (Keeps every input of forward_vs.hlsli's VSOutput in the interface, read or not: a variant that
 // does not read one (the fade without DITHER) would otherwise leave a vertex output unmatched.)
@@ -20,8 +20,10 @@ struct PSInput {
     float2 uv        : TEXCOORD2;
     float4 tangentWS : TEXCOORD3;   // xyz world tangent, w handedness
     float3 worldPos  : TEXCOORD4;
+#ifndef NO_MOTION
     float4 curClip   : TEXCOORD5;
     float4 prevClip  : TEXCOORD6;
+#endif
     nointerpolation float fade : TEXCOORD7;   // forward_vs.hlsli's screen-door fade (unlit has no DITHER)
 };
 
@@ -47,12 +49,16 @@ float4 main(PSInput input) : SV_Target0 {
     float4 albedoTex = AlbedoMap.Sample(MainSampler, input.uv);
     float4 c = input.color * BaseColor * albedoTex;
 #ifdef GBUFFER
-    float2 curNDC  = input.curClip.xy  / input.curClip.w  + Jitter;
-    float2 prevNDC = input.prevClip.xy / input.prevClip.w + PrevJitter;
     PSOutput o;
     o.color    = c;
     o.normal   = OctEncode(normalize(mul(float4(normalize(input.normalWS), 0.0), View).xyz));
+#ifdef NO_MOTION
+    o.velocity = float2(0.0, 0.0); // nothing in the view reads it
+#else
+    float2 curNDC  = input.curClip.xy  / input.curClip.w  + Jitter;
+    float2 prevNDC = input.prevClip.xy / input.prevClip.w + PrevJitter;
     o.velocity = (curNDC - prevNDC) * float2(0.5, -0.5);
+#endif
     o.material = float2(1.0, 0.0);   // fully rough, non-metallic: SSR/IBL-adjacent passes skip it
     o.albedo   = float4(0.0, 0.0, 0.0, 1.0);
     return o;

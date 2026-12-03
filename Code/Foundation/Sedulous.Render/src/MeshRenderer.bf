@@ -2533,6 +2533,12 @@ class MeshRenderer : Renderer
 			config.ColorTargetCount = 1;
 			config.DepthMode = TransparentPassDepth(config.DepthMode);
 		}
+		// Motion vectors: written by the G-buffer pass alone, and read only by the view's
+		// temporal effects (TAA, temporal SSR, SSGI). Without a reader the vertex stage passes
+		// on no clip positions for them, which every triangle's setup would pay for. A shader
+		// whose stages do not declare NO_MOTION keeps its motion.
+		if (!gbuffer || !context.NeedsMotion)
+			config.ShaderFlags |= .NoMotion;
 
 		return config;
 	}

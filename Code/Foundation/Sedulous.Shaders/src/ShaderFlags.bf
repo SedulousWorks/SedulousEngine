@@ -28,4 +28,9 @@ enum ShaderFlags : uint32
 	/// A depth only pass reading the mesh's slim position + uv stream
 	/// (VertexLayoutType.DepthStream) instead of the full 52 byte vertex.
 	case DepthStream = 2048;
+	/// Nothing in the view reads motion vectors: the forward family's vertex stage passes on
+	/// no clip positions for them and the G-buffer pass writes no motion. Absent from a stage's
+	/// variants, the stage keeps its motion, so a shader that does not declare it works as it
+	/// did; a shader declares it in both stages or neither.
+	case NoMotion = 4096;
 }

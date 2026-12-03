@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026-Present Robert Campbell
 
-// variants: ALPHA_TEST GBUFFER DITHER
+// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION
 // preserve-interface
 // (Keeps every input of forward_vs.hlsli's VSOutput in the interface, read or not: a variant that
 // does not read one (the fade without DITHER) would otherwise leave a vertex output unmatched.)
@@ -38,8 +38,10 @@ struct PSInput {
     float2 uv        : TEXCOORD2;
     float4 tangentWS : TEXCOORD3;   // xyz world tangent, w handedness
     float3 worldPos  : TEXCOORD4;
+#ifndef NO_MOTION
     float4 curClip   : TEXCOORD5;   // motion vectors (unjittered current/previous clip pos)
     float4 prevClip  : TEXCOORD6;
+#endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (read under DITHER)
 };
 
@@ -104,7 +106,11 @@ float4 main(PSInput input) : SV_Target0 {
     // Emitted radiance: factor x map, added unlit on top (HDR - feeds bloom). The factor defaults
     // to black (no glow) and an unbound map to white (glTF), so a colour alone glows.
     float3 emissive = EmissiveColor.rgb * EmissiveMap.Sample(MainSampler, input.uv).rgb;
+#ifdef NO_MOTION
+    float2 velocity = float2(0.0, 0.0); // nothing in the view reads it
+#else
     float2 velocity = MotionVector(input.curClip, input.prevClip);
+#endif
 
     GBufferOutput o;
     float3 litColor = ambient + Lo + emissive;

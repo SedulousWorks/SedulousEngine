@@ -74,7 +74,11 @@ float4 PSMain(VSOutput input) : SV_Target0 {
     GBufferOutput o;
     o.color    = float4(litColor, alpha);
     o.normal   = OctEncode(normalize(mul(float4(N, 0.0), View).xyz));
+#ifdef NO_MOTION
+    o.velocity = float2(0.0, 0.0); // nothing in the view reads it
+#else
     o.velocity = MotionVector(input.curClip, input.prevClip);
+#endif
     o.material = float2(roughness, metallic);
     o.albedo   = float4(bounce, 1.0);
     return o;

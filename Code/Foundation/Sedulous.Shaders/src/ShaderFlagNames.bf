@@ -12,7 +12,7 @@ namespace Sedulous.Shaders;
 /// about.
 static class ShaderFlagNames
 {
-	public static ShaderFlagName[12] Table = .(
+	public static ShaderFlagName[13] Table = .(
 		.(.Skinned, "SKINNED"),
 		.(.Instanced, "INSTANCED"),
 		.(.AlphaTest, "ALPHA_TEST"),
@@ -24,7 +24,8 @@ static class ShaderFlagNames
 		.(.Wind, "WIND"),
 		.(.Holes, "HOLES"),
 		.(.Dither, "DITHER"),
-		.(.DepthStream, "DEPTH_STREAM"));
+		.(.DepthStream, "DEPTH_STREAM"),
+		.(.NoMotion, "NO_MOTION"));
 
 	/// A `#define NAME 1` for every set flag.
 	///

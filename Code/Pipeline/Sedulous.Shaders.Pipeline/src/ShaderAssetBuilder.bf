@@ -27,8 +27,9 @@ class ShaderAssetBuilder : IAssetBuilder
 	/// product carries the expanded source, the lattices and the property table. 4: the product
 	/// carries programs beside the main one (a surface shader's depth and pick). 5: a surface
 	/// shader's vertex lattices declare WIND (its material's Wind group sways it), and an effect
-	/// block expands to a ConstantBuffer read as `Wind.Strength`.
-	public int32 Version => 5;
+	/// block expands to a ConstantBuffer read as `Wind.Strength`. 6: a surface shader's forward
+	/// lattices declare NO_MOTION (a view nothing reads motion vectors in skips them).
+	public int32 Version => 6;
 
 	/// `dataRoot`: the engine's data root, whose shader library (`Shaders/`) is on every custom
 	/// shader's include path. Empty: includes resolve nowhere.

@@ -85,6 +85,9 @@ class SurfaceShaderTests
 		Test.Assert(check.Programs[2].Suffix == ShaderSource.cPickProgramSuffix);
 		Test.Assert(check.Programs[0].FragmentMask == ShaderCheck.cSurfaceForwardFragmentMask);
 		Test.Assert(check.Programs[1].VertexMask == ShaderCheck.cSurfaceDepthVertexMask);
+		// NO_MOTION in both forward stages, as the engine's own forward pair: a view nothing
+		// reads motion vectors in skips them.
+		Test.Assert(check.Programs[0].VertexMask.HasFlag(.NoMotion) && check.Programs[0].FragmentMask.HasFlag(.NoMotion));
 		Test.Assert(check.Programs[0].Text.Contains("#define SURFACE_HAS_VERTEX 1"));
 		Test.Assert(check.Programs[0].Text.Contains("#line 1 \"Waves.hlsl\""));
 		Test.Assert(check.Block.Properties.Count == 4);

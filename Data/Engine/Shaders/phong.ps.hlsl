@@ -9,7 +9,7 @@
 // brighter overall than a broad one. The ambient is the scene's diffuse ambient alone (the sky's
 // irradiance where there is one, plus its flat ambient): Phong has no reflection of its
 // surroundings. The emission is added on top.
-// variants: ALPHA_TEST GBUFFER DITHER
+// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION
 // preserve-interface
 // (Keeps every input of forward_vs.hlsli's VSOutput in the interface, read or not: a variant that
 // does not read one (the fade without DITHER) would otherwise leave a vertex output unmatched.)
@@ -37,8 +37,10 @@ struct PSInput {
     float2 uv        : TEXCOORD2;
     float4 tangentWS : TEXCOORD3;   // xyz world tangent, w handedness
     float3 worldPos  : TEXCOORD4;
+#ifndef NO_MOTION
     float4 curClip   : TEXCOORD5;   // motion vectors (unjittered current/previous clip pos)
     float4 prevClip  : TEXCOORD6;
+#endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (read under DITHER)
 };
 
@@ -120,7 +122,11 @@ float4 main(PSInput input) : SV_Target0 {
     GBufferOutput o;
     o.color    = float4(litColor, alpha);
     o.normal   = OctEncode(normalize(mul(float4(N, 0.0), View).xyz));
+#ifdef NO_MOTION
+    o.velocity = float2(0.0, 0.0); // nothing in the view reads it
+#else
     o.velocity = MotionVector(input.curClip, input.prevClip);
+#endif
     // SSR reads these: Phong reflects nothing of its surroundings (its highlight is the lights'),
     // so it is written fully rough and never metal, and SSR passes it by, as Unlit; SSGI's bounce
     // lands on its diffuse.

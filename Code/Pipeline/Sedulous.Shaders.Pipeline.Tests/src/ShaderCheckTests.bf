@@ -103,6 +103,25 @@ class ShaderCheckTests
 		Test.Assert(undeclared.Errors[0].Message.Contains("tests GBUFFER but no stage declares it"));
 	}
 
+	/// It takes the motion values out of what one stage passes on and the other reads.
+	[Test]
+	public static void NoMotionInOneStagesVariantsAloneIsAnError()
+	{
+		let one = scope ShaderCheck();
+		one.Run("// variants(vertex): NO_MOTION\n// variants(fragment): GBUFFER\n", "a.hlsl");
+		Test.Assert(one.Errors.Count == 1);
+		Test.Assert(one.Errors[0].Message.Contains("NO_MOTION in one stage's variants only"));
+
+		if (!HaveCompiler()) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		let stages = "float4 VSMain(uint id : SV_VertexID) : SV_Position { return float4(0, 0, 0, 1); }\nfloat4 PSMain() : SV_Target0 { return float4(1, 1, 1, 1); }\n";
+		let both = scope ShaderCheck();
+		both.Run(scope $"// variants(vertex): NO_MOTION\n// variants(fragment): GBUFFER NO_MOTION\n{stages}", "b.hlsl");
+		Test.Assert(both.IsOk);
+		let shared = scope ShaderCheck();
+		shared.Run(scope $"// variants: NO_MOTION\n{stages}", "c.hlsl"); // the untagged line is both stages'
+		Test.Assert(shared.IsOk);
+	}
+
 	[Test]
 	public static void AnErrorUnderAFlagIsTheFullChecksNamedWithItsFlag()
 	{

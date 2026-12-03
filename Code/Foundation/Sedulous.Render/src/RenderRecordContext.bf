@@ -72,8 +72,8 @@ struct RenderRecordContext
 	/// False while capturing a probe: the capture reflects the sky rather than the probe, or
 	/// a probe would reflect itself into black.
 	public bool ProbesEnabled = true;
-	/// False when no temporal effect consumes velocity, which lets the resolve skip the per
-	/// instance previous transform lookup entirely.
+	/// False when no temporal effect reads velocity: the resolve skips the per instance
+	/// previous transform lookup, and the forward pass writes no motion (NO_MOTION).
 	public bool NeedsMotion = true;
 	/// The camera prepass builds the FULL instance data and caches each group's range, so the
 	/// forward pass reuses it rather than building it a second time.

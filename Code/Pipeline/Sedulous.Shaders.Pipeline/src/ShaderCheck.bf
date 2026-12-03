@@ -78,9 +78,10 @@ class ShaderCheck
 {
 	/// A surface shader's lattices: the template's, the same for every surface shader. WIND in
 	/// each vertex lattice: the engine's vertex stages sway by the material's Wind group, so every
-	/// surface shader can sway, its shadow and pick with it.
-	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind;
-	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither;
+	/// surface shader can sway, its shadow and pick with it. NO_MOTION in both forward stages, as
+	/// the engine's own forward pair: a view nothing reads motion vectors in skips them.
+	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind | .NoMotion;
+	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither | .NoMotion;
 	public const ShaderFlags cSurfaceDepthVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind;
 	public const ShaderFlags cSurfaceDepthFragmentMask = .AlphaTest;
 
@@ -129,6 +130,13 @@ class ShaderCheck
 			// compiled (the corpus's drift lint, over both stages).
 			VertexMask = ShaderVariants.ParseStageVariantDirective(text, .Vertex).Mask;
 			FragmentMask = ShaderVariants.ParseStageVariantDirective(text, .Fragment).Mask;
+			// NO_MOTION takes the motion values out of what the vertex stage passes on and the
+			// pixel stage reads: in one stage alone, the two would not match.
+			if (VertexMask.HasFlag(.NoMotion) != FragmentMask.HasFlag(.NoMotion))
+			{
+				Fail(file, 0, "declares NO_MOTION in one stage's variants only: declare it in both or neither");
+				return;
+			}
 			let main = new ShaderCheckProgram();
 			main.Text.Set(Expanded);
 			main.VertexEntryPoint.Set(options.VertexEntryPoint);

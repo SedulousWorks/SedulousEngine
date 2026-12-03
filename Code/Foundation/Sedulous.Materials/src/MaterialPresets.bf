@@ -107,7 +107,7 @@ static class MaterialPresets
 
 	/// What every builtin's vertex stage declares (its `// variants` line, which the tests pin
 	/// against the shader files).
-	public const ShaderFlags cBuiltinVertexVariants = .Skinned | .Instanced | .Wind;
+	public const ShaderFlags cBuiltinVertexVariants = .Skinned | .Instanced | .Wind | .NoMotion;
 
 	public static BuiltinShadingInfo BuiltinShadingOf(BuiltinShading shading) => BuiltinShadings[(int)shading];
 

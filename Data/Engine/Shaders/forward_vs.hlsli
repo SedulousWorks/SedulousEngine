@@ -58,8 +58,12 @@ struct VSOutput {
     float2 uv        : TEXCOORD2;
     float4 tangentWS : TEXCOORD3;   // xyz world tangent, w handedness
     float3 worldPos  : TEXCOORD4;
+#ifndef NO_MOTION
+    // Under NO_MOTION nothing reads motion vectors, and each value a vertex passes on costs every
+    // triangle's setup: a scene of small triangles pays for these two whether they are read or not.
     float4 curClip   : TEXCOORD5;   // unjittered current clip pos (motion vectors)
     float4 prevClip  : TEXCOORD6;   // unjittered previous clip pos (motion vectors)
+#endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (forward.ps DITHER)
 };
 // The vertex function's name: `main` for the engine's own file per stage; a one file shader that
@@ -146,8 +150,10 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     o.tangentWS = float4(mul(float4(lt, 0.0), world).xyz, input.tangent.w);
 #endif
     o.worldPos  = worldPos.xyz;
+#ifndef NO_MOTION
     o.curClip   = o.clip;                                        // (jitter is baked into ViewProj; PS unjitters)
     o.prevClip  = mul(prevWorldPos, PrevViewProj);
+#endif
 #ifdef INSTANCED
     o.fade      = asfloat(drawOffsets.w);                        // the instance's fade
 #else
