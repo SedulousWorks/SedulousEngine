@@ -6,7 +6,8 @@ using Sedulous.Content;
 namespace Sedulous.Resource.Tests;
 
 /// An evicted resource reads unbound: its handle stays, Failed and empty, its product waits out
-/// the frames in flight, and a reload of the identity revives the same handle.
+/// the frames in flight, and a reload of the identity revives the same handle. Every change of a
+/// handle's product moves the manager's product generation, and nothing else does.
 class EvictTests
 {
 	[Test]
@@ -115,5 +116,56 @@ class EvictTests
 		Test.Assert(fixture.Manager.GraveyardCount == 0);
 		Test.Assert(proxy.State == .Ready);
 		Test.Assert(proxy.Get.Area == 1);
+	}
+
+	[Test]
+	public static void TheProductGenerationMovesWheneverAHandlesProductChangesAndOnlyThen()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_product_generation");
+		let factory = scope AsyncProductFactory();
+		let tasks = scope TaskPool(2);
+		let manager = scope ResourceManager(fixture.Database, tasks);
+		manager.AddFactory(factory);
+		factory.SupportsAsyncStage = false; // built where it is bound, until the late load
+		let id = fixture.Author("plate", 2, 2);
+		var generation = manager.ProductGeneration;
+		bool Moved()
+		{
+			let changed = manager.ProductGeneration != generation;
+			generation = manager.ProductGeneration;
+			return changed;
+		}
+
+		let proxy = manager.Bind<TestProduct>(id);
+		Test.Assert(proxy.Get != null);
+		Test.Assert(Moved(), "built");
+		manager.Bind<TestProduct>(id);
+		manager.CollectGarbage();
+		Test.Assert(!Moved(), "a bind of a built product, and a collection that releases nothing");
+
+		manager.Reload(id);
+		Test.Assert(Moved(), "rebuilt");
+		manager.Flush(id);
+		Test.Assert(Moved(), "dropped");
+		manager.Reload(id);
+		Test.Assert(Moved());
+		manager.Evict(id);
+		Test.Assert(Moved(), "evicted");
+
+		// A late load: the product arrives when the decode is finalized.
+		factory.SupportsAsyncStage = true;
+		let late = fixture.Author("late", 3, 3);
+		let pending = manager.BindAsync<TestProduct>(late);
+		Test.Assert(pending.State == .Pending);
+		Moved();
+		manager.WaitAll();
+		Test.Assert(pending.Get != null);
+		Test.Assert(Moved(), "loaded");
+
+		// A resource nothing holds, released by the collection.
+		manager.SetUnusedFrames(1);
+		manager.CollectGarbage();
+		Test.Assert(pending.Get == null);
+		Test.Assert(Moved(), "released");
 	}
 }

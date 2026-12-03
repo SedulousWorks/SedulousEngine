@@ -62,6 +62,8 @@ class ResourceManager
 	private Dictionary<Guid, uint32> mUnused = new .() ~ delete _;
 	/// SetUnusedFrames; 0 never releases.
 	private uint32 mUnusedFrames = 0;
+	/// ProductGeneration.
+	private uint64 mProductGeneration = 0;
 	/// What holds resources from outside the manager without a retained proxy: each adds the ids
 	/// it uses (a scene, the ids its components' references name).
 	private List<(uint64 Id, delegate void(HashSet<Guid> outHeld) Fn)> mHolders = new .() ~ { for (let holder in _) delete holder.Fn; delete _; };
@@ -408,8 +410,15 @@ class ResourceManager
 			CompletePending(id);
 		ClearForwardDependencies(id);
 		Bury(handle.Detach(null));
+		mProductGeneration++; // a holder's product changed
 		handle.SetState(.Failed);
 	}
+
+	/// Raised whenever a handle's product changes (built, rebuilt, loaded, flushed, evicted,
+	/// released): a holder that caches what its references resolved to compares it once a frame,
+	/// and looks at its references again only when it moved. A reload or a late load swaps the
+	/// product behind a reference without touching what holds the reference.
+	public uint64 ProductGeneration => mProductGeneration;
 
 	/// Drops a product without dropping its handle, so proxies stay valid and the next
 	/// bind rebuilds in place.
@@ -418,6 +427,7 @@ class ResourceManager
 		if (mHandles.TryGetValue(id, let handle))
 		{
 			handle.Replace(null);
+			mProductGeneration++; // a holder's product changed
 			handle.SetState(.Unloaded);
 		}
 	}
@@ -531,6 +541,7 @@ class ResourceManager
 				continue;
 			ClearForwardDependencies(id);
 			Bury(handle.Detach(null));
+			mProductGeneration++; // a holder's product changed
 			handle.SetState(.Unloaded);
 		}
 	}
@@ -736,6 +747,7 @@ class ResourceManager
 		// still in flight may reference, and freeing it the instant a hot reload lands is a
 		// use after free on the GPU side. CollectGarbage releases it a few frames later.
 		Bury(handle.Detach(null));
+		mProductGeneration++; // a holder's product changed
 
 		let instance = mDatabase.GetInstance(id);
 		if (instance == null)
@@ -767,6 +779,7 @@ class ResourceManager
 		mBuildStack.PopBack();
 
 		handle.Replace(product);
+		mProductGeneration++; // a holder's product changed
 		handle.SetState((product != null) ? .Ready : .Failed);
 	}
 
@@ -817,6 +830,7 @@ class ResourceManager
 		}
 
 		handle.Replace(null);
+		mProductGeneration++; // a holder's product changed
 		handle.SetState(.Pending);
 		// A rebuild resolves its children again, so the old edges go now.
 		ClearForwardDependencies(id);
@@ -880,6 +894,7 @@ class ResourceManager
 		}
 
 		entry.Handle.Replace(product);
+		mProductGeneration++; // a holder's product changed
 		entry.Handle.SetState((product != null) ? .Ready : .Failed);
 
 		if (mPending.TryGetValue(entry.Id, let record))
