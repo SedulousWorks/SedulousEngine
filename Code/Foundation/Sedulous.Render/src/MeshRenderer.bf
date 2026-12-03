@@ -1054,6 +1054,19 @@ class MeshRenderer : Renderer
 		encoder.CopyBufferToBuffer(mBoneRing.Buffer, block.ByteOffset, mBoneDevice,
 			block.ByteOffset, (uint64)total * sizeof(Float4x4));
 		encoder.TransitionBuffer(mBoneDevice, .CopyDst, .ShaderRead);
+		// Each skinned item's slot, written into it once: the passes read it there, not from the
+		// map per instance per pass.
+		for (let scene in scenes)
+		for (let index in scene.SkinnedMeshItems)
+		{
+			let md = (MeshRenderData)scene.Items[index];
+			if (mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
+			{
+				md.BoneBase = slot.Base;
+				md.PrevBoneBase = slot.PrevBase;
+				md.BoneSlotted = true;
+			}
+		}
 
 		for (let scene in scenes)
 			FillSkinnedMultiMeshOffsets(scene);
@@ -1821,8 +1834,7 @@ class MeshRenderer : Renderer
 		// what lets one draw skin many characters. A skeleton the bone pool could not take (it
 		// overflowed) draws in its bind pose, not with another skeleton's bones.
 		let skinned = (head.BoneMatrices != null) && (head.BoneCount > 0) && (head.Mesh != null)
-			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid)
-			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
+			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid) && head.BoneSlotted;
 		if (skinned)
 		{
 			config.VertexLayout = .SkinnedMesh;
@@ -1861,10 +1873,10 @@ class MeshRenderer : Renderer
 				let md = (MeshRenderData)items[first + (int)k].Data;
 				uint32 boneBase = 0;
 				uint32 prevBase = 0;
-				if (skinned && mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
+				if (skinned && md.BoneSlotted)
 				{
-					boneBase = slot.Base;
-					prevBase = slot.PrevBase;
+					boneBase = md.BoneBase;
+					prevBase = md.PrevBoneBase;
 				}
 				offsetData[k] = .(md.InstanceSlot, boneBase, prevBase, md.Fade);
 			}
@@ -1968,8 +1980,7 @@ class MeshRenderer : Renderer
 		let head = (MeshRenderData)items[first].Data;
 		// A skeleton the bone pool could not take (it overflowed) draws in its bind pose.
 		let skinned = (head.BoneMatrices != null) && (head.BoneCount > 0) && (head.Mesh != null)
-			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid)
-			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
+			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid) && head.BoneSlotted;
 		if (!RunHasSlots(items, first, count))
 			return;
 		let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
@@ -1994,10 +2005,10 @@ class MeshRenderer : Renderer
 
 			uint32 boneBase = 0;
 			uint32 prevBase = 0;
-			if (skinned && mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
+			if (skinned && md.BoneSlotted)
 			{
-				boneBase = slot.Base;
-				prevBase = slot.PrevBase;
+				boneBase = md.BoneBase;
+				prevBase = md.PrevBoneBase;
 			}
 			if (pick)
 				pickOffsetData[k] = .(md.InstanceSlot, boneBase, EntityTag.Generation(md.EntityId), EntityTag.Index(md.EntityId) + 1);

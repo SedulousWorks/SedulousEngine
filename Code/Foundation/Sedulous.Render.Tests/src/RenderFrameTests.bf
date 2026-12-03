@@ -421,6 +421,12 @@ class RenderFrameTests
 		smallFrame.End();
 		Test.Assert(small.IsSkinUploaded(&palettes[0][0]));
 		Test.Assert(small.IsSkinUploaded(&otherPalette[0]));
+		// Each item carries its slot from the upload, which the passes read in place of the map:
+		// its own palette's, the previous palette right after the current one.
+		Test.Assert(data.BoneSlotted && otherData.BoneSlotted);
+		Test.Assert(data.BoneBase != otherData.BoneBase);
+		Test.Assert(data.PrevBoneBase == data.BoneBase + cBones);
+		Test.Assert(otherData.PrevBoneBase == otherData.BoneBase + cBones);
 
 		// And when the second scene is the one that makes the pool grow, the first is not lost
 		// with the old pool: the pool is sized for both before either is written.

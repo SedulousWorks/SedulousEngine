@@ -73,6 +73,13 @@ class MeshRenderData : RenderData
 	/// did not move.
 	public Float4x4* PreviousBoneMatrices = null;
 	public uint32 BoneCount = 0;
+	/// Where the renderer put this item's palette in its bone pool this frame (current, then
+	/// previous), written once per frame by the mesh renderer's skinning upload so the passes
+	/// read it here, not from a map per instance per pass. `BoneSlotted` is false for an item the
+	/// pool could not take (it draws in its bind pose) and for every item before the upload.
+	public uint32 BoneBase = 0;
+	public uint32 PrevBoneBase = 0;
+	public bool BoneSlotted = false;
 
 	/// The level of detail knobs, copied from the component at extraction. The SELECTION is
 	/// per view, since extraction is one snapshot shared by every view.
@@ -112,6 +119,9 @@ class MeshRenderData : RenderData
 		BoneMatrices = other.BoneMatrices;
 		PreviousBoneMatrices = other.PreviousBoneMatrices;
 		BoneCount = other.BoneCount;
+		BoneBase = other.BoneBase;
+		PrevBoneBase = other.PrevBoneBase;
+		BoneSlotted = other.BoneSlotted;
 		LodBias = other.LodBias;
 		ForceLod = other.ForceLod;
 		MultiMesh = other.MultiMesh;
