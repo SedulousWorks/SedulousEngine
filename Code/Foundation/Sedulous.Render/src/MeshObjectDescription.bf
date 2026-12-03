@@ -10,7 +10,8 @@ namespace Sedulous.Render;
 ///
 /// The mesh and the materials are BORROWED: the scene's batch keeps its own list of the
 /// materials, so the span need only last the call, but the mesh and every material must outlive
-/// the objects that draw with them.
+/// the objects that draw with them. The overrides need only last the call too: the scene keeps a
+/// copy of its own, names and all.
 struct MeshObjectDescription
 {
 	public StaticMesh Mesh = null;
@@ -19,8 +20,12 @@ struct MeshObjectDescription
 	public uint16 Category = RenderCategories.Opaque;
 	public bool Skinned = false;
 	public bool CastShadows = true;
-	/// Material properties of its own: it draws alone, a batch of one.
-	public bool HasOverrides = false;
+	/// Material properties of its own (borrowed for the call: the scene keeps a copy), and their
+	/// version: it draws alone, a batch of one, with material instances of its own, kept by
+	/// `Scene` (the scene's serial) and `EntityId`.
+	public Span<MaterialPropertyOverride> Overrides = .();
+	public uint32 OverrideVersion = 0;
+	public uint64 Scene = 0;
 	/// Linear.
 	public Color Color = .(1.0f, 1.0f, 1.0f, 1.0f);
 	public float Fade = 0.0f;

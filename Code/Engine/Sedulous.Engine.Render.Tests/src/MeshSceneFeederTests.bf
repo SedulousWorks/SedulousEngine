@@ -12,7 +12,7 @@ namespace Sedulous.Engine.Render.Tests;
 /// The mesh scene's feeder against extraction: a scene is changed every way its meshes change (a
 /// move, a parent's move, a write, a reflected write, a component added or removed, an entity
 /// destroyed, an ancestor hidden, a reparent under a hidden parent, a mesh shown and hidden, a
-/// mesh resolved late, a fade), and after each the mesh scene is compared with a fresh extraction
+/// mesh resolved late, a property of its own set and cleared, a fade), and after each the mesh scene is compared with a fresh extraction
 /// of the same scene: every drawn mesh's object, at the same sphere and world, with the same mesh,
 /// material, category and colour, and nothing more visible.
 class MeshSceneFeederTests
@@ -158,6 +158,20 @@ class MeshSceneFeederTests
 		w.Check("a material write moves batch");
 		((MeshComponent*)w.Meshes.EditComponentAddress(parent)).Color = .(1.0f, 0.5f, 0.25f, 1.0f);
 		w.Check("a reflected write (the inspector's)");
+		w.Meshes.Edit(child).SetMaterialProperty(0, "BaseColor", .(1, 0, 0, 1), sizeof(Float4));
+		w.Check("a property of its own");
+		{
+			let handle = w.Feeder.ObjectOf(child);
+			let kept = w.Retained.Description(handle.Index);
+			Test.Assert(kept.Overrides.Length == 1);
+			Test.Assert(Near(kept.Overrides[0].Value.X, 1.0f));
+			Test.Assert(kept.OverrideVersion == w.Meshes.Get(child).MaterialOverrideVersion);
+			Test.Assert(kept.Scene == w.Stage.Serial);
+			Test.Assert(w.Retained.Batch(w.Retained.BatchOf(handle)).Alone);
+		}
+		w.Meshes.Edit(child).ClearMaterialProperty(0, "BaseColor");
+		w.Check("and back to the material's");
+		Test.Assert(!w.Retained.Batch(w.Retained.BatchOf(w.Feeder.ObjectOf(child))).Alone);
 		w.Meshes.Edit(parent).Fade = 0.5f;
 		w.Check("a fade puts it in the masked category");
 		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(w.Feeder.ObjectOf(parent))).Category == RenderCategories.Masked);

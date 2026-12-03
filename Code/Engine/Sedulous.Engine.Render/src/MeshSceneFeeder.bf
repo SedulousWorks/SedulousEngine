@@ -16,10 +16,10 @@ namespace Sedulous.Engine.Render;
 /// moved list and its activity list, and the few meshes that change every frame (a skinned
 /// mesh's posed bounds). A mesh at rest costs it nothing. What it gives an object is what
 /// extraction gives the mesh's item (RenderExtract.FillMeshRenderData): the same world sphere,
-/// mesh, materials, category, colour and fade.
+/// mesh, materials, category, colour, fade and material properties of its own.
 ///
 /// The mesh scene borrows each object's mesh and materials; they are the components' own, kept
-/// alive by whoever keeps the components'.
+/// alive by whoever keeps the components'. Its overrides it copies.
 class MeshSceneFeeder
 {
 	private struct Held
@@ -212,7 +212,12 @@ class MeshSceneFeeder
 		// A faded opaque mesh leaves the depth prepass, as extraction sorts it.
 		description.Category = RenderCategories.MeshSlotCategory(mSlots[0], description.Fade);
 		description.Skinned = skinned;
-		description.HasOverrides = (component.MaterialOverrides != null) && !component.MaterialOverrides.IsEmpty;
+		// Its own material properties, borrowed for the call: the mesh scene keeps a copy.
+		let overrides = component.MaterialOverrides;
+		if ((overrides != null) && !overrides.IsEmpty)
+			description.Overrides = .(overrides.Ptr, overrides.Count);
+		description.OverrideVersion = component.MaterialOverrideVersion;
+		description.Scene = mScene.Serial;
 		description.Color = ToLinear(component.Color); // authored sRGB to linear, as extracted
 		description.LodBias = component.LodBias;
 		description.ForceLod = component.ForceLod;

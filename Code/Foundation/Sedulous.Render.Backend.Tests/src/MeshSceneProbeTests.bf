@@ -12,7 +12,8 @@ namespace Sedulous.Render.Backend.Tests;
 
 /// The mesh scene's batch path against the item path, on real devices: a few cubes of three meshes
 /// and five materials on a ground, one behind the camera, two half faded, two split by category
-/// (a blended half and an opaque one, an opaque half and a masked one), under a sun that casts
+/// (a blended half and an opaque one, an opaque half and a masked one), two with a colour of their
+/// own, under a sun that casts
 /// their shadows, drawn once from the view's items and once from a retained mesh scene holding the
 /// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
 /// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
@@ -23,7 +24,7 @@ class MeshSceneProbeTests
 	private const uint32 cSize = 128;
 	/// Picks over a grid of this many pixels a side.
 	private const uint32 cPickGrid = 8;
-	private const int cCubeCount = 11;
+	private const int cCubeCount = 13;
 
 	private enum DrawPath
 	{
@@ -56,14 +57,18 @@ class MeshSceneProbeTests
 		public float Fade;
 		/// A second slot: the pane's other half.
 		public Material Second;
+		/// One property of its own, or null.
+		public MaterialPropertyOverride* Overrides;
 
-		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f, Material second = null)
+		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f, Material second = null,
+			MaterialPropertyOverride* overrides = null)
 		{
 			Mesh = mesh;
 			Material = material;
 			At = at;
 			Fade = fade;
 			Second = second;
+			Overrides = overrides;
 		}
 	}
 
@@ -123,6 +128,12 @@ class MeshSceneProbeTests
 		let cutout = MaterialPresets.CreatePbr("scene.cutout", .(0.9f, 0.9f, 0.3f, 1), 0.0f, 0.6f);
 		defer delete cutout;
 		cutout.Pipeline.BlendMode = .Masked;
+		var reddish = MaterialPropertyOverride();
+		reddish.Size = sizeof(Float4);
+		reddish.Name = scope String("BaseColor");
+		reddish.Value = .(0.9f, 0.1f, 0.1f, 1.0f);
+		var greenish = reddish;
+		greenish.Value = .(0.1f, 0.9f, 0.1f, 1.0f);
 		Cube[cCubeCount] cubes = .(
 			Cube(small, warm, .(-2.0f, -1.0f, -6.0f)),
 			Cube(small, warm, .(0.0f, -1.0f, -6.0f)),
@@ -134,7 +145,9 @@ class MeshSceneProbeTests
 			Cube(small, cool, .(-0.6f, 0.6f, -5.0f), 0.5f), // half faded
 			Cube(small, cool, .(0.9f, 0.4f, -5.0f), 0.25f), // the same batch, its own fade
 			Cube(pane, glass, .(-2.4f, 0.8f, -6.0f), 0.0f, warm), // blended and opaque
-			Cube(pane, cool, .(2.4f, 0.8f, -6.0f), 0.0f, cutout)); // opaque and masked
+			Cube(pane, cool, .(2.4f, 0.8f, -6.0f), 0.0f, cutout), // opaque and masked
+			Cube(small, warm, .(-1.0f, -0.2f, -4.5f), 0.0f, null, &reddish), // its own colour
+			Cube(small, warm, .(1.0f, -0.2f, -4.5f), 0.0f, null, &greenish)); // another
 		// Each cube's slots, two apiece, which its items point at.
 		Material[cCubeCount * 2] slotRefs = default;
 
@@ -195,6 +208,12 @@ class MeshSceneProbeTests
 				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
 					Internal.UnsafeCastToPtr(cube.Material), data.SubmeshMaterials, data.SubmeshMaterialCount);
 				data.EntityId = entityId;
+				if (cube.Overrides != null)
+				{
+					data.Overrides = cube.Overrides;
+					data.OverrideCount = 1;
+					data.OverrideVersion = 1;
+				}
 			}
 			if (path == .Batched)
 			{
@@ -205,6 +224,11 @@ class MeshSceneProbeTests
 				description.EntityId = entityId;
 				description.Category = first;
 				description.Fade = cube.Fade;
+				if (cube.Overrides != null)
+				{
+					description.Overrides = .(cube.Overrides, 1);
+					description.OverrideVersion = 1;
+				}
 				if (!meshes.Add(description, world, cube.Mesh.Bounds).IsAssigned)
 					return null;
 			}

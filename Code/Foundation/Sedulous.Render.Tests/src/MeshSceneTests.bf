@@ -79,8 +79,12 @@ class MeshSceneTests
 		let b = f.AddAt(1, f.Box, f.RedSlot);
 		let c = f.AddAt(2, f.Box, f.BlueSlot);
 		let d = f.AddAt(3, f.Ball, f.RedSlot);
+		var tint = MaterialPropertyOverride();
+		tint.Name = scope String("BaseColor");
+		tint.Size = sizeof(Float4);
+		tint.Value = .(1, 0, 0, 1);
 		var alone = f.Describe(f.Box, f.RedSlot);
-		alone.HasOverrides = true;
+		alone.Overrides = .(&tint, 1);
 		let e = f.Scene.Add(alone, .Identity(), f.Unit);
 
 		Test.Assert(f.Scene.ObjectCount == 5);
@@ -415,5 +419,55 @@ class MeshSceneTests
 		renderer.ForgetMeshScene(meshes);
 		Test.Assert(!renderer.MeshSceneInstances(meshes).IsValid);
 		renderer.FinishFrame();
+	}
+
+	/// An object with overrides keeps a copy of them, names and all, and its own batch while it has
+	/// them, whatever their values; without them it is back in the shared batch.
+	[Test]
+	public static void AnObjectWithOverridesKeepsACopyOfThemAndItsOwnBatchWhileItHasThem()
+	{
+		let f = scope Fixture();
+		let shared = f.AddAt(0, f.Box, f.RedSlot);
+		MeshObjectHandle own;
+		{
+			let borrowed = scope List<MaterialPropertyOverride>();
+			var o = MaterialPropertyOverride();
+			o.Name = scope String("Roughness");
+			o.Value = .(0.25f, 0, 0, 0);
+			borrowed.Add(o);
+			var d = f.Describe(f.Box, f.RedSlot);
+			d.Overrides = .(borrowed.Ptr, borrowed.Count);
+			d.OverrideVersion = 4;
+			own = f.Scene.Add(d, .Identity(), f.Unit);
+		} // the caller's list and name are gone: the scene reads its own copy
+		let kept = f.Scene.Description(own.Index);
+		Test.Assert(kept.Overrides.Length == 1);
+		Test.Assert(kept.Overrides[0].Name == "Roughness");
+		Test.Assert(Near(kept.Overrides[0].Value.X, 0.25f));
+		Test.Assert(kept.OverrideVersion == 4);
+		let ownBatch = f.Scene.BatchOf(own);
+		Test.Assert(ownBatch != f.Scene.BatchOf(shared));
+		Test.Assert(f.Scene.Batch(ownBatch).Alone);
+
+		// New values: the same batch of its own. No overrides: back with the shared one.
+		var rougher = MaterialPropertyOverride();
+		rougher.Name = scope String("Roughness");
+		rougher.Value = .(0.75f, 0, 0, 0);
+		var changed = f.Describe(f.Box, f.RedSlot);
+		changed.Overrides = .(&rougher, 1);
+		changed.OverrideVersion = 5;
+		f.Scene.Set(own, changed);
+		Test.Assert(f.Scene.BatchOf(own) == ownBatch);
+		Test.Assert(Near(f.Scene.Description(own.Index).Overrides[0].Value.X, 0.75f));
+		f.Scene.Set(own, f.Describe(f.Box, f.RedSlot));
+		Test.Assert(f.Scene.BatchOf(own) == f.Scene.BatchOf(shared));
+		Test.Assert(f.Scene.Description(own.Index).Overrides.IsEmpty);
+		f.CheckPacked();
+
+		// Removed with overrides: its copy goes with it.
+		f.Scene.Set(own, changed);
+		f.Scene.Remove(own);
+		Test.Assert(!f.Scene.IsValid(own));
+		Test.Assert(f.Scene.BatchCount == 1);
 	}
 }

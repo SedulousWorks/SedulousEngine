@@ -13,7 +13,8 @@ namespace Sedulous.Render;
 /// (index and generation) its feeder keeps; its culling data sits in flat lists by index, apart
 /// from the rest. A batch is every object drawing with the same mesh, the same materials, the same
 /// category and the same skinned and faded flags, compared exactly. An object with material
-/// overrides is a batch of one. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
+/// overrides is a batch of one, and stays in it while it keeps overrides, whatever their values;
+/// the scene keeps a copy of them, names and all. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
 /// scene keeps them alive while an object draws with them.
 ///
 /// Each batch owns a contiguous range of instance slots, its members packed at the front, so a
@@ -42,7 +43,8 @@ class MeshScene
 		public Float4x4 World = .Identity();
 		public AABB LocalBounds = .();
 		public Color Tint = .(1.0f, 1.0f, 1.0f, 1.0f);
-		/// Its materials span is not kept: the batch holds the materials.
+		/// Its materials span is not kept (the batch holds the materials); its overrides span reads
+		/// the scene's own copy (mOverrides).
 		public MeshObjectDescription Description = .();
 
 		public this() {}
@@ -110,9 +112,17 @@ class MeshScene
 	/// Object indices whose previous world catches up next frame.
 	private List<uint32> mMovedThisFrame = new .() ~ delete _;
 	private List<uint32> mMovedLastFrame = new .() ~ delete _;
+	/// By object index, the few that have them: copies of their overrides, the names owned here.
+	private Dictionary<uint32, List<MaterialPropertyOverride>> mOverrides = new .() ~ delete _;
 	private uint32 mSpan = 0;
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
+
+	public ~this()
+	{
+		for (let kept in mOverrides.Values)
+			FreeOverrides(kept);
+	}
 
 	/// Whether any of a batch's slots draws in `category` (an unset slot draws as slot 0), as
 	/// extraction splits a mesh into an item per category its slots draw in.
@@ -143,18 +153,18 @@ class MeshScene
 	}
 
 	/// Whether the batch path draws a batch's members (the camera views' opaque and masked plain
-	/// meshes, faded or not, and the opaque and masked slots of a mesh split by category): not
-	/// skinned, no overrides of its own. The item path draws everything else (a split mesh's blended
+	/// meshes, faded or not, with overrides of their own or not, and the opaque and masked slots of
+	/// a mesh split by category): not skinned. The item path draws everything else (a split mesh's blended
 	/// slots among it), and leaves out exactly the items DrawnFromMeshScene names, so nothing is
 	/// drawn twice or missed.
 	public static bool BatchPathDraws(MeshBatchView batch)
 	{
-		return !batch.Skinned && !batch.Alone
+		return !batch.Skinned
 			&& (BatchDrawsIn(batch, RenderCategories.Opaque) || BatchDrawsIn(batch, RenderCategories.Masked));
 	}
 
 	/// The same, asked of an extracted item: a plain mesh's item (or one category's item of a split
-	/// mesh) drawn opaque or masked, not skinned, no overrides.
+	/// mesh) drawn opaque or masked, not skinned.
 	public static bool DrawnFromMeshScene(RenderData item)
 	{
 		if (item.Kind != .Mesh)
@@ -162,7 +172,7 @@ class MeshScene
 		let mesh = (MeshRenderData)item;
 		return !mesh.MultiMesh
 			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked))
-			&& (mesh.BoneMatrices == null) && (mesh.OverrideCount == 0);
+			&& (mesh.BoneMatrices == null);
 	}
 
 	// ---- changes ----
@@ -188,8 +198,7 @@ class MeshScene
 		state.Visible = true;
 		state.World = world;
 		state.LocalBounds = localBounds;
-		state.Description = description;
-		state.Description.Materials = .(); // a borrowed span: the batch keeps the materials
+		KeepDescription(index, description);
 		state.Tint = description.Color;
 		mLiveObjects++;
 		Join(index, FindOrMakeBatch(description, index));
@@ -220,11 +229,13 @@ class MeshScene
 			return;
 		var state = ref mObjects[handle.Index];
 		let current = mBatches[state.Batch];
-		let sameBatch = !description.HasOverrides && (current.Alone == MeshObjectHandle.cNone) &&
+		// An object with overrides stays in its own batch while it keeps them; one without stays in
+		// its shared one.
+		let alone = !description.Overrides.IsEmpty;
+		let sameBatch = (alone ? (current.Alone == handle.Index) : (current.Alone == MeshObjectHandle.cNone)) &&
 			SameKey(current, description);
 		let sameRecord = state.Tint == description.Color;
-		state.Description = description;
-		state.Description.Materials = .();
+		KeepDescription(handle.Index, description);
 		state.Tint = description.Color;
 		if (!sameBatch)
 		{
@@ -255,6 +266,8 @@ class MeshScene
 		state.Alive = false;
 		state.Generation++;
 		state.Description = .();
+		if (mOverrides.GetAndRemove(handle.Index) case .Ok(let pair))
+			FreeOverrides(pair.value);
 		mSpheres[handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
 		mFreeObjects.Add(handle.Index);
 		mLiveObjects--;
@@ -309,7 +322,8 @@ class MeshScene
 	/// One past the highest batch index (some below it may be free: IsBatch).
 	public uint32 BatchIndexEnd => (uint32)mBatches.Count;
 
-	/// What an object was described with (its materials span is not kept: see the batch).
+	/// What an object was described with (its materials span is not kept: see the batch; its
+	/// overrides span reads the scene's own copy, valid until the object is next set or removed).
 	public MeshObjectDescription Description(uint32 objectIndex) => mObjects[objectIndex].Description;
 
 	public MeshBatchView Batch(uint32 batch)
@@ -438,7 +452,7 @@ class MeshScene
 	private uint32 FindOrMakeBatch(MeshObjectDescription description, uint32 objectIndex)
 	{
 		let hash = HashKey(description);
-		if (!description.HasOverrides)
+		if (description.Overrides.IsEmpty)
 		{
 			if (mBatchesByKey.TryGetValue(hash, let candidates))
 			{
@@ -469,7 +483,7 @@ class MeshScene
 		batch.Category = description.Category;
 		batch.Skinned = description.Skinned;
 		batch.Faded = description.Fade > 0.0f;
-		batch.Alone = description.HasOverrides ? objectIndex : MeshObjectHandle.cNone;
+		batch.Alone = !description.Overrides.IsEmpty ? objectIndex : MeshObjectHandle.cNone;
 		batch.Key = hash;
 		batch.FirstSlot = 0;
 		batch.Capacity = 0;
@@ -489,6 +503,43 @@ class MeshScene
 			}
 		}
 		return b;
+	}
+
+	/// Keeps an object's description: not its materials span (the batch holds the materials), and
+	/// its overrides as a copy of its own, since the caller's span is borrowed (a component's list
+	/// can move, and frees its names).
+	private void KeepDescription(uint32 objectIndex, MeshObjectDescription description)
+	{
+		var state = ref mObjects[objectIndex];
+		state.Description = description;
+		state.Description.Materials = .();
+		state.Description.Overrides = .();
+		// The copy is made before the old one is freed: the span may be the scene's own.
+		List<MaterialPropertyOverride> copy = null;
+		if (!description.Overrides.IsEmpty)
+		{
+			copy = new List<MaterialPropertyOverride>(description.Overrides.Length);
+			for (let o in description.Overrides)
+			{
+				var kept = o;
+				kept.Name = (o.Name != null) ? new String(o.Name) : null;
+				copy.Add(kept);
+			}
+		}
+		if (mOverrides.GetAndRemove(objectIndex) case .Ok(let pair))
+			FreeOverrides(pair.value);
+		if (copy != null)
+		{
+			mOverrides[objectIndex] = copy;
+			state.Description.Overrides = .(copy.Ptr, copy.Count);
+		}
+	}
+
+	private static void FreeOverrides(List<MaterialPropertyOverride> overrides)
+	{
+		for (let o in overrides)
+			delete o.Name;
+		delete overrides;
 	}
 
 	private void Join(uint32 objectIndex, uint32 b)

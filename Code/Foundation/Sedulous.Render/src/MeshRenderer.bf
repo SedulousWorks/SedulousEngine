@@ -1083,6 +1083,18 @@ class MeshRenderer : Renderer
 				head.SubmeshMaterialCount = (batch.Materials.Length > 1) ? (uint32)batch.Materials.Length : 0;
 				head.Overrides = null;
 				head.OverrideCount = 0;
+				head.OverrideVersion = 0;
+				if (batch.Alone)
+				{
+					// Its one member's own properties: the forward draws with instances of its own
+					// (InstanceFor), kept by its scene and entity, as its item's would be.
+					let only = scene.Description(members[0]);
+					head.Overrides = only.Overrides.Ptr;
+					head.OverrideCount = (uint32)only.Overrides.Length;
+					head.OverrideVersion = only.OverrideVersion;
+					head.Scene = only.Scene;
+					head.EntityId = only.EntityId;
+				}
 				head.BoneMatrices = null;
 				head.PreviousBoneMatrices = null;
 				head.BoneCount = 0;
