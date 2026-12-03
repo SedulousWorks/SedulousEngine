@@ -52,25 +52,32 @@ static class DrawItemSorter
 	}
 
 	/// A mesh scene batch's visible member, as MeshRenderer groups it: its level of detail in the
-	/// top byte, its view depth below that (24 bits), and its index among the batch's members in
-	/// the low half. Sorted ascending, a batch's members come by level and, within a level,
-	/// nearest first.
-	public static uint64 MemberKey(uint32 level, uint32 member) => ((uint64)level << 56) | (uint64)member;
+	/// top byte, its view depth below that (24 bits, MemberDepthBits; nought when not sorted by
+	/// depth), and its index among the batch's members in the low half. Sorted ascending, a
+	/// batch's members come by level and, within a level, nearest first.
+	public static uint64 MemberKey(uint32 level, uint32 member, uint32 depthBits = 0) =>
+		((uint64)level << 56) | ((uint64)(depthBits & 0xFFFFFF) << 32) | (uint64)member;
 	public static uint32 MemberKeyLevel(uint64 key) => (uint32)(key >> 56);
 	public static uint32 MemberKeyIndex(uint64 key) => (uint32)key;
 
-	/// Sorts one batch's member keys (MemberKey) by level and, given `view`, by the view space
-	/// depth of each member's sphere centre, nearest first, as a camera view's draw list orders an
-	/// instanced run's items: the GPU draws a run's instances in order, so near ones fill depth
-	/// first and hide the rest.
+	/// A member's view depth as MemberKey sorts it: the depth of its sphere's centre along the
+	/// view's forward (-z in right handed view space), nought at or behind the camera. A positive
+	/// float's bits order as its value does; the top 24 of its 31 keep 16 bits of mantissa.
+	public static uint32 MemberDepthBits(Float4 sphere, Float4x4 view)
+	{
+		var depth = -TransformPoint(Float3(sphere.X, sphere.Y, sphere.Z), view).Z;
+		return (depth > 0.0f) ? (*(uint32*)&depth >> 7) : 0;
+	}
+
+	/// Sorts one batch's member keys (MemberKey) by level and, `byDepth`, by the depth within a
+	/// level, nearest first, as a camera view's draw list orders an instanced run's items: the GPU
+	/// draws a run's instances in order, so near ones fill depth first and hide the rest.
 	///
-	/// Without `view` (shadow casters, not sorted by depth as the items' are not) the members keep
-	/// their order within a level. STABLE either way. A centre at or behind the camera sorts first.
-	/// `members` maps a key's index to its object, which indexes `spheres`. `scratch` is as long as
-	/// `keys`; what it holds afterwards is not defined. Touches nothing but `keys` and `scratch`, so
-	/// batches with regions of their own sort apart across the job system.
-	public static void SortBatchMembers(Span<uint64> keys, Span<uint64> scratch, Span<uint32> members,
-		Span<Float4> spheres, Float4x4* view)
+	/// Without it (shadow casters, not sorted by depth as the items' are not) the members keep
+	/// their order within a level. STABLE either way. `scratch` is as long as `keys`; what it
+	/// holds afterwards is not defined. Touches nothing but `keys` and `scratch`, so batches with
+	/// regions of their own sort apart across the job system.
+	public static void SortMemberKeys(Span<uint64> keys, Span<uint64> scratch, bool byDepth)
 	{
 		let count = keys.Length;
 		if (count < 2)
@@ -78,25 +85,13 @@ static class DrawItemSorter
 
 		bool levels = false;
 		for (int i < count)
-		{
-			let key = keys[i];
-			levels |= MemberKeyLevel(key) != 0;
-			if (view != null)
-			{
-				let sphere = spheres[(int)members[(int)MemberKeyIndex(key)]];
-				// Forward is -z in right handed view space. A positive float's bits order as its
-				// value does; the top 24 of its 31 keep 16 bits of mantissa.
-				var depth = -TransformPoint(Float3(sphere.X, sphere.Y, sphere.Z), *view).Z;
-				let bits = (depth > 0.0f) ? (*(uint32*)&depth >> 7) : 0;
-				keys[i] = (key & ~((uint64)0xFFFFFF << 32)) | ((uint64)bits << 32);
-			}
-		}
+			levels |= MemberKeyLevel(keys[i]) != 0;
 
-		// Least significant digit radix, a byte a pass, over the depth's three bytes (with a view)
-		// and the level's (when any member is past the first level).
+		// Least significant digit radix, a byte a pass, over the depth's three bytes (byDepth) and
+		// the level's (when any member is past the first level).
 		var source = keys.Ptr;
 		var destination = scratch.Ptr;
-		uint32 first = (uint32)((view != null) ? 32 : 56);
+		uint32 first = (uint32)(byDepth ? 32 : 56);
 		uint32 end = (uint32)(levels ? 64 : 56);
 		for (uint32 shift = first; shift < end; shift += 8)
 		{

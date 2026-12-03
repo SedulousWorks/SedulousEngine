@@ -640,9 +640,10 @@ class MeshSceneTests
 		uint32[6] members = .(2, 0, 1, 4, 3, 5);
 		uint64[6] keys = default;
 		for (uint32 k < 6)
-			keys[(int)k] = DrawItemSorter.MemberKey((uint32)((k == 5) ? 1 : 0), k);
+			keys[(int)k] = DrawItemSorter.MemberKey((uint32)((k == 5) ? 1 : 0), k,
+				DrawItemSorter.MemberDepthBits(spheres[(int)members[(int)k]], view));
 		uint64[6] scratch = default;
-		DrawItemSorter.SortBatchMembers(.(&keys[0], 6), .(&scratch[0], 6), .(&members[0], 6), .(&spheres[0], 6), &view);
+		DrawItemSorter.SortMemberKeys(.(&keys[0], 6), .(&scratch[0], 6), true);
 		uint32[6] expected = .(4, 1, 3, 0, 2, 5);
 		for (int i < 6)
 		{
@@ -654,13 +655,11 @@ class MeshSceneTests
 	[Test]
 	public static void AShadowPassesMembersSortByLevelAloneKeepingTheirOrderWithinIt()
 	{
-		Float4[4] spheres = .(.(0.0f, 0.0f, 0.0f, 1.0f), .(0.0f, 0.0f, 5.0f, 1.0f), .(0.0f, 0.0f, -5.0f, 1.0f),
-			.(0.0f, 0.0f, 1.0f, 1.0f));
-		uint32[4] members = .(0, 1, 2, 3);
+		// Keys with no depth, as a shadow pass makes them.
 		uint64[4] keys = .(DrawItemSorter.MemberKey(2, 0), DrawItemSorter.MemberKey(0, 1), DrawItemSorter.MemberKey(2, 2),
 			DrawItemSorter.MemberKey(0, 3));
 		uint64[4] scratch = default;
-		DrawItemSorter.SortBatchMembers(.(&keys[0], 4), .(&scratch[0], 4), .(&members[0], 4), .(&spheres[0], 4), null);
+		DrawItemSorter.SortMemberKeys(.(&keys[0], 4), .(&scratch[0], 4), false);
 		uint32[4] expected = .(1, 3, 0, 2);
 		for (int i < 4)
 			Test.Assert(DrawItemSorter.MemberKeyIndex(keys[i]) == expected[i]);

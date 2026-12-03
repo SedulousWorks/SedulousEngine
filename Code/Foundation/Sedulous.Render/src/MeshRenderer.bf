@@ -342,9 +342,46 @@ class MeshRenderer : Renderer
 				Count = count;
 			}
 		}
+		/// A part of a run's members culled together (on one thread), and what it kept.
+		public struct Chunk
+		{
+			/// Its run's index in Runs.
+			public uint32 RunIndex;
+			/// Its first member, and where in the run's region it writes.
+			public uint32 First;
+			public uint32 Members;
+			/// The members it kept, from `First`.
+			public uint32 Visible;
+			/// The levels it would remember, from `First` in Remembered.
+			public uint32 Remembered;
+
+			public this(uint32 run, uint32 first, uint32 members)
+			{
+				RunIndex = run;
+				First = first;
+				Members = members;
+				Visible = 0;
+				Remembered = 0;
+			}
+		}
+		/// A level a batch's member would have remembered (ChooseLod), written once every chunk is
+		/// done.
+		public struct RememberedLevel
+		{
+			public uint64 Key;
+			public uint32 Level;
+
+			public this(uint64 key, uint32 level)
+			{
+				Key = key;
+				Level = level;
+			}
+		}
 		public List<uint64> Keys = new .() ~ delete _;
 		public List<uint64> Scratch = new .() ~ delete _;
+		public List<RememberedLevel> Remembered = new .() ~ delete _;
 		public List<Run> Runs = new .() ~ delete _;
+		public List<Chunk> Chunks = new .() ~ delete _;
 		/// What it was grouped for (a camera view's, shared by its prepass and forward): the
 		/// frame's mFrameClock, the view, the scene (BORROWED) and both matrices.
 		public uint32 Frame = uint32.MaxValue;
@@ -359,9 +396,10 @@ class MeshRenderer : Renderer
 	private MeshSceneGrouping mPassGrouping = new .() ~ delete _;
 	/// Visible members below which a grouping sorts on one thread: a job costs more than it saves.
 	private const uint32 cParallelGroupMembers = 4096;
-	/// GroupMeshScene's stand ins: a member as its level of detail is picked, and a batch's level
-	/// as it is drawn.
-	private MeshRenderData mSceneLodItem = new .() ~ delete _;
+	/// Members a grouping culls in one job: a large batch splits into chunks of this many.
+	private const uint32 cGroupChunkMembers = 4096;
+	/// GroupMeshScene's stand in for a batch's level as it is drawn. (A member's level is picked
+	/// with a stand in of each grouping job's own.)
 	private MeshRenderData mSceneHead = new .() ~ delete _;
 	/// The device's storage buffer offset alignment, in bytes: where each draw's offsets run
 	/// starts, since a draw binds its run as a dynamic offset into the instance set.
@@ -1122,13 +1160,19 @@ class MeshRenderer : Renderer
 		return stale;
 	}
 
-	/// Culls, chooses levels of detail for and sorts (DrawItemSorter.SortBatchMembers) the
-	/// members of a mesh scene's batches the batch path draws, for the context's view.
+	/// Culls, chooses levels of detail for and sorts (DrawItemSorter.SortMemberKeys) the members
+	/// of a mesh scene's batches the batch path draws, for the context's view.
 	///
-	/// Culling and the levels run on one thread: SelectLod writes its hysteresis map. Only the
-	/// sorts go across the job system, each job sorting one batch's region of the keys and the
+	/// Both halves go across the job system. Each batch's members split into chunks of
+	/// cGroupChunkMembers, and a chunk's job culls them, chooses their levels (ChooseLod, which
+	/// only reads the hysteresis map) and takes their view depth, writing only its own part of
+	/// the keys and of Remembered (the part starting at its first member within its batch's
+	/// region, as long as its members, so no two chunks' parts overlap) and its own Chunk entry.
+	/// It reads the scene, the context and the hysteresis map, which nothing writes meanwhile.
+	/// This thread then closes each batch's chunks up to the start of its region and remembers
+	/// their levels (RememberLod), and each batch's job sorts its own region of the keys and the
 	/// scratch (regions never overlap: each starts where the one before it ends, as long as its
-	/// batch's members) and reading only the scene, which nothing writes meanwhile.
+	/// batch's members).
 	private void BuildGrouping(RenderRecordContext context, MeshScene scene, bool castersOnly,
 		MeshSceneGrouping grouping)
 	{
@@ -1152,54 +1196,107 @@ class MeshRenderer : Renderer
 			}
 			grouping.Keys.Count = (int)total;
 			grouping.Scratch.Count = (int)total;
-			// Each visible member at its own level of detail, chosen as an item's is (by the view's
-			// coverage of its sphere, with the same hysteresis, keyed by its entity).
-			uint32 visible = 0;
-			for (var run in ref grouping.Runs)
+			grouping.Remembered.Count = (int)total;
+			// Each batch's members in chunks of cGroupChunkMembers, so one large batch spreads
+			// across the job system too. A chunk writes its visible members into its own part of
+			// its batch's region, from the part's start.
+			grouping.Chunks.Clear();
+			for (uint32 r < (uint32)grouping.Runs.Count)
 			{
-				let batch = scene.Batch(run.Batch);
-				let members = scene.BatchMembers(run.Batch);
-				let keys = grouping.Keys.Ptr + (int)run.Base;
-				for (uint32 k < (uint32)members.Length)
-				{
-					let objectIndex = members[k];
-					let description = scene.Description(objectIndex);
-					let sphere = spheres[objectIndex];
-					let center = Float3(sphere.X, sphere.Y, sphere.Z);
-					// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
-					let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
-						&& ((objectIndex >= (uint32)context.MeshSceneCascades.Length)
-							|| ((context.MeshSceneCascades[(int)objectIndex] & context.CascadeBit) == 0));
-					if ((sphere.W < 0.0f) || cascadeSkips
-						|| (castersOnly && !description.CastShadows)
-						|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
-						continue;
-					let lodItem = mSceneLodItem;
-					lodItem.Mesh = batch.Mesh;
-					lodItem.WorldCenter = center;
-					lodItem.WorldRadius = sphere.W;
-					lodItem.LodBias = description.LodBias;
-					lodItem.ForceLod = description.ForceLod;
-					lodItem.EntityId = description.EntityId;
-					let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
-					keys[(int)run.Count++] = DrawItemSorter.MemberKey(lod, k);
-				}
-				visible += run.Count;
+				let members = (uint32)scene.BatchMembers(grouping.Runs[r].Batch).Length;
+				for (uint32 first = 0; first < members; first += cGroupChunkMembers)
+					grouping.Chunks.Add(.(r, first, Math.Min((uint32)cGroupChunkMembers, (uint32)(members - first))));
 			}
+			// Each visible member at its own level of detail, chosen as an item's is (by the view's
+			// coverage of its sphere, with the same hysteresis, keyed by its entity), and in a
+			// camera pass its view depth. The hysteresis is only read here; what a chunk would
+			// remember waits in its own part and is written after, on this thread.
+			let byDepth = !castersOnly;
+			delegate void(int32) groupChunk = scope [&] (c) =>
+				{
+					// By pointer: the chunk is this job's alone, and a write through the list's
+					// indexer would touch the list itself.
+					let chunk = &grouping.Chunks.Ptr[c];
+					let run = grouping.Runs[(int)chunk.RunIndex];
+					let batch = scene.Batch(run.Batch);
+					let members = scene.BatchMembers(run.Batch);
+					let keys = grouping.Keys.Ptr + (int)(run.Base + chunk.First);
+					let remembered = grouping.Remembered.Ptr + (int)(run.Base + chunk.First);
+					// The level's stand in is this job's own: chunks choose on many threads at once.
+					let lodItem = scope MeshRenderData();
+					// Counted locally and stored once: chunks sit side by side, and a count bumped
+					// in place per member would bounce their shared cache lines between the threads.
+					uint32 count = 0;
+					uint32 rememberedCount = 0;
+					for (uint32 k = chunk.First; k < chunk.First + chunk.Members; k++)
+					{
+						let objectIndex = members[k];
+						let description = scene.Description(objectIndex);
+						let sphere = spheres[objectIndex];
+						let center = Float3(sphere.X, sphere.Y, sphere.Z);
+						// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
+						let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
+							&& ((objectIndex >= (uint32)context.MeshSceneCascades.Length)
+								|| ((context.MeshSceneCascades[(int)objectIndex] & context.CascadeBit) == 0));
+						if ((sphere.W < 0.0f) || cascadeSkips
+							|| (castersOnly && !description.CastShadows)
+							|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
+							continue;
+						lodItem.Mesh = batch.Mesh;
+						lodItem.WorldCenter = center;
+						lodItem.WorldRadius = sphere.W;
+						lodItem.LodBias = description.LodBias;
+						lodItem.ForceLod = description.ForceLod;
+						lodItem.EntityId = description.EntityId;
+						let choice = ChooseLod(context, lodItem);
+						if (choice.Remember)
+							remembered[(int)rememberedCount++] = .(choice.Key, choice.Level);
+						keys[(int)count++] = DrawItemSorter.MemberKey(Math.Min(choice.Level, cMaxSceneLods - 1), k,
+							byDepth ? DrawItemSorter.MemberDepthBits(sphere, context.ViewMatrix) : 0);
+					}
+					chunk.Visible = count;
+					chunk.Remembered = rememberedCount;
+				};
 			// Each batch's visible members by level and, in a camera pass, nearest first, as the
 			// view's sorted items draw (a shadow pass's casters are not sorted by depth, as the
-			// items' are not). Each batch sorts its own region, so batches sort across the job
-			// system.
-			var viewMatrix = context.ViewMatrix;
-			Float4x4* view = castersOnly ? null : &viewMatrix;
-			let runCount = (int32)grouping.Runs.Count;
+			// items' are not).
 			delegate void(int32) sortRun = scope [&] (r) =>
 				{
 					let run = grouping.Runs[r];
-					DrawItemSorter.SortBatchMembers(.(grouping.Keys.Ptr + (int)run.Base, (int)run.Count),
-						.(grouping.Scratch.Ptr + (int)run.Base, (int)run.Count), scene.BatchMembers(run.Batch), spheres, view);
+					DrawItemSorter.SortMemberKeys(.(grouping.Keys.Ptr + (int)run.Base, (int)run.Count),
+						.(grouping.Scratch.Ptr + (int)run.Base, (int)run.Count), byDepth);
 				};
-			if ((runCount > 1) && (visible >= cParallelGroupMembers) && HasGlobalJobSystem())
+			let chunkCount = (int32)grouping.Chunks.Count;
+			let runCount = (int32)grouping.Runs.Count;
+			let parallel = (total >= cParallelGroupMembers) && HasGlobalJobSystem();
+			if (parallel && (chunkCount > 1))
+			{
+				GlobalJobs().ParallelFor(chunkCount, groupChunk, 1);
+			}
+			else
+			{
+				for (int32 c < chunkCount)
+					groupChunk(c);
+			}
+			// Each batch's chunks closed up to the start of its region; the remembered levels
+			// written.
+			for (var run in ref grouping.Runs)
+				run.Count = 0;
+			for (let chunk in grouping.Chunks)
+			{
+				var run = ref grouping.Runs[(int)chunk.RunIndex];
+				let keys = grouping.Keys.Ptr + (int)run.Base;
+				if (chunk.First != run.Count)
+				{
+					for (uint32 i < chunk.Visible)
+						keys[(int)(run.Count + i)] = keys[(int)(chunk.First + i)];
+				}
+				run.Count += chunk.Visible;
+				let remembered = grouping.Remembered.Ptr + (int)(run.Base + chunk.First);
+				for (uint32 i < chunk.Remembered)
+					RememberLod(remembered[(int)i].Key, remembered[(int)i].Level);
+			}
+			if (parallel && (runCount > 1))
 			{
 				GlobalJobs().ParallelFor(runCount, sortRun, 1);
 			}
@@ -3880,20 +3977,45 @@ class MeshRenderer : Renderer
 	/// item, so a view's prepass and forward always agree within a frame.
 	private uint32 SelectLod(RenderRecordContext context, MeshRenderData md)
 	{
+		let choice = ChooseLod(context, md);
+		if (choice.Remember)
+			RememberLod(choice.Key, choice.Level);
+		return choice.Level;
+	}
+
+	/// SelectLod's choice: the level and, when hysteresis applies, the key to remember it under.
+	private struct LodChoice
+	{
+		public uint32 Level;
+		public uint64 Key;
+		public bool Remember;
+
+		public this(uint32 level, uint64 key = 0, bool remember = false)
+		{
+			Level = level;
+			Key = key;
+			Remember = remember;
+		}
+	}
+
+	/// SelectLod's first half, so many threads can choose while one remembers (RememberLod): it
+	/// only READS the hysteresis memory, and touches nothing else of the renderer's.
+	private LodChoice ChooseLod(RenderRecordContext context, MeshRenderData md)
+	{
 		let mesh = md.Mesh;
 		if ((mesh == null) || (mesh.LodCount <= 1))
-			return 0;
+			return .(0);
 
 		let maxLod = (uint32)(mesh.LodCount - 1);
 		if (md.ForceLod >= 0)
-			return ((uint32)md.ForceLod < maxLod) ? (uint32)md.ForceLod : maxLod;
+			return .(((uint32)md.ForceLod < maxLod) ? (uint32)md.ForceLod : maxLod);
 
 		if (context.View == null)
 		{
 			// A camera independent pass, which is what a local shadow tile is: the COARSEST
 			// level, since a shadow is never finer than anything a view shows. A cascade passes
 			// its owning view instead and shares that view's memory.
-			return maxLod;
+			return .(maxLod);
 		}
 
 		let coverage = MeshLod.LodCoverageFor(context.View.Camera, md.WorldCenter, md.WorldRadius,
@@ -3909,13 +4031,18 @@ class MeshRenderer : Renderer
 
 		if (mLodLast.TryGetValue(key, let last))
 			selection = MeshLod.ApplyLodHysteresis(mesh, coverage, selection, last);
+		return .(selection, key, true);
+	}
 
+	/// SelectLod's second half: remembers a level ChooseLod chose under its key. One thread at a
+	/// time, and none choosing meanwhile.
+	private void RememberLod(uint64 key, uint32 level)
+	{
 		// Bounded memory: at worst one frame of unsmoothed selection.
 		if (mLodLast.Count > 65536)
 			mLodLast.Clear();
 
-		mLodLast[key] = selection;
-		return selection;
+		mLodLast[key] = level;
 	}
 
 	private void Shutdown()
