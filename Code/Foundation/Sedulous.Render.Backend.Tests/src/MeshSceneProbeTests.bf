@@ -17,7 +17,8 @@ namespace Sedulous.Render.Backend.Tests;
 /// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
 /// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
 /// the same entities; and an empty mesh scene draws none of those meshes and picks none of them,
-/// so the items really were left out.
+/// so the items really were left out. A second scene, the same cubes moved, draws in the same frames
+/// into a target of its own from a mesh scene of its own, and matches its items too.
 class MeshSceneProbeTests
 {
 	private const uint32 cSize = 128;
@@ -40,6 +41,8 @@ class MeshSceneProbeTests
 	private class ProbeImage
 	{
 		public List<uint8> Rgba = new .() ~ delete _;
+		/// The second scene's view, drawn in the same frames.
+		public List<uint8> OtherRgba = new .() ~ delete _;
 		public uint32 Lit = 0;
 		/// Each grid pixel's nearest entity: its index plus one (nought for none) and generation.
 		public uint32[cPickGrid * cPickGrid] PickIndex;
@@ -93,6 +96,112 @@ class MeshSceneProbeTests
 		skinned.Bounds = cube.Bounds;
 		skinned.SubMeshes.Add(SubMesh(0, (int32)cube.Indices.Count, 0, .Triangles));
 		return skinned;
+	}
+
+	/// Fills `scene` with `cubes` moved by `shift`, their entities numbered from `firstEntity`, under a sun
+	/// that casts shadows when `sunShadows`; on the batched path `meshes` holds the same meshes. Each
+	/// cube's two slots go in `slotRefs`, which its items point at. False when a record could not be
+	/// added.
+	private static bool Fill(ExtractedScene scene, MeshScene meshes, Span<Cube> cubes, Material* slotRefs,
+		DrawPath path, bool sunShadows, uint16 rendererId, Float3 shift, uint64 firstEntity)
+	{
+		var entity = firstEntity;
+		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
+		var sun = GpuLight();
+		sun.Type = 0.0f;
+		sun.DirectionWS = Normalized(Float3(0.6f, -1.0f, 0.3f));
+		sun.Intensity = 3.0f;
+		sun.ShadowIndex = sunShadows ? 0.0f : -1.0f;
+		sun.ShadowStrength = 1.0f;
+		scene.AddLight(sun);
+		if (sunShadows)
+		{
+			var shadow = DirectionalShadow();
+			shadow.Direction = sun.DirectionWS;
+			shadow.Valid = true;
+			scene.SetDirectionalShadow(shadow);
+		}
+		for (int c < cubes.Length)
+		{
+			let cube = cubes[c];
+			let world = Float4x4.Translation(cube.At + shift);
+			let entityId = EntityTag.Pack((uint32)entity, 3);
+			slotRefs[c * 2] = cube.Material;
+			slotRefs[c * 2 + 1] = cube.Second;
+			let slotCount = (uint32)((cube.Second != null) ? 2 : 1);
+			// An item per category its slots draw in, as extraction splits a mesh.
+			let first = RenderCategories.MeshSlotCategory(cube.Material, cube.Fade);
+			uint16[2] categories = .(first, first);
+			var categoryCount = 1;
+			if ((cube.Second != null) && (RenderCategories.MeshSlotCategory(cube.Second, cube.Fade) != first))
+				categories[categoryCount++] = RenderCategories.MeshSlotCategory(cube.Second, cube.Fade);
+			for (int k < categoryCount)
+			{
+				if ((path == .Empty) && (categories[k] == RenderCategories.Transparent))
+					continue; // a blended half stays an item: only what the batches take is checked gone
+				let data = scene.Add<MeshRenderData>();
+				if (data == null)
+					return false;
+				data.World = world;
+				data.Mesh = cube.Mesh;
+				data.Material = cube.Material;
+				if (slotCount > 1)
+				{
+					data.SubmeshMaterials = &slotRefs[c * 2];
+					data.SubmeshMaterialCount = slotCount;
+				}
+				data.CategorySlots = categoryCount > 1;
+				data.RendererId = rendererId;
+				data.Category = categories[k];
+				data.Fade = cube.Fade;
+				data.WorldCenter = TransformPoint(cube.Mesh.Bounds.Center(), world);
+				data.WorldRadius = Length(cube.Mesh.Bounds.Extents());
+				data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
+					Internal.UnsafeCastToPtr(cube.Material), data.SubmeshMaterials, data.SubmeshMaterialCount);
+				data.EntityId = entityId;
+				if (cube.Pose != null)
+				{
+					data.BoneMatrices = cube.Pose;
+					data.PreviousBoneMatrices = cube.Pose;
+					data.BoneCount = 1;
+					data.WorldRadius *= 2.0f; // room for the pose
+				}
+				if (cube.Overrides != null)
+				{
+					data.Overrides = cube.Overrides;
+					data.OverrideCount = 1;
+					data.OverrideVersion = 1;
+				}
+			}
+			if (path == .Batched)
+			{
+				Material[2] slots = .(cube.Material, cube.Second);
+				var description = MeshObjectDescription();
+				description.Mesh = cube.Mesh;
+				description.Materials = .(&slots[0], (int)slotCount);
+				description.EntityId = entityId;
+				description.Category = first;
+				description.Fade = cube.Fade;
+				if (cube.Overrides != null)
+				{
+					description.Overrides = .(cube.Overrides, 1);
+					description.OverrideVersion = 1;
+				}
+				description.Skinned = cube.Pose != null;
+				let handle = meshes.Add(description, world, cube.Mesh.Bounds);
+				if (!handle.IsAssigned)
+					return false;
+				if (cube.Pose != null)
+				{
+					meshes.SetPose(handle, .(cube.Pose, cube.Pose, 1));
+					// Posed bounds, as the feeder gives a skinned mesh: room for the pose.
+					meshes.SetTransform(handle, world, AABB(.(-1.4f, -1.4f, -1.4f), .(1.4f, 1.4f, 1.4f)));
+				}
+			}
+			entity++;
+		}
+		return true;
 	}
 
 	/// The frame drawn by `path`, the sun casting shadows when `sunShadows`, or null when it could
@@ -181,104 +290,16 @@ class MeshSceneProbeTests
 		// Each cube's slots, two apiece, which its items point at.
 		Material[cCubeCount * 2] slotRefs = default;
 
+		// Two scenes in one frame, each with its own mesh scene, drawn into targets of their own: the
+		// second is the same cubes moved.
 		let scene = scope ExtractedScene();
-		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
-		var sun = GpuLight();
-		sun.Type = 0.0f;
-		sun.DirectionWS = Normalized(Float3(0.6f, -1.0f, 0.3f));
-		sun.Intensity = 3.0f;
-		sun.ShadowIndex = sunShadows ? 0.0f : -1.0f;
-		sun.ShadowStrength = 1.0f;
-		scene.AddLight(sun);
-		if (sunShadows)
-		{
-			var shadow = DirectionalShadow();
-			shadow.Direction = sun.DirectionWS;
-			shadow.Valid = true;
-			scene.SetDirectionalShadow(shadow);
-		}
 		let meshes = scope MeshScene();
-		var entity = (uint64)1;
-		for (int c < cubes.Count)
-		{
-			let cube = cubes[c];
-			let world = Float4x4.Translation(cube.At);
-			let entityId = EntityTag.Pack((uint32)entity, 3);
-			slotRefs[c * 2] = cube.Material;
-			slotRefs[c * 2 + 1] = cube.Second;
-			let slotCount = (uint32)((cube.Second != null) ? 2 : 1);
-			// An item per category its slots draw in, as extraction splits a mesh.
-			let first = RenderCategories.MeshSlotCategory(cube.Material, cube.Fade);
-			uint16[2] categories = .(first, first);
-			var categoryCount = 1;
-			if ((cube.Second != null) && (RenderCategories.MeshSlotCategory(cube.Second, cube.Fade) != first))
-				categories[categoryCount++] = RenderCategories.MeshSlotCategory(cube.Second, cube.Fade);
-			for (int k < categoryCount)
-			{
-				if ((path == .Empty) && (categories[k] == RenderCategories.Transparent))
-					continue; // a blended half stays an item: only what the batches take is checked gone
-				let data = scene.Add<MeshRenderData>();
-				if (data == null)
-					return null;
-				data.World = world;
-				data.Mesh = cube.Mesh;
-				data.Material = cube.Material;
-				if (slotCount > 1)
-				{
-					data.SubmeshMaterials = &slotRefs[c * 2];
-					data.SubmeshMaterialCount = slotCount;
-				}
-				data.CategorySlots = categoryCount > 1;
-				data.RendererId = meshRenderer.RendererId;
-				data.Category = categories[k];
-				data.Fade = cube.Fade;
-				data.WorldCenter = TransformPoint(cube.Mesh.Bounds.Center(), world);
-				data.WorldRadius = Length(cube.Mesh.Bounds.Extents());
-				data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
-				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
-					Internal.UnsafeCastToPtr(cube.Material), data.SubmeshMaterials, data.SubmeshMaterialCount);
-				data.EntityId = entityId;
-				if (cube.Pose != null)
-				{
-					data.BoneMatrices = cube.Pose;
-					data.PreviousBoneMatrices = cube.Pose;
-					data.BoneCount = 1;
-					data.WorldRadius *= 2.0f; // room for the pose
-				}
-				if (cube.Overrides != null)
-				{
-					data.Overrides = cube.Overrides;
-					data.OverrideCount = 1;
-					data.OverrideVersion = 1;
-				}
-			}
-			if (path == .Batched)
-			{
-				Material[2] slots = .(cube.Material, cube.Second);
-				var description = MeshObjectDescription();
-				description.Mesh = cube.Mesh;
-				description.Materials = .(&slots[0], (int)slotCount);
-				description.EntityId = entityId;
-				description.Category = first;
-				description.Fade = cube.Fade;
-				if (cube.Overrides != null)
-				{
-					description.Overrides = .(cube.Overrides, 1);
-					description.OverrideVersion = 1;
-				}
-				description.Skinned = cube.Pose != null;
-				let handle = meshes.Add(description, world, cube.Mesh.Bounds);
-				if (!handle.IsAssigned)
-					return null;
-				if (cube.Pose != null)
-				{
-					meshes.SetPose(handle, .(cube.Pose, cube.Pose, 1));
-					// Posed bounds, as the feeder gives a skinned mesh: room for the pose.
-					meshes.SetTransform(handle, world, AABB(.(-1.4f, -1.4f, -1.4f), .(1.4f, 1.4f, 1.4f)));
-				}
-			}
-			entity++;
-		}
+		if (!Fill(scene, meshes, .(&cubes[0], cubes.Count), &slotRefs[0], path, sunShadows, meshRenderer.RendererId, .(0, 0, 0), 1))
+			return null;
+		let otherScene = scope ExtractedScene();
+		let otherMeshes = scope MeshScene();
+		if (!Fill(otherScene, otherMeshes, .(&cubes[0], cubes.Count), &slotRefs[0], path, sunShadows, meshRenderer.RendererId, .(0.7f, 0.3f, -1.0f), 100))
+			return null;
 
 		var camera = ViewCamera();
 		camera.View = Float4x4.LookAtRH(.(0, 0, 0), .(0, 0, -1), .(0, 1, 0));
@@ -302,6 +323,15 @@ class MeshSceneProbeTests
 			return null;
 		defer device.DestroyTextureView(ref targetView);
 
+		textureDesc.Label = "meshscene.other";
+		if (!(device.CreateTexture(textureDesc) case .Ok(var otherTarget)))
+			return null;
+		defer device.DestroyTexture(ref otherTarget);
+
+		if (!(device.CreateTextureView(otherTarget, viewDesc) case .Ok(var otherView)))
+			return null;
+		defer device.DestroyTextureView(ref otherView);
+
 		if (!(device.CreateCommandPool(.Graphics) case .Ok(var pool)))
 			return null;
 		defer device.DestroyCommandPool(ref pool);
@@ -322,6 +352,10 @@ class MeshSceneProbeTests
 		settings.TargetFinalState = .CopySrc;
 		settings.Post.TaaEnabled = false;
 		settings.Post.BloomEnabled = false;
+		int otherKey = 0;
+		var otherSettings = settings;
+		otherSettings.ViewportKey = &otherKey;
+		otherSettings.TargetTexture = otherTarget;
 
 		let result = new ProbeImage();
 		bool success = false;
@@ -341,6 +375,7 @@ class MeshSceneProbeTests
 
 		// The renderer keeps the scene's buffer by the scene: let go of it before the scene goes.
 		defer meshRenderer.ForgetMeshScene(meshes);
+		defer meshRenderer.ForgetMeshScene(otherMeshes);
 		// Frame nought declares the pick passes and frame two's Begin retires them: four frames
 		// in all.
 		for (uint32 i = 0; i < 4; i++)
@@ -349,6 +384,7 @@ class MeshSceneProbeTests
 				return null;
 
 			settings.TargetCurrentState = (i == 0) ? .Undefined : .CopySrc;
+			otherSettings.TargetCurrentState = settings.TargetCurrentState;
 			frame.Begin(encoder, i % 2);
 			for (uint32 p < cPickGrid * cPickGrid)
 			{
@@ -363,10 +399,15 @@ class MeshSceneProbeTests
 				}
 			}
 			let view = frame.AddView(scene, camera, settings, targetView, .RGBA8Unorm, cSize, cSize);
+			let other = frame.AddView(otherScene, camera, otherSettings, otherView, .RGBA8Unorm, cSize, cSize);
 			if (path != .Items)
+			{
 				view.SetMeshScene(meshes);
+				other.SetMeshScene(otherMeshes);
+			}
 			frame.End();
 			meshes.BeginFrame();
+			otherMeshes.BeginFrame();
 
 			let commandBuffer = encoder.Finish();
 			if (commandBuffer == null)
@@ -381,11 +422,15 @@ class MeshSceneProbeTests
 			pool.DestroyEncoder(ref encoder);
 		}
 
+		let otherImage = RhiTestSupport.Readback(device, otherTarget, cSize, cSize);
+		defer delete otherImage;
 		let image = RhiTestSupport.Readback(device, target, cSize, cSize);
 		defer delete image;
 		device.WaitIdle();
-		if ((image == null) || !image.Valid)
+		if ((otherImage == null) || !otherImage.Valid || (image == null) || !image.Valid)
 			return null;
+
+		result.OtherRgba.AddRange(Span<uint8>(otherImage.Rgba.Ptr, otherImage.Rgba.Count));
 
 		result.Rgba.AddRange(Span<uint8>(image.Rgba.Ptr, image.Rgba.Count));
 		for (uint32 y < cSize)
@@ -401,17 +446,20 @@ class MeshSceneProbeTests
 	}
 
 	/// How many channels of the two images differ by more than a step of rounding.
-	private static int Differing(ProbeImage a, ProbeImage b)
+	private static int Differing(List<uint8> a, List<uint8> b)
 	{
 		var differing = 0;
-		for (int i < a.Rgba.Count)
+		for (int i < a.Count)
 		{
-			let difference = (int32)a.Rgba[i] - (int32)b.Rgba[i];
+			let difference = (int32)a[i] - (int32)b[i];
 			if ((difference > 2) || (difference < -2))
 				differing++;
 		}
 		return differing;
 	}
+
+	/// How many channels of the two frames' first views differ by more than a step of rounding.
+	private static int Differing(ProbeImage a, ProbeImage b) => Differing(a.Rgba, b.Rgba);
 
 	[Test]
 	public static void AViewDrawnFromAMeshScenesBatchesMatchesTheViewDrawnFromItsItems()
@@ -462,6 +510,12 @@ class MeshSceneProbeTests
 		// The same image, pixel for pixel within a step of rounding, shadows included.
 		let differing = Differing(items, batched);
 		Test.Assert(differing == 0, scope $"{report}, {differing} channels differ");
+		// The second scene, drawn in the same frames from its own mesh scene: its own image, the
+		// same both ways.
+		let otherDiffering = Differing(items.OtherRgba, batched.OtherRgba);
+		Test.Assert(otherDiffering == 0, scope $"{report}, {otherDiffering} channels of the second scene differ");
+		let moved = Differing(items.Rgba, items.OtherRgba);
+		Test.Assert(moved > 100, scope $"{report}, {moved} channels differ between the two scenes");
 		Test.Assert(batched.Lit == items.Lit, report);
 		// The items the batch path draws were left out, and out of the pick pass too.
 		Test.Assert(empty.Lit == 0, report);
