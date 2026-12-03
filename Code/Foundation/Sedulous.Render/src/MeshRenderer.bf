@@ -382,9 +382,8 @@ class MeshRenderer : Renderer
 		public List<RememberedLevel> Remembered = new .() ~ delete _;
 		public List<Run> Runs = new .() ~ delete _;
 		public List<Chunk> Chunks = new .() ~ delete _;
-		/// The chunks and the runs as jobs of about cGroupChunkMembers members
+		/// The runs as jobs of about cGroupChunkMembers visible members
 		/// (DrawItemSorter.SplitByWeight): each job's first, then the count.
-		public List<uint32> ChunkJobs = new .() ~ delete _;
 		public List<uint32> RunJobs = new .() ~ delete _;
 		/// What it was grouped for (a camera view's, shared by its prepass and forward): the
 		/// frame's mFrameClock, the view, the scene (BORROWED) and both matrices.
@@ -394,6 +393,25 @@ class MeshRenderer : Renderer
 		public Float4x4 ViewProj = .Identity();
 		public Float4x4 ViewMatrix = .Identity();
 	}
+	/// A mesh scene's batches the batch path draws, each with its region of keys and its chunks:
+	/// the same for every pass of a frame, so the frame's first grouping finds them (BatchesFor)
+	/// and every other copies them, rather than asking each batch's materials and mesh again.
+	private class MeshSceneBatches
+	{
+		/// Each drawn batch with its region; Count stays 0 (a grouping counts its own).
+		public List<MeshSceneGrouping.Run> Runs = new .() ~ delete _;
+		public List<MeshSceneGrouping.Chunk> Chunks = new .() ~ delete _;
+		/// The chunks as jobs of about cGroupChunkMembers members (DrawItemSorter.SplitByWeight):
+		/// each job's first, then the count.
+		public List<uint32> ChunkJobs = new .() ~ delete _;
+		/// The runs' members, together.
+		public uint32 Members = 0;
+		/// The mFrameClock they were found in.
+		public uint32 Frame = uint32.MaxValue;
+	}
+	/// Each mesh scene's batches this frame, by its scene (BORROWED keys); dropped with the
+	/// scene's records (ForgetMeshScene).
+	private Dictionary<MeshScene, MeshSceneBatches> mSceneBatches = new .() ~ DeleteDictionaryAndValues!(_);
 	/// The camera views' groupings, reused by their own view's other pass in a frame (and kept
 	/// between frames for their capacity), and the one every other pass groups into.
 	private List<MeshSceneGrouping> mViewGroupings = new .() ~ DeleteContainerAndItems!(_);
@@ -1095,6 +1113,8 @@ class MeshRenderer : Renderer
 			ReleaseBindGroup(pair.value.Group);
 			delete pair.value;
 		}
+		if (mSceneBatches.GetAndRemove(scene) case .Ok(let found))
+			delete found.value;
 	}
 
 	public override void UploadMeshScenes(Span<MeshScene> scenes, ICommandEncoder encoder)
@@ -1164,6 +1184,53 @@ class MeshRenderer : Renderer
 		return stale;
 	}
 
+	/// The mesh scene's batches the batch path draws, with their regions, chunks and chunk jobs:
+	/// found by the frame's first grouping of the scene (a batch's materials asked whether the
+	/// batch path draws it, its mesh looked up) and returned as they are to every other pass of
+	/// the same frame (mFrameClock), since none of that differs between passes.
+	private MeshSceneBatches BatchesFor(MeshScene scene)
+	{
+		MeshSceneBatches batches;
+		if (!mSceneBatches.TryGetValue(scene, out batches))
+		{
+			batches = new MeshSceneBatches();
+			mSceneBatches[scene] = batches;
+		}
+		if (batches.Frame == mFrameClock)
+			return batches;
+		batches.Frame = mFrameClock;
+		// Each batch the batch path draws gets a region as long as its members, at the end of the
+		// last.
+		batches.Runs.Clear();
+		uint32 total = 0;
+		for (uint32 b < scene.BatchIndexEnd)
+		{
+			if (!scene.IsBatch(b))
+				continue;
+			let batch = scene.Batch(b);
+			if ((batch.Mesh == null) || !MeshScene.BatchPathDraws(batch) || (mMeshes.GetOrUpload(batch.Mesh) case .Err))
+				continue;
+			batches.Runs.Add(.(b, total, 0));
+			total += (uint32)scene.BatchMembers(b).Length;
+		}
+		// Each batch's members in chunks of cGroupChunkMembers, so one large batch spreads across
+		// the job system too. A chunk writes its visible members into its own part of its batch's
+		// region, from the part's start.
+		batches.Chunks.Clear();
+		for (uint32 r < (uint32)batches.Runs.Count)
+		{
+			let members = (uint32)scene.BatchMembers(batches.Runs[r].Batch).Length;
+			for (uint32 first = 0; first < members; first += cGroupChunkMembers)
+				batches.Chunks.Add(.(r, first, Math.Min((uint32)cGroupChunkMembers, (uint32)(members - first))));
+		}
+		// A job per chunk would cost a job per batch where every batch has one member (each object
+		// its own material): the chunks go in jobs of about cGroupChunkMembers members instead.
+		DrawItemSorter.SplitByWeight((uint32)batches.Chunks.Count, cGroupChunkMembers,
+			scope [&] (c) => batches.Chunks[(int)c].Members, batches.ChunkJobs);
+		batches.Members = total;
+		return batches;
+	}
+
 	/// Culls, chooses levels of detail for and sorts (DrawItemSorter.SortMemberKeys) the members
 	/// of a mesh scene's batches the batch path draws, for the context's view.
 	///
@@ -1186,33 +1253,17 @@ class MeshRenderer : Renderer
 		{
 			let frustum = BoundingFrustum(context.ViewProj);
 			let spheres = scene.Spheres;
-			// Each batch the batch path draws gets a region as long as its members, at the end of
-			// the last.
+			// The frame's batches, regions and chunks, copied: this grouping counts and keeps its
+			// own visible members in them.
+			let batches = BatchesFor(scene);
 			grouping.Runs.Clear();
-			uint32 total = 0;
-			for (uint32 b < scene.BatchIndexEnd)
-			{
-				if (!scene.IsBatch(b))
-					continue;
-				let batch = scene.Batch(b);
-				if ((batch.Mesh == null) || !MeshScene.BatchPathDraws(batch) || (mMeshes.GetOrUpload(batch.Mesh) case .Err))
-					continue;
-				grouping.Runs.Add(.(b, total, 0));
-				total += (uint32)scene.BatchMembers(b).Length;
-			}
+			grouping.Runs.AddRange(Span<MeshSceneGrouping.Run>(batches.Runs.Ptr, batches.Runs.Count));
+			grouping.Chunks.Clear();
+			grouping.Chunks.AddRange(Span<MeshSceneGrouping.Chunk>(batches.Chunks.Ptr, batches.Chunks.Count));
+			let total = batches.Members;
 			grouping.Keys.Count = (int)total;
 			grouping.Scratch.Count = (int)total;
 			grouping.Remembered.Count = (int)total;
-			// Each batch's members in chunks of cGroupChunkMembers, so one large batch spreads
-			// across the job system too. A chunk writes its visible members into its own part of
-			// its batch's region, from the part's start.
-			grouping.Chunks.Clear();
-			for (uint32 r < (uint32)grouping.Runs.Count)
-			{
-				let members = (uint32)scene.BatchMembers(grouping.Runs[r].Batch).Length;
-				for (uint32 first = 0; first < members; first += cGroupChunkMembers)
-					grouping.Chunks.Add(.(r, first, Math.Min((uint32)cGroupChunkMembers, (uint32)(members - first))));
-			}
 			// Each visible member at its own level of detail, chosen as an item's is (by the view's
 			// coverage of its sphere, with the same hysteresis, keyed by its entity), and in a
 			// camera pass its view depth. The hysteresis is only read here; what a chunk would
@@ -1275,17 +1326,13 @@ class MeshRenderer : Renderer
 			let chunkCount = (int32)grouping.Chunks.Count;
 			let runCount = (int32)grouping.Runs.Count;
 			let parallel = (total >= cParallelGroupMembers) && HasGlobalJobSystem();
-			// A job per chunk would cost a job per batch where every batch has one member (each
-			// object its own material): the chunks go in jobs of about cGroupChunkMembers members
-			// instead.
-			DrawItemSorter.SplitByWeight((uint32)chunkCount, cGroupChunkMembers,
-				scope [&] (c) => grouping.Chunks[(int)c].Members, grouping.ChunkJobs);
-			let chunkJobCount = (chunkCount > 0) ? (int32)grouping.ChunkJobs.Count - 1 : 0;
+			// The chunks in the frame's jobs of about cGroupChunkMembers members (BatchesFor).
+			let chunkJobCount = (chunkCount > 0) ? (int32)batches.ChunkJobs.Count - 1 : 0;
 			if (parallel && (chunkJobCount > 1))
 			{
 				GlobalJobs().ParallelFor(chunkJobCount, scope [&] (j) =>
 					{
-						for (uint32 c = grouping.ChunkJobs[j]; c < grouping.ChunkJobs[j + 1]; c++)
+						for (uint32 c = batches.ChunkJobs[j]; c < batches.ChunkJobs[j + 1]; c++)
 							groupChunk((int32)c);
 					}, 1);
 			}
@@ -4104,6 +4151,9 @@ class MeshRenderer : Renderer
 			delete pair.value; // its buffer goes with it
 		}
 		mMeshScenes.Clear();
+		for (let pair in mSceneBatches)
+			delete pair.value;
+		mSceneBatches.Clear();
 		if (mNoFadeSetBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mNoFadeSetBuffer);
 

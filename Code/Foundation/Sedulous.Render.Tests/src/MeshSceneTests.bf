@@ -373,6 +373,51 @@ class MeshSceneTests
 	}
 
 	/// A mesh scene's records go to a buffer of its own, only what changed after the first frame.
+	/// A frame's passes share the batches the first of them found, and the next frame finds them
+	/// again: an object added in a batch of its own between two frames draws in the second.
+	[Test]
+	public static void ABatchAddedBetweenFramesDrawsInTheNextFramesPasses()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache, fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let red = MaterialPresets.CreatePbr("red", .(1, 0, 0, 1), 0.0f, 0.5f);
+		defer delete red;
+		let blue = MaterialPresets.CreatePbr("blue", .(0, 0, 1, 1), 0.0f, 0.5f);
+		defer delete blue;
+		Material[1] redSlot = .(red);
+		Material[1] blueSlot = .(blue);
+		let meshes = scope MeshScene();
+		defer renderer.ForgetMeshScene(meshes);
+		var description = MeshObjectDescription();
+		description.Mesh = cube;
+		description.Materials = .(&redSlot[0], 1);
+		meshes.Add(description, .Identity(), cube.Bounds);
+
+		let first = scope List<ResolvedDraw>();
+		renderer.PrepareFrame(1, 0);
+		renderer.UploadMeshScene(meshes, fixture.Encoder);
+		renderer.ResolveMeshSceneDepth(RenderRecordContext(), meshes, .Shadow, first);
+		renderer.FinishFrame();
+		Test.Assert(first.Count == 1, scope $"{first.Count} draws for one batch");
+
+		meshes.BeginFrame();
+		description.Materials = .(&blueSlot[0], 1);
+		meshes.Add(description, .Identity(), cube.Bounds); // where the first stands: both in view
+		let second = scope List<ResolvedDraw>();
+		renderer.PrepareFrame(1, 1);
+		renderer.UploadMeshScene(meshes, fixture.Encoder);
+		renderer.ResolveMeshSceneDepth(RenderRecordContext(), meshes, .Shadow, second);
+		renderer.FinishFrame();
+		Test.Assert(second.Count == 2, scope $"{second.Count} draws for two batches: the new one found");
+	}
+
 	[Test]
 	public static void AMeshScenesRecordsGoToABufferOfItsOwnOnlyWhatChangedAfterTheFirstFrame()
 	{
