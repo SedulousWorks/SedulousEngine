@@ -157,18 +157,16 @@ class PipelineStateCache
 
 		// ---- vertex ----
 		//
-		// Up to three buffers, in the slot order the renderer binds them: the mesh stream
-		// first; the skinning stream when skinned; the instance stepped offsets when
-		// instanced: [mesh], [mesh, skin], [mesh, offsets] or [mesh, skin, offsets]. The
-		// shaders pin their input locations, so each combination lines up.
-		VertexBufferLayout[3] buffers = .();
+		// Up to two buffers, in the slot order the renderer binds them: the mesh stream first
+		// and, when skinned, the skinning stream (joints at location six and weights at seven).
+		// The shaders pin their input locations. An instanced draw's per instance offsets are a
+		// storage buffer in its instance set, not a vertex stream.
+		VertexBufferLayout[2] buffers = .();
 		buffers[0] = VertexLayouts.BufferLayout(config.VertexLayout);
 		var bufferCount = (config.VertexLayout != .None) ? 1 : 0;
 
 		if (config.VertexLayout == .SkinnedMesh)
 			buffers[bufferCount++] = VertexLayouts.SkinningStreamBufferLayout();
-		if (config.Instanced)
-			buffers[bufferCount++] = VertexLayouts.InstanceOffsetsBufferLayout();
 
 		desc.Vertex.Shader = .(vertexModule, Sedulous.RHI.ShaderStage.Vertex);
 		if (bufferCount > 0)

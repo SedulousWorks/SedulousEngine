@@ -217,8 +217,8 @@ class PipelineStateCacheTests
 		Test.Assert(fixture.Cache.Size == 5);
 	}
 
-	/// A skinned draw binds three vertex buffers, and an instanced one two, so the buffer
-	/// assembly has to hold for each shape.
+	/// A skinned draw binds two vertex buffers, and an instanced one only the mesh's (its offsets
+	/// are a storage buffer), so the buffer assembly has to hold for each shape.
 	[Test]
 	public static void TheVertexStreamShapesAllBuild()
 	{
@@ -229,7 +229,7 @@ class PipelineStateCacheTests
 		skinned.VertexLayout = .SkinnedMesh;
 		skinned.Instanced = true;
 		Test.Assert(fixture.Cache.GetPipeline(skinned, fixture.Layout).IsValid,
-			"mesh, skinning and instance streams");
+			"mesh and skinning streams");
 
 		var instanced = PipelineConfig.ForOpaqueMesh("s");
 		instanced.Instanced = true;

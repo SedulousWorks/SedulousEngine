@@ -69,10 +69,9 @@ class VertexLayoutTests
 		Test.Assert(mesh.Ptr == skinned.Ptr, "the same table, not a copy of it");
 	}
 
-	/// The skinning stream sits at locations six and seven, past the per instance offsets at
-	/// five, where the shaders pin them.
+	/// The skinning stream sits at locations six and seven, where the shaders pin them.
 	[Test]
-	public static void TheSkinningStreamAvoidsTheInstanceLocation()
+	public static void TheSkinningStreamSitsAtSixAndSeven()
 	{
 		let layout = VertexLayouts.SkinningStreamBufferLayout();
 		Test.Assert(layout.Stride == 24);
@@ -80,22 +79,6 @@ class VertexLayoutTests
 		Test.Assert(layout.Attributes.Length == 2);
 		Test.Assert(layout.Attributes[0].ShaderLocation == 6);
 		Test.Assert(layout.Attributes[1].ShaderLocation == 7);
-
-		let instances = VertexLayouts.InstanceOffsetsBufferLayout();
-		Test.Assert(instances.Attributes[0].ShaderLocation == 5, "the one they step around");
-	}
-
-	/// The instance stream is INSTANCE stepped, which is the whole reason it exists: the
-	/// instance id system value counts from different places on the two backends, and a
-	/// vertex attribute does not have that problem.
-	[Test]
-	public static void TheInstanceStreamStepsPerInstance()
-	{
-		let layout = VertexLayouts.InstanceOffsetsBufferLayout();
-		Test.Assert(layout.Stride == 16);
-		Test.Assert(layout.StepMode == .Instance);
-		Test.Assert(layout.Attributes.Length == 1);
-		Test.Assert(layout.Attributes[0].Format == .Uint32x4);
 	}
 
 	[Test]

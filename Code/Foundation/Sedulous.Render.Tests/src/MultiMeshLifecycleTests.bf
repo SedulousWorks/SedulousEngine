@@ -388,10 +388,13 @@ class MultiMeshLifecycleTests
 		renderer.FinishFrame();
 		Test.Assert(draws.Count == 1, scope $"{draws.Count} draws");
 		// A lone mesh draws as an instanced draw of one: its record in the instance table at set
-		// one, its slot in the draw offsets stream; there is no per object path.
+		// one, its slot in the draw offsets that set binds at the draw's own run (a dynamic offset,
+		// on the device's storage alignment), and no vertex stream beside the mesh's; there is no
+		// per object path.
 		Test.Assert(draws[0].InstanceCount == 1);
-		Test.Assert(!draws[0].DrawDynamic);
-		Test.Assert(draws[0].VertexBuffer1.IsValid);
+		Test.Assert(draws[0].DrawDynamic);
+		Test.Assert(draws[0].DrawOffset % Math.Max((uint32)16, fixture.Device.Features.MinStorageBufferOffsetAlignment) == 0);
+		Test.Assert(!draws[0].VertexBuffer1.IsValid);
 
 		// The capture frame: the main view, three runs of it, then six faces, each its own camera.
 		const uint32 cFaces = 6;
@@ -414,7 +417,7 @@ class MultiMeshLifecycleTests
 
 	/// A skinned crowd picks each instance's pose through its draw offsets: a set that never got
 	/// the buffer drew every instance without a pose, standing still. A skinned set makes its draw
-	/// and pick offsets; an unskinned one makes neither.
+	/// offsets, its pick offsets in the same buffer; an unskinned one makes none.
 	[Test]
 	public static void ASkinnedSetGetsItsPerInstanceDrawOffsetsAnUnskinnedOneNone()
 	{
@@ -462,8 +465,45 @@ class MultiMeshLifecycleTests
 		skinned.PoseBoneCount = 3;
 		let beforeCrowd = device.LiveBufferCount;
 		UploadOne(renderer, crowd);
-		// The skinned set: its instances, plus its draw offsets and its pick offsets.
-		Test.Assert(device.LiveBufferCount - beforeCrowd == plainBuffers + 2,
+		// The skinned set: its instances, plus one buffer of draw offsets (each region's forward
+		// part, then its pick part).
+		Test.Assert(device.LiveBufferCount - beforeCrowd == plainBuffers + 1,
 			scope $"{device.LiveBufferCount - beforeCrowd} buffers against {plainBuffers} for the two unskinned");
+	}
+
+	/// A set's draw offsets hold the forward's part, then the pick pass's: a pick draw binds the
+	/// pick part, past the depth draw's forward part, so its instances pick as the set's entity.
+	[Test]
+	public static void ASetsPickDrawBindsThePickPartOfItsOffsets()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+		let transforms = scope Float4x4[4](.Identity(), .Identity(), .Identity(), .Identity());
+		renderer.PrepareFrame(1, 0);
+		let scene = scope ExtractedScene();
+		AddSet(scene, 0x40, cube, material, &transforms[0], 4, renderer.RendererId);
+		UploadOne(renderer, scene);
+
+		var item = DrawItem(0, scene.Items[0]);
+		let depth = scope List<ResolvedDraw>();
+		renderer.ResolveDepthOnly(RenderRecordContext(), .(&item, 1), depth);
+		let picks = scope List<ResolvedDraw>();
+		renderer.ResolvePickIds(RenderRecordContext(), .(&item, 1), picks);
+		renderer.FinishFrame();
+		Test.Assert((depth.Count == 1) && (picks.Count == 1), scope $"{depth.Count} depth, {picks.Count} pick draws");
+		Test.Assert(depth[0].DrawDynamic && picks[0].DrawDynamic);
+		Test.Assert(picks[0].DrawOffset > depth[0].DrawOffset, scope $"pick at {picks[0].DrawOffset}, depth at {depth[0].DrawOffset}");
+		Test.Assert(picks[0].DrawOffset % Math.Max((uint32)16, fixture.Device.Features.MinStorageBufferOffsetAlignment) == 0);
 	}
 }

@@ -19,9 +19,10 @@ namespace Sedulous.Render;
 /// EVERY MESH DRAWS INSTANCED. A run of consecutive draws sharing one mesh and material is issued
 /// as one instanced draw, and a lone draw as an instanced draw of one. Each reads the view from a
 /// shared per view block and its instances from the instance table (every mesh's record, kept
-/// across frames) indexed by an instance stepped vertex attribute, which is the PORTABLE addressing: the built in instance
-/// index has a different base on different backends. A transparent draw is never batched with
-/// another, because its back to front order has to dominate.
+/// across frames) indexed by the draw's offsets, a storage buffer bound at the draw's own run and
+/// read at SV_InstanceID: every instanced draw starts at instance nought, where that index counts
+/// from nought on every backend. A transparent draw is never batched with another, because its
+/// back to front order has to dominate.
 class MeshRenderer : Renderer
 {
 	/// The dynamic offset alignment, which is what a shadow view slot costs.
@@ -276,6 +277,11 @@ class MeshRenderer : Renderer
 	/// The InstanceSet a per frame instanced batch binds: no fade, each instance its own id.
 	private BufferHandle mNoFadeSetBuffer = .Invalid;
 	private uint32 mInstanceBindGroupGeneration = 0;
+	/// The offsets ring's generation mInstanceBindGroup binds.
+	private uint32 mInstanceBindGroupOffsetsGeneration = 0;
+	/// The device's storage buffer offset alignment, in bytes: where each draw's offsets run
+	/// starts, since a draw binds its run as a dynamic offset into the instance set.
+	private uint32 mOffsetsAlign = 16;
 
 	private SamplerHandle mShadowSampler = .Invalid;
 	private TextureHandle mDummyShadowTexture = .Invalid;
@@ -322,12 +328,11 @@ class MeshRenderer : Renderer
 	private Dictionary<uint64, MultiMeshSet> mMultiMeshSets = new .() ~ delete _;
 	/// The shared offsets ramp, which serves EVERY set: the first component indexes that set's
 	/// own buffer, so one static ramp does for all of them. Bound for the depth prepass, the
-	/// forward and every shadow cascade.
+	/// forward and every shadow cascade. {i, nought, nought, nought} for mRampCapacity instances,
+	/// then the same in the pick pass's layout (its ids nought, so a set picks as its
+	/// InstanceSet's entity), mRampCapacity entries further on: a multiple of sixteen, so the
+	/// pick part starts on the strictest storage offset alignment.
 	private BufferHandle mRampBuffer = .Invalid;
-	/// The ramp in the pick pass's layout, {i, nought, nought, nought}: a MultiMesh set's pick
-	/// draws bind it (its ids nought, so the set picks as its InstanceSet's entity), never the
-	/// forward layout's ramp.
-	private BufferHandle mPickRampBuffer = .Invalid;
 	private uint32 mRampCapacity = 0;
 	private uint32 mMultiMeshFrame = 0;
 
@@ -362,7 +367,7 @@ class MeshRenderer : Renderer
 			"mesh.shadowView");
 		mInstanceTable = new .(device, framesInFlight);
 		mOffsetsRing = new .(device, framesInFlight, sizeof(MeshDrawOffsets),
-			.Vertex | .CopyDst, "mesh.offsets");
+			.StorageRead | .CopyDst, "mesh.offsets");
 		mLightRing = new .(device, framesInFlight, sizeof(GpuLight), .StorageRead | .CopyDst,
 			"mesh.lights");
 		mLocalShadowRing = new .(device, framesInFlight, sizeof(GpuLocalShadow),
@@ -420,14 +425,22 @@ class MeshRenderer : Renderer
 			return .Err;
 		mViewLayout = viewLayout;
 
-		// Set one: the per instance structured buffer and the draw's
-		// InstanceSet block (its fade window, instance count and set pick id).
+		// Set one: the per instance structured buffer, the draw's InstanceSet block (its fade
+		// window, instance count and set pick id), and the draw's per instance offsets, bound at
+		// the draw's own run by a dynamic offset (DrawOffsets, read at SV_InstanceID: every
+		// instanced draw starts at instance nought, where SV_InstanceID counts from nought on
+		// every backend).
+		mOffsetsAlign = Math.Max((uint32)16, mDevice.Features.MinStorageBufferOffsetAlignment);
+		mOffsetsRing.SetDynamicWindow(true);
 		{
-			BindGroupLayoutEntry[2] instanceEntries = .(
+			var offsetsEntry = BindGroupLayoutEntry.StorageBuffer(2, .Vertex, true, sizeof(MeshDrawOffsets));
+			offsetsEntry.HasDynamicOffset = true;
+			BindGroupLayoutEntry[3] instanceEntries = .(
 				BindGroupLayoutEntry.StorageBuffer(0, .Vertex, true, sizeof(MeshInstanceData)),
-				BindGroupLayoutEntry.UniformBuffer(1, .Vertex));
+				BindGroupLayoutEntry.UniformBuffer(1, .Vertex),
+				offsetsEntry);
 			var desc = BindGroupLayoutDesc();
-			desc.Entries = .(&instanceEntries[0], 2);
+			desc.Entries = .(&instanceEntries[0], 3);
 			if (!(mDevice.CreateBindGroupLayout(desc) case .Ok(let layout)))
 				return .Err;
 			mInstanceLayout = layout;
@@ -555,6 +568,17 @@ class MeshRenderer : Renderer
 		return largest * (2 + shadowPasses + extraCameraPasses);
 	}
 
+	/// The draw offsets slots one storage offset alignment spans: a run may skip up to this many
+	/// less one to start on it.
+	private uint32 OffsetsAlignSlots
+	{
+		get
+		{
+			let entry = (uint32)sizeof(MeshDrawOffsets);
+			return Math.Max((uint32)1, (mOffsetsAlign + entry - 1) / entry);
+		}
+	}
+
 	/// A batch the draw offsets ring could not take is dropped; say so, a few times, rather than
 	/// leave a mesh silently missing from a pass.
 	private void WarnInstanceRingFull(StringView pass, uint32 wanted)
@@ -614,9 +638,12 @@ class MeshRenderer : Renderer
 		// one per cascade, one per local shadow tile, one per probe capture face and pick. Under
 		// counting overflows the rings, and an allocation that fails is a draw that disappears:
 		// sizing the shadow passes by the VIEW'S draws let a scene's off camera casters starve the
-		// camera's own, so meshes vanished with their shadows still drawn.
+		// camera's own, so meshes vanished with their shadows still drawn. Each run starts on the
+		// storage offset alignment, so a run may skip up to that many slots less one: room for
+		// every run to skip them (each run at least one slot).
 		let drawCap = InstanceSlotsPerFrame(maxDraws, mShadowCasterDraws,
-			(uint32)ShadowCascades.Count + mLocalShadowPassCount, mCaptureFacePasses + mPickPasses);
+			(uint32)ShadowCascades.Count + mLocalShadowPassCount, mCaptureFacePasses + mPickPasses)
+			* OffsetsAlignSlots;
 		// A pick pass takes a shadow view slot each, as a shadow pass does.
 		let shadowViewCap = cMaxShadowPasses + mPickPasses;
 
@@ -822,27 +849,35 @@ class MeshRenderer : Renderer
 		mRefreshed[i] = mInstanceTable.Refresh(md.InstanceSlot, md.World, md.Color) ? md.InstanceSlot : InstanceTable.cNoSlot;
 	}
 
-	/// Set one of the instanced draws over the instance table, made again when the table is.
+	/// Set one of the instanced draws over the instance table and the draw offsets ring, made
+	/// again when either is.
 	private bool EnsureInstanceBindGroup()
 	{
 		let table = mInstanceTable.Buffer;
 		if (!table.IsValid)
 			return false;
-		if ((mInstanceBindGroup.IsValid) && (mInstanceBindGroupGeneration == mInstanceTable.Generation))
+		let offsets = mOffsetsRing.Buffer;
+		if (!offsets.IsValid)
+			return false;
+		if ((mInstanceBindGroup.IsValid) && (mInstanceBindGroupGeneration == mInstanceTable.Generation)
+			&& (mInstanceBindGroupOffsetsGeneration == mOffsetsRing.Generation))
 			return true;
 		// The old one may still be referenced by a frame in flight: the device keeps it.
 		if (mInstanceBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
-		BindGroupEntry[2] entries = .(
+		BindGroupEntry[3] entries = .(
 			BindGroupEntry.BufferEntry(table, 0, (uint64)mInstanceTable.Capacity * (uint64)sizeof(MeshInstanceData)),
-			BindGroupEntry.BufferEntry(mNoFadeSetBuffer, 0, mDevice.Describe(mNoFadeSetBuffer).Size));
+			BindGroupEntry.BufferEntry(mNoFadeSetBuffer, 0, mDevice.Describe(mNoFadeSetBuffer).Size),
+			// A frame region's bytes, at each draw's own run (the dynamic offset).
+			BindGroupEntry.BufferEntry(offsets, 0, mOffsetsRing.RegionBytes));
 		var desc = BindGroupDesc();
 		desc.Layout = mInstanceLayout;
-		desc.Entries = .(&entries[0], 2);
+		desc.Entries = .(&entries[0], 3);
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
 			return false;
 		mInstanceBindGroup = created;
 		mInstanceBindGroupGeneration = mInstanceTable.Generation;
+		mInstanceBindGroupOffsetsGeneration = mOffsetsRing.Generation;
 		return true;
 	}
 
@@ -1065,19 +1100,21 @@ class MeshRenderer : Renderer
 	/// index, so it is filled once per allocation and never rewritten.
 	private bool EnsureRamp(uint32 count)
 	{
-		if ((mRampBuffer.IsValid) && (mPickRampBuffer.IsValid) && (count <= mRampCapacity))
+		if ((mRampBuffer.IsValid) && (count <= mRampCapacity))
 			return true;
 
-		// A frame in flight may still be reading the old ones: the device keeps them until it is
+		// A frame in flight may still be reading the old one: the device keeps it until it is
 		// done.
 		if (mRampBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mRampBuffer);
-		if (mPickRampBuffer.IsValid)
-			mDevice.DestroyBuffer(ref mPickRampBuffer);
 
+		// The forward's ramp, then the pick pass's, each a multiple of sixteen entries so the pick
+		// part starts on the strictest storage offset alignment (a set's draw binds it there).
+		Compiler.Assert(sizeof(MeshPickDrawOffsets) == sizeof(MeshDrawOffsets)); // one ramp holds both layouts
+		let capacity = MultiMeshRegionCapacity(count);
 		var desc = BufferDesc();
-		desc.Size = (uint64)count * sizeof(MeshDrawOffsets);
-		desc.Usage = .Vertex | .CopyDst;
+		desc.Size = 2 * (uint64)capacity * sizeof(MeshDrawOffsets);
+		desc.Usage = .StorageRead | .CopyDst;
 		desc.Memory = .CpuToGpu;
 		desc.Label = "mesh.multimesh.ramp";
 
@@ -1088,33 +1125,20 @@ class MeshRenderer : Renderer
 		}
 		mRampBuffer = buffer;
 
-		let mapped = (MeshDrawOffsets*)mDevice.Map(buffer);
+		let mapped = (uint8*)mDevice.Map(buffer);
 		if (mapped != null)
 		{
-			for (uint32 i = 0; i < count; i++)
-				mapped[i] = .(i, 0, 0, 0.0f);
+			let forward = (MeshDrawOffsets*)mapped;
+			let pick = (MeshPickDrawOffsets*)(mapped + (int)capacity * sizeof(MeshDrawOffsets));
+			for (uint32 i = 0; i < capacity; i++)
+			{
+				forward[i] = .(i, 0, 0, 0.0f);
+				pick[i] = .(i, 0, 0, 0);
+			}
 			mDevice.Unmap(buffer);
 		}
 
-		var pickDesc = desc;
-		pickDesc.Size = (uint64)count * sizeof(MeshPickDrawOffsets);
-		pickDesc.Label = "mesh.multimesh.pick-ramp";
-		if (!(mDevice.CreateBuffer(pickDesc) case .Ok(let pickBuffer)))
-		{
-			mRampCapacity = 0;
-			return false;
-		}
-		mPickRampBuffer = pickBuffer;
-
-		let pickMapped = (MeshPickDrawOffsets*)mDevice.Map(pickBuffer);
-		if (pickMapped != null)
-		{
-			for (uint32 i = 0; i < count; i++)
-				pickMapped[i] = .(i, 0, 0, 0);
-			mDevice.Unmap(pickBuffer);
-		}
-
-		mRampCapacity = count;
+		mRampCapacity = capacity;
 		return true;
 	}
 
@@ -1136,12 +1160,11 @@ class MeshRenderer : Renderer
 			mDevice.DestroyBuffer(ref set.InstanceBuffer);
 		if (set.OffsetsBuffer.IsValid)
 			mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-		if (set.PickOffsetsBuffer.IsValid)
-			mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
 		if (set.SetBuffer.IsValid)
 			mDevice.DestroyBuffer(ref set.SetBuffer);
 		set.Capacity = 0;
 		set.OffsetsCapacity = 0;
+		set.GroupsOffsets = .Invalid;
 	}
 
 	/// Drops the sets whose last extraction is further back than the eviction window.
@@ -1287,40 +1310,8 @@ class MeshRenderer : Renderer
 				set.SetBuffer = setBuffer;
 			}
 
-			// A group per region, each over its own slice, so the shader's index stays within
-			// the bound region and the shared ramp remains zero based, with that region's
-			// InstanceSet.
-			var ok = true;
-			for (uint32 r = 0; r < regions; r++)
-			{
-				BindGroupEntry[2] entries = .(
-					BindGroupEntry.BufferEntry(buffer, (uint64)r * regionBytes, regionBytes),
-					BindGroupEntry.BufferEntry(set.SetBuffer, (uint64)r * cViewSlot,
-						sizeof(MeshInstanceSetData)));
-				var bindGroupDesc = BindGroupDesc();
-				bindGroupDesc.Layout = mInstanceLayout;
-				bindGroupDesc.Entries = .(&entries[0], 2);
-
-				if (!(mDevice.CreateBindGroup(bindGroupDesc) case .Ok(let group)))
-				{
-					ok = false;
-					break;
-				}
-				set.InstanceBindGroups[r] = group;
-			}
-
-			if (!ok)
-			{
-				for (int r < MultiMeshSet.cMaxFramesInFlight)
-				{
-					if (set.InstanceBindGroups[r].IsValid)
-						mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
-				}
-				mDevice.DestroyBuffer(ref set.InstanceBuffer);
-				set.Capacity = 0;
-				return;
-			}
-
+			// The groups bind the new buffer: made again below.
+			set.GroupsOffsets = .Invalid;
 			set.Capacity = capacity;
 			// Fresh bytes, so every region is behind.
 			for (int r < MultiMeshSet.cMaxFramesInFlight)
@@ -1331,7 +1322,6 @@ class MeshRenderer : Renderer
 		}
 
 		set.Count = multiMesh.InstanceCount;
-		set.ActiveInstanceBindGroup = set.InstanceBindGroups[region];
 
 		// This frame's InstanceSet, in its own region so the GPU's read of the last frame's is
 		// untouched: the fade window, the count each instance's rank divides by (the whole list,
@@ -1387,15 +1377,15 @@ class MeshRenderer : Renderer
 		{
 			if (set.OffsetsBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-			if (set.PickOffsetsBuffer.IsValid)
-				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
 
-			var desc = BufferDesc();
 			// One region per frame in flight: these are rewritten EVERY frame, so each writes
-			// its own while the GPU reads the previous, never the same bytes.
-			desc.Size = (uint64)mFramesInFlight * (uint64)multiMesh.InstanceCount
-				* sizeof(MeshDrawOffsets);
-			desc.Usage = .Vertex | .CopyDst;
+			// its own while the GPU reads the previous, never the same bytes. Each region holds
+			// the forward's part, then the pick pass's, each a multiple of sixteen entries so every
+			// part starts on the strictest storage offset alignment (a draw binds it there).
+			let offsetsCapacity = MultiMeshRegionCapacity(multiMesh.InstanceCount);
+			var desc = BufferDesc();
+			desc.Size = (uint64)mFramesInFlight * 2 * (uint64)offsetsCapacity * sizeof(MeshDrawOffsets);
+			desc.Usage = .StorageRead | .CopyDst;
 			desc.Memory = .CpuToGpu;
 			desc.Label = "mesh.multimesh.offsets";
 
@@ -1405,20 +1395,51 @@ class MeshRenderer : Renderer
 				return;
 			}
 			set.OffsetsBuffer = buffer;
-
-			var pickDesc = desc;
-			pickDesc.Size = (uint64)mFramesInFlight * (uint64)multiMesh.InstanceCount
-				* sizeof(MeshPickDrawOffsets);
-			pickDesc.Label = "mesh.multimesh.pick-offsets";
-			if (!(mDevice.CreateBuffer(pickDesc) case .Ok(let pickBuffer)))
-			{
-				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-				set.OffsetsCapacity = 0;
-				return;
-			}
-			set.PickOffsetsBuffer = pickBuffer;
-			set.OffsetsCapacity = multiMesh.InstanceCount;
+			set.OffsetsCapacity = offsetsCapacity;
 		}
+
+		// A set one group per region, each over its own slice of the instance buffer so the
+		// shader's Instances[i] indexes within the bound region, with that region's InstanceSet
+		// and the set's draw offsets: its own when skinned, the shared ramp when not, a window of
+		// one part bound at the draw's part by its dynamic offset. Made again when any of them
+		// changes.
+		let offsets = set.Skinned ? set.OffsetsBuffer : mRampBuffer;
+		let window = (uint64)(set.Skinned ? set.OffsetsCapacity : mRampCapacity) * sizeof(MeshDrawOffsets);
+		if ((set.InstanceBuffer.IsValid) && (offsets.IsValid)
+			&& ((set.GroupsOffsets != offsets) || (set.GroupsWindow != window)
+				|| (!set.InstanceBindGroups[region].IsValid)))
+		{
+			// A frame in flight may still reference the old groups: the device keeps them.
+			for (int r < MultiMeshSet.cMaxFramesInFlight)
+			{
+				if (set.InstanceBindGroups[r].IsValid)
+					mDevice.DestroyBindGroup(ref set.InstanceBindGroups[r]);
+			}
+			set.GroupsOffsets = .Invalid;
+			let regionBytes = (uint64)set.Capacity * sizeof(MeshInstanceData);
+			for (uint32 r = 0; r < regions; r++)
+			{
+				BindGroupEntry[3] entries = .(
+					BindGroupEntry.BufferEntry(set.InstanceBuffer, (uint64)r * regionBytes, regionBytes),
+					BindGroupEntry.BufferEntry(set.SetBuffer, (uint64)r * cViewSlot,
+						sizeof(MeshInstanceSetData)),
+					BindGroupEntry.BufferEntry(offsets, 0, window));
+				var bindGroupDesc = BindGroupDesc();
+				bindGroupDesc.Layout = mInstanceLayout;
+				bindGroupDesc.Entries = .(&entries[0], 3);
+
+				if (!(mDevice.CreateBindGroup(bindGroupDesc) case .Ok(let group)))
+				{
+					// Tried again next frame; the set draws nothing until then.
+					set.ActiveInstanceBindGroup = .Invalid;
+					return;
+				}
+				set.InstanceBindGroups[r] = group;
+			}
+			set.GroupsOffsets = offsets;
+			set.GroupsWindow = window;
+		}
+		set.ActiveInstanceBindGroup = set.InstanceBindGroups[region];
 	}
 
 	/// Fills each skinned set's per instance offsets: the instance's index into its own buffer,
@@ -1449,12 +1470,13 @@ class MeshRenderer : Renderer
 			if (!mBoneStart.TryGetValue((int)(void*)multiMesh.PosePool, let pool))
 				continue;
 
-			// Write ONLY this frame's region; the GPU is reading the previous one.
-			let regionBase = region * set.OffsetsCapacity;
+			// Write ONLY this frame's region, the GPU reading the previous one: its forward part,
+			// then its pick part, OffsetsCapacity entries on.
+			let regionBase = region * 2 * set.OffsetsCapacity;
 			let mapped = (MeshDrawOffsets*)mDevice.Map(set.OffsetsBuffer);
 			if (mapped == null)
 				continue;
-			let pickMapped = (set.PickOffsetsBuffer.IsValid) ? (MeshPickDrawOffsets*)mDevice.Map(set.PickOffsetsBuffer) : null;
+			let pickMapped = (MeshPickDrawOffsets*)(mapped + (int)(regionBase + set.OffsetsCapacity));
 
 			for (uint32 i = 0; i < multiMesh.InstanceCount; i++)
 			{
@@ -1466,13 +1488,10 @@ class MeshRenderer : Renderer
 					multiMesh.PosesPerClip);
 				let bucket = pose * multiMesh.PoseBoneCount;
 				mapped[regionBase + i] = .(i, pool.Base + bucket, pool.PrevBase + bucket, 0.0f);
-				if (pickMapped != null)
-					pickMapped[regionBase + i] = .(i, pool.Base + bucket, 0, 0); // ids nought: the set's own
+				pickMapped[i] = .(i, pool.Base + bucket, 0, 0); // ids nought: the set's own
 			}
 
 			mDevice.Unmap(set.OffsetsBuffer);
-			if (pickMapped != null)
-				mDevice.Unmap(set.PickOffsetsBuffer);
 			set.OffsetsByteOffset = regionBase * (uint32)sizeof(MeshDrawOffsets);
 		}
 	}
@@ -1817,7 +1836,7 @@ class MeshRenderer : Renderer
 		{
 			if (!RunHasSlots(items, first, count))
 				return;
-			let offsets = mOffsetsRing.AllocateRange(count);
+			let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
 			if (!offsets.Ok)
 			{
 				WarnInstanceRingFull("forward", count);
@@ -1847,7 +1866,9 @@ class MeshRenderer : Renderer
 		template.ViewOffset = viewOffset;
 		template.ViewDynamic = true;
 		template.DrawSet = mInstanceBindGroup;
-		template.DrawDynamic = false;
+		// Set one: the instances (whole), and this run's draw offsets (DrawOffsets).
+		template.DrawDynamic = true;
+		template.DrawOffset = (uint32)offsetsByteOffset;
 		template.ClusterSet = clusterBindGroup;
 		template.VertexBuffer0 = mesh.VertexBuffer;
 		template.VertexOffset0 = mesh.VertexOffset;
@@ -1855,13 +1876,6 @@ class MeshRenderer : Renderer
 		{
 			template.VertexBuffer1 = mesh.SkinBuffer;
 			template.VertexOffset1 = mesh.SkinOffset;
-			template.VertexBuffer2 = mOffsetsRing.Buffer;
-			template.VertexOffset2 = offsetsByteOffset;
-		}
-		else
-		{
-			template.VertexBuffer1 = mOffsetsRing.Buffer;
-			template.VertexOffset1 = offsetsByteOffset;
 		}
 		template.IndexBuffer = mesh.IndexBuffer;
 		template.IndexFormat = mesh.IndexFormat;
@@ -1947,7 +1961,7 @@ class MeshRenderer : Renderer
 			&& mBoneStart.ContainsKey((int)(void*)head.BoneMatrices);
 		if (!RunHasSlots(items, first, count))
 			return;
-		let offsets = mOffsetsRing.AllocateRange(count);
+		let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
 		if (!offsets.Ok)
 		{
 			WarnInstanceRingFull("depth/shadow", count);
@@ -1991,20 +2005,15 @@ class MeshRenderer : Renderer
 		draw.ViewOffset = shadowViewOffset;
 		draw.ViewDynamic = true;
 		draw.DrawSet = mInstanceBindGroup;
-		draw.DrawDynamic = false;
+		// Set one: the instances (whole), and this run's draw (or pick) offsets (DrawOffsets).
+		draw.DrawDynamic = true;
+		draw.DrawOffset = offsets.ByteOffset;
 		draw.VertexBuffer0 = mesh.VertexBuffer;
 		draw.VertexOffset0 = mesh.VertexOffset;
 		if (skinned)
 		{
 			draw.VertexBuffer1 = mesh.SkinBuffer;
 			draw.VertexOffset1 = mesh.SkinOffset;
-			draw.VertexBuffer2 = mOffsetsRing.Buffer;
-			draw.VertexOffset2 = offsets.ByteOffset;
-		}
-		else
-		{
-			draw.VertexBuffer1 = mOffsetsRing.Buffer;
-			draw.VertexOffset1 = offsets.ByteOffset;
 		}
 		draw.IndexBuffer = mesh.IndexBuffer;
 		draw.IndexOffset = mesh.IndexOffset;
@@ -2263,7 +2272,12 @@ class MeshRenderer : Renderer
 		template.ViewOffset = viewOffset;
 		template.ViewDynamic = true;
 		template.DrawSet = set.ActiveInstanceBindGroup;
-		template.DrawDynamic = false;
+		// Set one: this set's persistent instances, and its draw offsets: its own this frame when
+		// skinned, the shared ramp's forward part when not. By what the groups bind, not by
+		// `skinned`: a skinned set whose mesh lost its skin stream still binds its own offsets.
+		let ownOffsets = (set.OffsetsBuffer.IsValid) && (set.GroupsOffsets == set.OffsetsBuffer);
+		template.DrawDynamic = true;
+		template.DrawOffset = ownOffsets ? set.OffsetsByteOffset : 0;
 		template.ClusterSet = clusterBindGroup;
 		template.VertexBuffer0 = mesh.VertexBuffer;
 		template.VertexOffset0 = mesh.VertexOffset;
@@ -2271,13 +2285,6 @@ class MeshRenderer : Renderer
 		{
 			template.VertexBuffer1 = mesh.SkinBuffer;
 			template.VertexOffset1 = mesh.SkinOffset;
-			template.VertexBuffer2 = set.OffsetsBuffer;
-			template.VertexOffset2 = set.OffsetsByteOffset;
-		}
-		else
-		{
-			template.VertexBuffer1 = mRampBuffer;
-			template.VertexOffset1 = 0;
 		}
 		template.IndexBuffer = mesh.IndexBuffer;
 		template.IndexFormat = mesh.IndexFormat;
@@ -2296,9 +2303,8 @@ class MeshRenderer : Renderer
 		if ((!set.ActiveInstanceBindGroup.IsValid) || (set.Count == 0))
 			return;
 
-		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid)
-			&& (!pick || (set.PickOffsetsBuffer.IsValid));
-		if (!skinned && !(pick ? mPickRampBuffer : mRampBuffer).IsValid)
+		let skinned = set.Skinned && (set.OffsetsBuffer.IsValid) && (mesh.SkinBuffer.IsValid);
+		if (!skinned && (!mRampBuffer.IsValid))
 			return;
 
 		// The set's fade and its one pick id ride its InstanceSet (EnsureMultiMeshSet).
@@ -2309,22 +2315,19 @@ class MeshRenderer : Renderer
 		draw.ViewOffset = viewOffset;
 		draw.ViewDynamic = true;
 		draw.DrawSet = set.ActiveInstanceBindGroup;
-		draw.DrawDynamic = false;
+		// Set one: this set's instances, and its draw offsets in the pass's layout: the pick part
+		// follows the forward part, a part's entries on (its own this frame when skinned, the
+		// shared ramp when not, by what the groups bind, as in the forward).
+		let ownOffsets = (set.OffsetsBuffer.IsValid) && (set.GroupsOffsets == set.OffsetsBuffer);
+		let part = (ownOffsets ? set.OffsetsCapacity : mRampCapacity) * (uint32)sizeof(MeshDrawOffsets);
+		draw.DrawDynamic = true;
+		draw.DrawOffset = (ownOffsets ? set.OffsetsByteOffset : 0) + (pick ? part : 0);
 		draw.VertexBuffer0 = mesh.VertexBuffer;
 		draw.VertexOffset0 = mesh.VertexOffset;
 		if (skinned)
 		{
 			draw.VertexBuffer1 = mesh.SkinBuffer;
 			draw.VertexOffset1 = mesh.SkinOffset;
-			// This frame's region of the set's offsets, in the pick layout for a pick: the same
-			// stride and regions in both.
-			draw.VertexBuffer2 = pick ? set.PickOffsetsBuffer : set.OffsetsBuffer;
-			draw.VertexOffset2 = set.OffsetsByteOffset;
-		}
-		else
-		{
-			draw.VertexBuffer1 = pick ? mPickRampBuffer : mRampBuffer; // the shared ramp, by layout
-			draw.VertexOffset1 = 0;
 		}
 		draw.IndexBuffer = mesh.IndexBuffer;
 		draw.IndexOffset = mesh.IndexOffset;
@@ -3346,8 +3349,6 @@ class MeshRenderer : Renderer
 				mDevice.DestroyBuffer(ref set.InstanceBuffer);
 			if (set.OffsetsBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.OffsetsBuffer);
-			if (set.PickOffsetsBuffer.IsValid)
-				mDevice.DestroyBuffer(ref set.PickOffsetsBuffer);
 			if (set.SetBuffer.IsValid)
 				mDevice.DestroyBuffer(ref set.SetBuffer);
 			delete set;
@@ -3359,8 +3360,6 @@ class MeshRenderer : Renderer
 			mDevice.DestroyBuffer(ref mRampBuffer);
 			mRampCapacity = 0;
 		}
-		if (mPickRampBuffer.IsValid)
-			mDevice.DestroyBuffer(ref mPickRampBuffer);
 
 		for (var slot in ref mClusterSlots.All)
 		{

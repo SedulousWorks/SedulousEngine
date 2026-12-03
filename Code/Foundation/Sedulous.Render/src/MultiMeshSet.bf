@@ -7,7 +7,7 @@ namespace Sedulous.Render;
 /// The instance data is N BUFFERED, one region per frame in flight, so a runtime change can
 /// rewrite this frame's region while the GPU still reads the previous frame's. That is what
 /// makes even a per frame dynamic crowd hazard free without a wait. Each region has its own
-/// bind group; a draw binds this frame's.
+/// bind group; a draw binds this frame's, at its offsets part by a dynamic offset.
 ///
 /// A static set uploads once and then costs nothing per frame, which is the whole point of
 /// keeping the buffer rather than filling one each frame.
@@ -43,14 +43,19 @@ class MultiMeshSet
 
 	/// A skinned crowd needs a PER SET offsets buffer, refilled each frame with the per
 	/// instance bone bases; the shared ramp's are always nought. Only allocated when skinned.
+	/// Each frame in flight's region holds the forward's offsets, then the same instances in the
+	/// pick pass's layout ({i, bone base, nought, nought}: the ids nought, so the set picks as its
+	/// InstanceSet's entity), OffsetsCapacity entries each: a multiple of sixteen, so every part
+	/// starts on the strictest storage offset alignment.
 	public BufferHandle OffsetsBuffer = .Invalid;
-	/// The same instances in the pick pass's layout ({i, bone base, nought, nought}: the ids
-	/// nought, so the set picks as its InstanceSet's entity), filled beside OffsetsBuffer with the
-	/// same regions.
-	public BufferHandle PickOffsetsBuffer = .Invalid;
+	/// Instances in each part of a region.
 	public uint32 OffsetsCapacity = 0;
-	/// This frame's region's byte offset, rewritten every frame.
+	/// This frame's forward part's byte offset, rewritten every frame.
 	public uint32 OffsetsByteOffset = 0;
 	/// Whether it drew skinned this frame, which is to say whether it has a pose pool.
 	public bool Skinned = false;
+	/// The offsets buffer and window the bind groups bind (the set's own offsets when skinned,
+	/// the shared ramp when not): the groups are made again when either changes.
+	public BufferHandle GroupsOffsets = .Invalid;
+	public uint64 GroupsWindow = 0;
 }

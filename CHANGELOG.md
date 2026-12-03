@@ -203,6 +203,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Rendering: instanced meshes read each instance's offsets from a storage buffer rather than a
+  per-instance vertex stream, which makes the depth prepass and shadows cheaper for many small
+  meshes. A shader of a project's own that includes the engine's `forward_vs.hlsli` follows
+  without change.
 - Particles are an official plugin, `particles`: a project enables them in its plugins list. A
   project written before (project data version 12 or older) enables them as it is read; a new
   project starts without them. The sample projects enable them.

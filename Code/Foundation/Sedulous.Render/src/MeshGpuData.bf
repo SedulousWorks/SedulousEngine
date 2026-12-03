@@ -125,15 +125,15 @@ struct MeshInstanceSetData
 	public this() {}
 }
 
-/// The instance stepped uint4 at location five an instanced draw binds beside its instances, one
-/// entry per instance, in two layouts by pass. This is the forward's and the shadow depth's
-/// (drawOffsets in forward_vs and shadow_depth_vs.hlsli): written by their instanced fills, the
-/// shared MultiMesh ramp and a skinned set's per instance offsets. The fade is a float whose bits
-/// travel in the uint4's w; the shader reads it with asfloat. A depth fill writes nought (a faded
-/// run is never prepassed, so the forward reuses only solid ranges).
+/// The uint4 an instanced draw reads per instance from its DrawOffsets storage buffer (set one,
+/// binding two, at SV_InstanceID), one entry per instance, in two layouts by pass. This is the
+/// forward's and the shadow depth's (forward_vs and shadow_depth_vs.hlsli): written by their
+/// instanced fills, the shared MultiMesh ramp and a skinned set's per instance offsets. The fade
+/// is a float whose bits travel in the uint4's w; the shader reads it with asfloat. A depth fill
+/// writes nought (a faded run is never prepassed, so the forward reuses only solid ranges).
 ///
-/// The portable form of "which instance am I": a base and an offset in a vertex stream,
-/// rather than the built in instance index, whose base differs between the backends.
+/// Each draw's run is bound at its own dynamic offset and every instanced draw starts at
+/// instance nought, where SV_InstanceID counts from nought on every backend.
 [CRepr]
 struct MeshDrawOffsets
 {
@@ -157,11 +157,11 @@ struct MeshDrawOffsets
 	}
 }
 
-/// The pick pass's instance stepped entry (pickOffsets in pick_ids_vs.hlsli): the instance and
-/// bone base, then the entity's id. Its instanced fill writes them per draw; a MultiMesh set's
-/// pick draw binds the pick ramp or the set's pick offsets, whose ids are nought (the set picks
-/// as its InstanceSet's entity). The same sixteen bytes as MeshDrawOffsets: both passes' entries
-/// share one ring's stride.
+/// The pick pass's per instance entry (DrawOffsets in pick_ids_vs.hlsli): the instance and bone
+/// base, then the entity's id. Its instanced fill writes them per draw; a MultiMesh set's pick
+/// draw binds the pick part of the ramp or of the set's offsets, whose ids are nought (the set
+/// picks as its InstanceSet's entity). The same sixteen bytes as MeshDrawOffsets: both passes'
+/// entries share one ring's stride, and one buffer holds a set's two parts.
 [CRepr]
 struct MeshPickDrawOffsets
 {

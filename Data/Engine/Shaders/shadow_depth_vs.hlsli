@@ -40,12 +40,17 @@ float4x4 BlendBones(uint4 j, float4 w, uint base) {
 #ifdef INSTANCED
 struct InstanceData { row_major float4x4 World; row_major float4x4 PrevWorld; float4 Tint; };
 StructuredBuffer<InstanceData> Instances : register(t0, space1);
+// The draw's per-instance offsets, one entry an instance (MeshDrawOffsets, as in the forward pass:
+// x = index into Instances[], y = the bone base; this pass reads x and y), bound at the draw's own
+// range (a dynamic offset): SV_InstanceID, which counts from 0 in every draw on every backend,
+// indexes it.
+StructuredBuffer<uint4> DrawOffsets : register(t2, space1);
 #include "instance_fade.hlsli"
 #else
 #include "object_block.hlsli"
 #endif
 // Every input pins its location (SPIR-V; the semantics give DXIL the same): without them DXC numbers
-// them in order, and a non-instanced skinned variant's joints would take drawOffsets' 5.
+// them in order, and the skin stream's locations would follow whatever is declared before it.
 // DEPTH_STREAM: the mesh's slim depth stream (VertexLayoutType.DepthStream, 20 bytes) is bound
 // instead of the full vertex, so the pass reads only what it uses: position, and uv for a cut-out.
 // It keeps their locations. A surface shader's program reads the normal, tangent and colour too,
@@ -62,10 +67,7 @@ struct VSInput {
     [[vk::location(4)]] float4 tangent  : TEXCOORD4;   // xyz = tangent, w = TBN handedness (+-1)
 #endif
 #ifdef INSTANCED
-    // Instance-stepped (MeshDrawOffsets, the forward pass's): x = index into Instances[],
-    // y = the bone base, z = last frame's bone base, w = the draw's fade, a float by its bits (read
-    // with asfloat). This pass reads x and y.
-    [[vk::location(5)]] uint4  drawOffsets : TEXCOORD5;
+    uint instanceId : SV_InstanceID; // indexes DrawOffsets
 #endif
 #ifdef SKINNED
     [[vk::location(6)]] uint2  jointsPacked : TEXCOORD6;
@@ -86,8 +88,11 @@ ShadowVSOut SHADOW_DEPTH_VS_ENTRY(VSInput input) {
 float4 SHADOW_DEPTH_VS_ENTRY(VSInput input) : SV_Position {
 #endif
 #ifdef INSTANCED
-    float4x4 world = Instances[input.drawOffsets.x].World;
-    float fadeKeep = InstanceFadeKeep(world[3].xyz, ShadowCamera, input.drawOffsets.x,
+    const uint4 drawOffsets = DrawOffsets[input.instanceId];
+#endif
+#ifdef INSTANCED
+    float4x4 world = Instances[drawOffsets.x].World;
+    float fadeKeep = InstanceFadeKeep(world[3].xyz, ShadowCamera, drawOffsets.x,
                                       ShadowFadeFromCamera != 0u);
 #else
     float4x4 world = World;
@@ -102,7 +107,7 @@ float4 SHADOW_DEPTH_VS_ENTRY(VSInput input) : SV_Position {
 #endif
 #ifdef SKINNED
   #ifdef INSTANCED
-    uint boneBase = input.drawOffsets.y;
+    uint boneBase = drawOffsets.y;
   #else
     uint boneBase = BoneBase;
   #endif
@@ -124,7 +129,7 @@ float4 SHADOW_DEPTH_VS_ENTRY(VSInput input) : SV_Position {
 #ifdef SURFACE_PROGRAM
     // A surface shader's Vertex() moves what this pass draws, as it does the forward pass's.
   #ifdef INSTANCED
-    float4 tint = Instances[input.drawOffsets.x].Tint;
+    float4 tint = Instances[drawOffsets.x].Tint;
   #else
     float4 tint = Tint;
   #endif

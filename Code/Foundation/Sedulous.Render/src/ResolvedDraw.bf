@@ -29,12 +29,10 @@ struct ResolvedDraw
 
 	public BufferHandle VertexBuffer0 = .Invalid;
 	public uint64 VertexOffset0 = 0;
-	/// The skinning stream, or the instance offsets.
+	/// The skinning stream, when skinned. An instanced draw's per instance offsets are a storage
+	/// buffer in its set one group, bound at DrawOffset, not a vertex stream.
 	public BufferHandle VertexBuffer1 = .Invalid;
 	public uint64 VertexOffset1 = 0;
-	/// The instance offsets, where the skinning stream took the slot above.
-	public BufferHandle VertexBuffer2 = .Invalid;
-	public uint64 VertexOffset2 = 0;
 
 	public BufferHandle IndexBuffer = .Invalid;
 	public uint64 IndexOffset = 0;

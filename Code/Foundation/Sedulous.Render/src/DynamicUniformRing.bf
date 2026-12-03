@@ -30,6 +30,8 @@ class DynamicUniformRing
 	private bool mInFrame = false;
 	/// The first exhaustion is logged, once.
 	private bool mExhaustionLogged = false;
+	/// SetDynamicWindow.
+	private bool mDynamicWindow = false;
 
 	/// `slotSize` is the per allocation stride, which a dynamic offset uniform needs aligned
 	/// to what the adapter demands and a storage ring can leave as the struct's own size.
@@ -60,7 +62,11 @@ class DynamicUniformRing
 		Release();
 
 		var desc = BufferDesc();
-		desc.Size = (uint64)mFramesInFlight * (uint64)wanted * mSlotSize;
+		// A ring bound as a dynamic window (SetDynamicWindow) has one more region at its end, so
+		// a window of a whole region's bytes fits whatever offset in the last frame's region a
+		// draw binds it at.
+		let regions = (uint64)mFramesInFlight + (mDynamicWindow ? 1UL : 0UL);
+		desc.Size = regions * (uint64)wanted * mSlotSize;
 
 		desc.Usage = mUsage;
 		desc.Memory = .CpuToGpu;
@@ -98,10 +104,20 @@ class DynamicUniformRing
 	///
 	/// A refusal when the region is exhausted: the ring NEVER grows mid frame, since that
 	/// would move the buffer out from under the draws already recorded against it.
-	public DynamicUniformRange AllocateRange(uint32 count)
+	///
+	/// `alignBytes` (nought: none) starts the run at a byte offset that is a multiple of it, the
+	/// slots skipped to get there unused: a run a draw binds as a dynamic storage offset must
+	/// start on the device's storage offset alignment.
+	public DynamicUniformRange AllocateRange(uint32 count, uint32 alignBytes = 0)
 	{
 		if (!mInFrame || (!mBuffer.IsValid) || (count == 0))
 			return .();
+		if (alignBytes > mSlotSize)
+		{
+			let at = (uint64)(mFrameBase + mCursor) * mSlotSize;
+			let aligned = (at + alignBytes - 1) / alignBytes * alignBytes;
+			mCursor += (uint32)((aligned - at + mSlotSize - 1) / mSlotSize);
+		}
 		if ((mCursor + count) > mSlotsPerFrame)
 		{
 			// What the caller meant to draw with these slots is not drawn this frame. A ring its
@@ -170,6 +186,16 @@ class DynamicUniformRing
 	/// Bumped on every reallocation, which is what a cache over this buffer keys on.
 	public uint32 Generation => mGeneration;
 	public uint32 SlotsPerFrame => mSlotsPerFrame;
+	/// The bytes of one frame's region: the size of the window a draw binds at a dynamic offset.
+	public uint64 RegionBytes => (uint64)mSlotsPerFrame * mSlotSize;
+
+	/// The ring is bound as a dynamic window of RegionBytes at each run's offset (a storage
+	/// buffer read per draw at its own range): its buffer gets one more region at the end so
+	/// that window always fits. Set before the first Reserve.
+	public void SetDynamicWindow(bool on)
+	{
+		mDynamicWindow = on;
+	}
 
 	private void Release()
 	{

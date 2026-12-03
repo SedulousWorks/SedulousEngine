@@ -60,8 +60,6 @@ static class DrawEmitter
 			encoder.SetVertexBuffer(0, draw.VertexBuffer0, draw.VertexOffset0);
 		if (draw.VertexBuffer1.IsValid)
 			encoder.SetVertexBuffer(1, draw.VertexBuffer1, draw.VertexOffset1);
-		if (draw.VertexBuffer2.IsValid)
-			encoder.SetVertexBuffer(2, draw.VertexBuffer2, draw.VertexOffset2);
 
 		encoder.SetIndexBuffer(draw.IndexBuffer, draw.IndexFormat, draw.IndexOffset);
 		encoder.DrawIndexed(draw.IndexCount, draw.InstanceCount);

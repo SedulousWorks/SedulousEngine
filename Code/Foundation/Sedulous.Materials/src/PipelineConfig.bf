@@ -27,10 +27,10 @@ struct PipelineConfig
 	public uint32 CustomVertexStride = 0;
 	public uint8 CustomAttributeCount = 0;
 
-	/// Adds a second, INSTANCE stepped vertex buffer: a uint4 of offsets at location five
-	/// (MeshDrawOffsets, or MeshPickDrawOffsets in the pick pass), whose first component indexes
-	/// a per instance structured buffer. Pair it with ShaderFlags.Instanced, which is the
-	/// permutation that reads it.
+	/// An instanced draw: its per instance offsets (MeshDrawOffsets, or MeshPickDrawOffsets in the
+	/// pick pass) are a storage buffer in its instance set, read at SV_InstanceID, whose first
+	/// component indexes a per instance structured buffer; no vertex stream is added. Pair it
+	/// with ShaderFlags.Instanced, which is the permutation that reads them.
 	public bool Instanced = false;
 
 	// ---- primitive assembly ----

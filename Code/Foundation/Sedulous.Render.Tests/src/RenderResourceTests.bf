@@ -220,6 +220,58 @@ class RenderResourceTests
 		Test.Assert(next.SlotIndex == run.SlotIndex + 3);
 	}
 
+	/// A run asked for on an alignment starts on it, the slots skipped to get there unused: an
+	/// instanced draw binds its run of offsets as a dynamic storage offset, which must sit on the
+	/// device's storage offset alignment. Each frame's region aligns by its absolute offset.
+	[Test]
+	public static void AnAlignedRunStartsOnItsAlignment()
+	{
+		let harness = scope Harness();
+		let ring = scope DynamicUniformRing(harness.Device, 2, 16, .StorageRead, "test.offsets");
+		Test.Assert(ring.Reserve(40));
+
+		for (uint32 frame < 2)
+		{
+			ring.BeginFrame(frame);
+			let first = ring.AllocateRange(3, 64);
+			let second = ring.AllocateRange(2, 64);
+			let unaligned = ring.AllocateRange(1);
+			let third = ring.AllocateRange(1, 64);
+			ring.EndFrame();
+
+			Test.Assert(first.Ok && second.Ok && unaligned.Ok && third.Ok);
+			Test.Assert(first.ByteOffset % 64 == 0);
+			Test.Assert(second.ByteOffset % 64 == 0);
+			Test.Assert(second.ByteOffset == first.ByteOffset + 64, "the run of three skipped one slot");
+			Test.Assert(unaligned.ByteOffset == second.ByteOffset + 32, "no alignment asked, none skipped");
+			Test.Assert(third.ByteOffset == second.ByteOffset + 64);
+		}
+	}
+
+	/// A ring bound as a dynamic window has one more region at its end, so a window of a whole
+	/// region's bytes fits at any run in the last frame's region; without it, no room is added.
+	[Test]
+	public static void ADynamicWindowRingHasARegionOfRoomAtItsEnd()
+	{
+		let harness = scope Harness();
+		let plain = scope DynamicUniformRing(harness.Device, 2, 16, .StorageRead, "test.plain");
+		Test.Assert(plain.Reserve(8));
+		Test.Assert(harness.Device.Describe(plain.Buffer).Size == 2 * 8 * 16);
+
+		let windowed = scope DynamicUniformRing(harness.Device, 2, 16, .StorageRead, "test.windowed");
+		windowed.SetDynamicWindow(true);
+		Test.Assert(windowed.Reserve(8));
+		Test.Assert(windowed.RegionBytes == 8 * 16);
+		Test.Assert(harness.Device.Describe(windowed.Buffer).Size == 3 * 8 * 16);
+
+		// The last run of the last region: a window of a region from its offset is in the buffer.
+		windowed.BeginFrame(1);
+		let run = windowed.AllocateRange(8);
+		windowed.EndFrame();
+		Test.Assert(run.Ok);
+		Test.Assert(run.ByteOffset + windowed.RegionBytes <= harness.Device.Describe(windowed.Buffer).Size);
+	}
+
 	/// Reserving MORE reallocates and bumps the generation, which is what a cache over the
 	/// buffer keys on; reserving less or the same does not.
 	[Test]

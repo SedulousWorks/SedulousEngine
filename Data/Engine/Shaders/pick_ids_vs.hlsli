@@ -37,12 +37,17 @@ float4x4 BlendBones(uint4 j, float4 w, uint base) {
 #ifdef INSTANCED
 struct InstanceData { row_major float4x4 World; row_major float4x4 PrevWorld; float4 Tint; };
 StructuredBuffer<InstanceData> Instances : register(t0, space1);
+// The draw's per-instance offsets, one entry an instance (MeshPickDrawOffsets: x = index into
+// Instances[], y = the bone base, z = the entity's generation, w = the entity's index + 1, 0 for a
+// MultiMesh set, whose id is its InstanceSet's), bound at the draw's own range (a dynamic offset):
+// SV_InstanceID, which counts from 0 in every draw on every backend, indexes it.
+StructuredBuffer<uint4> DrawOffsets : register(t2, space1);
 #include "instance_fade.hlsli"
 #else
 #include "object_block.hlsli"
 #endif
 // Every input pins its location (SPIR-V; the semantics give DXIL the same): without them DXC numbers
-// them in order, and a non-instanced skinned variant's joints would take pickOffsets' 5.
+// them in order, and the skin stream's locations would follow whatever is declared before it.
 struct VSInput {
     [[vk::location(0)]] float3 position : TEXCOORD0;
     [[vk::location(1)]] float3 normal   : TEXCOORD1;
@@ -50,10 +55,7 @@ struct VSInput {
     [[vk::location(3)]] float4 color    : TEXCOORD3;
     [[vk::location(4)]] float4 tangent  : TEXCOORD4;
 #ifdef INSTANCED
-    // Instance-stepped (MeshPickDrawOffsets): x = index into Instances[], y = the bone base,
-    // z = the entity's generation, w = the entity's index + 1 (0 for a MultiMesh set, whose id is
-    // its InstanceSet's).
-    [[vk::location(5)]] uint4  pickOffsets : TEXCOORD5;
+    uint instanceId : SV_InstanceID; // indexes DrawOffsets
 #endif
 #ifdef SKINNED
     [[vk::location(6)]] uint2  jointsPacked : TEXCOORD6;
@@ -77,9 +79,12 @@ struct PickVSOut {
 PickVSOut PICK_IDS_VS_ENTRY(VSInput input) {
     PickVSOut o;
 #ifdef INSTANCED
-    float4x4 world = Instances[input.pickOffsets.x].World;
-    uint2 drawId = uint2(input.pickOffsets.w, input.pickOffsets.z); // (index + 1, generation)
-    float fadeKeep = InstanceFadeKeep(world[3].xyz, PickCamera, input.pickOffsets.x, true);
+    const uint4 pickOffsets = DrawOffsets[input.instanceId];
+#endif
+#ifdef INSTANCED
+    float4x4 world = Instances[pickOffsets.x].World;
+    uint2 drawId = uint2(pickOffsets.w, pickOffsets.z); // (index + 1, generation)
+    float fadeKeep = InstanceFadeKeep(world[3].xyz, PickCamera, pickOffsets.x, true);
 #else
     float4x4 world = World;
     uint2 drawId = uint2(PickIndex, PickGeneration);
@@ -94,7 +99,7 @@ PickVSOut PICK_IDS_VS_ENTRY(VSInput input) {
 #endif
 #ifdef SKINNED
   #ifdef INSTANCED
-    uint boneBase = input.pickOffsets.y;
+    uint boneBase = pickOffsets.y;
   #else
     uint boneBase = BoneBase;
   #endif
@@ -116,7 +121,7 @@ PickVSOut PICK_IDS_VS_ENTRY(VSInput input) {
 #ifdef SURFACE_PROGRAM
     // A surface shader's Vertex() moves what this pass picks, as it does the forward pass's.
   #ifdef INSTANCED
-    float4 tint = Instances[input.pickOffsets.x].Tint;
+    float4 tint = Instances[pickOffsets.x].Tint;
   #else
     float4 tint = Tint;
   #endif

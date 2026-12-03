@@ -16,9 +16,9 @@ namespace Sedulous.Render.Backend.Tests;
 /// - A near cube over a far cube at the centre: the near one answers, by its own depth test,
 ///   with its entity index AND generation.
 /// - Three identical cubes side by side, one instanced run: each column answers its own id,
-///   the instance stepped ids being per instance, not per run.
+///   the ids read at SV_InstanceID being per instance, not per run.
 /// - A MultiMesh set of two cubes: both answer the set's one entity (its InstanceSet's id, the
-///   set's pick stream carrying ids nought).
+///   pick part of the set's offsets carrying ids nought).
 /// - A pixel where nothing is drawn answers with no hits: the clear is nothing.
 /// - A rect over the whole view answers every entity once.
 /// - A second request on the same view in the same frame is answered independently.

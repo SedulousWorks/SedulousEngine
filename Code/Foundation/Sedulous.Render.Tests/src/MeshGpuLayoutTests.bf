@@ -25,8 +25,8 @@ class MeshGpuLayoutTests
 		Test.Assert(sizeof(MeshInstanceSetData) == 32); // cbuffer InstanceSet in instance_fade.hlsli
 	}
 
-	/// The instance stepped attribute is one vector of four, which is what a normalised
-	/// unsigned integer vertex format reads, in either pass's layout: the forward and depth's
+	/// The per instance entry is one uint4, which is what the shaders' StructuredBuffer<uint4>
+	/// DrawOffsets reads, in either pass's layout: the forward and depth's
 	/// (instance, bone base, last frame's bone base, the fade's bits) and the pick's (instance,
 	/// bone base, generation, index plus one), one ring's stride for both.
 	[Test]

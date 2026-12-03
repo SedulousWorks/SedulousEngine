@@ -30,15 +30,10 @@ static class VertexLayouts
 	private static VertexAttribute[2] cDepthStream = .(
 		.(.Float32x3, 0, 0), .(.Float32x2, 12, 2));
 
-	/// Joints packed as two uint32s, then weights. At locations SIX and SEVEN, past the per
-	/// instance offsets at five: the shaders pin every input's location, so a skinned
-	/// draw lines up whether it is instanced or not.
+	/// Joints packed as two uint32s, then weights, at locations SIX and SEVEN, where the shaders
+	/// pin them.
 	private static VertexAttribute[2] cSkinningStream = .(
 		.(.Uint32x2, 0, 6), .(.Float32x4, 8, 7));
-
-	/// The per instance offsets, at location five (drawOffsets, or pickOffsets in the pick pass).
-	private static VertexAttribute[1] cInstanceOffsets = .(
-		.(.Uint32x4, 0, 5));
 
 	public static uint32 Stride(VertexLayoutType layout)
 	{
@@ -81,22 +76,9 @@ static class VertexLayouts
 		return result;
 	}
 
-	/// The instance stepped buffer an instanced draw binds: one uint4 of offsets per instance
-	/// (MeshDrawOffsets, or MeshPickDrawOffsets in the pick pass), whose first component indexes a
-	/// per instance structured buffer.
-	///
-	/// Hardware instance stepping rather than the instance id system value, because the two
-	/// backends disagree about what that value counts from, and a vertex attribute does not
-	/// have that problem.
-	public static VertexBufferLayout InstanceOffsetsBufferLayout()
-	{
-		var result = VertexBufferLayout();
-		result.Stride = 16;
-		result.StepMode = .Instance;
-		result.Attributes = .(&cInstanceOffsets[0], cInstanceOffsets.Count);
-		return result;
-	}
-
+	/// The skinning stream's stride. An instanced draw reads its per instance offsets from a
+	/// storage buffer indexed by SV_InstanceID, not from an instance stepped stream: every such
+	/// draw starts at instance nought, where SV_InstanceID counts from nought on every backend.
 	public static uint32 SkinningStreamStride() => 24;
 
 	public static Span<VertexAttribute> SkinningStreamAttributes()
