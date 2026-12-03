@@ -37,11 +37,11 @@ namespace Sedulous.Editor.Main;
 /// fold in (counted below).
 static class EditorRegistration
 {
-	/// The thumbnail generators the domains fold in: five drawn from an image (heightfield,
-	/// texture, font, splat map, audio clip), seven staged in a scene (mesh, material, prefab,
-	/// scene, skeleton, model manifest, collision shape). A plugin's come with it when a project
-	/// enables it (the particle effect's from the particles plugin).
-	private const int cThumbnailGenerators = 5;
+	/// The thumbnail generators the domains fold in: four drawn from an image (heightfield,
+	/// texture, font, audio clip), seven staged in a scene (mesh, material, prefab, scene,
+	/// skeleton, model manifest, collision shape). A plugin's come with it when a project enables
+	/// it (the splat map's from the terrain plugin, the particle effect's from the particles one).
+	private const int cThumbnailGenerators = 4;
 	private const int cSceneThumbnailGenerators = 7;
 
 	public static void RegisterEditors(EditorApplication app, IApplicationHost host)
