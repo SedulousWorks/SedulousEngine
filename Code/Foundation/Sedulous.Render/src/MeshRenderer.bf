@@ -911,6 +911,8 @@ class MeshRenderer : Renderer
 	/// the last drew its skinned meshes in their bind pose.
 	public override void UploadSkinning(Span<ExtractedScene> scenes, ICommandEncoder encoder)
 	{
+		var skinningScope = ProfileScope("mesh.skinning");
+		defer skinningScope.Dispose();
 		mBoneStart.Clear();
 		mSkinnedScratch.Clear();
 		if (!mReady)
@@ -942,8 +944,9 @@ class MeshRenderer : Renderer
 		// block is allocated, the only time it may.
 		uint32 total = 0;
 		for (let scene in scenes)
-		for (let data in scene.Items)
+		for (let index in scene.SkinnedMeshItems)
 		{
+			let data = scene.Items[index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -968,8 +971,9 @@ class MeshRenderer : Renderer
 
 		// Then the crowds' POSE POOLS: a set's palettes uploaded once, whatever its size.
 		for (let scene in scenes)
-		for (let data in scene.Items)
+		for (let index in scene.MultiMeshItems)
 		{
+			let data = scene.Items[index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -1063,13 +1067,16 @@ class MeshRenderer : Renderer
 	public void UploadMultiMeshes(Span<ExtractedScene> scenes)
 	{
 		// One frame, however many scenes it draws: a set ages by frames, not by scenes.
+		var multiMeshScope = ProfileScope("mesh.multiMeshes");
+		defer multiMeshScope.Dispose();
 		mMultiMeshFrame++;
 		EvictStaleMultiMeshSets(); // before any early return: a frame with no sets still ages them
 
 		uint32 maxCount = 0;
 		for (let scene in scenes)
-		for (let data in scene.Items)
+		for (let index in scene.MultiMeshItems)
 		{
+			let data = scene.Items[index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -1088,8 +1095,9 @@ class MeshRenderer : Renderer
 			return;
 
 		for (let scene in scenes)
-		for (let data in scene.Items)
+		for (let index in scene.MultiMeshItems)
 		{
+			let data = scene.Items[index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 

@@ -117,15 +117,24 @@ class RenderView
 
 		let categories = CategoryRegistry.Instance;
 
-		for (let data in mScene.Items)
+		// Over the snapshot's flat arrays (ExtractedScene.EnsureIndexed): the bounds and sort
+		// inputs are read in a run, and an item is reached only to be listed, not to be culled.
+		let items = mScene.Items;
+		let bounds = mScene.ItemBounds;
+		let inputs = mScene.ItemSortInputs;
+		// Each category's sort mode, looked up once rather than per item.
+		SortMode[RenderCategories.MaxCategories] modes = default;
+		bool[RenderCategories.MaxCategories] known = default;
+		for (int i < items.Length)
 		{
-			if (data == null)
+			if (items[i] == null)
 				continue;
 
 			mSceneItemCount++;
 
-			if (cull && (Contains(frustum, BoundingSphere(data.WorldCenter, data.WorldRadius))
-				== .Disjoint))
+			let sphere = bounds[i];
+			let center = Float3(sphere.X, sphere.Y, sphere.Z);
+			if (cull && (Contains(frustum, BoundingSphere(center, sphere.W)) == .Disjoint))
 			{
 				mCulledCount++;
 				continue;
@@ -133,17 +142,24 @@ class RenderView
 
 			// Forward is negative Z in a right handed view space, so the distance ahead of
 			// the camera is the negated Z.
-			let viewCenter = TransformPoint(data.WorldCenter, viewMatrix);
+			let viewCenter = TransformPoint(center, viewMatrix);
 			let depth01 = (-viewCenter.Z) * inverseFar;
 
-			let backToFront = categories.Sort(data.Category) == .BackToFront;
+			let input = inputs[i];
+			let slot = (input.Category < RenderCategories.MaxCategories) ? (int)input.Category : 0;
+			if (!known[slot])
+			{
+				modes[slot] = categories.Sort(input.Category);
+				known[slot] = true;
+			}
+			let backToFront = modes[slot] == .BackToFront;
 			// A front to back category clusters by the producer's batch key, so identical
 			// draws stay contiguous and can be fused; a back to front one zeroes it, so
 			// depth dominates and the blend order survives.
-			let stateBits = backToFront ? (uint32)0 : data.SortBatchKey;
+			let stateBits = backToFront ? (uint32)0 : input.BatchKey;
 			let depthBits = SortKeys.QuantizeDepth(depth01, backToFront);
 
-			mDrawList.Add(.(SortKeys.MakeSortKey(data.Category, stateBits, depthBits), data));
+			mDrawList.Add(.(SortKeys.MakeSortKey(input.Category, stateBits, depthBits), items[i]));
 		}
 
 		DrawItemSorter.RadixSortDrawItems(mDrawList, sortScratch);

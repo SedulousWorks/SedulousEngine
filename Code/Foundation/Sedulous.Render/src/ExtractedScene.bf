@@ -13,6 +13,12 @@ class ExtractedScene
 {
 	private FrameArena mArena = new .() ~ delete _;
 	private List<RenderData> mItems = new .() ~ delete _;
+	// The items' index (EnsureIndexed), built on first use after the items last changed.
+	private List<Float4> mItemBounds = new .() ~ delete _;
+	private List<ItemSortInput> mItemSortInputs = new .() ~ delete _;
+	private List<uint32> mSkinnedMeshItems = new .() ~ delete _;
+	private List<uint32> mMultiMeshItems = new .() ~ delete _;
+	private bool mIndexed = false;
 	private List<GpuLight> mLights = new .() ~ delete _;
 	private List<LocalShadowCaster> mLocalCasters = new .() ~ delete _;
 	private List<DecalInstance> mDecals = new .() ~ delete _;
@@ -40,7 +46,10 @@ class ExtractedScene
 	{
 		let item = new:mArena T();
 		if (item != null)
+		{
 			mItems.Add(item);
+			mIndexed = false;
+		}
 		return item;
 	}
 
@@ -73,7 +82,10 @@ class ExtractedScene
 	public void AddExternal(RenderData data)
 	{
 		if (data != null)
+		{
 			mItems.Add(data);
+			mIndexed = false;
+		}
 	}
 
 	public void AddLight(GpuLight light) => mLights.Add(light);
@@ -186,6 +198,100 @@ class ExtractedScene
 	}
 
 	public Span<RenderData> Items => .(mItems.Ptr, mItems.Count);
+
+	/// What a view sorts an item by, read from a flat array in place of the item.
+	public struct ItemSortInput
+	{
+		public uint16 Category = 0;
+		public uint32 BatchKey = 0;
+
+		public this()
+		{
+		}
+
+		public this(uint16 category, uint32 batchKey)
+		{
+			Category = category;
+			BatchKey = batchKey;
+		}
+	}
+
+	/// The items' arrays, in the order of Items, built once on first use after the items last
+	/// changed: the views cull over the bounds and sort over the sort inputs without following a
+	/// pointer per item, and the mesh uploads visit their own kinds of item only. Built on the
+	/// first ask, after every producer has filled its items, so whoever made the snapshot (the
+	/// render subsystem, a thumbnail, a probe capture, a test) need not call anything; asked on
+	/// the main thread only.
+	public void EnsureIndexed()
+	{
+		if (mIndexed)
+			return;
+		let count = mItems.Count;
+		mItemBounds.Count = count;
+		mItemSortInputs.Count = count;
+		mSkinnedMeshItems.Clear();
+		mMultiMeshItems.Clear();
+		for (int i < count)
+		{
+			let data = mItems[i];
+			if (data == null)
+			{
+				mItemBounds[i] = .(0.0f, 0.0f, 0.0f, -1.0f); // no item: never visible
+				mItemSortInputs[i] = .();
+				continue;
+			}
+			mItemBounds[i] = .(data.WorldCenter.X, data.WorldCenter.Y, data.WorldCenter.Z, data.WorldRadius);
+			mItemSortInputs[i] = .(data.Category, data.SortBatchKey);
+			if (data.Kind == .Mesh)
+			{
+				let mesh = (MeshRenderData)data;
+				if (mesh.MultiMesh)
+					mMultiMeshItems.Add((uint32)i);
+				else if ((mesh.BoneMatrices != null) && (mesh.BoneCount > 0))
+					mSkinnedMeshItems.Add((uint32)i);
+			}
+		}
+		mIndexed = true;
+	}
+
+	/// xyz the world centre, w the world radius, per item.
+	public Span<Float4> ItemBounds
+	{
+		get
+		{
+			EnsureIndexed();
+			return .(mItemBounds.Ptr, mItemBounds.Count);
+		}
+	}
+
+	public Span<ItemSortInput> ItemSortInputs
+	{
+		get
+		{
+			EnsureIndexed();
+			return .(mItemSortInputs.Ptr, mItemSortInputs.Count);
+		}
+	}
+
+	/// Indices of the mesh items with a skinning palette (not instanced sets).
+	public Span<uint32> SkinnedMeshItems
+	{
+		get
+		{
+			EnsureIndexed();
+			return .(mSkinnedMeshItems.Ptr, mSkinnedMeshItems.Count);
+		}
+	}
+
+	/// Indices of the instanced sets (MultiMeshRenderData).
+	public Span<uint32> MultiMeshItems
+	{
+		get
+		{
+			EnsureIndexed();
+			return .(mMultiMeshItems.Ptr, mMultiMeshItems.Count);
+		}
+	}
 	public Span<GpuLight> Lights => .(mLights.Ptr, mLights.Count);
 	public Span<LocalShadowCaster> LocalShadowCasters => .(mLocalCasters.Ptr, mLocalCasters.Count);
 	public Span<DecalInstance> Decals => .(mDecals.Ptr, mDecals.Count);
@@ -199,6 +305,7 @@ class ExtractedScene
 	{
 		SceneSerial = 0;
 		mItems.Clear();
+		mIndexed = false;
 		mLights.Clear();
 		mLocalCasters.Clear();
 		mDecals.Clear();

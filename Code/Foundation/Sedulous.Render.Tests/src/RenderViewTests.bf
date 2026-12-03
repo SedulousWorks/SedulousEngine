@@ -359,4 +359,88 @@ class RenderViewTests
 		Test.Assert(none.DrawList.Length == 2);
 		Test.Assert(none.CulledCount == 0);
 	}
+
+	/// The draw list as it was built before the snapshot's index (each item reached through its
+	/// reference for its sphere, category and batch key): the reference the indexed build must
+	/// match.
+	private static void DrawListByItem(ExtractedScene scene, ViewCamera camera, bool cull, List<DrawItem> list)
+	{
+		let frustum = BoundingFrustum(camera.ViewProjection);
+		let inverseFar = (camera.FarZ > 0.0f) ? (1.0f / camera.FarZ) : 1.0f;
+		for (let data in scene.Items)
+		{
+			if ((data == null) || (cull && (Contains(frustum, BoundingSphere(data.WorldCenter, data.WorldRadius)) == .Disjoint)))
+				continue;
+			let viewCenter = TransformPoint(data.WorldCenter, camera.View);
+			let backToFront = CategoryRegistry.Instance.Sort(data.Category) == .BackToFront;
+			let key = SortKeys.MakeSortKey(data.Category, backToFront ? 0 : data.SortBatchKey,
+				SortKeys.QuantizeDepth((-viewCenter.Z) * inverseFar, backToFront));
+			list.Add(.(key, data));
+		}
+		DrawItemSorter.RadixSortDrawItems(list, scope List<DrawItem>());
+	}
+
+	[Test]
+	public static void TheDrawListOverTheSnapshotsIndexListsTheSameItemsInTheSameOrderAsThroughEachItem()
+	{
+		let scene = scope ExtractedScene();
+		var random = Sedulous.Core.Random(7);
+		uint16[3] categories = .(RenderCategories.Opaque, RenderCategories.Masked, RenderCategories.Transparent);
+		for (uint32 i < 500)
+		{
+			let mesh = scene.Add<MeshRenderData>();
+			float Unit(ref Sedulous.Core.Random r) => (float)(r.NextU32() % 2001) / 1000.0f - 1.0f;
+			mesh.WorldCenter = .(Unit(ref random) * 60.0f, Unit(ref random) * 60.0f, Unit(ref random) * 60.0f);
+			mesh.WorldRadius = 0.5f + (float)(random.NextU32() % 300) / 100.0f;
+			mesh.Category = categories[random.NextU32() % 3];
+			mesh.SortBatchKey = random.NextU32() % 16;
+		}
+		var camera = ViewCamera();
+		camera.Projection = Float4x4.PerspectiveFovRH(1.0472f, 1.0f, 0.1f, 100.0f);
+		camera.FarZ = 100.0f;
+		let scratch = scope List<DrawItem>();
+		for (let cull in bool[2](true, false))
+		{
+			let view = scope RenderView();
+			view.Bind(scene, camera, .(), .Invalid, .BGRA8Unorm, 64, 64);
+			view.BuildDrawList(scratch, cull);
+			let expected = DrawListByItem(scene, camera, cull, .. scope .());
+			Test.Assert(!cull || (expected.Count < 500), "the frustum culls some of them");
+			Test.Assert(view.DrawList.Length == expected.Count);
+			for (int i < expected.Count)
+				Test.Assert((view.DrawList[i].Data == expected[i].Data) && (view.DrawList[i].Key == expected[i].Key));
+		}
+	}
+
+	[Test]
+	public static void TheSnapshotsIndexHoldsBoundsSortInputsAndKindListsAndIsBuiltAgainAfterTheItemsChange()
+	{
+		let scene = scope ExtractedScene();
+		let plain = scene.Add<MeshRenderData>();
+		plain.WorldCenter = .(1, 2, 3);
+		plain.WorldRadius = 4.0f;
+		plain.Category = RenderCategories.Masked;
+		plain.SortBatchKey = 9;
+		Float4x4[2] palette = .(Float4x4.Identity(), Float4x4.Identity());
+		let skinned = scene.Add<MeshRenderData>();
+		skinned.BoneMatrices = &palette[0];
+		skinned.BoneCount = 2;
+		let set = scene.Add<MultiMeshRenderData>();
+		set.MultiMesh = true; // its producer marks it
+		set.BoneMatrices = &palette[0]; // a palette does not make an instanced set a skinned mesh
+		set.BoneCount = 2;
+
+		Test.Assert(scene.ItemBounds.Length == 3);
+		Test.Assert((scene.ItemBounds[0].X == 1.0f) && (scene.ItemBounds[0].W == 4.0f));
+		Test.Assert(scene.ItemSortInputs[0].Category == RenderCategories.Masked);
+		Test.Assert(scene.ItemSortInputs[0].BatchKey == 9);
+		Test.Assert((scene.SkinnedMeshItems.Length == 1) && (scene.SkinnedMeshItems[0] == 1));
+		Test.Assert((scene.MultiMeshItems.Length == 1) && (scene.MultiMeshItems[0] == 2), "an instanced set is not a skinned mesh, palette or not");
+
+		scene.Add<MeshRenderData>(); // a new item: the index is built again on the next ask
+		Test.Assert(scene.ItemBounds.Length == 4);
+		scene.Reset();
+		Test.Assert(scene.ItemBounds.IsEmpty);
+		Test.Assert(scene.SkinnedMeshItems.IsEmpty);
+	}
 }
