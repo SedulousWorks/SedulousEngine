@@ -305,8 +305,9 @@ class MeshRenderer : Renderer
 	private Dictionary<MeshScene, RetainedInstances> mMeshScenes = new .() ~ delete _;
 	/// GroupMeshScene's levels of detail, at most.
 	private const uint32 cMaxSceneLods = 8;
-	/// GroupMeshScene's scratch: a batch's visible members' slots, by level of detail.
+	/// GroupMeshScene's scratch: a batch's visible members' slots and objects, by level of detail.
 	private List<List<uint32>> mSceneLodSlots = new .() ~ DeleteContainerAndItems!(_);
+	private List<List<uint32>> mSceneLodObjects = new .() ~ DeleteContainerAndItems!(_);
 	/// GroupMeshScene's stand ins: a member as its level of detail is picked, and a batch's level
 	/// as it is drawn.
 	private MeshRenderData mSceneLodItem = new .() ~ delete _;
@@ -1012,13 +1013,16 @@ class MeshRenderer : Renderer
 	}
 
 	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
-	/// context's view: for each batch and level of detail with visible members, a stand in head
-	/// (the batch's mesh, materials and category, the level forced) and the members' slots.
-	private void GroupMeshScene(RenderRecordContext context, MeshScene scene,
-		delegate void(MeshRenderData head, GpuMesh mesh, Span<uint32> slots) each)
+	/// context's view (shadow casters alone when castersOnly): for each batch and level of detail
+	/// with visible members, a stand in head (the batch's mesh, materials and category, the level
+	/// forced), the members' slots and their objects.
+	private void GroupMeshScene(RenderRecordContext context, MeshScene scene, bool castersOnly,
+		delegate void(MeshRenderData head, GpuMesh mesh, Span<uint32> slots, Span<uint32> objects) each)
 	{
 		while (mSceneLodSlots.Count < cMaxSceneLods)
 			mSceneLodSlots.Add(new List<uint32>());
+		while (mSceneLodObjects.Count < cMaxSceneLods)
+			mSceneLodObjects.Add(new List<uint32>());
 		let frustum = BoundingFrustum(context.ViewProj);
 		let spheres = scene.Spheres;
 		for (uint32 b < scene.BatchIndexEnd)
@@ -1032,8 +1036,11 @@ class MeshRenderer : Renderer
 			if (uploaded case .Err)
 				continue;
 			let gpuMesh = uploaded.Value;
-			for (let lodSlots in mSceneLodSlots)
-				lodSlots.Clear();
+			for (uint32 lod < cMaxSceneLods)
+			{
+				mSceneLodSlots[(int)lod].Clear();
+				mSceneLodObjects[(int)lod].Clear();
+			}
 			// Each visible member at its own level of detail, chosen as an item's is (by the
 			// view's coverage of its sphere, with the same hysteresis, keyed by its entity).
 			let members = scene.BatchMembers(b);
@@ -1044,6 +1051,7 @@ class MeshRenderer : Renderer
 				let sphere = spheres[objectIndex];
 				let center = Float3(sphere.X, sphere.Y, sphere.Z);
 				if ((sphere.W < 0.0f) || !MeshScene.BatchPathDraws(batch, description)
+					|| (castersOnly && !description.CastShadows)
 					|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
 					continue;
 				let lodItem = mSceneLodItem;
@@ -1055,6 +1063,7 @@ class MeshRenderer : Renderer
 				lodItem.EntityId = description.EntityId;
 				let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
 				mSceneLodSlots[(int)lod].Add(batch.FirstSlot + k);
+				mSceneLodObjects[(int)lod].Add(objectIndex);
 			}
 			for (uint32 lod < cMaxSceneLods)
 			{
@@ -1083,7 +1092,8 @@ class MeshRenderer : Renderer
 				head.LodBias = 0.0f;
 				head.ForceLod = (int32)lod;
 				head.MultiMesh = false;
-				each(head, gpuMesh, .(slots.Ptr, slots.Count));
+				let objects = mSceneLodObjects[(int)lod];
+				each(head, gpuMesh, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
 			}
 		}
 	}
@@ -1098,7 +1108,7 @@ class MeshRenderer : Renderer
 		BindGroupHandle clusterBindGroup;
 		if (!PrepareForwardView(context, out viewOffset, out clusterBindGroup))
 			return;
-		GroupMeshScene(context, scene, scope [&] (head, mesh, slots) =>
+		GroupMeshScene(context, scene, false, scope [&] (head, mesh, slots, objects) =>
 			{
 				let count = (uint32)slots.Length;
 				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
@@ -1118,36 +1128,64 @@ class MeshRenderer : Renderer
 	}
 
 	public override void ResolveMeshSceneDepth(RenderRecordContext context, MeshScene scene,
-		List<ResolvedDraw> outDraws)
+		MeshSceneDepthPass pass, List<ResolvedDraw> outDraws)
 	{
 		let instances = MeshSceneInstances(scene);
 		if (!mReady || !instances.IsValid)
 			return;
+		// The pass's view, as ResolveDepthLike writes it for items.
+		let pick = pass == .Pick;
 		let shadowView = mShadowViewRing.Allocate();
 		if (!shadowView.Ok)
 			return;
-		var shadowData = MeshShadowViewData(context.ViewProj);
-		shadowData.SceneTime = context.TimeSeconds;
-		shadowData.Camera = context.CameraPos;
-		shadowData.FadeFromCamera = (context.View != null) ? 1 : 0;
-		*(MeshShadowViewData*)shadowView.Ptr = shadowData;
+		if (pick)
+		{
+			var pickView = MeshPickViewData();
+			pickView.ViewProj = context.ViewProj;
+			pickView.SceneTime = context.TimeSeconds;
+			pickView.Camera = context.CameraPos;
+			*(MeshPickViewData*)shadowView.Ptr = pickView;
+		}
+		else
+		{
+			var shadowData = MeshShadowViewData(context.ViewProj);
+			shadowData.SceneTime = context.TimeSeconds;
+			shadowData.Camera = context.CameraPos;
+			shadowData.FadeFromCamera = (context.View != null) ? 1 : 0;
+			*(MeshShadowViewData*)shadowView.Ptr = shadowData;
+		}
 		let shadowViewOffset = shadowView.ByteOffset;
-		GroupMeshScene(context, scene, scope [&] (head, mesh, slots) =>
+		StringView label = (pass == .Prepass) ? "depth (mesh scene)"
+			: ((pass == .Shadow) ? "shadow (mesh scene)" : "pick (mesh scene)");
+		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (head, mesh, slots, objects) =>
 			{
-				if (head.Category != RenderCategories.Opaque)
+				if ((pass == .Prepass) && (head.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
 				let count = (uint32)slots.Length;
 				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
 				if (!offsets.Ok)
 				{
-					WarnInstanceRingFull("depth (mesh scene)", count);
+					WarnInstanceRingFull(label, count);
 					return;
 				}
-				let offsetData = (MeshDrawOffsets*)offsets.Ptr;
-				for (uint32 k < count)
-					offsetData[k] = .(slots[k], 0, 0, 0.0f);
+				if (pick)
+				{
+					// Each instance writes its own entity (index plus one, generation).
+					let pickOffsetData = (MeshPickDrawOffsets*)offsets.Ptr;
+					for (uint32 k < count)
+					{
+						let entity = scene.Description(objects[k]).EntityId;
+						pickOffsetData[k] = .(slots[k], 0, EntityTag.Generation(entity), EntityTag.Index(entity) + 1);
+					}
+				}
+				else
+				{
+					let offsetData = (MeshDrawOffsets*)offsets.Ptr;
+					for (uint32 k < count)
+						offsetData[k] = .(slots[k], 0, 0, 0.0f);
+				}
 				EmitDepthInstanced(context, shadowViewOffset, head, mesh, false, offsets.ByteOffset, count, instances,
-					false, outDraws);
+					pick, outDraws);
 				mSceneDraws++;
 			});
 	}

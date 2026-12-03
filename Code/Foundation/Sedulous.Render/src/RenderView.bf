@@ -218,10 +218,11 @@ class RenderView
 	public void SetSceneKey(void* key) => mSceneKey = key;
 	public void* SceneKey => mSceneKey;
 
-	/// The retained meshes this camera view draws in batches (null: every mesh from the items):
-	/// the opaque pass and the depth prepass leave out the items it draws
-	/// (MeshScene.DrawnFromMeshScene) and draw its batches. Set after Bind, for a camera view of a
-	/// scene that keeps a mesh scene; a probe's capture views and the pick pass use the items.
+	/// The retained meshes this view draws in batches (null: every mesh from the items): the
+	/// opaque pass, the depth prepass and the pick pass leave out the items it draws
+	/// (MeshScene.DrawnFromMeshScene) and draw its batches, and so do its scene's shadows and a
+	/// probe's capture faces. Set after Bind, for a camera view of a scene that keeps a mesh
+	/// scene.
 	public void SetMeshScene(MeshScene scene) => mMeshScene = scene;
 	public MeshScene MeshSceneToDraw => mMeshScene;
 }

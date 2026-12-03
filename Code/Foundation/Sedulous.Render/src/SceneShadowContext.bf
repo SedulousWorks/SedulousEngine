@@ -17,6 +17,9 @@ class SceneShadowContext
 {
 	/// Borrowed, and the pool's key.
 	public ExtractedScene Scene = null;
+	/// The scene's retained meshes its camera views draw from (null: none), borrowed: their
+	/// casters draw from its batches, and the caster list leaves them out.
+	public MeshScene MeshScene = null;
 
 	/// The camera INDEPENDENT caster list for this scene.
 	public List<DrawItem> Casters = new .() ~ delete _;

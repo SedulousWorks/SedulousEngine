@@ -11,13 +11,17 @@ using Sedulous.RHI.TestSupport;
 namespace Sedulous.Render.Backend.Tests;
 
 /// The mesh scene's batch path against the item path, on real devices: a few cubes of two meshes
-/// and two materials, one behind the camera, drawn once from the view's items and once from a
-/// retained mesh scene holding the same meshes (the items it draws left out of the opaque pass and
-/// the depth prepass). The two images are the same, and an empty mesh scene draws none of those
-/// cubes, so the items really were left out.
+/// and three materials on a ground, one behind the camera, under a sun that casts their shadows,
+/// drawn once from the view's items and once from a retained mesh scene holding the same meshes
+/// (the items it draws left out of the opaque pass, the depth prepass, the shadow casters and the
+/// pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
+/// the same entities; and an empty mesh scene draws none of those meshes and picks none of them,
+/// so the items really were left out.
 class MeshSceneProbeTests
 {
 	private const uint32 cSize = 128;
+	/// Picks over a grid of this many pixels a side.
+	private const uint32 cPickGrid = 8;
 
 	private enum DrawPath
 	{
@@ -29,11 +33,15 @@ class MeshSceneProbeTests
 		Empty
 	}
 
-	/// A frame read back: its pixels and how many of them are lit.
+	/// A frame read back: its pixels, how many of them are lit, and each grid pixel's pick.
 	private class ProbeImage
 	{
 		public List<uint8> Rgba = new .() ~ delete _;
 		public uint32 Lit = 0;
+		/// Each grid pixel's nearest entity: its index plus one (nought for none) and generation.
+		public uint32[cPickGrid * cPickGrid] PickIndex;
+		public uint32[cPickGrid * cPickGrid] PickGeneration;
+		public uint32 PicksAnswered = 0;
 	}
 
 	private struct Cube
@@ -50,9 +58,9 @@ class MeshSceneProbeTests
 		}
 	}
 
-	/// The frame drawn by `path`, or null when it could not be built. THE CALLER OWNS what comes
-	/// back.
-	private static ProbeImage Render(BackendProbeFixture fixture, DrawPath path)
+	/// The frame drawn by `path`, the sun casting shadows when `sunShadows`, or null when it could
+	/// not be built. THE CALLER OWNS what comes back.
+	private static ProbeImage Render(BackendProbeFixture fixture, DrawPath path, bool sunShadows)
 	{
 		let device = fixture.Device;
 		let shaders = fixture.Shaders;
@@ -68,7 +76,14 @@ class MeshSceneProbeTests
 
 		let registry = scope RendererRegistry();
 		registry.Register(meshRenderer);
-		let frame = scope RenderFrame(device, registry, 2);
+		let shadows = scope ShadowSystem(device, 2);
+		if (shadows.Initialize() case .Err)
+			return null;
+		// Declared BEFORE the frame, so destroyed after it: the readback buffers outlive the
+		// graph.
+		let pick = scope PickSystem(device);
+		let frame = scope RenderFrame(device, registry, 2, null, null, shadows);
+		frame.SetPick(pick);
 
 		let small = Primitives.Cube(0.8f);
 		defer delete small;
@@ -82,16 +97,35 @@ class MeshSceneProbeTests
 		let masked = MaterialPresets.CreatePbr("scene.masked", .(0.3f, 0.8f, 0.3f, 1), 0.0f, 0.8f);
 		defer delete masked;
 		masked.Pipeline.BlendMode = .Masked;
-		Cube[6] cubes = .(
+		let ground = Primitives.Plane(30.0f, 30.0f);
+		defer delete ground;
+		let grey = MaterialPresets.CreatePbr("scene.ground", .(0.7f, 0.7f, 0.7f, 1), 0.0f, 0.9f);
+		defer delete grey;
+		Cube[7] cubes = .(
 			Cube(small, warm, .(-2.0f, -1.0f, -6.0f)),
 			Cube(small, warm, .(0.0f, -1.0f, -6.0f)),
 			Cube(small, masked, .(2.0f, -1.0f, -6.0f)),
 			Cube(large, warm, .(-1.5f, 1.2f, -8.0f)),
 			Cube(large, cool, .(1.5f, 1.2f, -8.0f)),
-			Cube(small, warm, .(0.0f, 0.0f, 20.0f))); // behind the camera
+			Cube(small, warm, .(0.0f, 0.0f, 20.0f)), // behind the camera
+			Cube(ground, grey, .(0.0f, -1.6f, -8.0f)));
 
 		let scene = scope ExtractedScene();
-		scene.SetAmbient(.(0.6f, 0.6f, 0.6f));
+		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
+		var sun = GpuLight();
+		sun.Type = 0.0f;
+		sun.DirectionWS = Normalized(Float3(0.6f, -1.0f, 0.3f));
+		sun.Intensity = 3.0f;
+		sun.ShadowIndex = sunShadows ? 0.0f : -1.0f;
+		sun.ShadowStrength = 1.0f;
+		scene.AddLight(sun);
+		if (sunShadows)
+		{
+			var shadow = DirectionalShadow();
+			shadow.Direction = sun.DirectionWS;
+			shadow.Valid = true;
+			scene.SetDirectionalShadow(shadow);
+		}
 		let meshes = scope MeshScene();
 		var entity = (uint64)1;
 		for (int c < cubes.Count)
@@ -111,14 +145,14 @@ class MeshSceneProbeTests
 			data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
 			data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
 				Internal.UnsafeCastToPtr(cube.Material));
-			data.EntityId = entity;
+			data.EntityId = EntityTag.Pack((uint32)entity, 3);
 			if (path == .Batched)
 			{
 				Material[1] slots = .(cube.Material);
 				var description = MeshObjectDescription();
 				description.Mesh = cube.Mesh;
 				description.Materials = .(&slots[0], 1);
-				description.EntityId = entity;
+				description.EntityId = data.EntityId;
 				description.Category = data.Category;
 				if (!meshes.Add(description, world, cube.Mesh.Bounds).IsAssigned)
 					return null;
@@ -160,22 +194,54 @@ class MeshSceneProbeTests
 		if (queue == null)
 			return null;
 
+		int viewportKey = 0;
 		var settings = ViewSettings();
+		settings.ViewportKey = &viewportKey;
 		settings.Clear = ClearColor.Black;
 		settings.TargetTexture = target;
 		settings.TargetFinalState = .CopySrc;
 		settings.Post.TaaEnabled = false;
 		settings.Post.BloomEnabled = false;
 
+		let result = new ProbeImage();
+		bool success = false;
+		defer { if (!success) delete result; }
+
+		uint32[cPickGrid * cPickGrid] picks = default;
+		bool[cPickGrid * cPickGrid] answered = default;
+		let pickResult = scope PickResult();
+		for (uint32 p < cPickGrid * cPickGrid)
+		{
+			let x = (int32)((p % cPickGrid) * (cSize / cPickGrid) + cSize / cPickGrid / 2);
+			let y = (int32)((p / cPickGrid) * (cSize / cPickGrid) + cSize / cPickGrid / 2);
+			picks[p] = pick.Request(&viewportKey, .(x, y, 1, 1));
+			if (picks[p] == PickSystem.cInvalidRequest)
+				return null;
+		}
+
 		// The renderer keeps the scene's buffer by the scene: let go of it before the scene goes.
 		defer meshRenderer.ForgetMeshScene(meshes);
-		for (uint32 i = 0; i < 2; i++)
+		// Frame nought declares the pick passes and frame two's Begin retires them: four frames
+		// in all.
+		for (uint32 i = 0; i < 4; i++)
 		{
 			if (!(pool.CreateEncoder() case .Ok(var encoder)))
 				return null;
 
 			settings.TargetCurrentState = (i == 0) ? .Undefined : .CopySrc;
 			frame.Begin(encoder, i % 2);
+			for (uint32 p < cPickGrid * cPickGrid)
+			{
+				if (answered[p] || !pick.TryTakeResult(picks[p], pickResult))
+					continue;
+				answered[p] = true;
+				result.PicksAnswered++;
+				if (!pickResult.Hits.IsEmpty)
+				{
+					result.PickIndex[p] = pickResult.Hits[0].EntityIndex + 1;
+					result.PickGeneration[p] = pickResult.Hits[0].Generation;
+				}
+			}
 			let view = frame.AddView(scene, camera, settings, targetView, .RGBA8Unorm, cSize, cSize);
 			if (path != .Items)
 				view.SetMeshScene(meshes);
@@ -201,7 +267,6 @@ class MeshSceneProbeTests
 		if ((image == null) || !image.Valid)
 			return null;
 
-		let result = new ProbeImage();
 		result.Rgba.AddRange(Span<uint8>(image.Rgba.Ptr, image.Rgba.Count));
 		for (uint32 y < cSize)
 		{
@@ -211,7 +276,21 @@ class MeshSceneProbeTests
 					result.Lit++;
 			}
 		}
+		success = true;
 		return result;
+	}
+
+	/// How many channels of the two images differ by more than a step of rounding.
+	private static int Differing(ProbeImage a, ProbeImage b)
+	{
+		var differing = 0;
+		for (int i < a.Rgba.Count)
+		{
+			let difference = (int32)a.Rgba[i] - (int32)b.Rgba[i];
+			if ((difference > 2) || (difference < -2))
+				differing++;
+		}
+		return differing;
 	}
 
 	[Test]
@@ -227,30 +306,51 @@ class MeshSceneProbeTests
 		if (!fixture.Ready)
 			return;
 
-		let items = Render(fixture, .Items);
+		let items = Render(fixture, .Items, true);
 		defer delete items;
-		let batched = Render(fixture, .Batched);
+		let batched = Render(fixture, .Batched, true);
 		defer delete batched;
-		let empty = Render(fixture, .Empty);
+		let empty = Render(fixture, .Empty, true);
 		defer delete empty;
+		let unshadowed = Render(fixture, .Items, false);
+		defer delete unshadowed;
 		Test.Assert(items != null, scope $"{kind}: the items frame rendered");
 		Test.Assert(batched != null, scope $"{kind}: the batched frame rendered");
 		Test.Assert(empty != null, scope $"{kind}: the empty scene frame rendered");
+		Test.Assert(unshadowed != null, scope $"{kind}: the unshadowed frame rendered");
 
 		let report = scope $"{kind}: lit items {items.Lit}, batched {batched.Lit}, empty {empty.Lit}";
 		// The cubes are on screen.
 		Test.Assert(items.Lit > cSize * cSize / 20, report);
-		// The same image, pixel for pixel within a step of rounding.
-		var differing = 0;
-		for (int i < items.Rgba.Count)
+		// The cubes' shadows show on the ground.
+		let shadowed = Differing(items, unshadowed);
+		Test.Assert(shadowed > 100, scope $"{report}, {shadowed} channels differ from the unshadowed frame");
+		// Every pick answered, the same entity under each pixel either way, and some cubes hit.
+		Test.Assert(items.PicksAnswered == cPickGrid * cPickGrid, scope $"{report}, {items.PicksAnswered} item picks answered");
+		Test.Assert(batched.PicksAnswered == cPickGrid * cPickGrid, scope $"{report}, {batched.PicksAnswered} batched picks answered");
+		var hits = 0;
+		for (uint32 p < cPickGrid * cPickGrid)
 		{
-			let difference = (int32)items.Rgba[i] - (int32)batched.Rgba[i];
-			if ((difference > 2) || (difference < -2))
-				differing++;
+			Test.Assert(batched.PickIndex[p] == items.PickIndex[p],
+				scope $"{report}, pick {p}: batched index {batched.PickIndex[p]}, items {items.PickIndex[p]}");
+			Test.Assert(batched.PickGeneration[p] == items.PickGeneration[p],
+				scope $"{report}, pick {p}: batched generation {batched.PickGeneration[p]}, items {items.PickGeneration[p]}");
+			if (items.PickIndex[p] != 0)
+				hits++;
 		}
+		Test.Assert(hits > 10, scope $"{report}, {hits} picks hit");
+		// The same image, pixel for pixel within a step of rounding, shadows included.
+		let differing = Differing(items, batched);
 		Test.Assert(differing == 0, scope $"{report}, {differing} channels differ");
 		Test.Assert(batched.Lit == items.Lit, report);
-		// The items the batch path draws were left out.
+		// The items the batch path draws were left out, and out of the pick pass too.
 		Test.Assert(empty.Lit == 0, report);
+		var emptyHits = 0;
+		for (uint32 p < cPickGrid * cPickGrid)
+		{
+			if (empty.PickIndex[p] != 0)
+				emptyHits++;
+		}
+		Test.Assert(emptyHits == 0, scope $"{report}, {emptyHits} picks hit an empty mesh scene");
 	}
 }

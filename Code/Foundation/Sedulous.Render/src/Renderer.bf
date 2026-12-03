@@ -101,9 +101,11 @@ abstract class Renderer
 	public virtual void ResolveMeshScene(RenderRecordContext context, MeshScene scene,
 		List<ResolvedDraw> outDraws) {}
 
-	/// The same for the camera's depth prepass, opaque meshes only.
+	/// A mesh scene's batches in a depth only pass: the camera's prepass (opaque only), a shadow
+	/// (opaque and masked casters, culled against the light's frustum) or the pick ids (opaque
+	/// and masked, each instance writing its entity).
 	public virtual void ResolveMeshSceneDepth(RenderRecordContext context, MeshScene scene,
-		List<ResolvedDraw> outDraws) {}
+		MeshSceneDepthPass pass, List<ResolvedDraw> outDraws) {}
 
 	public virtual void FinishFrame() {}
 }

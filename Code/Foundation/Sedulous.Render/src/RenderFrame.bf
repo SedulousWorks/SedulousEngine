@@ -456,21 +456,35 @@ class RenderFrame
 		context.NeedsMotion = false;
 
 		mPickResolved.Clear();
+		// A view drawn from a retained mesh scene picks its batches' meshes there, not from the
+		// items.
+		let meshScene = view.MeshSceneToDraw;
 		let items = view.DrawList;
 		var i = 0;
 		while (i < items.Length)
 		{
+			if ((meshScene != null) && MeshScene.DrawnFromMeshScene(items[i].Data))
+			{
+				i++;
+				continue;
+			}
 			// Grouped by category AND renderer, the prepass rule: a run never crosses renderers.
 			let category = items[i].Data.Category;
 			let rendererId = items[i].Data.RendererId;
 			var j = i + 1;
 			while ((j < items.Length) && (items[j].Data.Category == category)
-				&& (items[j].Data.RendererId == rendererId))
+				&& (items[j].Data.RendererId == rendererId)
+				&& ((meshScene == null) || !MeshScene.DrawnFromMeshScene(items[j].Data)))
 				j++;
 			let renderer = mRegistry.ById(rendererId);
 			if (renderer != null)
 				renderer.ResolvePickIds(context, .(items.Ptr + i, j - i), mPickResolved);
 			i = j;
+		}
+		if (meshScene != null)
+		{
+			for (let renderer in mRegistry.Unique)
+				renderer.ResolveMeshSceneDepth(context, meshScene, .Pick, mPickResolved);
 		}
 		for (let draw in mPickResolved)
 			DrawEmitter.EmitDraw(pass, draw);
@@ -569,7 +583,7 @@ class RenderFrame
 		if (meshScene != null)
 		{
 			for (let renderer in registry.Unique)
-				renderer.ResolveMeshSceneDepth(context, meshScene, mPrepassResolved);
+				renderer.ResolveMeshSceneDepth(context, meshScene, .Prepass, mPrepassResolved);
 		}
 
 		for (let draw in mPrepassResolved)
@@ -589,7 +603,8 @@ class RenderFrame
 	private void RecordShadowCasters(IRenderPassEncoder encoder, Span<DrawItem> casters,
 		RendererRegistry registry, Float4x4 lightViewProj, Float3 cullCenter = .(0, 0, 0),
 		float cullRadius = 0.0f, bool frustumCull = false, Span<Float4> cullBounds = default,
-		RenderView lodView = null, ExtractedScene scene = null, bool clampCasters = false)
+		RenderView lodView = null, ExtractedScene scene = null, bool clampCasters = false,
+		MeshScene meshScene = null)
 	{
 		var context = RenderRecordContext();
 		context.ClampShadowCasters = clampCasters;
@@ -703,6 +718,13 @@ class RenderFrame
 
 			i = j;
 		}
+		// The casters a retained mesh scene draws, from its batches, culled against the light's
+		// frustum.
+		if (meshScene != null)
+		{
+			for (let renderer in registry.Unique)
+				renderer.ResolveMeshSceneDepth(context, meshScene, .Shadow, mShadowResolved);
+		}
 
 		for (let draw in mShadowResolved)
 			DrawEmitter.EmitDraw(encoder, draw);
@@ -774,6 +796,9 @@ class RenderFrame
 				continue;
 			if (!data.CastShadows)
 				continue; // the producer opted out, vegetation fillers
+			// Drawn from the scene's retained meshes: kept out of the list, still tracked below
+			// for the cached tiles (a mesh that moved redraws the tiles it touches either way).
+			let retained = (context.MeshScene != null) && MeshScene.DrawnFromMeshScene(data);
 
 			// The list is HETEROGENEOUS: any renderer, terrain or an external one, can produce
 			// a caster. Only the GENERIC base fields are read here, SortBatchKey included:
@@ -817,7 +842,8 @@ class RenderFrame
 				}
 			}
 
-			context.Casters.Add(.(SortKeys.MakeSortKey(data.Category, stateBits, 0), data));
+			if (!retained)
+				context.Casters.Add(.(SortKeys.MakeSortKey(data.Category, stateBits, 0), data));
 		}
 
 		if (cached)
@@ -917,6 +943,7 @@ class RenderFrame
 
 				let context = mSceneShadowPool[slot];
 				context.Scene = scene;
+				context.MeshScene = null;
 				context.Casters.Clear();
 				context.CasterBounds.Clear();
 				// Last frame's moving casters, kept to redraw what they left.
@@ -931,6 +958,9 @@ class RenderFrame
 			}
 
 			mViewSceneIndex[i] = slot;
+			let meshScene = mViews.At(i).MeshSceneToDraw;
+			if (meshScene != null)
+				mSceneShadowPool[slot].MeshScene = meshScene; // the scene's views draw from it
 		}
 
 		// A stale slot must not alias a fresh frame's set of scenes.
@@ -1237,7 +1267,12 @@ class RenderFrame
 		for (int i < mViews.ActiveCount)
 		{
 			if (mViewSceneIndex[i] >= 0)
-				casterDraws += (uint32)mSceneShadowPool[mViewSceneIndex[i]].Casters.Count;
+			{
+				let sceneContext = mSceneShadowPool[mViewSceneIndex[i]];
+				// The retained meshes' casters draw from its batches, at most one each per pass.
+				casterDraws += (uint32)sceneContext.Casters.Count
+					+ ((sceneContext.MeshScene != null) ? sceneContext.MeshScene.ObjectCount : 0);
+			}
 		}
 		for (let renderer in mRegistry.Unique)
 			renderer.SetShadowCasterDraws(casterDraws);
@@ -1481,7 +1516,7 @@ class RenderFrame
 								// shadow matches what that view draws.
 								RecordShadowCasters(encoder, kept, mRegistry,
 									cascadeViewProj, .(0, 0, 0), 0.0f, true, keptBounds,
-									view, context.Scene, true);
+									view, context.Scene, true, context.MeshScene);
 							});
 					});
 			}
@@ -1575,7 +1610,7 @@ class RenderFrame
 							}
 							RecordShadowCasters(encoder, draw.Context.Casters, mRegistry,
 								tile.ViewProjection, tile.CullCenter, tile.CullRadius, false,
-								default, null, draw.Context.Scene);
+								default, null, draw.Context.Scene, false, draw.Context.MeshScene);
 						}
 					});
 			});
@@ -1609,11 +1644,13 @@ class RenderFrame
 		// another's geometry, and lights it with ITS scene's environment.
 		let captureScene = task.Scene;
 		IblContext captureIbl = null;
+		MeshScene captureMeshes = null; // the scene's retained meshes, if its views draw them
 		for (int k < sceneCount)
 		{
 			if (mSceneShadowPool[k].Scene == captureScene)
 			{
 				captureIbl = mSceneShadowPool[k].Ibl;
+				captureMeshes = mSceneShadowPool[k].MeshScene;
 				break;
 			}
 		}
@@ -1649,6 +1686,7 @@ class RenderFrame
 			let view = mCaptureViews[face];
 			view.Bind(captureScene, camera, .(), .Invalid, ReflectionProbeSystem.cCubeFormat,
 				resolution, resolution);
+			view.SetMeshScene(captureMeshes); // a face draws what the scene's cameras draw from
 			view.BuildDrawList(mSortScratch);
 
 			let depth = mGraph.CreateTransient("probe.depth",
