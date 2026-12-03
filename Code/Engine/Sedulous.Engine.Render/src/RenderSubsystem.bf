@@ -563,7 +563,10 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 				retained.Feeder.SetResources(resources);
 				retained.Resources = resources;
 			}
-			retained.Meshes.BeginFrame(); // last frame's changes went up with last frame
+			using (ProfileScope("MeshScene.BeginFrame"))
+			{
+				retained.Meshes.BeginFrame(); // last frame's changes went up with last frame
+			}
 			retained.Feeder.Sync();
 #if DEBUG
 			if (++retained.Syncs % cMeshSceneCheckInterval == 0)

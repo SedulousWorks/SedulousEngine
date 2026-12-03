@@ -69,6 +69,11 @@ struct RenderRecordContext
 	/// tall caster toward the light still shadows. Never a spot's or point's: there what surrounds
 	/// the light itself (a lamp's housing) would land on the near plane and shadow its whole cone.
 	public bool ClampShadowCasters = false;
+	/// A directional cascade's mesh scene casters: bit CascadeBit of each object's entry (by
+	/// object index) set where its shadow reaches what the cascade shades, as the items' cascade
+	/// lists are chosen. Empty: every caster in the light's frustum (a local light's tile).
+	public Span<uint8> MeshSceneCascades = default;
+	public uint8 CascadeBit = 0;
 	/// False while capturing a probe: the capture reflects the sky rather than the probe, or
 	/// a probe would reflect itself into black.
 	public bool ProbesEnabled = true;

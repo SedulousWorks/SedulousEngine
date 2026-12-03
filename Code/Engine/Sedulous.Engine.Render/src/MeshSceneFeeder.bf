@@ -3,6 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Geometry;
 using Sedulous.Materials;
+using Sedulous.Profiler;
 using Sedulous.Render;
 using Sedulous.Resource;
 using Sedulous.Scene;
@@ -32,8 +33,27 @@ class MeshSceneFeeder
 		public bool Skinned = false;
 		/// Listed in mItemMeshes.
 		public bool Items = false;
+		/// The sync that last placed it (each is placed once a sync).
+		public uint64 Placed = 0;
 
 		public this() {}
+	}
+
+	/// A mesh this sync places (moved, or skinned), and where its new place is worked out.
+	private struct Placing
+	{
+		public EntityHandle Entity;
+		public StaticMesh Mesh;
+		public MeshObjectHandle Object;
+		public bool Skinned;
+
+		public this(EntityHandle entity, StaticMesh mesh, MeshObjectHandle object, bool skinned)
+		{
+			Entity = entity;
+			Mesh = mesh;
+			Object = object;
+			Skinned = skinned;
+		}
 	}
 
 	private Scene mScene;
@@ -58,6 +78,11 @@ class MeshSceneFeeder
 	private List<EntityHandle> mItemMeshes = new .() ~ delete _;
 	/// Scratch: a description's materials.
 	private List<Material> mSlots = new .() ~ delete _;
+	private uint64 mSyncSerial = 0;
+	/// Scratch: this sync's placements, and their new places and poses, by placement.
+	private List<Placing> mToPlace = new .() ~ delete _;
+	private List<MeshPlacement> mPlacements = new .() ~ delete _;
+	private List<MeshPose> mPoses = new .() ~ delete _;
 
 	/// All are BORROWED and must outlive the feeder. `resources` (optional) is what the scene's
 	/// references resolve through: when its product generation moves (a reload, a late load, an
@@ -103,17 +128,40 @@ class MeshSceneFeeder
 		// Removals first: a component removed and added again is in both lists, dropped then added.
 		for (let entity in manager.Removed())
 			Drop(entity);
-		for (let entity in manager.Marked())
+		using (ProfileScope("MeshFeed.Marked"))
 		{
-			let component = manager.Get(entity);
-			if (component != null)
-				AddOrSet(entity, component);
+			for (let entity in manager.Marked())
+			{
+				let component = manager.Get(entity);
+				if (component != null)
+					AddOrSet(entity, component);
+			}
 		}
-		for (let entity in mScene.Moved(mMoved))
+		// The frame's moved meshes and every skinned one (its posed bounds follow its pose, which
+		// changes every frame), each once, placed together.
+		using (ProfileScope("MeshFeed.Place"))
 		{
-			let component = mScene.IsValid(entity) ? manager.Get(entity) : null;
-			if ((component != null) && (Find(entity) != null))
-				Place(entity, component);
+			mSyncSerial++;
+			mToPlace.Clear();
+			for (let entity in mScene.Moved(mMoved))
+			{
+				let component = mScene.IsValid(entity) ? manager.Get(entity) : null;
+				if (component != null)
+					ToPlace(entity, component);
+			}
+			int kept = 0;
+			for (int i < mSkinned.Count)
+			{
+				let entity = mSkinned[i];
+				let component = mScene.IsValid(entity) ? manager.Get(entity) : null;
+				let held = (component != null) ? Find(entity) : null;
+				if ((held == null) || !held.Skinned)
+					continue; // no longer skinned, or gone: off the list
+				ToPlace(entity, component);
+				mSkinned[kept++] = entity;
+			}
+			mSkinned.Count = kept;
+			PlaceAll();
 		}
 		for (let entity in mScene.ActivityChanged(mActivity))
 		{
@@ -122,19 +170,6 @@ class MeshSceneFeeder
 			if (held != null)
 				mMeshes.SetVisible(held.Object, Visible(entity, component));
 		}
-		// A skinned mesh's posed bounds follow its pose, which changes every frame.
-		int kept = 0;
-		for (int i < mSkinned.Count)
-		{
-			let entity = mSkinned[i];
-			let component = mScene.IsValid(entity) ? manager.Get(entity) : null;
-			let held = (component != null) ? Find(entity) : null;
-			if ((held == null) || !held.Skinned)
-				continue; // no longer skinned, or gone: off the list
-			Place(entity, component);
-			mSkinned[kept++] = entity;
-		}
-		mSkinned.Count = kept;
 		// Meshes not resolved yet are tried again until they are; one still not resolved goes
 		// back on the pending list.
 		Swap!(mPending, mRetrying);
@@ -377,6 +412,64 @@ class MeshSceneFeeder
 		let at = mItemMeshes.IndexOf(held.Entity);
 		if (at >= 0)
 			mItemMeshes.RemoveAtFast(at);
+	}
+
+	/// Lists a held mesh for this sync's PlaceAll, once.
+	private void ToPlace(EntityHandle entity, MeshComponent* component)
+	{
+		let held = Find(entity);
+		let mesh = component.Mesh.Get;
+		if ((held == null) || (held.Placed == mSyncSerial) || (mesh == null))
+			return;
+		held.Placed = mSyncSerial;
+		mToPlace.Add(.(entity, mesh, held.Object, held.Skinned));
+	}
+
+	/// Places this sync's listed meshes: each one's world, posed bounds and palettes are worked
+	/// out apart from every other's (across the job system when there are enough, as extraction
+	/// asks the same of the scene), each job writing its own entries alone; then the mesh scene
+	/// takes them in one call, and the skinned their poses.
+	private void PlaceAll()
+	{
+		let count = (int32)mToPlace.Count;
+		mPlacements.Count = count;
+		mPoses.Count = count;
+		let simulating = mScene.SimulationEnabled;
+		if ((count >= (int32)MeshScene.cParallelPlacements) && HasGlobalJobSystem())
+		{
+			GlobalJobs().ParallelFor(count, scope [&] (k) => Measure(k, simulating));
+		}
+		else
+		{
+			for (int32 k < count)
+				Measure(k, simulating);
+		}
+		mMeshes.SetTransforms(.(mPlacements.Ptr, mPlacements.Count));
+		for (int k < count)
+		{
+			if (mToPlace[k].Skinned)
+				mMeshes.SetPose(mToPlace[k].Object, mPoses[k]); // its palettes are this frame's
+		}
+	}
+
+	/// One placement's world, bounds and pose, into its own entries of mPlacements and mPoses.
+	private void Measure(int32 k, bool simulating)
+	{
+		let placing = mToPlace[k];
+		// The bounds extraction culls by: the bind pose's, or a pose reaching past it (an arm raised).
+		var bounds = placing.Mesh.Bounds;
+		var pose = MeshPose();
+		if (placing.Skinned && mScene.FindSkinningPalette(placing.Entity, var palette))
+		{
+			if (placing.Mesh.PosedBounds(.(palette.Current, (int)palette.BoneCount), let posed))
+				bounds = posed;
+			// A scene not simulating (a paused Game tab) keeps no previous pose, as extraction does:
+			// the animator's last two poses stay a step apart, and drawn as motion they would
+			// shimmer under TAA.
+			pose = MeshPose(palette.Current, simulating ? palette.Previous : null, palette.BoneCount);
+		}
+		mPlacements[k] = .(placing.Object, mScene.GetWorldMatrix(placing.Entity), bounds);
+		mPoses[k] = pose;
 	}
 
 	private void Place(EntityHandle entity, MeshComponent* component)

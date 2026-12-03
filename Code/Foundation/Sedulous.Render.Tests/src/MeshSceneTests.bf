@@ -550,4 +550,77 @@ class MeshSceneTests
 		f.Scene.SetVisible(a, false);
 		Test.Assert(!f.Scene.WorldBoxes[(int)a.Index].IsValid());
 	}
+
+	[Test]
+	public static void PlacingManyObjectsAtOnceLeavesWhatPlacingThemOneByOneDoes()
+	{
+		let one = scope Fixture();
+		let many = scope Fixture();
+		let a = scope List<MeshObjectHandle>();
+		let b = scope List<MeshObjectHandle>();
+		for (int i < 600) // past the parallel threshold
+		{
+			a.Add(one.AddAt((float)i, one.Box, ((i % 3) == 0) ? one.BlueSlot : one.RedSlot));
+			b.Add(many.AddAt((float)i, many.Box, ((i % 3) == 0) ? many.BlueSlot : many.RedSlot));
+		}
+		one.Scene.BeginFrame();
+		many.Scene.BeginFrame();
+		let placements = scope List<MeshPlacement>();
+		for (int i = 0; i < 600; i += 2) // every other one moves
+		{
+			let world = Float4x4.Translation(.((float)i, 2.0f, -1.0f));
+			one.Scene.SetTransform(a[i], world, one.Unit);
+			placements.Add(.(b[i], world, many.Unit));
+		}
+		placements.Add(.(.(), .Identity(), many.Unit)); // no object: skipped
+		many.Scene.SetTransforms(.(placements.Ptr, placements.Count));
+
+		Test.Assert(one.Scene.Records.Length == many.Scene.Records.Length);
+		for (int s < one.Scene.Records.Length)
+		{
+			Test.Assert(one.Scene.Records[s].World.M[3][1] == many.Scene.Records[s].World.M[3][1]);
+			Test.Assert(one.Scene.Records[s].PrevWorld.M[3][1] == many.Scene.Records[s].PrevWorld.M[3][1]);
+		}
+		for (int i < 600)
+			Test.Assert(one.Scene.Spheres[(int)a[i].Index].Y == many.Scene.Spheres[(int)b[i].Index].Y);
+		Test.Assert(one.Scene.ChangedSlots.Length == many.Scene.ChangedSlots.Length);
+		Test.Assert(one.Scene.CasterChanges.Length == many.Scene.CasterChanges.Length);
+		Test.Assert(many.Scene.CasterChanges.Length == 600); // 300 moved: where each was and is
+		// The previous worlds catch up the next frame, the same way.
+		one.Scene.BeginFrame();
+		many.Scene.BeginFrame();
+		Test.Assert(Near(many.Scene.Records[(int)many.Scene.SlotOf(b[0])].PrevWorld.M[3][1], 2.0f));
+		Test.Assert(one.Scene.ChangedSlots.Length == many.Scene.ChangedSlots.Length);
+	}
+
+	[Test]
+	public static void EachObjectsCasterFlagFollowsWhetherTheBatchesDrawItsShadow()
+	{
+		let f = scope Fixture();
+		let glassBuilder = scope MaterialBuilder("glass");
+		let glass = glassBuilder..Shader("forward")..Transparent().Build();
+		defer delete glass;
+		let glassSlot = scope Material[1];
+		glassSlot[0] = glass;
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let pane = f.Scene.Add(f.Describe(f.Box, glassSlot), .Identity(), f.Unit);
+		var unshadowed = f.Describe(f.Box, f.RedSlot);
+		unshadowed.CastShadows = false;
+		let c = f.Scene.Add(unshadowed, .Identity(), f.Unit);
+		Test.Assert(f.Scene.Casters.Length == f.Scene.Spheres.Length);
+		Test.Assert(f.Scene.Casters[(int)a.Index] == 1);
+		Test.Assert(f.Scene.Casters[(int)pane.Index] == 0, "a blended mesh casts nothing");
+		Test.Assert(f.Scene.Casters[(int)c.Index] == 0, "shadows off");
+
+		f.Scene.Set(a, f.Describe(f.Box, glassSlot)); // gone to glass
+		Test.Assert(f.Scene.Casters[(int)a.Index] == 0);
+		f.Scene.Set(a, f.Describe(f.Box, f.RedSlot));
+		Test.Assert(f.Scene.Casters[(int)a.Index] == 1);
+		f.Scene.SetVisible(a, false); // hidden: its sphere is gone, its flag stays
+		Test.Assert(f.Scene.Spheres[(int)a.Index].W < 0.0f);
+		f.Scene.SetVisible(a, true);
+		Test.Assert(f.Scene.Casters[(int)a.Index] == 1);
+		f.Scene.Remove(a);
+		Test.Assert(f.Scene.Casters[(int)a.Index] == 0, "gone");
+	}
 }

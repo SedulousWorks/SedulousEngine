@@ -157,6 +157,9 @@ class RenderFrame
 	/// (after its own frustum cull). Filled as the cascades are declared, read as they record.
 	private List<List<DrawItem>> mCascadeCasters = new .() ~ DeleteContainerAndItems!(_);
 	private List<List<Float4>> mCascadeCasterBounds = new .() ~ DeleteContainerAndItems!(_);
+	/// The same choice for each shadow view's scene's mesh scene casters: per object index, a bit
+	/// per cascade.
+	private List<List<uint8>> mCascadeMeshCasters = new .() ~ DeleteContainerAndItems!(_);
 	/// The profiler's counters of them, over the frame's views: the casters whose shadow reaches
 	/// a view ("Shadow casters"), then those each cascade draws ("Shadow casters cascade N").
 	private uint32[1 + ShadowCascades.Count] mShadowCounterIds = default;
@@ -604,10 +607,12 @@ class RenderFrame
 		RendererRegistry registry, Float4x4 lightViewProj, Float3 cullCenter = .(0, 0, 0),
 		float cullRadius = 0.0f, bool frustumCull = false, Span<Float4> cullBounds = default,
 		RenderView lodView = null, ExtractedScene scene = null, bool clampCasters = false,
-		MeshScene meshScene = null)
+		MeshScene meshScene = null, Span<uint8> meshSceneCascades = default, uint8 cascadeBit = 0)
 	{
 		var context = RenderRecordContext();
 		context.ClampShadowCasters = clampCasters;
+		context.MeshSceneCascades = meshSceneCascades;
+		context.CascadeBit = cascadeBit;
 		// The WIND clock: the CASTERS' scene clock, else the frame's fallback. A caster sways
 		// with the scene it belongs to, which need not be the one the level view came from.
 		context.TimeSeconds = mTimeSeconds;
@@ -1423,6 +1428,8 @@ class RenderFrame
 			mCascadeCasters.Add(new .());
 			mCascadeCasterBounds.Add(new .());
 		}
+		while (mCascadeMeshCasters.Count < (int)ShadowSystem.MaxShadowViews)
+			mCascadeMeshCasters.Add(new .());
 		for (int i < mViews.ActiveCount)
 		{
 			mViewShadows.Add(.());
@@ -1518,6 +1525,34 @@ class RenderFrame
 						}
 					}
 				}
+				// The mesh scene's casters, chosen the same way: a bit per cascade, per object.
+				let meshCascades = mCascadeMeshCasters[i];
+				meshCascades.Clear();
+				if (context.MeshScene != null)
+				{
+					let spheres = context.MeshScene.Spheres;
+					let casts = context.MeshScene.Casters;
+					meshCascades.Resize(spheres.Length, 0);
+					for (int k < spheres.Length)
+					{
+						let casterBounds = spheres[k];
+						if ((casterBounds.W < 0.0f) || (casts[k] == 0))
+							continue;
+						let sweep = ShadowMath.ShadowSweepLength(casterBounds, lightDir, cascades.CasterReach, context.ReceiverBounds);
+						if (!ShadowMath.CasterShadowReachesView(receivers, lightDir, sweep, casterBounds))
+							continue;
+						reaching++;
+						uint8 mask = 0;
+						for (uint32 c = 0; c < cascadeCount; c++)
+						{
+							let widened = Float4(casterBounds.X, casterBounds.Y, casterBounds.Z, casterBounds.W + margins[c]);
+							if (cascades.HasReceivers[c]
+								&& ShadowMath.CasterShadowReachesView(slices[c], lightDir, sweep + margins[c], widened))
+								mask |= (uint8)(1U << c);
+						}
+						meshCascades[k] = mask;
+					}
+				}
 				mViewShadowDebug[i].DirectionalCasters = reaching;
 				for (uint32 c = 0; c < cascadeCount; c++)
 					mViewShadowDebug[i].CascadeCasters[c] = (uint32)mCascadeCasters[i * ShadowCascades.Count + (int)c].Count;
@@ -1532,6 +1567,8 @@ class RenderFrame
 				let draws = cascades.HasReceivers[c];
 				let kept = mCascadeCasters[i * ShadowCascades.Count + (int)c];
 				let keptBounds = mCascadeCasterBounds[i * ShadowCascades.Count + (int)c];
+				let meshCascades = mCascadeMeshCasters[i];
+				let cascadeBit = (uint8)(1U << c);
 
 				mGraph.AddRenderPass("shadow.cascade", scope (builder) =>
 					{
@@ -1547,7 +1584,8 @@ class RenderFrame
 								// shadow matches what that view draws.
 								RecordShadowCasters(encoder, kept, mRegistry,
 									cascadeViewProj, .(0, 0, 0), 0.0f, true, keptBounds,
-									view, context.Scene, true, context.MeshScene);
+									view, context.Scene, true, context.MeshScene,
+									.(meshCascades.Ptr, meshCascades.Count), cascadeBit);
 							});
 					});
 			}

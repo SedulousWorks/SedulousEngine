@@ -300,6 +300,30 @@ class MeshSceneFeederTests
 		Test.Assert(w.Retained.Posed.IsEmpty);
 	}
 
+	/// A frame where many meshes moved, a skinned one among them, places them all together: each
+	/// matches extraction, the skinned one keeps its pose, and each slot is listed once.
+	[Test]
+	public static void ManyMovedMeshesAndASkinnedOneArePlacedTogetherEachOnce()
+	{
+		let w = scope World();
+		let posing = w.Stage.AddSystem<FeederPose>();
+		let moving = scope List<EntityHandle>();
+		for (int32 i < 300) // past the mesh scene's parallel threshold
+			moving.Add(w.Mesh(.((float)i, 0, 0), w.Cube));
+		let walker = w.Mesh(.(-3, 0, 0), w.Cube);
+		posing.Mesh = walker;
+		w.Check("the first sync");
+		w.Retained.BeginFrame();
+		for (int32 i < 300)
+			w.Stage.SetLocalPosition(moving[i], .((float)i, 1, 2));
+		w.Stage.SetLocalPosition(walker, .(-3, 1, 2)); // moved and skinned: placed once
+		w.Check("every mesh moved");
+		let handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(w.Retained.Pose(handle.Index).Current == &posing.Current[0]);
+		Test.Assert(w.Retained.Posed.Length == 1);
+		Test.Assert(w.Retained.ChangedSlots.Length == 301);
+	}
+
 	/// Meshes with a blended slot are listed for item extraction, and their items are only the
 	/// blended ones: the rest the mesh scene draws.
 	[Test]

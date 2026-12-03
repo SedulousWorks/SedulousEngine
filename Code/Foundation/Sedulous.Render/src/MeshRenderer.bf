@@ -1084,7 +1084,11 @@ class MeshRenderer : Renderer
 				let description = scene.Description(objectIndex);
 				let sphere = spheres[objectIndex];
 				let center = Float3(sphere.X, sphere.Y, sphere.Z);
-				if ((sphere.W < 0.0f)
+				// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
+				let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
+					&& ((objectIndex >= (uint32)context.MeshSceneCascades.Length)
+						|| ((context.MeshSceneCascades[(int)objectIndex] & context.CascadeBit) == 0));
+				if ((sphere.W < 0.0f) || cascadeSkips
 					|| (castersOnly && !description.CastShadows)
 					|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
 					continue;

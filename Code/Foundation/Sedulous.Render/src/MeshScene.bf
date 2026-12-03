@@ -33,6 +33,8 @@ class MeshScene
 	public const uint32 cNoBatch = 0xFFFFFFFF;
 	/// The smallest range a batch is given.
 	public const uint32 cMinRange = 4;
+	/// Below this many placements SetTransforms stays on the calling thread.
+	public const uint32 cParallelPlacements = 256;
 
 	private struct ObjectState
 	{
@@ -86,6 +88,17 @@ class MeshScene
 		}
 	}
 
+	/// SetTransforms' per-object state between its parallel and serial halves.
+	private struct Placed
+	{
+		public Float4 Before;
+		public uint32 Index;
+		public uint32 Slot;
+		public bool Live;
+		public bool Caster;
+		public bool WasMarked;
+	}
+
 	private struct SlotRange
 	{
 		public uint32 First;
@@ -124,6 +137,10 @@ class MeshScene
 	private List<Float4> mCasterChanges = new .() ~ delete _;
 	/// WorldBoxes, by object index.
 	private List<AABB> mBoxes = new .() ~ delete _;
+	/// Casters, by object index.
+	private List<uint8> mCasters = new .() ~ delete _;
+	/// SetTransforms' scratch.
+	private List<Placed> mPlaced = new .() ~ delete _;
 	private uint32 mSpan = 0;
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
@@ -202,6 +219,7 @@ class MeshScene
 			mSpheres.Add(.(0.0f, 0.0f, 0.0f, -1.0f));
 			mPoses.Add(.());
 			mBoxes.Add(AABB.Empty());
+			mCasters.Add(0);
 		}
 		var state = ref mObjects[index];
 		state.Alive = true;
@@ -229,6 +247,35 @@ class MeshScene
 		UpdateSphere(handle.Index);
 		WriteRecord(handle.Index, previous);
 		mMovedThisFrame.Add(handle.Index); // its previous world catches up next frame
+	}
+
+	/// The same for many objects at once (a frame's moved and skinned meshes), each object at most
+	/// once: the per-object work runs across the job system when there is enough of it. Each job
+	/// writes only its own object's state, sphere, box, caster flag, record and changed mark (an
+	/// object's slot is its own); the lists every object shares (the changed slots, the caster
+	/// changes, the moved) are appended afterwards on the calling thread, in placement order.
+	public void SetTransforms(Span<MeshPlacement> placements)
+	{
+		let count = (int32)placements.Length;
+		mPlaced.Count = count;
+		if ((count >= (int32)cParallelPlacements) && HasGlobalJobSystem())
+		{
+			GlobalJobs().ParallelFor(count, scope [&] (k) => PlaceOne(placements[k], ref mPlaced[k]));
+		}
+		else
+		{
+			for (int32 k < count)
+				PlaceOne(placements[k], ref mPlaced[k]);
+		}
+		for (let placed in mPlaced)
+		{
+			if (!placed.Live)
+				continue;
+			if (!placed.WasMarked)
+				mChanged.Add(placed.Slot);
+			NoteCasterChange(placed.Caster, placed.Before, mSpheres[placed.Index]);
+			mMovedThisFrame.Add(placed.Index);
+		}
 	}
 
 	/// Anything but the transform; may move the object to another batch. A description that
@@ -260,6 +307,7 @@ class MeshScene
 		// A caster no longer (a material gone to glass, shadows turned off), or newly one: its
 		// shadow leaves or comes.
 		let isCaster = CastsFromBatches(handle.Index);
+		mCasters[handle.Index] = (uint8)(isCaster ? 1 : 0);
 		if (wasCaster != isCaster)
 		{
 			let none = Float4(0.0f, 0.0f, 0.0f, -1.0f);
@@ -315,6 +363,7 @@ class MeshScene
 			FreeOverrides(pair.value);
 		mSpheres[handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
 		mBoxes[handle.Index] = AABB.Empty();
+		mCasters[handle.Index] = 0;
 		NoteCasterChange(caster, before, mSpheres[handle.Index]); // its shadow leaves
 		mFreeObjects.Add(handle.Index);
 		mLiveObjects--;
@@ -358,6 +407,10 @@ class MeshScene
 	/// Each object's world box by index, as extraction gives an item (empty when hidden or none):
 	/// what shadows land on, which the cascades fit to.
 	public Span<AABB> WorldBoxes => .(mBoxes.Ptr, mBoxes.Count);
+
+	/// Whether each object (by index) casts a shadow from the batches: shadows on, and a batch the
+	/// batch path draws (a mesh all blended casts none). 1 or 0.
+	public Span<uint8> Casters => .(mCasters.Ptr, mCasters.Count);
 
 	/// This frame's shadow casters that appeared, moved or went (since BeginFrame): each one's
 	/// sphere before and after, whichever it had. Cached shadows redraw what these touch.
@@ -726,6 +779,27 @@ class MeshScene
 		MarkSlot(slot);
 	}
 
+	/// SetTransforms' work for one placement: the object's world, bounds and record, and what the
+	/// shared lists need of it after.
+	private void PlaceOne(MeshPlacement placement, ref Placed placed)
+	{
+		placed.Live = Live(placement.Object);
+		if (!placed.Live)
+			return;
+		let index = placement.Object.Index;
+		var state = ref mObjects[index];
+		let previous = state.World;
+		state.World = placement.World;
+		state.LocalBounds = placement.LocalBounds;
+		placed.Index = index;
+		placed.Before = mSpheres[index];
+		placed.Caster = ComputeBounds(index);
+		placed.Slot = mBatches[state.Batch].FirstSlot + state.Member;
+		mRecords[placed.Slot] = .(state.World, previous, state.Tint);
+		placed.WasMarked = mSlotChanged[placed.Slot];
+		mSlotChanged[placed.Slot] = true;
+	}
+
 	private void MarkSlot(uint32 slot)
 	{
 		if (!mSlotChanged[slot])
@@ -747,8 +821,16 @@ class MeshScene
 
 	private void UpdateSphere(uint32 objectIndex)
 	{
-		let state = mObjects[objectIndex];
 		let before = mSpheres[objectIndex];
+		let caster = ComputeBounds(objectIndex);
+		NoteCasterChange(caster, before, mSpheres[objectIndex]);
+	}
+
+	/// An object's sphere, box and caster flag from its world and bounds; whether it casts. It
+	/// writes the object's own entries alone, so objects apart may be computed at once.
+	private bool ComputeBounds(uint32 objectIndex)
+	{
+		let state = mObjects[objectIndex];
 		if (!state.Alive || !state.Visible)
 		{
 			mSpheres[objectIndex] = .(0.0f, 0.0f, 0.0f, -1.0f);
@@ -760,7 +842,9 @@ class MeshScene
 			mSpheres[objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
 			mBoxes[objectIndex] = TransformAABB(state.LocalBounds, state.World);
 		}
-		NoteCasterChange(CastsFromBatches(objectIndex), before, mSpheres[objectIndex]);
+		let caster = CastsFromBatches(objectIndex);
+		mCasters[objectIndex] = (uint8)(caster ? 1 : 0);
+		return caster;
 	}
 
 	/// Whether an object casts a shadow from the batches: alive, in a batch the batch path draws,
