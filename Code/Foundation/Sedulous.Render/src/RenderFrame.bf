@@ -137,6 +137,8 @@ class RenderFrame
 	private List<SceneShadowContext> mSceneShadowPool = new .() ~ DeleteContainerAndItems!(_);
 	/// The pool's scenes, in order: what the skinning upload is given.
 	private List<ExtractedScene> mFrameScenes = new .() ~ delete _;
+	/// The retained mesh scenes this frame's camera views draw from, each once (BORROWED).
+	private List<MeshScene> mFrameMeshScenes = new .() ~ delete _;
 	/// Per view, the index into the pool.
 	private List<int> mViewSceneIndex = new .() ~ delete _;
 	/// The scenes' entries CONCATENATED, in caster order within each scene.
@@ -523,6 +525,7 @@ class RenderFrame
 		context.NeedsMotion = view.Settings.Post.NeedsMotion;
 
 		mPrepassResolved.Clear();
+		let meshScene = view.MeshSceneToDraw;
 		let items = view.DrawList;
 		var i = 0;
 		while (i < items.Length)
@@ -541,10 +544,32 @@ class RenderFrame
 			{
 				let renderer = registry.ById(rendererId);
 				if (renderer != null)
-					renderer.ResolveDepthOnly(context, .(items.Ptr + i, j - i), mPrepassResolved);
+				{
+					// The runs of the span the retained mesh scene does not draw (all of it
+					// without one).
+					var k = i;
+					while (k < j)
+					{
+						if ((meshScene != null) && MeshScene.DrawnFromMeshScene(items[k].Data))
+						{
+							k++;
+							continue;
+						}
+						var end = k + 1;
+						while ((end < j) && ((meshScene == null) || !MeshScene.DrawnFromMeshScene(items[end].Data)))
+							end++;
+						renderer.ResolveDepthOnly(context, .(items.Ptr + k, end - k), mPrepassResolved);
+						k = end;
+					}
+				}
 			}
 
 			i = j;
+		}
+		if (meshScene != null)
+		{
+			for (let renderer in registry.Unique)
+				renderer.ResolveMeshSceneDepth(context, meshScene, mPrepassResolved);
 		}
 
 		for (let draw in mPrepassResolved)
@@ -1248,6 +1273,19 @@ class RenderFrame
 			mFrameScenes.Add(mSceneShadowPool[k].Scene);
 		for (let renderer in mRegistry.Unique)
 			renderer.UploadSkinning(mFrameScenes, mEncoder);
+		// The retained mesh scenes the camera views draw from, each once.
+		mFrameMeshScenes.Clear();
+		for (int v < mViews.ActiveCount)
+		{
+			let meshScene = mViews.At(v).MeshSceneToDraw;
+			if ((meshScene != null) && !mFrameMeshScenes.Contains(meshScene))
+				mFrameMeshScenes.Add(meshScene);
+		}
+		if (!mFrameMeshScenes.IsEmpty)
+		{
+			for (let renderer in mRegistry.Unique)
+				renderer.UploadMeshScenes(mFrameMeshScenes, mEncoder);
+		}
 
 		if (mClusters != null)
 			mClusters.PrepareFrame(mFrameIndex, (uint32)mViews.ActiveCount);

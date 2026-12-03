@@ -203,6 +203,10 @@ class MeshSceneFeeder
 		description.Fade = Math.Clamp(component.Fade, 0.0f, 1.0f);
 		// A faded opaque mesh leaves the depth prepass, as extraction sorts it.
 		description.Category = RenderCategories.MeshSlotCategory(mSlots[0], description.Fade);
+		// Split as extraction splits it (SplitMeshByCategory): more than one material, and a slot
+		// drawing in another category than the first.
+		for (int i = 1; (i < mSlots.Count) && !description.SplitCategories; i++)
+			description.SplitCategories = RenderCategories.MeshSlotCategory(mSlots[i], description.Fade) != description.Category;
 		description.Skinned = skinned;
 		description.HasOverrides = (component.MaterialOverrides != null) && !component.MaterialOverrides.IsEmpty;
 		description.Color = ToLinear(component.Color); // authored sRGB to linear, as extracted

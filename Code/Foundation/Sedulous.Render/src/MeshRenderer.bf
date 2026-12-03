@@ -297,6 +297,14 @@ class MeshRenderer : Renderer
 	}
 	/// Each retained mesh scene's records, by its scene (BORROWED keys).
 	private Dictionary<MeshScene, RetainedInstances> mMeshScenes = new .() ~ delete _;
+	/// GroupMeshScene's levels of detail, at most.
+	private const uint32 cMaxSceneLods = 8;
+	/// GroupMeshScene's scratch: a batch's visible members' slots, by level of detail.
+	private List<List<uint32>> mSceneLodSlots = new .() ~ DeleteContainerAndItems!(_);
+	/// GroupMeshScene's stand ins: a member as its level of detail is picked, and a batch's level
+	/// as it is drawn.
+	private MeshRenderData mSceneLodItem = new .() ~ delete _;
+	private MeshRenderData mSceneHead = new .() ~ delete _;
 	/// The device's storage buffer offset alignment, in bytes: where each draw's offsets run
 	/// starts, since a draw binds its run as a dynamic offset into the instance set.
 	private uint32 mOffsetsAlign = 16;
@@ -981,6 +989,154 @@ class MeshRenderer : Renderer
 		}
 	}
 
+	public override void UploadMeshScenes(Span<MeshScene> scenes, ICommandEncoder encoder)
+	{
+		for (let scene in scenes)
+		{
+			if (scene != null)
+				UploadMeshScene(scene, encoder);
+		}
+	}
+
+	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
+	/// context's view: for each batch and level of detail with visible members, a stand in head
+	/// (the batch's mesh, materials and category, the level forced) and the members' slots.
+	private void GroupMeshScene(RenderRecordContext context, MeshScene scene,
+		delegate void(MeshRenderData head, GpuMesh mesh, Span<uint32> slots) each)
+	{
+		while (mSceneLodSlots.Count < cMaxSceneLods)
+			mSceneLodSlots.Add(new List<uint32>());
+		let frustum = BoundingFrustum(context.ViewProj);
+		let spheres = scene.Spheres;
+		for (uint32 b < scene.BatchIndexEnd)
+		{
+			if (!scene.IsBatch(b))
+				continue;
+			let batch = scene.Batch(b);
+			if (batch.Mesh == null)
+				continue;
+			let uploaded = mMeshes.GetOrUpload(batch.Mesh);
+			if (uploaded case .Err)
+				continue;
+			let gpuMesh = uploaded.Value;
+			for (let lodSlots in mSceneLodSlots)
+				lodSlots.Clear();
+			// Each visible member at its own level of detail, chosen as an item's is (by the
+			// view's coverage of its sphere, with the same hysteresis, keyed by its entity).
+			let members = scene.BatchMembers(b);
+			for (uint32 k < (uint32)members.Length)
+			{
+				let objectIndex = members[k];
+				let description = scene.Description(objectIndex);
+				let sphere = spheres[objectIndex];
+				let center = Float3(sphere.X, sphere.Y, sphere.Z);
+				if ((sphere.W < 0.0f) || !MeshScene.BatchPathDraws(batch, description)
+					|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
+					continue;
+				let lodItem = mSceneLodItem;
+				lodItem.Mesh = batch.Mesh;
+				lodItem.WorldCenter = center;
+				lodItem.WorldRadius = sphere.W;
+				lodItem.LodBias = description.LodBias;
+				lodItem.ForceLod = description.ForceLod;
+				lodItem.EntityId = description.EntityId;
+				let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
+				mSceneLodSlots[(int)lod].Add(batch.FirstSlot + k);
+			}
+			for (uint32 lod < cMaxSceneLods)
+			{
+				let slots = mSceneLodSlots[(int)lod];
+				if (slots.IsEmpty)
+					continue;
+				// What every member shares: the batch's mesh, materials and category, the level
+				// forced; the rest as a plain mesh's.
+				let head = mSceneHead;
+				head.RendererId = RendererId;
+				head.Category = batch.Category;
+				head.EntityId = 0;
+				head.Scene = 0;
+				head.Fade = 0.0f;
+				head.Mesh = batch.Mesh;
+				head.Material = batch.Materials.IsEmpty ? null : batch.Materials[0];
+				head.SubmeshMaterials = (batch.Materials.Length > 1) ? batch.Materials.Ptr : null;
+				head.SubmeshMaterialCount = (batch.Materials.Length > 1) ? (uint32)batch.Materials.Length : 0;
+				head.CategorySlots = false;
+				head.Overrides = null;
+				head.OverrideCount = 0;
+				head.BoneMatrices = null;
+				head.PreviousBoneMatrices = null;
+				head.BoneCount = 0;
+				head.BoneSlotted = false;
+				head.LodBias = 0.0f;
+				head.ForceLod = (int32)lod;
+				head.MultiMesh = false;
+				each(head, gpuMesh, .(slots.Ptr, slots.Count));
+			}
+		}
+	}
+
+	public override void ResolveMeshScene(RenderRecordContext context, MeshScene scene,
+		List<ResolvedDraw> outDraws)
+	{
+		let instances = MeshSceneInstances(scene);
+		if (!mReady || !instances.IsValid)
+			return;
+		uint32 viewOffset;
+		BindGroupHandle clusterBindGroup;
+		if (!PrepareForwardView(context, out viewOffset, out clusterBindGroup))
+			return;
+		GroupMeshScene(context, scene, scope [&] (head, mesh, slots) =>
+			{
+				let count = (uint32)slots.Length;
+				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
+				if (!offsets.Ok)
+				{
+					WarnInstanceRingFull("forward (mesh scene)", count);
+					return;
+				}
+				let offsetData = (MeshDrawOffsets*)offsets.Ptr;
+				for (uint32 k < count)
+					offsetData[k] = .(slots[k], 0, 0, 0.0f);
+				let material = (head.Material != null) ? head.Material : mDefaultMaterial;
+				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, ConfigFor(head, context), material,
+					false, offsets.ByteOffset, count, instances, outDraws);
+			});
+	}
+
+	public override void ResolveMeshSceneDepth(RenderRecordContext context, MeshScene scene,
+		List<ResolvedDraw> outDraws)
+	{
+		let instances = MeshSceneInstances(scene);
+		if (!mReady || !instances.IsValid)
+			return;
+		let shadowView = mShadowViewRing.Allocate();
+		if (!shadowView.Ok)
+			return;
+		var shadowData = MeshShadowViewData(context.ViewProj);
+		shadowData.SceneTime = context.TimeSeconds;
+		shadowData.Camera = context.CameraPos;
+		shadowData.FadeFromCamera = (context.View != null) ? 1 : 0;
+		*(MeshShadowViewData*)shadowView.Ptr = shadowData;
+		let shadowViewOffset = shadowView.ByteOffset;
+		GroupMeshScene(context, scene, scope [&] (head, mesh, slots) =>
+			{
+				if (head.Category != RenderCategories.Opaque)
+					return; // the prepass draws opaque meshes only, as for items
+				let count = (uint32)slots.Length;
+				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
+				if (!offsets.Ok)
+				{
+					WarnInstanceRingFull("depth (mesh scene)", count);
+					return;
+				}
+				let offsetData = (MeshDrawOffsets*)offsets.Ptr;
+				for (uint32 k < count)
+					offsetData[k] = .(slots[k], 0, 0, 0.0f);
+				EmitDepthInstanced(context, shadowViewOffset, head, mesh, false, offsets.ByteOffset, count, instances,
+					false, outDraws);
+			});
+	}
+
 	/// Writes every distinct skinned palette of every scene the frame draws into the pool ONCE
 	/// this frame and copies the populated range to the device, then records where each landed so
 	/// a resolve can hand the draw its bone base. Before any pass: the alternative, uploading per
@@ -1600,15 +1756,17 @@ class MeshRenderer : Renderer
 
 	// ==================== Resolving ====================
 
-	public override void Resolve(RenderRecordContext context, Span<DrawItem> items,
-		List<ResolvedDraw> outDraws)
+	/// The forward's state for a camera view (its set nought group, its lights, its clustered
+	/// light lists, its view block in the view ring): the view block's offset and the cluster
+	/// bind group. False when it cannot be had.
+	private bool PrepareForwardView(RenderRecordContext context, out uint32 viewOffset,
+		out BindGroupHandle clusterBindGroup)
 	{
-		if (!mReady || items.IsEmpty)
-			return;
-
+		viewOffset = 0;
+		clusterBindGroup = .Invalid;
 		// This VIEW's set nought group, carrying its own scene's environment.
 		if (!EnsureViewBindGroup(context))
-			return;
+			return false;
 
 		// This view's lights into the ring, bound whole: the shader reads them from the
 		// offset stamped into the view block. A scene's lights go up ONCE a frame: this runs per
@@ -1651,7 +1809,7 @@ class MeshRenderer : Renderer
 		// This view's clustered light lists. Without them the grid width stays nought, which
 		// is what makes the shader fall back to looping every light. No lights uploaded: the
 		// binned indices name none, so the lists are not bound.
-		var clusterBindGroup = mDummyClusterBindGroup;
+		clusterBindGroup = mDummyClusterBindGroup;
 		if (context.Cluster.Valid && (lightCount > 0))
 		{
 			// A slot per view AND frame: two views in one frame have different buffers and must
@@ -1736,8 +1894,18 @@ class MeshRenderer : Renderer
 		}
 
 		// Every run of a pass, and every pass of a view, writes the same block: one slot for all.
-		uint32 viewOffset = 0;
-		if (!mViewRing.SlotFor(&viewData, (uint32)sizeof(MeshViewData), out viewOffset))
+		return mViewRing.SlotFor(&viewData, (uint32)sizeof(MeshViewData), out viewOffset);
+	}
+
+	public override void Resolve(RenderRecordContext context, Span<DrawItem> items,
+		List<ResolvedDraw> outDraws)
+	{
+		if (!mReady || items.IsEmpty)
+			return;
+
+		uint32 viewOffset;
+		BindGroupHandle clusterBindGroup;
+		if (!PrepareForwardView(context, out viewOffset, out clusterBindGroup))
 			return;
 
 		// A blended run is never instanced: its back to front order has to dominate.

@@ -13,19 +13,22 @@ struct MeshBatchView
 	public Span<Material> Materials = .();
 	public uint16 Category = RenderCategories.Opaque;
 	public bool Skinned = false;
+	/// An object with overrides, drawn alone.
+	public bool Alone = false;
 	public uint32 FirstSlot = 0;
 	public uint32 MemberCount = 0;
 	public uint32 Capacity = 0;
 
 	public this() {}
 
-	public this(StaticMesh mesh, Span<Material> materials, uint16 category, bool skinned, uint32 firstSlot,
-		uint32 memberCount, uint32 capacity)
+	public this(StaticMesh mesh, Span<Material> materials, uint16 category, bool skinned, bool alone,
+		uint32 firstSlot, uint32 memberCount, uint32 capacity)
 	{
 		Mesh = mesh;
 		Materials = materials;
 		Category = category;
 		Skinned = skinned;
+		Alone = alone;
 		FirstSlot = firstSlot;
 		MemberCount = memberCount;
 		Capacity = capacity;

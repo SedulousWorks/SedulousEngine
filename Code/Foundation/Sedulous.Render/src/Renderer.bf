@@ -91,5 +91,19 @@ abstract class Renderer
 	/// once per cascade.
 	public virtual void UploadSkinning(Span<ExtractedScene> scenes, ICommandEncoder encoder) {}
 
+	/// The retained mesh scenes this frame's camera views draw from (RenderView.MeshSceneToDraw),
+	/// each once: their changed records up to the device, after UploadSkinning.
+	public virtual void UploadMeshScenes(Span<MeshScene> scenes, ICommandEncoder encoder) {}
+
+	/// A camera view's retained meshes the batch path draws (MeshScene.BatchPathDraws), culled
+	/// against the view and drawn a batch and level of detail at a time: in the opaque pass,
+	/// after the view's items, which leave those meshes out (MeshScene.DrawnFromMeshScene).
+	public virtual void ResolveMeshScene(RenderRecordContext context, MeshScene scene,
+		List<ResolvedDraw> outDraws) {}
+
+	/// The same for the camera's depth prepass, opaque meshes only.
+	public virtual void ResolveMeshSceneDepth(RenderRecordContext context, MeshScene scene,
+		List<ResolvedDraw> outDraws) {}
+
 	public virtual void FinishFrame() {}
 }

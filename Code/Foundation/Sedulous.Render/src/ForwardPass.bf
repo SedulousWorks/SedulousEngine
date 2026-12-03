@@ -245,6 +245,14 @@ class ForwardPass
 			});
 	}
 
+	/// Whether an item draws in this pass: its category's, and, for a view drawing from a mesh
+	/// scene, not one of the meshes the scene's batches draw.
+	private static bool InPass(RenderData data, PassAffinity passAffinity, MeshScene meshScene)
+	{
+		return (CategoryRegistry.Instance.Affinity(data.Category) == passAffinity)
+			&& ((meshScene == null) || !MeshScene.DrawnFromMeshScene(data));
+	}
+
 	/// Resolves this view's draws for one pass and emits them into bundles.
 	private void ResolveAndEmit(RenderView view, RendererRegistry registry,
 		ICommandEncoder encoder, uint32 frameIndex, uint32 viewIndex, TextureFormat colorFormat,
@@ -300,12 +308,15 @@ class ForwardPass
 		// contiguous; within them, runs of the SAME RENDERER are handed to their owner. The
 		// dispatch is per item rather than per category, so blended meshes and sprites
 		// interleave by depth and each run still batches within one renderer.
+		// A camera view that draws from a retained mesh scene leaves out the items its batches
+		// draw, and has its renderers draw the batches after the items.
+		let meshScene = (passAffinity == .Opaque) ? view.MeshSceneToDraw : null;
 		mResolved.Clear();
 		let items = view.DrawList;
 		var i = 0;
 		while (i < items.Length)
 		{
-			if (CategoryRegistry.Instance.Affinity(items[i].Data.Category) != passAffinity)
+			if (!InPass(items[i].Data, passAffinity, meshScene))
 			{
 				i++;
 				continue;
@@ -313,8 +324,7 @@ class ForwardPass
 
 			let rendererId = items[i].Data.RendererId;
 			var j = i + 1;
-			while ((j < items.Length)
-				&& (CategoryRegistry.Instance.Affinity(items[j].Data.Category) == passAffinity)
+			while ((j < items.Length) && InPass(items[j].Data, passAffinity, meshScene)
 				&& (items[j].Data.RendererId == rendererId))
 				j++;
 
@@ -323,6 +333,11 @@ class ForwardPass
 				renderer.Resolve(context, .(items.Ptr + i, j - i), mResolved);
 
 			i = j;
+		}
+		if (meshScene != null)
+		{
+			for (let renderer in registry.Unique)
+				renderer.ResolveMeshScene(context, meshScene, mResolved);
 		}
 
 		// EMIT. The bundle records its own viewport up front, this view's sub rectangle rather

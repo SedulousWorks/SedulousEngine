@@ -43,6 +43,8 @@ class RenderView
 	/// Opaque scene identity, handed to the overlay sources so their per scene state matches
 	/// a view without the renderer knowing what a scene is.
 	private void* mSceneKey = null;
+	/// SetMeshScene's; BORROWED.
+	private MeshScene mMeshScene = null;
 
 	private List<DrawItem> mDrawList = new .() ~ delete _;
 	private uint32 mSceneItemCount = 0;
@@ -88,6 +90,7 @@ class RenderView
 		}
 
 		mDrawList.Clear();
+		mMeshScene = null; // each frame's binder says again whether it draws from one
 	}
 
 	/// Builds this view's draw list from the bound snapshot: each renderable gets a view
@@ -214,4 +217,11 @@ class RenderView
 
 	public void SetSceneKey(void* key) => mSceneKey = key;
 	public void* SceneKey => mSceneKey;
+
+	/// The retained meshes this camera view draws in batches (null: every mesh from the items):
+	/// the opaque pass and the depth prepass leave out the items it draws
+	/// (MeshScene.DrawnFromMeshScene) and draw its batches. Set after Bind, for a camera view of a
+	/// scene that keeps a mesh scene; a probe's capture views and the pick pass use the items.
+	public void SetMeshScene(MeshScene scene) => mMeshScene = scene;
+	public MeshScene MeshSceneToDraw => mMeshScene;
 }

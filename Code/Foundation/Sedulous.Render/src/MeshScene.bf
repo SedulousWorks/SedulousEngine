@@ -112,6 +112,28 @@ class MeshScene
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
 
+	/// Whether the batch path draws an object (the camera views' opaque and masked plain meshes):
+	/// not skinned, not faded, no overrides of its own, in one category. The item path draws
+	/// everything else, and leaves out exactly the items DrawnFromMeshScene names, so nothing is
+	/// drawn twice or missed.
+	public static bool BatchPathDraws(MeshBatchView batch, MeshObjectDescription description)
+	{
+		return ((batch.Category == RenderCategories.Opaque) || (batch.Category == RenderCategories.Masked))
+			&& !batch.Skinned && !batch.Alone && (description.Fade <= 0.0f) && !description.SplitCategories;
+	}
+
+	/// The same, asked of an extracted item: a plain mesh, opaque or masked, not skinned, not
+	/// faded, no overrides, not split by category.
+	public static bool DrawnFromMeshScene(RenderData item)
+	{
+		if (item.Kind != .Mesh)
+			return false;
+		let mesh = (MeshRenderData)item;
+		return !mesh.MultiMesh
+			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked))
+			&& (mesh.BoneMatrices == null) && (mesh.Fade <= 0.0f) && (mesh.OverrideCount == 0) && !mesh.CategorySlots;
+	}
+
 	// ---- changes ----
 
 	/// Adds an object; a null mesh or no material is refused (an unassigned handle).
@@ -253,13 +275,19 @@ class MeshScene
 
 	public bool IsBatch(uint32 batch) => (batch < mBatches.Count) && mBatches[batch].Alive;
 
+	/// One past the highest batch index (some below it may be free: IsBatch).
+	public uint32 BatchIndexEnd => (uint32)mBatches.Count;
+
+	/// What an object was described with (its materials span is not kept: see the batch).
+	public MeshObjectDescription Description(uint32 objectIndex) => mObjects[objectIndex].Description;
+
 	public MeshBatchView Batch(uint32 batch)
 	{
 		if (!IsBatch(batch))
 			return .();
 		let state = mBatches[batch];
 		return .(state.Mesh, .(state.Materials.Ptr, state.Materials.Count), state.Category, state.Skinned,
-			state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
+			state.Alone != MeshObjectHandle.cNone, state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
 	}
 
 	/// The object index at each of a batch's member slots, in slot order.
