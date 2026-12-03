@@ -33,4 +33,28 @@ class CrashNoteScopeTests
 		}
 		Test.Assert(CrashNoteScope.Current == null);
 	}
+
+	private static String sWritten = new .() ~ delete _;
+
+	[CallingConvention(.Stdcall)]
+	private static void Collect(char8* str, int32 len)
+	{
+		sWritten.Append(str, len);
+	}
+
+	/// The note reaches the crash report: what the runtime's crash writers add on this thread names
+	/// it, and nothing once the scope is gone.
+	[Test]
+	public static void ACrashReportOnThisThreadPrintsItsNote()
+	{
+		{
+			scope CrashNoteScope("Orb", ".", "onUpdate");
+			sWritten.Clear();
+			Runtime.RunCrashWriters(=> Collect);
+			Test.Assert(sWritten.Contains("In: Orb.onUpdate\n"), sWritten);
+		}
+		sWritten.Clear();
+		Runtime.RunCrashWriters(=> Collect);
+		Test.Assert(!sWritten.Contains("In: "), sWritten);
+	}
 }
