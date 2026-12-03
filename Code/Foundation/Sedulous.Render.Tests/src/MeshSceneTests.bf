@@ -1,0 +1,295 @@
+using System;
+using System.Collections;
+using Sedulous.Core;
+using Sedulous.Geometry;
+using Sedulous.Materials;
+using Sedulous.Render;
+
+namespace Sedulous.Render.Tests;
+
+/// The mesh scene: objects by handle, batches by exact key, a batch's members packed in a
+/// contiguous slot range that grows and shrinks, free ranges merged and compacted, the records and
+/// the changed slots, the previous world's catch-up, and hidden objects keeping their place.
+class MeshSceneTests
+{
+	/// A scene, two meshes, two materials and a one slot material list of each.
+	private class Fixture
+	{
+		public MeshScene Scene = new .() ~ delete _;
+		public StaticMesh Box = new .() ~ delete _;
+		public StaticMesh Ball = new .() ~ delete _;
+		public Material Red ~ delete _;
+		public Material Blue ~ delete _;
+		public Material[] RedSlot = new Material[1] ~ delete _;
+		public Material[] BlueSlot = new Material[1] ~ delete _;
+		public AABB Unit = .(.(-1, -1, -1), .(1, 1, 1));
+
+		public this()
+		{
+			Red = scope MaterialBuilder("red")..Shader("forward").Build();
+			Blue = scope MaterialBuilder("blue")..Shader("forward").Build();
+			RedSlot[0] = Red;
+			BlueSlot[0] = Blue;
+		}
+
+		public MeshObjectDescription Describe(StaticMesh mesh, Material[] slots, int count = 1)
+		{
+			var description = MeshObjectDescription();
+			description.Mesh = mesh;
+			description.Materials = .(slots, 0, count);
+			return description;
+		}
+
+		public MeshObjectHandle AddAt(float x, StaticMesh mesh, Material[] slots)
+		{
+			return Scene.Add(Describe(mesh, slots), Float4x4.Translation(.(x, 0, 0)), Unit);
+		}
+
+		/// Whether every live batch's members sit inside its range, one member per slot.
+		public void CheckPacked()
+		{
+			for (uint32 b < 64)
+			{
+				if (!Scene.IsBatch(b))
+					continue;
+				let view = Scene.Batch(b);
+				Test.Assert(view.MemberCount <= view.Capacity, "a batch's members fit its range");
+				Test.Assert(view.MemberCount == Scene.BatchMembers(b).Length, "a member per slot");
+			}
+		}
+	}
+
+	private static bool Listed(Span<uint32> slots, uint32 slot)
+	{
+		for (let listed in slots)
+		{
+			if (listed == slot)
+				return true;
+		}
+		return false;
+	}
+
+	private static bool Near(float a, float b) => Math.Abs(a - b) < 0.0001f;
+
+	[Test]
+	public static void ObjectsOfOneKeyShareABatchAndAnythingElseMakesAnother()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let b = f.AddAt(1, f.Box, f.RedSlot);
+		let c = f.AddAt(2, f.Box, f.BlueSlot);
+		let d = f.AddAt(3, f.Ball, f.RedSlot);
+		var alone = f.Describe(f.Box, f.RedSlot);
+		alone.HasOverrides = true;
+		let e = f.Scene.Add(alone, .Identity(), f.Unit);
+
+		Test.Assert(f.Scene.ObjectCount == 5);
+		Test.Assert(f.Scene.BatchOf(a) == f.Scene.BatchOf(b), "one key, one batch");
+		Test.Assert(f.Scene.BatchOf(a) != f.Scene.BatchOf(c), "another material, another batch");
+		Test.Assert(f.Scene.BatchOf(a) != f.Scene.BatchOf(d), "another mesh, another batch");
+		Test.Assert(f.Scene.BatchOf(e) != f.Scene.BatchOf(a), "the same key, but its own properties");
+		Test.Assert(f.Scene.BatchCount == 4);
+		Test.Assert(f.Scene.SlotOf(b) == f.Scene.SlotOf(a) + 1, "packed in the batch's range");
+
+		var skinned = f.Describe(f.Box, f.RedSlot);
+		skinned.Skinned = true;
+		var masked = f.Describe(f.Box, f.RedSlot);
+		masked.Category = RenderCategories.Masked;
+		Test.Assert(f.Scene.BatchOf(f.Scene.Add(skinned, .Identity(), f.Unit)) != f.Scene.BatchOf(a), "skinned, another batch");
+		Test.Assert(f.Scene.BatchOf(f.Scene.Add(masked, .Identity(), f.Unit)) != f.Scene.BatchOf(a), "another category, another batch");
+
+		Test.Assert(!f.Scene.Add(f.Describe(null, f.RedSlot), .Identity(), f.Unit).IsAssigned, "no mesh is refused");
+		Test.Assert(!f.Scene.Add(f.Describe(f.Box, f.RedSlot, 0), .Identity(), f.Unit).IsAssigned, "no material is refused");
+	}
+
+	[Test]
+	public static void ARemovedObjectsHandleReadsAsGoneAndItsIndexsNextObjectHasItsOwn()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		f.Scene.Remove(a);
+		Test.Assert(!f.Scene.IsValid(a));
+		Test.Assert(f.Scene.ObjectCount == 0);
+		Test.Assert(f.Scene.BatchCount == 0, "its batch went with its last member");
+		let b = f.AddAt(1, f.Box, f.RedSlot);
+		Test.Assert(b.Index == a.Index, "the index is taken again");
+		Test.Assert(!(b == a), "in another generation");
+		Test.Assert(f.Scene.IsValid(b));
+		f.Scene.SetTransform(a, .Identity(), f.Unit); // a stale handle changes nothing
+		f.Scene.Remove(a);
+		Test.Assert(f.Scene.IsValid(b));
+		Test.Assert(Near(f.Scene.Spheres[b.Index].X, 1.0f));
+	}
+
+	[Test]
+	public static void AMemberRemovedFromTheMiddleIsFilledByTheLastWithItsRecord()
+	{
+		let f = scope Fixture();
+		MeshObjectHandle[4] h = default;
+		for (uint32 i < 4)
+			h[i] = f.AddAt((float)i, f.Box, f.RedSlot);
+		let first = f.Scene.SlotOf(h[0]);
+		f.Scene.BeginFrame();
+		f.Scene.Remove(h[1]);
+		Test.Assert(f.Scene.SlotOf(h[3]) == first + 1, "the last moved into the hole");
+		Test.Assert(Near(f.Scene.Records[first + 1].World.M[3][0], 3.0f), "its record with it");
+		Test.Assert(Listed(f.Scene.ChangedSlots, first + 1), "and listed for the upload");
+		Test.Assert(f.Scene.Batch(f.Scene.BatchOf(h[0])).MemberCount == 3);
+		f.CheckPacked();
+	}
+
+	[Test]
+	public static void ABatchThatFillsItsRangeDoublesAndOneEmptiedToAQuarterHalves()
+	{
+		let f = scope Fixture();
+		let h = scope List<MeshObjectHandle>();
+		for (uint32 i < 4)
+			h.Add(f.AddAt((float)i, f.Box, f.RedSlot));
+		let batch = f.Scene.BatchOf(h[0]);
+		Test.Assert(f.Scene.Batch(batch).Capacity == MeshScene.cMinRange);
+		h.Add(f.AddAt(4.0f, f.Box, f.RedSlot)); // the fifth: the range doubles
+		Test.Assert(f.Scene.Batch(batch).Capacity == 8);
+		for (uint32 i < 5) // every record came along, in its member's place
+			Test.Assert(Near(f.Scene.Records[f.Scene.SlotOf(h[i])].World.M[3][0], (float)i), "a record moved with its member");
+		Test.Assert(f.Scene.FreeSlots == 4, "the old range, free");
+
+		for (uint32 i = 5; i < 16; i++)
+			h.Add(f.AddAt((float)i, f.Box, f.RedSlot));
+		Test.Assert(f.Scene.Batch(batch).Capacity == 16);
+		while (h.Count > 3)
+			f.Scene.Remove(h.PopBack());
+		Test.Assert(f.Scene.Batch(batch).Capacity <= 8, "shrunk as it emptied below a quarter");
+		for (uint32 i < 3)
+			Test.Assert(Near(f.Scene.Records[f.Scene.SlotOf(h[i])].World.M[3][0], (float)i), "a record kept through the shrink");
+		f.CheckPacked();
+	}
+
+	[Test]
+	public static void FreedRangesMergeAndAreTakenAgainAndCompactClosesThemPastHalf()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot); // batch at 0..3
+		let b = f.AddAt(1, f.Box, f.BlueSlot); // batch at 4..7
+		let c = f.AddAt(2, f.Ball, f.RedSlot); // batch at 8..11
+		Test.Assert(f.Scene.SlotSpan == 12);
+		f.Scene.Remove(a);
+		f.Scene.Remove(b);
+		Test.Assert(f.Scene.FreeSlots == 8, "0..7, one merged range");
+		let d = f.AddAt(3, f.Ball, f.BlueSlot); // a new batch takes it
+		Test.Assert(f.Scene.SlotOf(d) == 0);
+		Test.Assert(f.Scene.SlotSpan == 12);
+		Test.Assert(!f.Scene.Compact(), "free 4 of 12: below half");
+
+		f.Scene.Remove(d);
+		Test.Assert(f.Scene.Compact(), "8 free of 12");
+		Test.Assert(f.Scene.SlotSpan == 4);
+		Test.Assert(f.Scene.FreeSlots == 0);
+		Test.Assert(f.Scene.SlotOf(c) == 0);
+		Test.Assert(Near(f.Scene.Records[0].World.M[3][0], 2.0f), "c's record moved with it");
+	}
+
+	/// Past half means more free than half of what is in use: 4 free beside 4 in use compacts.
+	[Test]
+	public static void CompactRunsWhenTheFreeSlotsPassHalfOfThoseInUse()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot); // batch at 0..3
+		let b = f.AddAt(1, f.Box, f.BlueSlot); // batch at 4..7
+		f.Scene.Remove(a);
+		Test.Assert((f.Scene.FreeSlots == 4) && (f.Scene.SlotSpan == 8));
+		Test.Assert(f.Scene.Compact(), "4 free beside 4 in use");
+		Test.Assert(f.Scene.SlotOf(b) == 0);
+	}
+
+	[Test]
+	public static void AMoveWritesTheWorldItHadAsThePreviousWhichCatchesUpTheNextFrame()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let slot = f.Scene.SlotOf(a);
+		Test.Assert(Near(f.Scene.Records[slot].PrevWorld.M[3][0], 0.0f), "no motion on its first frame");
+		f.Scene.BeginFrame();
+		Test.Assert(f.Scene.ChangedSlots.IsEmpty);
+		f.Scene.SetTransform(a, Float4x4.Translation(.(5, 0, 0)), f.Unit);
+		Test.Assert(Near(f.Scene.Records[slot].World.M[3][0], 5.0f));
+		Test.Assert(Near(f.Scene.Records[slot].PrevWorld.M[3][0], 0.0f));
+		Test.Assert(Near(f.Scene.Spheres[a.Index].X, 5.0f));
+		Test.Assert(f.Scene.ChangedSlots.Length == 1);
+		f.Scene.BeginFrame(); // at rest: the previous world catches up, written once more
+		Test.Assert(Near(f.Scene.Records[slot].PrevWorld.M[3][0], 5.0f));
+		Test.Assert(f.Scene.ChangedSlots.Length == 1);
+		f.Scene.BeginFrame();
+		Test.Assert(f.Scene.ChangedSlots.IsEmpty, "and then nothing");
+	}
+
+	[Test]
+	public static void SetChangesNothingForTheSameDescriptionRewritesForAColourAndMovesForAMaterial()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let b = f.AddAt(1, f.Box, f.RedSlot);
+		f.Scene.BeginFrame();
+		f.Scene.Set(a, f.Describe(f.Box, f.RedSlot));
+		Test.Assert(f.Scene.ChangedSlots.IsEmpty, "the same description changes nothing");
+
+		var tinted = f.Describe(f.Box, f.RedSlot);
+		tinted.Color = .(0.5f, 0.0f, 0.0f, 1.0f);
+		f.Scene.Set(a, tinted);
+		Test.Assert(f.Scene.BatchOf(a) == f.Scene.BatchOf(b), "a colour keeps the batch");
+		Test.Assert(Near(f.Scene.Records[f.Scene.SlotOf(a)].Tint.R, 0.5f), "and rewrites the record");
+		Test.Assert(Listed(f.Scene.ChangedSlots, f.Scene.SlotOf(a)));
+
+		// Moved, then tinted in the same frame: the rewrite keeps the world it had before the move
+		// as the previous one.
+		f.Scene.BeginFrame();
+		f.Scene.SetTransform(a, Float4x4.Translation(.(5, 0, 0)), f.Unit);
+		tinted.Color = .(0.25f, 0.0f, 0.0f, 1.0f);
+		f.Scene.Set(a, tinted);
+		let record = f.Scene.Records[f.Scene.SlotOf(a)];
+		Test.Assert(Near(record.World.M[3][0], 5.0f) && Near(record.PrevWorld.M[3][0], 0.0f), "the previous world survives the rewrite");
+
+		f.Scene.Set(a, f.Describe(f.Box, f.BlueSlot));
+		Test.Assert(f.Scene.BatchOf(a) != f.Scene.BatchOf(b), "a material moves it");
+		Test.Assert(f.Scene.Batch(f.Scene.BatchOf(b)).MemberCount == 1);
+		f.CheckPacked();
+	}
+
+	[Test]
+	public static void AHiddenObjectKeepsItsBatchAndSlotAndIsNeverVisible()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let slot = f.Scene.SlotOf(a);
+		let batch = f.Scene.BatchOf(a);
+		f.Scene.SetVisible(a, false);
+		Test.Assert(f.Scene.Spheres[a.Index].W < 0.0f, "hidden, never visible");
+		Test.Assert(f.Scene.SlotOf(a) == slot);
+		Test.Assert(f.Scene.BatchOf(a) == batch);
+		f.Scene.SetVisible(a, true);
+		Test.Assert(f.Scene.Spheres[a.Index].W > 0.0f, "shown, it is");
+	}
+
+	/// The batch keeps its own list of the materials: the description's span is gone after the
+	/// call, and the batch still draws with what it named.
+	[Test]
+	public static void ABatchDrawsWithItsMeshAndMaterialsWhileItHasMembersAndIsGoneAfter()
+	{
+		let f = scope Fixture();
+		let slots = new Material[1];
+		slots[0] = f.Red;
+		let a = f.AddAt(0, f.Box, slots);
+		slots[0] = f.Blue; // the caller's list changes after the call
+		let b = f.AddAt(1, f.Box, f.RedSlot);
+		delete slots;
+		let batch = f.Scene.BatchOf(a);
+		Test.Assert(f.Scene.BatchOf(b) == batch, "the batch kept the material it was made with");
+		var view = f.Scene.Batch(batch);
+		Test.Assert((view.Mesh === f.Box) && (view.Materials.Length == 1) && (view.Materials[0] === f.Red));
+		f.Scene.Remove(a);
+		view = f.Scene.Batch(batch);
+		Test.Assert(view.Materials[0] === f.Red, "b still draws with it");
+		f.Scene.Remove(b);
+		Test.Assert(!f.Scene.IsBatch(batch));
+		Test.Assert(f.Scene.Batch(batch).Mesh == null, "and lets go after");
+	}
+}

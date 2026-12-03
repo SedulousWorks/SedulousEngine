@@ -1,0 +1,584 @@
+using System;
+using System.Collections;
+using Sedulous.Core;
+using Sedulous.Geometry;
+using Sedulous.Materials;
+
+namespace Sedulous.Render;
+
+/// What a scene's meshes draw, kept between frames and changed by calls, not rebuilt from the
+/// scene every frame.
+///
+/// It holds objects and batches. An object is one mesh at one transform, reached by a handle
+/// (index and generation) its feeder keeps; its culling data sits in flat lists by index, apart
+/// from the rest. A batch is every object drawing with the same mesh, the same materials, the same
+/// category and the same skinned flag, compared exactly. An object with material overrides is a
+/// batch of one. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
+/// scene keeps them alive while an object draws with them.
+///
+/// Each batch owns a contiguous range of instance slots, its members packed at the front, so a
+/// batch whose members are all visible draws its range directly. A batch that fills its range
+/// moves to one twice the size, one that falls below a quarter moves to one half the size, and
+/// freed ranges merge with their free neighbours; when free ranges pass half the slots in use,
+/// Compact moves the batches down. Every record a call changes is listed once for the frame's
+/// upload.
+///
+/// It knows nothing of the scene: its feeder turns scene changes into calls.
+class MeshScene
+{
+	/// No batch.
+	public const uint32 cNoBatch = 0xFFFFFFFF;
+	/// The smallest range a batch is given.
+	public const uint32 cMinRange = 4;
+
+	private struct ObjectState
+	{
+		public uint32 Generation = 0;
+		public bool Alive = false;
+		public bool Visible = true;
+		public uint32 Batch = cNoBatch;
+		/// Its place in the batch's members.
+		public uint32 Member = 0;
+		public Float4x4 World = .Identity();
+		public AABB LocalBounds = .();
+		public Color Tint = .(1.0f, 1.0f, 1.0f, 1.0f);
+		/// Its materials span is not kept: the batch holds the materials.
+		public MeshObjectDescription Description = .();
+
+		public this() {}
+	}
+
+	/// Kept when its batch empties and handed to the next batch made, its lists with it.
+	private class BatchState
+	{
+		public bool Alive = false;
+		public StaticMesh Mesh = null;
+		public List<Material> Materials = new .() ~ delete _;
+		public uint16 Category = RenderCategories.Opaque;
+		public bool Skinned = false;
+		/// An object with overrides: its batch alone.
+		public uint32 Alone = MeshObjectHandle.cNone;
+		/// The hash of its key, which it is listed under while shared.
+		public uint64 Key = 0;
+		public uint32 FirstSlot = 0;
+		public uint32 Capacity = 0;
+		/// Object indices, in slot order.
+		public List<uint32> Members = new .() ~ delete _;
+
+		public void Reset()
+		{
+			Alive = false;
+			Mesh = null;
+			Materials.Clear();
+			Category = RenderCategories.Opaque;
+			Skinned = false;
+			Alone = MeshObjectHandle.cNone;
+			Key = 0;
+			FirstSlot = 0;
+			Capacity = 0;
+			Members.Clear();
+		}
+	}
+
+	private struct SlotRange
+	{
+		public uint32 First;
+		public uint32 Count;
+
+		public this(uint32 first, uint32 count)
+		{
+			First = first;
+			Count = count;
+		}
+	}
+
+	private List<ObjectState> mObjects = new .() ~ delete _;
+	private List<uint32> mFreeObjects = new .() ~ delete _;
+	private List<Float4> mSpheres = new .() ~ delete _;
+	private List<BatchState> mBatches = new .() ~ DeleteContainerAndItems!(_);
+	private List<uint32> mFreeBatches = new .() ~ delete _;
+	/// Shared batches by a hash of their key, each hash's batches compared exactly: finding an
+	/// object's batch costs the few that share its hash, not every batch.
+	private Dictionary<uint64, List<uint32>> mBatchesByKey = new .() ~ DeleteDictionaryAndValues!(_);
+	/// By first slot, none adjacent.
+	private List<SlotRange> mFreeRanges = new .() ~ delete _;
+	private List<MeshInstanceData> mRecords = new .() ~ delete _;
+	private List<bool> mSlotChanged = new .() ~ delete _;
+	private List<uint32> mChanged = new .() ~ delete _;
+	/// Object indices whose previous world catches up next frame.
+	private List<uint32> mMovedThisFrame = new .() ~ delete _;
+	private List<uint32> mMovedLastFrame = new .() ~ delete _;
+	private uint32 mSpan = 0;
+	private uint32 mLiveObjects = 0;
+	private uint32 mLiveBatches = 0;
+
+	// ---- changes ----
+
+	/// Adds an object; a null mesh or no material is refused (an unassigned handle).
+	public MeshObjectHandle Add(MeshObjectDescription description, Float4x4 world, AABB localBounds)
+	{
+		if ((description.Mesh == null) || description.Materials.IsEmpty)
+			return .();
+		uint32 index;
+		if (!mFreeObjects.IsEmpty)
+		{
+			index = mFreeObjects.PopBack();
+		}
+		else
+		{
+			index = (uint32)mObjects.Count;
+			mObjects.Add(.());
+			mSpheres.Add(.(0.0f, 0.0f, 0.0f, -1.0f));
+		}
+		var state = ref mObjects[index];
+		state.Alive = true;
+		state.Visible = true;
+		state.World = world;
+		state.LocalBounds = localBounds;
+		state.Description = description;
+		state.Description.Materials = .(); // a borrowed span: the batch keeps the materials
+		state.Tint = description.Color;
+		mLiveObjects++;
+		Join(index, FindOrMakeBatch(description, index));
+		UpdateSphere(index);
+		return .(index, mObjects[index].Generation);
+	}
+
+	/// Moves an object: its culling data and its record. The record's previous world is the world
+	/// it had, and catches up at the next BeginFrame.
+	public void SetTransform(MeshObjectHandle handle, Float4x4 world, AABB localBounds)
+	{
+		if (!Live(handle))
+			return;
+		var state = ref mObjects[handle.Index];
+		let previous = state.World;
+		state.World = world;
+		state.LocalBounds = localBounds;
+		UpdateSphere(handle.Index);
+		WriteRecord(handle.Index, previous);
+		mMovedThisFrame.Add(handle.Index); // its previous world catches up next frame
+	}
+
+	/// Anything but the transform; may move the object to another batch. A description that
+	/// changes nothing does nothing.
+	public void Set(MeshObjectHandle handle, MeshObjectDescription description)
+	{
+		if (!Live(handle) || (description.Mesh == null) || description.Materials.IsEmpty)
+			return;
+		var state = ref mObjects[handle.Index];
+		let current = mBatches[state.Batch];
+		let sameBatch = !description.HasOverrides && (current.Alone == MeshObjectHandle.cNone) &&
+			SameKey(current, description);
+		let sameRecord = state.Tint == description.Color;
+		state.Description = description;
+		state.Description.Materials = .();
+		state.Tint = description.Color;
+		if (!sameBatch)
+		{
+			Leave(handle.Index);
+			Join(handle.Index, FindOrMakeBatch(description, handle.Index));
+			return; // Join wrote its record in its new slot
+		}
+		if (!sameRecord)
+			WriteRecord(handle.Index, mRecords[current.FirstSlot + state.Member].PrevWorld);
+	}
+
+	/// Its entity's effective activity: a hidden object keeps its batch and its slot, and is
+	/// culled always.
+	public void SetVisible(MeshObjectHandle handle, bool visible)
+	{
+		if (!Live(handle) || (mObjects[handle.Index].Visible == visible))
+			return;
+		mObjects[handle.Index].Visible = visible;
+		UpdateSphere(handle.Index);
+	}
+
+	public void Remove(MeshObjectHandle handle)
+	{
+		if (!Live(handle))
+			return;
+		Leave(handle.Index);
+		var state = ref mObjects[handle.Index];
+		state.Alive = false;
+		state.Generation++;
+		state.Description = .();
+		mSpheres[handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
+		mFreeObjects.Add(handle.Index);
+		mLiveObjects--;
+	}
+
+	/// A frame begins: the objects moved in the last one have their previous world caught up
+	/// (their records are listed once more), and the changed list starts empty.
+	public void BeginFrame()
+	{
+		for (let slot in mChanged)
+		{
+			if (slot < mSlotChanged.Count)
+				mSlotChanged[slot] = false;
+		}
+		mChanged.Clear();
+		let emptied = mMovedLastFrame;
+		mMovedLastFrame = mMovedThisFrame;
+		mMovedThisFrame = emptied;
+		mMovedThisFrame.Clear();
+		// Last frame's moves: the record's previous world catches up to its world, so the motion
+		// vector is nought again once the object rests.
+		for (let index in mMovedLastFrame)
+		{
+			if ((index < mObjects.Count) && mObjects[index].Alive)
+				WriteRecord(index, mObjects[index].World);
+		}
+	}
+
+	// ---- reads ----
+
+	public bool IsValid(MeshObjectHandle handle) => Live(handle);
+
+	public uint32 ObjectCount => mLiveObjects;
+	public uint32 BatchCount => mLiveBatches;
+
+	/// Per object index: xyz the world centre, w the radius, negative for no object or a hidden
+	/// one (never visible).
+	public Span<Float4> Spheres => .(mSpheres.Ptr, mSpheres.Count);
+
+	public uint32 BatchOf(MeshObjectHandle handle) => Live(handle) ? mObjects[handle.Index].Batch : cNoBatch;
+
+	public uint32 SlotOf(MeshObjectHandle handle)
+	{
+		if (!Live(handle))
+			return InstanceTable.cNoSlot;
+		let state = mObjects[handle.Index];
+		return mBatches[state.Batch].FirstSlot + state.Member;
+	}
+
+	public bool IsBatch(uint32 batch) => (batch < mBatches.Count) && mBatches[batch].Alive;
+
+	public MeshBatchView Batch(uint32 batch)
+	{
+		if (!IsBatch(batch))
+			return .();
+		let state = mBatches[batch];
+		return .(state.Mesh, .(state.Materials.Ptr, state.Materials.Count), state.Category, state.Skinned,
+			state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
+	}
+
+	/// The object index at each of a batch's member slots, in slot order.
+	public Span<uint32> BatchMembers(uint32 batch)
+	{
+		if (!IsBatch(batch))
+			return .();
+		let members = mBatches[batch].Members;
+		return .(members.Ptr, members.Count);
+	}
+
+	/// The instance records by slot.
+	public Span<MeshInstanceData> Records => .(mRecords.Ptr, mRecords.Count);
+	/// The slots changed since BeginFrame, each once.
+	public Span<uint32> ChangedSlots => .(mChanged.Ptr, mChanged.Count);
+	/// The slots the ranges span (in use and free).
+	public uint32 SlotSpan => mSpan;
+
+	/// Free slots inside the span, in ranges no batch holds.
+	public uint32 FreeSlots
+	{
+		get
+		{
+			uint32 free = 0;
+			for (let range in mFreeRanges)
+				free += range.Count;
+			return free;
+		}
+	}
+
+	/// Moves every batch down to close the free ranges, in slot order, when the free slots pass
+	/// half the slots in use. True when it moved any.
+	public bool Compact()
+	{
+		let free = FreeSlots;
+		if ((free == 0) || ((free * 2) <= (mSpan - free)))
+			return false;
+		// The live batches in slot order, each moved down to the end of the one before it: a move
+		// goes only down, so the records are copied front to back without overwriting one not yet
+		// read.
+		let order = scope List<uint32>();
+		for (uint32 b < (uint32)mBatches.Count)
+		{
+			if (mBatches[b].Alive)
+				order.Add(b);
+		}
+		order.Sort(scope (lhs, rhs) => mBatches[lhs].FirstSlot <=> mBatches[rhs].FirstSlot);
+		uint32 cursor = 0;
+		for (let b in order)
+		{
+			let batch = mBatches[b];
+			if (batch.FirstSlot != cursor)
+			{
+				for (uint32 k < (uint32)batch.Members.Count)
+				{
+					mRecords[cursor + k] = mRecords[batch.FirstSlot + k];
+					MarkSlot(cursor + k);
+				}
+				batch.FirstSlot = cursor;
+			}
+			cursor += batch.Capacity;
+		}
+		mFreeRanges.Clear();
+		mSpan = cursor;
+		mRecords.Count = mSpan;
+		mSlotChanged.Count = mSpan;
+		// A slot listed as changed past the new span names nothing now.
+		int kept = 0;
+		for (int i < mChanged.Count)
+		{
+			if (mChanged[i] < mSpan)
+				mChanged[kept++] = mChanged[i];
+		}
+		mChanged.Count = kept;
+		return true;
+	}
+
+	// ---- inside ----
+
+	private bool Live(MeshObjectHandle handle) =>
+		(handle.Index < mObjects.Count) && mObjects[handle.Index].Alive &&
+		(mObjects[handle.Index].Generation == handle.Generation);
+
+	/// Whether `description` draws in `batch`: the same mesh, the same material in every slot, the
+	/// same category and the same skinned flag, compared exactly.
+	private static bool SameKey(BatchState batch, MeshObjectDescription description)
+	{
+		if ((batch.Mesh !== description.Mesh) || (batch.Category != description.Category) ||
+			(batch.Skinned != description.Skinned) || (batch.Materials.Count != description.Materials.Length))
+			return false;
+		for (int i < batch.Materials.Count)
+		{
+			if (batch.Materials[i] !== description.Materials[i])
+				return false;
+		}
+		return true;
+	}
+
+	/// A hash of what a batch is chosen by, over the mesh's and the materials' Uids: an address
+	/// can be handed to another mesh once its own is freed.
+	private static uint64 HashKey(MeshObjectDescription description)
+	{
+		var meshUid = description.Mesh.Uid;
+		var hash = HashBytes(&meshUid, sizeof(uint64));
+		uint64[2] rest = .((uint64)description.Category, description.Skinned ? 1UL : 0UL);
+		hash = HashBytes(&rest[0], 2 * sizeof(uint64), hash);
+		for (let material in description.Materials)
+		{
+			uint64 materialUid = (material != null) ? material.Uid : 0UL;
+			hash = HashBytes(&materialUid, sizeof(uint64), hash);
+		}
+		return hash;
+	}
+
+	private uint32 FindOrMakeBatch(MeshObjectDescription description, uint32 objectIndex)
+	{
+		let hash = HashKey(description);
+		if (!description.HasOverrides)
+		{
+			if (mBatchesByKey.TryGetValue(hash, let candidates))
+			{
+				for (let candidate in candidates)
+				{
+					if (SameKey(mBatches[candidate], description))
+						return candidate;
+				}
+			}
+		}
+		uint32 b;
+		BatchState batch;
+		if (!mFreeBatches.IsEmpty)
+		{
+			b = mFreeBatches.PopBack();
+			batch = mBatches[b];
+		}
+		else
+		{
+			b = (uint32)mBatches.Count;
+			batch = new BatchState();
+			mBatches.Add(batch);
+		}
+		batch.Alive = true;
+		batch.Mesh = description.Mesh;
+		batch.Materials.Clear();
+		batch.Materials.AddRange(description.Materials);
+		batch.Category = description.Category;
+		batch.Skinned = description.Skinned;
+		batch.Alone = description.HasOverrides ? objectIndex : MeshObjectHandle.cNone;
+		batch.Key = hash;
+		batch.FirstSlot = 0;
+		batch.Capacity = 0;
+		batch.Members.Clear();
+		mLiveBatches++;
+		if (batch.Alone == MeshObjectHandle.cNone)
+		{
+			if (mBatchesByKey.TryGetValue(hash, let listed))
+			{
+				listed.Add(b);
+			}
+			else
+			{
+				let one = new List<uint32>();
+				one.Add(b);
+				mBatchesByKey[hash] = one;
+			}
+		}
+		return b;
+	}
+
+	private void Join(uint32 objectIndex, uint32 b)
+	{
+		let batch = mBatches[b];
+		if (batch.Members.Count == batch.Capacity)
+			Resize(b, Math.Max(cMinRange, batch.Capacity * 2));
+		var state = ref mObjects[objectIndex];
+		state.Batch = b;
+		state.Member = (uint32)batch.Members.Count;
+		batch.Members.Add(objectIndex);
+		WriteRecord(objectIndex, state.World); // a new place: no motion on its first frame
+	}
+
+	private void Leave(uint32 objectIndex)
+	{
+		var state = ref mObjects[objectIndex];
+		let b = state.Batch;
+		if (b == cNoBatch)
+			return;
+		let batch = mBatches[b];
+		let member = state.Member;
+		let last = (uint32)batch.Members.Count - 1;
+		if (member != last)
+		{
+			// The last member fills the hole, its record with it: the members stay packed.
+			let moved = batch.Members[last];
+			batch.Members[member] = moved;
+			mObjects[moved].Member = member;
+			mRecords[batch.FirstSlot + member] = mRecords[batch.FirstSlot + last];
+			MarkSlot(batch.FirstSlot + member);
+		}
+		batch.Members.PopBack();
+		state.Batch = cNoBatch;
+		if (batch.Members.IsEmpty)
+		{
+			GiveRange(batch.FirstSlot, batch.Capacity);
+			if (batch.Alone == MeshObjectHandle.cNone)
+			{
+				if (mBatchesByKey.TryGetValue(batch.Key, let candidates))
+				{
+					candidates.Remove(b);
+					if (candidates.IsEmpty)
+					{
+						mBatchesByKey.Remove(batch.Key);
+						delete candidates;
+					}
+				}
+			}
+			batch.Reset();
+			mFreeBatches.Add(b);
+			mLiveBatches--;
+			return;
+		}
+		if ((batch.Capacity > cMinRange) && (batch.Members.Count < (batch.Capacity / 4)))
+			Resize(b, Math.Max(cMinRange, batch.Capacity / 2));
+	}
+
+	private void Resize(uint32 b, uint32 capacity)
+	{
+		let first = TakeRange(capacity); // before the old range is given back: they never overlap
+		let batch = mBatches[b];
+		for (uint32 k < (uint32)batch.Members.Count)
+		{
+			mRecords[first + k] = mRecords[batch.FirstSlot + k];
+			MarkSlot(first + k);
+		}
+		if (batch.Capacity > 0)
+			GiveRange(batch.FirstSlot, batch.Capacity);
+		batch.FirstSlot = first;
+		batch.Capacity = capacity;
+	}
+
+	private uint32 TakeRange(uint32 count)
+	{
+		for (int i < mFreeRanges.Count)
+		{
+			var range = ref mFreeRanges[i];
+			if (range.Count >= count)
+			{
+				let taken = range.First;
+				range.First += count;
+				range.Count -= count;
+				if (range.Count == 0)
+					mFreeRanges.RemoveAt(i);
+				return taken;
+			}
+		}
+		let first = mSpan;
+		mSpan += count;
+		mRecords.Resize(mSpan, .());
+		mSlotChanged.Resize(mSpan, false);
+		return first;
+	}
+
+	private void GiveRange(uint32 first, uint32 count)
+	{
+		if (count == 0)
+			return;
+		// Kept in slot order, merged with a free neighbour on either side.
+		int at = 0;
+		while ((at < mFreeRanges.Count) && (mFreeRanges[at].First < first))
+			at++;
+		mFreeRanges.Insert(at, SlotRange(first, count));
+		if (((at + 1) < mFreeRanges.Count) && ((mFreeRanges[at].First + mFreeRanges[at].Count) == mFreeRanges[at + 1].First))
+		{
+			mFreeRanges[at].Count += mFreeRanges[at + 1].Count;
+			mFreeRanges.RemoveAt(at + 1);
+		}
+		if ((at > 0) && ((mFreeRanges[at - 1].First + mFreeRanges[at - 1].Count) == mFreeRanges[at].First))
+		{
+			mFreeRanges[at - 1].Count += mFreeRanges[at].Count;
+			mFreeRanges.RemoveAt(at);
+		}
+	}
+
+	private void WriteRecord(uint32 objectIndex, Float4x4 previousWorld)
+	{
+		let state = mObjects[objectIndex];
+		let slot = mBatches[state.Batch].FirstSlot + state.Member;
+		mRecords[slot] = .(state.World, previousWorld, state.Tint);
+		MarkSlot(slot);
+	}
+
+	private void MarkSlot(uint32 slot)
+	{
+		if (!mSlotChanged[slot])
+		{
+			mSlotChanged[slot] = true;
+			mChanged.Add(slot);
+		}
+	}
+
+	/// The world sphere's radius, as extraction measures it: the local box's half diagonal by the
+	/// world's largest axis scale.
+	private static float SphereRadius(AABB local, Float4x4 world)
+	{
+		let sx = Length(Float3(world.M[0][0], world.M[0][1], world.M[0][2]));
+		let sy = Length(Float3(world.M[1][0], world.M[1][1], world.M[1][2]));
+		let sz = Length(Float3(world.M[2][0], world.M[2][1], world.M[2][2]));
+		return Length(local.Extents()) * Max(sx, Max(sy, sz));
+	}
+
+	private void UpdateSphere(uint32 objectIndex)
+	{
+		let state = mObjects[objectIndex];
+		if (!state.Alive || !state.Visible)
+		{
+			mSpheres[objectIndex] = .(0.0f, 0.0f, 0.0f, -1.0f);
+			return;
+		}
+		let center = TransformPoint(state.LocalBounds.Center(), state.World);
+		mSpheres[objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
+	}
+}
