@@ -45,6 +45,7 @@ class Program
 		app.SetMeasureArguments(args); // --measure <frames> [--measure-out <file>]
 		// The engine data root: --data-root when given, else the discovery walk.
 		app.SetDataRoot(DataRootFromArguments(args, .. scope .()));
+		app.ReadSceneArguments(args); // --characters
 		return DesktopRunner.RunApplication(app, shell, graphics);
 	}
 }

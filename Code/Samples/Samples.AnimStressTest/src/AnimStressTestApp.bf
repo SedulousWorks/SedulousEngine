@@ -38,6 +38,8 @@ class AnimStressTestApp : DefaultApplication
 	private const String cModelFile = "Samples/Models/QuaterniusCharacter/glTF/Character.gltf";
 
 	private Scene mScene = null;
+	/// --characters N: start with N in place of one batch.
+	private int32 mStartCharacters = 0;
 	private EntityHandle mCamera = .Invalid;
 	private EntityHandle mFloor = .Invalid;
 
@@ -253,7 +255,23 @@ class AnimStressTestApp : DefaultApplication
 		if (!mModel.Cook("Char", path, cCharacterSize))
 			return;
 
-		RebuildToCount(cBatchSize);
+		RebuildToCount((mStartCharacters > 0) ? mStartCharacters : cBatchSize);
+	}
+
+	/// `--characters N` starts with N characters, for measures that compare across builds (with
+	/// the base app's --measure).
+	public void ReadSceneArguments(Span<String> args)
+	{
+		for (int i = 0; i + 1 < args.Length; i++)
+		{
+			if (args[i] == "--characters")
+			{
+				if ((int32.Parse(args[i + 1]) case .Ok(let value)) && (value > 0))
+					mStartCharacters = value;
+				else
+					mStartCharacters = 0;
+			}
+		}
 	}
 
 	// ---- the grid ----
