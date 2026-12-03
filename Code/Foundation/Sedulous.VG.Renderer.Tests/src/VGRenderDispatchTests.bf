@@ -403,4 +403,42 @@ class VGRenderDispatchTests
 		Test.Assert(fixture.Renderer.CachedTextureCount == 1);
 		Test.Assert(fixture.LiveTextures == texturesBefore, "the stale texture went, a fresh one came");
 	}
+
+	/// A command under an empty clip (a collapsed panel) or one wholly off the target is not
+	/// drawn: an empty scissor under a non empty viewport is a validation warning on D3D12.
+	[Test]
+	public static void ACommandUnderAClipThatLeavesNothingOfTheTargetIsNotDrawn()
+	{
+		let fixture = scope RendererFixture();
+		let context = scope VGContext();
+		context.FillRect(.(4, 4, 20, 20), .(1.0f, 0.0f, 0.0f, 1.0f)); // drawn
+		context.PushClipRect(.(10, 10, 0, 0)); // an empty clip (a collapsed panel)
+		context.FillRect(.(4, 4, 20, 20), .(0.0f, 1.0f, 0.0f, 1.0f));
+		context.PopClip();
+		context.PushClipRect(.(200, 200, 30, 30)); // wholly off the 64 x 64 target
+		context.FillRect(.(200, 200, 20, 20), .(0.0f, 0.0f, 1.0f, 1.0f));
+		context.PopClip();
+		context.PushClipRect(.(8, 8, 16, 16)); // a clip with something in it
+		context.FillRect(.(4, 4, 20, 20), .(1.0f, 1.0f, 0.0f, 1.0f));
+		context.PopClip();
+		let batch = context.GetBatch();
+		int32 live = 0;
+		for (let command in batch.Commands)
+			live += (command.IndexCount > 0) ? 1 : 0;
+
+		fixture.Renderer.BeginFrame(0);
+		let slice = fixture.Renderer.Prepare(batch, 0, 64, 64);
+		Test.Assert(fixture.Device.CreateCommandPool(.Graphics) case .Ok(var pool));
+		defer fixture.Device.DestroyCommandPool(ref pool);
+		Test.Assert(pool.CreateEncoder() case .Ok(let encoder));
+		let pass = encoder.BeginRenderPass(.());
+		fixture.Renderer.Render(pass, 64, 64, 0, slice);
+		pass.End();
+
+		// Whatever the context kept of the two clipped out fills, none of it is drawn.
+		let stats = fixture.Renderer.LastRenderStats;
+		Test.Assert(stats.Drawn == 2, scope $"{stats.Drawn} drawn");
+		Test.Assert(stats.ClippedOut == live - 2, scope $"{stats.ClippedOut} clipped out of {live}");
+		Test.Assert(stats.Skipped == 0);
+	}
 }

@@ -809,7 +809,11 @@ class VGRenderer
 			// A layer's clips are in canvas coordinates; its target starts at its bounds.
 			command.ClipRect.X -= originX;
 			command.ClipRect.Y -= originY;
-			ApplyScissor(renderPass, command, viewportX, viewportY, width, height);
+			if (!ApplyScissor(renderPass, command, viewportX, viewportY, width, height))
+			{
+				stats.ClippedOut++;
+				continue;
+			}
 			// Analytic boxes draw unindexed from their own part of the vertex buffer.
 			let isBox = command.DrawMode == .Box;
 			if (isBox != boxesBound)
@@ -832,7 +836,10 @@ class VGRenderer
 	/// What the last RenderLayers did: the layers it drew and their commands.
 	public VGRenderStats LastLayerStats => mLastLayerStats;
 
-	private static void ApplyScissor(IRenderPassEncoder renderPass, VGCommand command,
+	/// Sets the scissor `command` draws under; false for a clip that leaves nothing of the
+	/// target (an empty rect, or one wholly off it), whose draw is not issued: an empty scissor
+	/// under a non empty viewport is a validation warning on D3D12.
+	private static bool ApplyScissor(IRenderPassEncoder renderPass, VGCommand command,
 		int32 viewportX, int32 viewportY, uint32 width, uint32 height)
 	{
 		// Scissored: a rectangle clip alone, or one inside a path clip (with the stencil).
@@ -842,18 +849,18 @@ class VGRenderer
 			// Back to the whole viewport: a previous command may have narrowed it, and the
 			// scissor is pass state rather than per draw.
 			renderPass.SetScissor(viewportX, viewportY, width, height);
-			return;
+			return true;
 		}
 
+		// A degenerate clip hides everything, which is what it asked for.
 		if ((command.ClipRect.Width <= 0.0f) || (command.ClipRect.Height <= 0.0f))
-		{
-			// A degenerate clip hides everything, which is what it asked for.
-			renderPass.SetScissor(0, 0, 0, 0);
-			return;
-		}
+			return false;
 
 		let scissor = ComputeScissor(command.ClipRect, viewportX, viewportY, width, height);
+		if ((scissor.Width == 0) || (scissor.Height == 0))
+			return false;
 		renderPass.SetScissor(scissor.X, scissor.Y, scissor.Width, scissor.Height);
+		return true;
 	}
 
 	// === the texture cache ===
