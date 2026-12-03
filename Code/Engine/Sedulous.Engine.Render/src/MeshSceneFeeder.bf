@@ -164,6 +164,90 @@ class MeshSceneFeeder
 	/// and particles.
 	public Span<EntityHandle> ItemMeshes => .(mItemMeshes.Ptr, mItemMeshes.Count);
 
+	/// Compares the mesh scene with `extracted`, a fresh extraction of the same scene
+	/// (RenderExtract.ExtractSceneInto) after Sync: every item the mesh scene draws
+	/// (MeshScene.DrawnFromMeshScene) has its entity's object, at the same sphere, with the same
+	/// mesh, first material, colour and fade, in a batch that draws its category; and no more
+	/// objects are visible than those items' meshes. Returns how many differ, the first described in
+	/// `first` (optional). A missed change is a stale mesh, which extraction cannot have: this finds one.
+	public uint32 Compare(ExtractedScene extracted, String first = null)
+	{
+		uint32 differing = 0;
+		void Differ(EntityHandle entity, StringView what)
+		{
+			if ((differing++ == 0) && (first != null))
+			{
+				first.Clear();
+				first.AppendF("entity {}:{}: {}", entity.Index, entity.Generation, what);
+			}
+		}
+		uint32 drawn = 0;
+		uint64 lastEntity = uint64.MaxValue; // a split mesh's items sit together: its object is checked once
+		for (let data in extracted.Items)
+		{
+			if ((data == null) || !MeshScene.DrawnFromMeshScene(data))
+				continue;
+			let item = (MeshRenderData)data;
+			let entity = EntityHandle(EntityTag.Index(item.EntityId), EntityTag.Generation(item.EntityId));
+			let handle = ObjectOf(entity);
+			if (!mMeshes.IsValid(handle))
+			{
+				Differ(entity, "drawn by extraction, missing from the mesh scene");
+				continue;
+			}
+			if (item.EntityId == lastEntity)
+				continue; // another item of the same split mesh
+			lastEntity = item.EntityId;
+			drawn++;
+			let sphere = mMeshes.Spheres[(int)handle.Index];
+			let batch = mMeshes.Batch(mMeshes.BatchOf(handle));
+			let record = mMeshes.Records[(int)mMeshes.SlotOf(handle)];
+			let description = mMeshes.Description(handle.Index);
+			if (sphere.W < 0.0f)
+			{
+				Differ(entity, "drawn by extraction, hidden in the mesh scene");
+			}
+			else if (!Close(sphere.X, item.WorldCenter.X) || !Close(sphere.Y, item.WorldCenter.Y) ||
+				!Close(sphere.Z, item.WorldCenter.Z) || !Close(sphere.W, item.WorldRadius))
+			{
+				Differ(entity, "bounds differ");
+			}
+			else if ((batch.Mesh !== item.Mesh) || batch.Materials.IsEmpty ||
+				((batch.Materials[0] != null) && (batch.Materials[0] !== item.Material)))
+			{
+				Differ(entity, "mesh or material differs");
+			}
+			else if (!MeshScene.BatchDrawsIn(batch, item.Category))
+			{
+				Differ(entity, "category differs");
+			}
+			else if (!Close(record.Tint.R, item.Color.R) || !Close(record.Tint.G, item.Color.G) ||
+				!Close(record.Tint.B, item.Color.B) || !Close(record.Tint.A, item.Color.A) ||
+				!Close(description.Fade, item.Fade))
+			{
+				Differ(entity, "colour or fade differs");
+			}
+		}
+		// Nothing drawn that extraction does not draw.
+		uint32 visible = 0;
+		for (uint32 batchIndex = 0; batchIndex < mMeshes.BatchIndexEnd; batchIndex++)
+		{
+			if (!mMeshes.IsBatch(batchIndex) || !MeshScene.BatchPathDraws(mMeshes.Batch(batchIndex)))
+				continue;
+			for (let member in mMeshes.BatchMembers(batchIndex))
+			{
+				if (mMeshes.Spheres[(int)member].W >= 0.0f)
+					visible++;
+			}
+		}
+		if (visible > drawn)
+			Differ(.Invalid, "the mesh scene shows meshes extraction does not");
+		return differing;
+	}
+
+	/// Equal within a thousandth, relative past one.
+	private static bool Close(float a, float b) => Math.Abs(a - b) <= 1e-3f * Math.Max(1.0f, Math.Abs(a));
+
 	/// The object the mesh scene holds for `entity`'s mesh, or an unassigned handle.
 	public MeshObjectHandle ObjectOf(EntityHandle entity)
 	{

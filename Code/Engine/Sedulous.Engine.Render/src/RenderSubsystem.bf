@@ -123,6 +123,10 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		public MeshSceneFeeder Feeder;
 		/// The feeder's. BORROWED.
 		public ResourceManager Resources;
+		/// Debug: every cMeshSceneCheckInterval-th sync is compared with extraction.
+		public uint32 Syncs = 0;
+		/// Debug: a difference is said once per scene.
+		public bool Warned = false;
 
 		public this(Scene scene, ResourceManager resources)
 		{
@@ -137,6 +141,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			delete Meshes;
 		}
 	}
+	/// Debug builds compare each mesh scene with a fresh extraction this often (in syncs).
+	private const uint32 cMeshSceneCheckInterval = 120;
 	private bool mMeshScenesOn = false;
 	/// What the scenes' references resolve through, asked each frame (it may be replaced). OWNED.
 	private delegate ResourceManager() mMeshSceneResources = null ~ delete _;
@@ -559,7 +565,30 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			}
 			retained.Meshes.BeginFrame(); // last frame's changes went up with last frame
 			retained.Feeder.Sync();
+#if DEBUG
+			if (++retained.Syncs % cMeshSceneCheckInterval == 0)
+				CheckMeshScene(scene, retained);
+#endif
 			return retained.Meshes;
+		}
+	}
+
+	/// A change the feeder missed is a stale mesh: extracts the scene as the item path would and
+	/// compares. Said once per scene, the first difference named.
+	private void CheckMeshScene(Scene scene, RetainedMeshes retained)
+	{
+		using (ProfileScope("Render.MeshSceneCheck"))
+		{
+			let extracted = scope ExtractedScene();
+			RenderExtract.ExtractSceneInto(scene, extracted);
+			let first = scope String();
+			let differing = retained.Feeder.Compare(extracted, first);
+			if ((differing > 0) && !retained.Warned)
+			{
+				GlobalLog(.Warning, "Render: mesh scene of '{}' differs from extraction: {} meshes; {}", scene.Name,
+					differing, first);
+				retained.Warned = true;
+			}
 		}
 	}
 

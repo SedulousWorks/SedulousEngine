@@ -86,6 +86,8 @@ class MeshSceneFeederTests
 			Feeder.Sync();
 			let snapshot = scope ExtractedScene();
 			RenderExtract.ExtractSceneInto(Stage, snapshot);
+			let first = scope String();
+			Expect(Feeder.Compare(snapshot, first) == 0, step, scope $"the Debug check agrees ({first})");
 			uint32 drawn = 0;
 			for (let data in snapshot.Items)
 			{
@@ -351,6 +353,50 @@ class MeshSceneFeederTests
 		w.Meshes.Remove(pane);
 		w.Feeder.Sync();
 		Test.Assert(w.Feeder.ItemMeshes.IsEmpty);
+	}
+
+	/// The comparison with extraction finds a change the feeder never heard: a colour, a mesh and a
+	/// mesh hidden, each written past the manager.
+	[Test]
+	public static void TheComparisonWithExtractionFindsAChangeTheFeederNeverHeard()
+	{
+		let w = scope World();
+		let a = w.Mesh(.(0, 0, 0), w.Cube);
+		let b = w.Mesh(.(3, 0, 0), w.Cube);
+		let c = w.Mesh(.(-3, 0, 0), w.Cube);
+		w.Check("in step");
+
+		// A material swapped unheard: the same bounds, so the material is what differs.
+		w.Meshes.Get(c).SetMaterial(w.Other);
+		w.Feeder.Sync();
+		let swapped = scope ExtractedScene();
+		RenderExtract.ExtractSceneInto(w.Stage, swapped);
+		let material = scope String();
+		Test.Assert(w.Feeder.Compare(swapped, material) == 1);
+		Test.Assert(material.Contains("material"), material);
+		w.Meshes.Edit(c).SetMaterial(w.Other); // heard now: in step again
+		w.Check("the material heard");
+
+		// Written past the manager (no mark): the mesh scene keeps the old colour and mesh.
+		w.Meshes.Get(a).Color = .(0.1f, 0.9f, 0.1f, 1.0f);
+		w.Feeder.Sync();
+		let stale = scope ExtractedScene();
+		RenderExtract.ExtractSceneInto(w.Stage, stale);
+		let first = scope String();
+		Test.Assert(w.Feeder.Compare(stale, first) == 1);
+		Test.Assert(first.Contains("colour"));
+
+		w.Meshes.Get(b).Mesh.SetDirect(w.Tall); // a mesh swapped unheard
+		let staler = scope ExtractedScene();
+		RenderExtract.ExtractSceneInto(w.Stage, staler);
+		Test.Assert(w.Feeder.Compare(staler) == 2);
+
+		w.Meshes.Get(b).Visible = false; // hidden unheard: shows one too many
+		let hidden = scope ExtractedScene();
+		RenderExtract.ExtractSceneInto(w.Stage, hidden);
+		first.Clear();
+		Test.Assert(w.Feeder.Compare(hidden, first) == 2);
+		Test.Assert(first.Contains("colour"));
 	}
 
 	/// The render subsystem keeps a scene's retained meshes while mesh scenes are on, brings them
