@@ -85,7 +85,7 @@ class MaterialEffectCookTests
 		Test.Assert(source.Effects.IsEmpty);
 	}
 
-	/// A stored PaperKid material, the file as it is tracked (data version three, the wind in
+	/// A stored Lamplight material, the file as it is tracked (data version three, the wind in
 	/// PBR's lanes, off): it reads, migrates into a Wind group holding the lanes' values, and
 	/// cooks to a source of today's PBR layout.
 	[Test]
@@ -93,21 +93,21 @@ class MaterialEffectCookTests
 	{
 		let dataRoot = FindDataRoot(.. scope String());
 		Test.Assert(!dataRoot.IsEmpty);
-		let stored = PathJoin(dataRoot, "SampleProjects/PaperKid/Content/Models/KidBike/KidBike/Skin.xasset", .. scope String());
+		let stored = PathJoin(dataRoot, "SampleProjects/Lamplight/Content/Models/Grounds/HayBale/Hay.xasset", .. scope String());
 		let text = scope List<uint8>();
 		Test.Assert(ReadFile(stored, text) case .Ok, stored);
 
 		RemoveDirectoryRecursive(cRoot);
 		CreateDirectory(cRoot);
 		defer { RemoveDirectoryRecursive(cRoot); }
-		Test.Assert(WriteFile(PathJoin(cRoot, "Skin.xasset", .. scope String()), text) case .Ok);
+		Test.Assert(WriteFile(PathJoin(cRoot, "Hay.xasset", .. scope String()), text) case .Ok);
 
 		MaterialResources.RegisterAll();
 		MaterialsPipeline.RegisterAll();
 		let mount = scope NativeFileSystem(cRoot);
 		SerializerFactory xml = scope (stream, mode) => new XmlSerializerContext(stream, mode);
 		let database = scope ContentDatabase(mount, xml, "xasset");
-		let instance = database.GetInstance(Guid.Parse("4ae6c178-f80c-6b4a-a6d3-085450837775").Value);
+		let instance = database.GetInstance(Guid.Parse("d77e0467-d328-1449-b382-c962ce16a789").Value);
 		Test.Assert(instance != null);
 		let object = instance.ReadObject();
 		Test.Assert(object != null);
@@ -132,7 +132,7 @@ class MaterialEffectCookTests
 		CreateDirectory(PathJoin(cRoot, "cooked", .. scope String()));
 		SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		let cookedDatabase = scope ContentDatabase(cookedMount, binary, "rasset");
-		let output = cookedDatabase.RootGroup.CreateInstance("Skin", "Sedulous.Materials.Resource.MaterialSource");
+		let output = cookedDatabase.RootGroup.CreateInstance("Hay", "Sedulous.Materials.Resource.MaterialSource");
 		let context = scope AssetBuildContext();
 		context.Output = output;
 		Test.Assert(scope MaterialAssetBuilder().Build(asset, context) case .Ok);
