@@ -143,7 +143,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	}
 	/// Debug builds compare each mesh scene with a fresh extraction this often (in syncs).
 	private const uint32 cMeshSceneCheckInterval = 120;
-	private bool mMeshScenesOn = false;
+	/// On by default; `--no-mesh-scene` draws plain meshes from extraction, the path a mesh scene is
+	/// compared against.
+	private bool mMeshScenesOn = true;
 	/// What the scenes' references resolve through, asked each frame (it may be replaced). OWNED.
 	private delegate ResourceManager() mMeshSceneResources = null ~ delete _;
 	private Dictionary<Scene, RetainedMeshes> mMeshScenes = new .() ~ DeleteDictionaryAndValues!(_);

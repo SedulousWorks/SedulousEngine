@@ -41,9 +41,10 @@ class EditorAppConfig
 	/// never), once ScreenshotAfterSeconds have run, so a run proves what it drew.
 	public String ScreenshotPath = new .() ~ delete _;
 	public float ScreenshotAfterSeconds = 0.0f;
-	/// --mesh-scene: every page's scene views and every Game tab draw plain meshes from retained
-	/// mesh scenes (the render subsystem's MeshScenes) rather than from each frame's extraction.
-	public bool MeshScenes = false;
+	/// Every page's scene views and every Game tab draw plain meshes from retained mesh scenes (the
+	/// render subsystem's MeshScenes), the default; --no-mesh-scene draws them from each frame's
+	/// extraction.
+	public bool MeshScenes = true;
 	/// --screenshot-exit: request the clean shutdown once that capture is written (or has
 	/// failed), the player's flag of the same name, so a capture run needs no --exit-after guess.
 	public bool ScreenshotExit = false;

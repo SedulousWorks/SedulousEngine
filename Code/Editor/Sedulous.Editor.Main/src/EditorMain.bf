@@ -32,7 +32,8 @@ namespace Sedulous.Editor.Main;
 ///   this run, beside the folders Preferences allows)
 ///   [--release-files <url or folder>] (where the project manager's Samples tab reads this version's
 ///   release files instead of GitHub: a base URL, or a folder Code/Tools/pack-samples.py wrote)
-///   [--mesh-scene] (scene views and the Game tab draw plain meshes from retained mesh scenes)
+///   [--mesh-scene | --no-mesh-scene] (scene views and the Game tab draw plain meshes from retained
+///   mesh scenes, the default, or from the frame's extraction)
 ///   [--seed] [--version]
 ///   GPU: [--vulkan|--dx12|--webgpu|--null-gpu] [--gpu-validation|--no-gpu-validation]
 ///   (validation defaults on for a dev build, off for an optimized one).
@@ -182,6 +183,8 @@ static class EditorMain
 				config.McpEnabled = true; // the MCP host for this run, whatever the preference says
 			else if (arg == "--mesh-scene")
 				config.MeshScenes = true;
+			else if (arg == "--no-mesh-scene")
+				config.MeshScenes = false;
 		}
 	}
 }

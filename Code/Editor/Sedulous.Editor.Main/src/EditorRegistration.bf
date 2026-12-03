@@ -45,16 +45,16 @@ static class EditorRegistration
 	private const int cThumbnailGenerators = 4;
 	private const int cSceneThumbnailGenerators = 7;
 
-	/// `meshScenes`: --mesh-scene, plain meshes drawn from retained mesh scenes.
-	public static void RegisterEditors(EditorApplication app, IApplicationHost host, bool meshScenes = false)
+	/// `meshScenes`: plain meshes drawn from retained mesh scenes (false: --no-mesh-scene).
+	public static void RegisterEditors(EditorApplication app, IApplicationHost host, bool meshScenes = true)
 	{
 		let context = app.Context;
 		let render = host.Subsystems.GetSubsystem<RenderSubsystem>();
 		// Every page's scenes and every Game tab draw through this one render subsystem.
-		if ((render != null) && meshScenes)
+		if ((render != null) && !meshScenes)
 		{
-			render.MeshScenes = true;
-			GlobalLog(.Information, "Editor: mesh scenes on: plain meshes draw from retained mesh scenes");
+			render.MeshScenes = false;
+			GlobalLog(.Information, "Editor: mesh scenes off: plain meshes draw from extraction");
 		}
 		app.SetSceneRenderer(render);
 

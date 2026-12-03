@@ -53,6 +53,9 @@ class ViewOriginTests
 		var encoder = pool.CreateEncoder().Value;
 		defer pool.DestroyEncoder(ref encoder);
 
+		// Made before the subsystem, so it outlives the subsystem's shutdown: the subsystem keeps a
+		// mesh scene for each scene it draws and lets go of the scene's lists as it shuts down.
+		let scene = scope Scene("origin");
 		let subsystem = scope RenderSubsystem(device, 2, mount);
 		subsystem.Init();
 		defer subsystem.Shutdown();
@@ -60,7 +63,6 @@ class ViewOriginTests
 		if (subsystem.Shaders == null)
 			return;
 
-		let scene = scope Scene("origin");
 		let probe = scope OriginProbe();
 		subsystem.RegisterProvider(scene, probe);
 

@@ -580,8 +580,7 @@ class MeshSceneFeederTests
 
 		let device = scope NullDevice();
 		let subsystem = scope RenderSubsystem(device, 2, null);
-		Test.Assert(!subsystem.MeshScenes); // off by default: views draw from extraction
-		subsystem.MeshScenes = true;
+		Test.Assert(subsystem.MeshScenes); // on by default: views draw from mesh scenes
 		let kept = subsystem.SyncMeshScene(world);
 		Test.Assert(kept != null);
 		Test.Assert(kept.ObjectCount == 1);
