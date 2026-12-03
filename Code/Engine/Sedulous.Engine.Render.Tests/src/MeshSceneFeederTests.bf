@@ -272,6 +272,16 @@ class MeshSceneFeederTests
 		Test.Assert(w.Retained.Posed[0] == handle.Index);
 		Test.Assert(w.Retained.Pose(w.Feeder.ObjectOf(still).Index).Current == null);
 
+		// A scene not simulating keeps no previous pose (motion would shimmer under TAA), as
+		// extraction does.
+		w.Stage.SetSimulationEnabled(false);
+		w.Feeder.Sync();
+		Test.Assert(w.Retained.Pose(handle.Index).Current == &posing.Current[0]);
+		Test.Assert(w.Retained.Pose(handle.Index).Previous == null);
+		w.Stage.SetSimulationEnabled(true);
+		w.Feeder.Sync();
+		Test.Assert(w.Retained.Pose(handle.Index).Previous == &posing.Previous[0]);
+
 		// The animator stops posing it: the next frame's sync takes it off the posed list.
 		posing.Mesh = .Invalid;
 		w.Feeder.Sync();

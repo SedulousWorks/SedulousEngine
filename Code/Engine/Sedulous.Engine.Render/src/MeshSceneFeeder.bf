@@ -272,9 +272,12 @@ class MeshSceneFeeder
 		let posedNow = held.Skinned && mScene.FindSkinningPalette(entity, out palette);
 		if (posedNow && mesh.PosedBounds(.(palette.Current, (int)palette.BoneCount), out posed))
 			bounds = posed;
-		// Its palettes are this frame's: the frame's bone upload reads them.
+		// Its palettes are this frame's: the frame's bone upload reads them. A scene not simulating
+		// (a paused Game tab) keeps no previous pose, as extraction does: the animator's last two
+		// poses stay a step apart, and drawn as motion they would shimmer under TAA.
+		let previous = mScene.SimulationEnabled ? palette.Previous : null;
 		mMeshes.SetPose(held.Object, posedNow
-			? MeshPose(palette.Current, palette.Previous, palette.BoneCount)
+			? MeshPose(palette.Current, previous, palette.BoneCount)
 			: MeshPose());
 		mMeshes.SetTransform(held.Object, mScene.GetWorldMatrix(entity), bounds);
 	}
