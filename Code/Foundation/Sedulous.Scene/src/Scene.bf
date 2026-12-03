@@ -50,10 +50,9 @@ class Scene : IScriptWeaklyHeld
 	private List<uint32> mFreeList = new .() ~ delete _;
 	private Dictionary<Guid, EntityHandle> mIdMap = new .() ~ delete _;
 	private List<uint32> mTransformsUpdatedThisFrame = new .() ~ delete _;
-	/// The consumers' moved lists, by MovedListId; a removed one is reused.
-	private List<MovedList> mMovedLists = new .() ~ DeleteContainerAndItems!(_);
-	/// The lists in use, so a scene with none skips them.
-	private int mMovedListCount = 0;
+	/// The consumers' moved lists and activity lists.
+	private EntityChangeLists mMovedLists = new .() ~ delete _;
+	private EntityChangeLists mActivityLists = new .() ~ delete _;
 
 	private EntityHandle mFirstRoot = .Invalid;
 	private EntityHandle mLastRoot = .Invalid;
@@ -792,90 +791,29 @@ class Scene : IScriptWeaklyHeld
 	/// read on IsValid. Rewritten every UpdateTransforms.
 	public Span<uint32> TransformsUpdatedThisFrame => mTransformsUpdatedThisFrame;
 
-	// ---- moved lists ----
+	// ---- change lists: moved, and activity ----
 	//
-	// A consumer that mirrors entities' world matrices (a retained render scene, a spatial index)
-	// registers a list once, and every world-matrix recompute from then on appends the entity to
-	// it, once until the consumer clears it: whatever calls UpdateTransforms, and however many
-	// updates pass before it reads. A scene with no list pays one count test per recompute.
+	// A consumer that mirrors entities (a retained render scene, a spatial index) registers a
+	// list once, and from then on every change of its kind appends the entity to it, once until
+	// the consumer clears it: whatever calls UpdateTransforms or SetActive, and however many pass
+	// before it reads. Entries are handles of the entity that changed: one destroyed since reads
+	// as invalid (IsValid), never as the slot's next entity. Empty for an unknown list, and
+	// BORROWED until the next change or clear. A scene with no list of a kind pays one test per
+	// change for it.
 
-	/// A consumer's moved list: the entities in order, and per entity index whether it is listed.
-	private class MovedList
-	{
-		public List<EntityHandle> Moved = new .() ~ delete _;
-		public List<bool> Listed = new .() ~ delete _;
-		public bool InUse = false;
-	}
+	/// Moved: every world matrix recompute.
+	public ChangeListId AddMovedList() => mMovedLists.Add();
+	public void RemoveMovedList(ChangeListId list) => mMovedLists.Remove(list);
+	public Span<EntityHandle> Moved(ChangeListId list) => mMovedLists.Entries(list);
+	public void ClearMoved(ChangeListId list) => mMovedLists.Clear(list);
 
-	public MovedListId AddMovedList()
-	{
-		int slot = 0;
-		while ((slot < mMovedLists.Count) && mMovedLists[slot].InUse)
-			slot++;
-		if (slot == mMovedLists.Count)
-			mMovedLists.Add(new MovedList());
-		mMovedLists[slot].InUse = true;
-		mMovedListCount++;
-		return .((uint32)slot);
-	}
-
-	public void RemoveMovedList(MovedListId list)
-	{
-		let found = FindMovedList(list);
-		if (found == null)
-			return;
-		found.Moved.Clear();
-		found.Listed.Clear();
-		found.InUse = false;
-		mMovedListCount--;
-	}
-
-	/// The entities moved since the list was last cleared, each once, as handles of the entity
-	/// that moved: one destroyed since reads as invalid (IsValid), never as the slot's next one.
-	/// Empty for an unknown list. BORROWED until the next update or clear.
-	public Span<EntityHandle> Moved(MovedListId list)
-	{
-		let found = FindMovedList(list);
-		return (found != null) ? (Span<EntityHandle>)found.Moved : .();
-	}
-
-	public void ClearMoved(MovedListId list)
-	{
-		let found = FindMovedList(list);
-		if (found == null)
-			return;
-		for (let entity in found.Moved)
-		{
-			if (entity.Index < (uint32)found.Listed.Count)
-				found.Listed[(int)entity.Index] = false;
-		}
-		found.Moved.Clear();
-	}
-
-	private MovedList FindMovedList(MovedListId list)
-	{
-		if (!list.IsValid || (list.Value >= (uint32)mMovedLists.Count) || !mMovedLists[(int)list.Value].InUse)
-			return null;
-		return mMovedLists[(int)list.Value];
-	}
-
-	/// Appends `index`'s entity to every moved list that does not hold it yet.
-	private void NoteMoved(uint32 index)
-	{
-		let entity = EntityHandle(index, mEntities[(int)index].Generation);
-		for (let list in mMovedLists)
-		{
-			if (!list.InUse)
-				continue;
-			while (list.Listed.Count <= (int)index)
-				list.Listed.Add(false);
-			if (!list.Listed[(int)index])
-			{
-				list.Listed[(int)index] = true;
-				list.Moved.Add(entity);
-			}
-		}
-	}
+	/// Activity: every entity whose effective activity flips (IsEffectivelyActive), whether its
+	/// own flag changed, an ancestor's did, or a reparent put it under an inactive parent or out
+	/// from under one. OnEntityActiveChanged tells only the entity whose own flag changed.
+	public ChangeListId AddActivityList() => mActivityLists.Add();
+	public void RemoveActivityList(ChangeListId list) => mActivityLists.Remove(list);
+	public Span<EntityHandle> ActivityChanged(ChangeListId list) => mActivityLists.Entries(list);
+	public void ClearActivityChanged(ChangeListId list) => mActivityLists.Clear(list);
 
 	// ---- per scene systems ----
 
@@ -1387,13 +1325,10 @@ class Scene : IScriptWeaklyHeld
 		mIdMap.Remove(slot.PersistentId);
 		slot.Reset();
 
-		// The slot's next entity is a different one: it is listed afresh when it moves. The handle
-		// already listed stays, and reads as invalid.
-		for (let list in mMovedLists)
-		{
-			if (index < (uint32)list.Listed.Count)
-				list.Listed[(int)index] = false;
-		}
+		// The slot's next entity is a different one: it is listed afresh when it changes. The
+		// handle already listed stays, and reads as invalid.
+		mMovedLists.Unlist(index);
+		mActivityLists.Unlist(index);
 
 		mFreeList.Add(index);
 		mAliveCount--;
@@ -1447,6 +1382,8 @@ class Scene : IScriptWeaklyHeld
 			if ((slot.EffectiveActive == effective) && !slot.Active)
 				continue;
 
+			if ((slot.EffectiveActive != effective) && mActivityLists.Any)
+				mActivityLists.Note(EntityHandle(item.index, slot.Generation));
 			slot.EffectiveActive = effective;
 			var child = mTransforms[(int)item.index].FirstChild;
 			while (child.IsAssigned)
@@ -1502,8 +1439,8 @@ class Scene : IScriptWeaklyHeld
 		mTransforms[(int)index].Dirty = false;
 		mTransforms[(int)index].UpdatedThisFrame = true;
 		mTransformsUpdatedThisFrame.Add(index);
-		if (mMovedListCount > 0)
-			NoteMoved(index);
+		if (mMovedLists.Any)
+			mMovedLists.Note(EntityHandle(index, mEntities[(int)index].Generation));
 
 		let myWorld = mTransforms[(int)index].WorldMatrix;
 		var child = mTransforms[(int)index].FirstChild;

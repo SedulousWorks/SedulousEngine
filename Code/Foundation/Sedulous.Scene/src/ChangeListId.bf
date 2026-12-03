@@ -1,7 +1,8 @@
 namespace Sedulous.Scene;
 
-/// A scene's moved list (Scene.AddMovedList); the invalid id names none.
-struct MovedListId
+/// A scene's registered change list (Scene.AddMovedList, Scene.AddActivityList); the invalid id
+/// names none.
+struct ChangeListId
 {
 	public const uint32 cInvalid = uint32.MaxValue;
 	public uint32 Value = cInvalid;
@@ -17,5 +18,5 @@ struct MovedListId
 
 	public bool IsValid => Value != cInvalid;
 
-	public static bool operator==(MovedListId a, MovedListId b) => a.Value == b.Value;
+	public static bool operator==(ChangeListId a, ChangeListId b) => a.Value == b.Value;
 }

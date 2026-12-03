@@ -418,7 +418,77 @@ class TransformTests
 		let again = scene.AddMovedList();
 		Test.Assert(again == a, "the slot reused, starting empty");
 		Test.Assert(scene.Moved(again).IsEmpty);
-		Test.Assert(scene.Moved(MovedListId()).IsEmpty);
-		scene.ClearMoved(MovedListId()); // harmless
+		Test.Assert(scene.Moved(ChangeListId()).IsEmpty);
+		scene.ClearMoved(ChangeListId()); // harmless
+	}
+
+	private static int CountOf(Span<EntityHandle> entries, EntityHandle entity)
+	{
+		int count = 0;
+		for (let entry in entries)
+		{
+			if (entry == entity)
+				count++;
+		}
+		return count;
+	}
+
+	/// An ancestor made inactive lists its subtree, each once, and one already inactive on its
+	/// own is not listed.
+	[Test]
+	public static void AnAncestorMadeInactiveListsItsSubtreeOnce()
+	{
+		let scene = scope Scene();
+		let root = scene.CreateEntity();
+		let child = scene.CreateEntity();
+		let grandchild = scene.CreateEntity();
+		let off = scene.CreateEntity();
+		scene.SetParent(child, root);
+		scene.SetParent(grandchild, child);
+		scene.SetParent(off, root);
+		scene.SetActive(off, false); // inactive on its own already
+		let list = scene.AddActivityList();
+		Test.Assert(scene.ActivityChanged(list).IsEmpty);
+
+		scene.SetActive(root, false);
+		Test.Assert(scene.ActivityChanged(list).Length == 3, "root, child, grandchild; not off");
+		Test.Assert(CountOf(scene.ActivityChanged(list), grandchild) == 1);
+		Test.Assert(CountOf(scene.ActivityChanged(list), off) == 0);
+		scene.SetActive(root, true); // flipped back before the read: still listed once
+		Test.Assert(scene.ActivityChanged(list).Length == 3);
+		Test.Assert(scene.IsEffectivelyActive(grandchild));
+
+		scene.ClearActivityChanged(list);
+		scene.SetActive(root, true); // no change: nothing listed
+		Test.Assert(scene.ActivityChanged(list).IsEmpty);
+		scene.SetParent(grandchild, root); // moved between active parents: still active
+		Test.Assert(scene.ActivityChanged(list).IsEmpty, "a reparent that flips nothing lists nothing");
+	}
+
+	/// A reparent under an inactive parent lists the entity, though no flag of its own changed,
+	/// and out from under one lists it again.
+	[Test]
+	public static void AReparentUnderAnInactiveParentListsTheEntity()
+	{
+		let scene = scope Scene();
+		let hidden = scene.CreateEntity();
+		let mover = scene.CreateEntity();
+		scene.SetActive(hidden, false);
+		let list = scene.AddActivityList();
+		scene.SetParent(mover, hidden);
+		Test.Assert(scene.ActivityChanged(list).Length == 1);
+		Test.Assert(scene.ActivityChanged(list)[0] == mover);
+		Test.Assert(!scene.IsEffectivelyActive(mover));
+		scene.ClearActivityChanged(list);
+		scene.SetParent(mover, .Invalid);
+		Test.Assert(scene.ActivityChanged(list).Length == 1);
+		Test.Assert(scene.IsEffectivelyActive(mover));
+
+		scene.ClearActivityChanged(list);
+		scene.SetActive(hidden, true);
+		scene.SetActive(hidden, false);
+		scene.DestroyEntity(hidden); // listed, then destroyed: its entry reads as invalid
+		Test.Assert(scene.ActivityChanged(list).Length == 1);
+		Test.Assert(!scene.IsValid(scene.ActivityChanged(list)[0]));
 	}
 }
