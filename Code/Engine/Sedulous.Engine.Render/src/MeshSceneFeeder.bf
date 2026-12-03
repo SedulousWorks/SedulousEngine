@@ -14,8 +14,9 @@ namespace Sedulous.Engine.Render;
 ///
 /// Once a frame, where extraction runs, it turns what changed into calls: the mesh manager's
 /// marks (a component added, written, read in or set by a script) and removals, the scene's
-/// moved list and its activity list, and the few meshes that change every frame (a skinned
-/// mesh's posed bounds and its pose, its animator's palettes for the frame). A mesh at rest costs it nothing. What it gives an object is what
+/// moved list and its activity list, the palette sources' posed meshes, and the few meshes that
+/// change every frame (a skinned mesh's posed bounds and its pose, its animator's palettes for the
+/// frame). A mesh at rest costs it nothing. What it gives an object is what
 /// extraction gives the mesh's item (RenderExtract.FillMeshRenderData): the same world sphere,
 /// mesh, materials, category, colour, fade and material properties of its own.
 ///
@@ -72,6 +73,8 @@ class MeshSceneFeeder
 	private List<EntityHandle> mSkinned = new .() ~ delete _;
 	/// A mesh not resolved yet (a late cook, an async load): tried again each frame.
 	private List<EntityHandle> mPending = new .() ~ delete _;
+	/// By entity index, the entity mPending lists there: each is listed once.
+	private List<EntityHandle> mPendingOf = new .() ~ delete _;
 	/// The pending list a sync walks while the next one fills.
 	private List<EntityHandle> mRetrying = new .() ~ delete _;
 	/// ItemMeshes.
@@ -79,6 +82,8 @@ class MeshSceneFeeder
 	/// Scratch: a description's materials.
 	private List<Material> mSlots = new .() ~ delete _;
 	private uint64 mSyncSerial = 0;
+	/// The scene's SkinningPaletteVersion when last asked.
+	private uint64 mPosedVersion = 0;
 	/// Scratch: this sync's placements, and their new places and poses, by placement.
 	private List<Placing> mToPlace = new .() ~ delete _;
 	private List<MeshPlacement> mPlacements = new .() ~ delete _;
@@ -117,6 +122,13 @@ class MeshSceneFeeder
 			Start(manager);
 			return;
 		}
+		// Each mesh is placed once a sync: one placed when described is not placed again below (a
+		// second placement would take its new world as the previous one, and lose its motion).
+		mSyncSerial++;
+		// Removals first: a component removed and added again is in both lists, dropped then added;
+		// and an entity whose index was taken by another is dropped before the other is described.
+		for (let entity in manager.Removed())
+			Drop(entity);
 		// A product swapped behind a reference (a reload, a late load) marks no component: when
 		// the resources say any product changed, every mesh is described again, on that frame
 		// alone.
@@ -125,9 +137,6 @@ class MeshSceneFeeder
 			mProductGeneration = mResources.ProductGeneration;
 			manager.ForEach(scope (component, entity) => { AddOrSet(entity, component); });
 		}
-		// Removals first: a component removed and added again is in both lists, dropped then added.
-		for (let entity in manager.Removed())
-			Drop(entity);
 		using (ProfileScope("MeshFeed.Marked"))
 		{
 			for (let entity in manager.Marked())
@@ -137,11 +146,25 @@ class MeshSceneFeeder
 					AddOrSet(entity, component);
 			}
 		}
+		// An animator that starts or stops posing a mesh writes nothing of the mesh's: when any
+		// palette source says the meshes it poses changed, each mesh whose being posed differs from
+		// its description is described again.
+		let posedVersion = mScene.SkinningPaletteVersion();
+		if (posedVersion != mPosedVersion)
+		{
+			mPosedVersion = posedVersion;
+			for (int i < mHeld.Count)
+			{
+				let entity = mHeld[i].Entity;
+				let component = (entity.IsAssigned && mScene.IsValid(entity)) ? manager.Get(entity) : null;
+				if ((component != null) && (IsSkinned(entity) != mHeld[i].Skinned))
+					AddOrSet(entity, component);
+			}
+		}
 		// The frame's moved meshes and every skinned one (its posed bounds follow its pose, which
 		// changes every frame), each once, placed together.
 		using (ProfileScope("MeshFeed.Place"))
 		{
-			mSyncSerial++;
 			mToPlace.Clear();
 			for (let entity in mScene.Moved(mMoved))
 			{
@@ -176,6 +199,7 @@ class MeshSceneFeeder
 		mPending.Clear();
 		for (let entity in mRetrying)
 		{
+			mPendingOf[(int)entity.Index] = .Invalid; // listed again if still unresolved
 			let component = mScene.IsValid(entity) ? manager.Get(entity) : null;
 			if (component != null)
 				AddOrSet(entity, component);
@@ -283,6 +307,9 @@ class MeshSceneFeeder
 	/// Equal within a thousandth, relative past one.
 	private static bool Close(float a, float b) => Math.Abs(a - b) <= 1e-3f * Math.Max(1.0f, Math.Abs(a));
 
+	/// The meshes waiting for their mesh to resolve, each listed once.
+	public int PendingCount => mPending.Count;
+
 	/// The object the mesh scene holds for `entity`'s mesh, or an unassigned handle.
 	public MeshObjectHandle ObjectOf(EntityHandle entity)
 	{
@@ -303,9 +330,11 @@ class MeshSceneFeeder
 		mHeld.Clear();
 		mSkinned.Clear();
 		mPending.Clear();
+		mPendingOf.Clear();
 		mItemMeshes.Clear();
 		mManager = manager;
 		mProductGeneration = (mResources != null) ? mResources.ProductGeneration : 0;
+		mPosedVersion = mScene.SkinningPaletteVersion(); // each mesh is asked when described
 		manager.SetMarking(true);
 		manager.ForEach(scope (component, entity) => { AddOrSet(entity, component); });
 		manager.ClearMarked();
@@ -318,10 +347,16 @@ class MeshSceneFeeder
 		let mesh = component.Mesh.Get;
 		if (mesh == null)
 		{
-			// Not resolved yet (a late cook, an async load): tried again next frame.
+			// Not resolved yet (a late cook, an async load): tried again next frame, listed once
+			// however often it is described meanwhile.
 			Drop(entity);
-			if (!mPending.Contains(entity))
+			if (entity.Index >= (uint32)mPendingOf.Count)
+				mPendingOf.Resize((int)entity.Index + 1, EntityHandle.Invalid);
+			if (mPendingOf[(int)entity.Index] != entity)
+			{
+				mPendingOf[(int)entity.Index] = entity;
 				mPending.Add(entity);
+			}
 			return;
 		}
 		// The description extraction gives the mesh's item.
@@ -357,8 +392,11 @@ class MeshSceneFeeder
 		var held = ref mHeld[(int)entity.Index];
 		if ((held.Entity != entity) || !mMeshes.IsValid(held.Object))
 		{
-			mMeshes.Remove(held.Object); // a stale one at this index: nothing when there is none
-			ListItems(ref held, false); // a stale holder of the index (never dropped) leaves the list
+			// A stale holder of the index (its entity gone, never dropped) takes its object with it:
+			// left in the mesh scene, nothing would ever remove it, and it would be drawn for good.
+			// Nothing when there is none.
+			mMeshes.Remove(held.Object);
+			ListItems(ref held, false); // and leaves the list
 			held = Held();
 			held.Entity = entity;
 			held.Object = mMeshes.Add(description, mScene.GetWorldMatrix(entity), mesh.Bounds);
@@ -478,6 +516,7 @@ class MeshSceneFeeder
 		let mesh = component.Mesh.Get;
 		if ((held == null) || (mesh == null))
 			return;
+		held.Placed = mSyncSerial; // not placed again this sync
 		// The bounds extraction culls by: the bind pose's, or a pose reaching past it (an arm raised).
 		var bounds = mesh.Bounds;
 		SkinningPalette palette = .();

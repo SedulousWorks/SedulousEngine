@@ -294,13 +294,124 @@ class MeshSceneFeederTests
 		Test.Assert(w.Retained.Pose(handle.Index).Current == null);
 
 		// Removed while posed: off the list too.
-		posing.Mesh = walker;
-		w.Meshes.Edit(walker).Color = .(0.5f, 0.5f, 0.5f, 1.0f); // described again: skinned once more
+		posing.Mesh = walker; // posed again: the source's version moved, so it is described again
 		w.Feeder.Sync();
 		Test.Assert(w.Retained.Posed.Length == 1);
 		w.Meshes.Remove(walker);
 		w.Feeder.Sync();
 		Test.Assert(w.Retained.Posed.IsEmpty);
+	}
+
+	/// An animator records the meshes it poses without writing them: the feeder hears of a mesh it
+	/// starts posing after the mesh was described from the palette sources' version, not from a
+	/// mark, and of one it stops posing too.
+	[Test]
+	public static void AMeshAnAnimatorStartsPosingAfterItWasDescribedIsPosedAndUnposedAfter()
+	{
+		let w = scope World();
+		let posing = w.Stage.AddSystem<FeederPose>();
+		let walker = w.Mesh(.(0, 0, 0), w.Cube);
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+		var handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(w.Retained.IsValid(handle));
+		Test.Assert(!w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned);
+
+		posing.Mesh = walker; // an animator added after the mesh
+		w.Feeder.Sync();
+		handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned);
+		Test.Assert(w.Retained.Posed.Length == 1);
+		Test.Assert(w.Retained.Pose(handle.Index).Current == &posing.Current[0]);
+
+		posing.Mesh = .Invalid; // and taken away
+		w.Feeder.Sync();
+		handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(!w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned);
+		Test.Assert(w.Retained.Posed.IsEmpty);
+	}
+
+	/// A posed mesh described (a write) and placed (moved, and posed) in one sync is placed once: a
+	/// second placement would take its new world as the previous one, and it would draw with no
+	/// motion that frame.
+	[Test]
+	public static void APosedMeshWrittenAndMovedInOneFrameKeepsLastFramesWorldAsItsPrevious()
+	{
+		let w = scope World();
+		let posing = w.Stage.AddSystem<FeederPose>();
+		let walker = w.Mesh(.(0, 0, 0), w.Cube);
+		posing.Mesh = walker;
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+		w.Feeder.Sync();
+
+		w.Stage.SetLocalPosition(walker, .(2, 0, 0));
+		w.Meshes.Edit(walker).Color = .(0.5f, 0.5f, 0.5f, 1.0f);
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+		let handle = w.Feeder.ObjectOf(walker);
+		let record = w.Retained.Records[(int)w.Retained.SlotOf(handle)];
+		Test.Assert(Near(record.World.M[3][0], 2.0f));
+		Test.Assert(Near(record.PrevWorld.M[3][0], 0.0f));
+	}
+
+	/// A mesh not resolved yet is waited for once, however often it is written meanwhile.
+	[Test]
+	public static void AMeshNotResolvedYetIsWaitedForOnceHoweverOftenItIsWritten()
+	{
+		let w = scope World();
+		let entity = w.Stage.CreateEntity();
+		w.Meshes.Add(entity); // no mesh set
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+		Test.Assert(w.Feeder.PendingCount == 1);
+		for (int32 frame < 5)
+		{
+			w.Meshes.Edit(entity).Color = .(0.1f * (float)frame, 0.0f, 0.0f, 1.0f); // a script writing it each frame
+			w.Feeder.Sync();
+		}
+		Test.Assert(w.Feeder.PendingCount == 1);
+
+		w.Meshes.Edit(entity).Mesh.SetDirect(w.Cube); // resolved: off the list
+		w.Feeder.Sync();
+		Test.Assert(w.Feeder.PendingCount == 0);
+		Test.Assert(w.Retained.IsValid(w.Feeder.ObjectOf(entity)));
+	}
+
+	/// A product change describes every mesh again. Removals go first, and a holder of the index
+	/// that was never dropped takes its object with it: else a destroyed entity whose index another
+	/// took on the same frame would stay drawn.
+	[Test]
+	public static void AnEntitysIndexTakenByAnotherOnAFrameAProductChangesLeavesNoMeshBehind()
+	{
+		let fixture = scope RenderResourceFixture("scratch_feeder_index_reuse");
+		Guid productId;
+		{
+			let cube = Primitives.Cube(1.0f);
+			defer delete cube;
+			productId = fixture.CookStatic("Cube", cube);
+		}
+		let product = fixture.Manager.Bind<StaticMesh>(productId);
+		Test.Assert(product.Get != null);
+
+		let w = scope World();
+		w.Feeder.SetResources(fixture.Manager);
+		let first = w.Mesh(.(0, 0, 0), w.Cube);
+		w.Check("the first mesh");
+
+		w.Stage.DestroyEntity(first);
+		let second = w.Stage.CreateEntity();
+		Test.Assert(second.Index == first.Index); // the index taken again
+		w.Stage.SetLocalPosition(second, .(5, 0, 0));
+		let reused = w.Meshes.Add(second);
+		reused.Mesh.SetDirect(w.Tall);
+		reused.SetMaterial(w.Lit);
+		w.Entities.Add(second);
+		let generation = fixture.Manager.ProductGeneration;
+		fixture.Manager.Flush(productId); // a product changes on the same frame
+		Test.Assert(fixture.Manager.ProductGeneration != generation);
+		w.Check("the index taken by another");
+		Test.Assert(w.Retained.ObjectCount == 1);
 	}
 
 	/// A frame where many meshes moved, a skinned one among them, places them all together: each
