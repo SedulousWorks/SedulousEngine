@@ -239,6 +239,9 @@ class MeshSceneFeederTests
 
 		public override ISkinningPaletteSource AsSkinningPaletteSource => this;
 
+		/// Which mesh it poses.
+		public uint64 PosedVersion => ((uint64)Mesh.Index << 32) ^ (uint64)Mesh.Generation;
+
 		public bool SkinningPaletteOf(EntityHandle entity, out SkinningPalette outPalette)
 		{
 			outPalette = .();

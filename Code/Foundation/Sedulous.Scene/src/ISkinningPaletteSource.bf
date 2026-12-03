@@ -22,4 +22,8 @@ interface ISkinningPaletteSource
 {
 	/// The palette `mesh` is posed with now; false when this system does not pose it.
 	bool SkinningPaletteOf(EntityHandle mesh, out SkinningPalette outPalette);
+
+	/// A value that changes whenever the meshes this system poses change (one starts or stops
+	/// being posed), so whatever keeps which meshes are skinned knows when to ask again.
+	uint64 PosedVersion { get; }
 }

@@ -878,6 +878,24 @@ class Scene : IScriptWeaklyHeld
 		return false;
 	}
 
+	/// Every palette source's PosedVersion together: it changes when any mesh of the scene
+	/// starts or stops being posed, by any source, or a source comes or goes.
+	public uint64 SkinningPaletteVersion()
+	{
+		var hash = FnvOffsetBasis;
+		for (let system in mSortedSystems)
+		{
+			let source = system.AsSkinningPaletteSource;
+			if (source == null)
+				continue;
+			// The system is the source: its identity marks one coming or going. &* because FNV
+			// relies on the multiply wrapping.
+			hash = (hash ^ (uint64)(int)Internal.UnsafeCastToPtr(system)) &* FnvPrime;
+			hash = (hash ^ source.PosedVersion) &* FnvPrime;
+		}
+		return hash;
+	}
+
 	/// The closest hit of a ray on the scene's drawn surfaces, as every system that answers
 	/// rays against what it draws (ISceneSurfaceQuery) finds it: along unit `direction` from
 	/// `origin` within `maxDistance`, on the entities `accept` takes (null takes all). False on

@@ -48,6 +48,8 @@ static class AnimationFeed
 
 /// Which animator posed each mesh at its last update: what an animator manager answers
 /// ISkinningPaletteSource from, so a mesh holds no pointer into the animator's player.
+/// Recorded afresh each frame (Begin, Record, End); its Version changes when the meshes posed
+/// differ from the last frame's (ISkinningPaletteSource.PosedVersion).
 class PosedMeshes
 {
 	private struct Posed
@@ -64,12 +66,42 @@ class PosedMeshes
 
 	/// By the mesh's entity index; the whole handle kept, so a reused slot reads as unposed.
 	private Dictionary<uint32, Posed> mByMesh = new .() ~ delete _;
+	/// Last frame's, while this frame's are recorded.
+	private Dictionary<uint32, Posed> mPrevious = new .() ~ delete _;
+	/// This frame's that last frame posed too.
+	private int mKept = 0;
+	private uint64 mVersion = 0;
 
-	public void Clear() => mByMesh.Clear();
+	/// Changes whenever a mesh starts or stops being posed; the same meshes posed again
+	/// (by whichever animator) leave it.
+	public uint64 Version => mVersion;
+
+	/// Starts a frame's recording: last frame's meshes are kept aside to compare with.
+	public void Begin()
+	{
+		Swap!(mByMesh, mPrevious);
+		mByMesh.Clear();
+		mKept = 0;
+	}
 
 	public void Record(EntityHandle mesh, EntityHandle animator)
 	{
+		// A second animator naming it this frame.
+		let again = mByMesh.TryGetValue(mesh.Index, let now) && (now.Mesh == mesh);
 		mByMesh[mesh.Index] = Posed(mesh, animator);
+		if (again)
+			return;
+		if (mPrevious.TryGetValue(mesh.Index, let was) && (was.Mesh == mesh))
+			mKept++;
+		else
+			mVersion++; // starts being posed
+	}
+
+	/// Ends the frame's recording.
+	public void End()
+	{
+		if (mKept < mPrevious.Count)
+			mVersion++; // one of last frame's is posed no longer
 	}
 
 	/// The animator that posed `mesh` at its last update, or Invalid.

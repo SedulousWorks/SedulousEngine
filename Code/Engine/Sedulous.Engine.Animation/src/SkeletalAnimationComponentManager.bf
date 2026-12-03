@@ -193,11 +193,12 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 		using (ProfileScope("Animation.Skeletal"))
 		{
 			// Recorded again below: an animator gone, or a mesh it stopped naming, drops out.
-			mPosed.Clear();
+			mPosed.Begin();
 			ForEachEdit(scope (component, owner) =>
 				{
 					Tick(meshes, component, owner, deltaTime);
 				});
+			mPosed.End();
 		}
 	}
 
@@ -281,6 +282,9 @@ class SkeletalAnimationComponentManager : ResourceBindingComponentManager<Skelet
 	}
 
 	public override ISkinningPaletteSource AsSkinningPaletteSource => this;
+
+	/// Changes when a mesh its animators pose starts or stops being posed.
+	public uint64 PosedVersion => mPosed.Version;
 
 	/// The palette of the animator that posed `mesh` at its last update, read from its player
 	/// as it is now; false once the animator is gone (its player with it): the mesh draws static.

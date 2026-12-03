@@ -167,6 +167,9 @@ class ExtractSceneTests
 
 		public override ISkinningPaletteSource AsSkinningPaletteSource => this;
 
+		public uint64 PosedVersion => ((uint64)Mesh.Index << 33) ^ ((uint64)Mesh.Generation << 1)
+			^ ((Current != null) ? 1UL : 0UL);
+
 		public bool SkinningPaletteOf(EntityHandle entity, out SkinningPalette outPalette)
 		{
 			outPalette = .();

@@ -32,6 +32,10 @@ class AnimationPreviewPose : SceneSystem, ISkinningPaletteSource
 
 	public override ISkinningPaletteSource AsSkinningPaletteSource => this;
 
+	/// It poses one mesh, while it has the rig's matrices: the version is which, and whether.
+	public uint64 PosedVersion => ((uint64)Mesh.Index << 33) ^ ((uint64)Mesh.Generation << 1)
+		^ (((Matrices != null) && (Count != 0)) ? 1UL : 0UL);
+
 	public bool SkinningPaletteOf(EntityHandle entity, out SkinningPalette outPalette)
 	{
 		outPalette = .();
