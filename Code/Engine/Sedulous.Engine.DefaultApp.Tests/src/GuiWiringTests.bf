@@ -57,4 +57,27 @@ class GuiWiringTests
 		app.OnShutdown(host);
 		host.Subsystems.Dispose();
 	}
+
+	/// The overlay's widgets hold the GUI's element tables, and the host belongs to the app, so
+	/// leaving it to the app's destructor let its nodes release tables the GUI had already freed,
+	/// as the player exited under --profile-overlay. OnShutdown ends it.
+	[Test]
+	public static void ShutdownTakesTheProfilerOverlayDownWithTheGuiItDrewOn()
+	{
+		let host = scope StubHost();
+		let app = scope DefaultApplication();
+		app.Configure(host);
+		host.Subsystems.Startup();
+		app.OnStartup(host);
+		Test.Assert(app.Gui != null);
+		Test.Assert(!app.HasProfilerOverlay, "nothing until something asks for it");
+
+		app.ProfilerOverlay.Show(app.Gui); // F3, or --profile-overlay at the start
+		Test.Assert(app.HasProfilerOverlay);
+
+		host.Subsystems.Shutdown();
+		app.OnShutdown(host);
+		Test.Assert(!app.HasProfilerOverlay, "gone here, not with the app");
+		host.Subsystems.Dispose();
+	}
 }

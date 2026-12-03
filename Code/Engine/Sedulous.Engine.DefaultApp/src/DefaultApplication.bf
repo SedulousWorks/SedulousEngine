@@ -209,6 +209,10 @@ class DefaultApplication : IApplication, ISceneObserver
 	public void SetProfilerOverlayAtStart(bool shown) => mProfilerOverlayAtStart = shown;
 
 	/// The overlay host, made on first use over the global profiler; it shows on this app's GUI.
+	/// Whether the host exists at all: OnShutdown takes it down with the GUI it drew on, so
+	/// nothing of it outlives that GUI's element tables.
+	public bool HasProfilerOverlay => mProfilerOverlay != null;
+
 	public ProfilerOverlayHost ProfilerOverlay
 	{
 		get
@@ -1034,7 +1038,12 @@ class DefaultApplication : IApplication, ISceneObserver
 		host.Subsystems.UnregisterService<SavesFacade>();
 		// Off the GUI's overlay layer and the profiler let go, while both are alive.
 		if (mProfilerOverlay != null)
+		{
 			mProfilerOverlay.Hide();
+			// And gone with it: its widgets hold that GUI's element tables, and left to the app's
+			// own destructor its nodes released tables the GUI had already freed.
+			DeleteAndNullify!(mProfilerOverlay);
+		}
 		// Paired with the install in OnStartup; owned, so this frees it. One this application
 		// found installed (an editor's, which its Play-in-editor game shares) stays.
 		if (mInstalledProfiler)
