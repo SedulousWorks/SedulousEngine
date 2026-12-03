@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.Geometry;
 using Sedulous.Materials;
 using Sedulous.Render;
+using Sedulous.RHI.Null;
 using Sedulous.Scene;
 
 namespace Sedulous.Engine.Render.Tests;
@@ -205,5 +206,44 @@ class MeshSceneFeederTests
 		w.Retained.BeginFrame();
 		w.Check("a frame at rest");
 		Test.Assert(w.Retained.ChangedSlots.IsEmpty);
+	}
+
+	/// The render subsystem keeps a scene's retained meshes while mesh scenes are on, brings them
+	/// up to date at each sync, and lets them go with the scene or when turned off.
+	[Test]
+	public static void TheSubsystemKeepsAScenesMeshesWhileOnAndLetsThemGoWithTheScene()
+	{
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let world = scope Scene("retained");
+		RenderScene.AddRenderSceneManagers(world);
+		let meshes = world.GetSystem<MeshComponentManager>();
+		Test.Assert(meshes != null);
+		let first = world.CreateEntity();
+		meshes.Add(first).Mesh.SetDirect(cube);
+		world.UpdateTransforms();
+
+		let device = scope NullDevice();
+		let subsystem = scope RenderSubsystem(device, 2, null);
+		Test.Assert(!subsystem.MeshScenes); // off by default: views draw from extraction
+		subsystem.MeshScenes = true;
+		let kept = subsystem.SyncMeshScene(world);
+		Test.Assert(kept != null);
+		Test.Assert(kept.ObjectCount == 1);
+		Test.Assert(subsystem.MeshSceneOf(world) === kept);
+		// A second mesh reaches it at the next sync, through the manager's marks.
+		let second = world.CreateEntity();
+		meshes.Add(second).Mesh.SetDirect(cube);
+		world.UpdateTransforms();
+		Test.Assert(subsystem.SyncMeshScene(world) === kept);
+		Test.Assert(kept.ObjectCount == 2);
+
+		// The scene going lets go of its meshes (and the feeder of the scene's lists).
+		subsystem.OnDestroying(world);
+		Test.Assert(subsystem.MeshSceneOf(world) == null);
+		// Turned off, nothing is kept.
+		Test.Assert(subsystem.SyncMeshScene(world) != null);
+		subsystem.MeshScenes = false;
+		Test.Assert(subsystem.MeshSceneOf(world) == null);
 	}
 }

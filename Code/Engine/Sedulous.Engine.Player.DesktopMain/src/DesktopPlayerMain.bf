@@ -132,7 +132,8 @@ static class DesktopPlayerMain
 		// drew; with a count, that many consecutive frames as <png stem>-<i>.png.
 		app.SetScreenshotOptions(ScreenshotOptions.FromArguments(args));
 		// --measure <frames> [--measure-out <file>]: average that many frames after a warm-up,
-		// report them and exit; the report names the project and the scene.
+		// report them and exit; the report names the project and the scene. [--mesh-scene]: camera
+		// views draw plain meshes from retained mesh scenes.
 		app.SetMeasureArguments(args);
 		let measureLabel = scope String(options.ProjectDir);
 		if (!options.SceneOverride.IsEmpty)

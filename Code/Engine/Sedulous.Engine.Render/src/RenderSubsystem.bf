@@ -6,6 +6,7 @@ using Sedulous.Materials;
 using Sedulous.Materials.PipelineCache;
 using Sedulous.Profiler;
 using Sedulous.Render;
+using Sedulous.Resource;
 using Sedulous.RHI;
 using Sedulous.VFS;
 using Sedulous.Runtime;
@@ -115,6 +116,31 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	/// Null means multisampling is unavailable, whatever the device reports.
 	private MsaaResolvePass mMsaaResolvePass = null ~ delete _;
 	private bool mInstanceSharing = true;
+	/// SetMeshScenes: a scene's retained meshes and what keeps them in step with it.
+	private class RetainedMeshes
+	{
+		public MeshScene Meshes = new .();
+		public MeshSceneFeeder Feeder;
+		/// The feeder's. BORROWED.
+		public ResourceManager Resources;
+
+		public this(Scene scene, ResourceManager resources)
+		{
+			Feeder = new .(scene, Meshes, resources);
+			Resources = resources;
+		}
+
+		/// The feeder first: it lets go of the scene's lists and borrows the meshes.
+		public ~this()
+		{
+			delete Feeder;
+			delete Meshes;
+		}
+	}
+	private bool mMeshScenesOn = false;
+	/// What the scenes' references resolve through, asked each frame (it may be replaced). OWNED.
+	private delegate ResourceManager() mMeshSceneResources = null ~ delete _;
+	private Dictionary<Scene, RetainedMeshes> mMeshScenes = new .() ~ DeleteDictionaryAndValues!(_);
 	private bool mViewCulling = true;
 	private bool mFxaaEnabled = false;
 	private float mFxaaSubpixel = 0.75f;
@@ -258,6 +284,14 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 		if (mDebugScenes.GetAndRemove(scene) case .Ok(let pair))
 			delete pair.value;
+
+		// Its retained meshes: the feeder lets go of the scene's lists while the scene is still here.
+		if (mMeshScenes.GetAndRemove(scene) case .Ok(let retained))
+		{
+			if (mMeshRenderer != null)
+				mMeshRenderer.ForgetMeshScene(retained.value.Meshes);
+			delete retained.value;
+		}
 	}
 
 	// ---- global post override ---------------------------------------------------------------
@@ -479,6 +513,70 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	{
 		get => mInstanceSharing;
 		set => mInstanceSharing = value;
+	}
+
+	/// Whether camera views draw their plain meshes from a retained mesh scene kept per scene (fed
+	/// from what changed) instead of from the frame's extracted items. Off by default: both paths
+	/// stay until they are measured against each other (`--mesh-scene` turns it on). Turned off,
+	/// the scenes' meshes stop being kept and extraction draws them.
+	public bool MeshScenes
+	{
+		get => mMeshScenesOn;
+		set
+		{
+			if (!value && mMeshScenesOn)
+				ForgetMeshScenes();
+			mMeshScenesOn = value;
+		}
+	}
+
+	/// The manager the scenes' references resolve through, asked each frame since it may be
+	/// replaced: a reload behind a reference is seen through it, and a new one describes every
+	/// mesh again. TAKES OWNERSHIP of the delegate.
+	public void SetMeshSceneResources(delegate ResourceManager() resources)
+	{
+		delete mMeshSceneResources;
+		mMeshSceneResources = resources;
+	}
+
+	/// A scene's retained meshes, made on first use and brought up to date: RenderScene calls it
+	/// on a scene's first view of a frame while mesh scenes are on.
+	public MeshScene SyncMeshScene(Scene scene)
+	{
+		using (ProfileScope("Render.MeshSceneSync"))
+		{
+			let resources = (mMeshSceneResources != null) ? mMeshSceneResources() : null;
+			RetainedMeshes retained;
+			if (!mMeshScenes.TryGetValue(scene, out retained))
+			{
+				retained = new RetainedMeshes(scene, resources);
+				mMeshScenes[scene] = retained;
+			}
+			if (retained.Resources !== resources)
+			{
+				retained.Feeder.SetResources(resources);
+				retained.Resources = resources;
+			}
+			retained.Meshes.BeginFrame(); // last frame's changes went up with last frame
+			retained.Feeder.Sync();
+			return retained.Meshes;
+		}
+	}
+
+	/// A scene's retained meshes as they stand, or null (off, or not drawn yet).
+	public MeshScene MeshSceneOf(Scene scene) =>
+		mMeshScenes.TryGetValue(scene, let retained) ? retained.Meshes : null;
+
+	/// Lets every scene's retained meshes go, each feeder letting go of its scene's lists.
+	private void ForgetMeshScenes()
+	{
+		for (let retained in mMeshScenes.Values)
+		{
+			if (mMeshRenderer != null)
+				mMeshRenderer.ForgetMeshScene(retained.Meshes);
+			delete retained;
+		}
+		mMeshScenes.Clear();
 	}
 
 	/// Skips renderables outside the camera frustum, per view. Off by default: it is a no op
@@ -817,6 +915,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		// The GPU has to finish before anything it is still reading is freed.
 		mDevice.WaitIdle();
 
+		// Feeders let go of their scenes' lists; the buffers go before the renderer.
+		ForgetMeshScenes();
 		ReleaseOverlayDepth();
 
 		// EXPLICITLY ORDERED, rather than left to the field destructors.
@@ -1021,6 +1121,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 				RenderExtract.ExtractSceneInto(scene, snapshot, mRenderContext);
 				// After the reset, before the providers read it.
 				snapshot.SetViewOrigin(camera.Position);
+				// Once a frame, beside extraction.
+				if (mMeshScenesOn)
+					SyncMeshScene(scene);
 				// The instanced sets: one item each, so O(1) a frame rather than per instance.
 				RenderExtract.ExtractInstancedMeshesInto(scene, snapshot);
 				// Billboards, into the same snapshot and after the meshes.
@@ -1142,8 +1245,13 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 					viewDebug = Internal.UnsafeCastToPtr(keyed);
 			}
 
-			mFrame.AddView(snapshot, camera, settings, target, targetFormat, width, height,
+			let view = mFrame.AddView(snapshot, camera, settings, target, targetFormat, width, height,
 				sceneDebug, Internal.UnsafeCastToPtr(scene), viewDebug);
+			if ((view != null) && mMeshScenesOn)
+			{
+				if (mMeshScenes.TryGetValue(scene, let retained))
+					view.SetMeshScene(retained.Meshes);
+			}
 		}
 	}
 

@@ -269,6 +269,12 @@ class MeshRenderer : Renderer
 	private uint32 mViewBytesCounter = 0;
 	private uint32 mLightBytesCounter = 0;
 	private uint32 mBoneBytesCounter = 0;
+	private uint32 mSceneBytesCounter = 0;
+	private uint32 mSceneDrawsCounter = 0;
+	/// The frame's mesh scene uploads.
+	private uint64 mSceneBytes = 0;
+	/// The frame's draws from mesh scenes' batches, every pass.
+	private uint32 mSceneDraws = 0;
 
 	private BindGroupHandle mShadowViewBindGroup = .Invalid;
 	private uint32 mShadowViewBindGroupGeneration = 0;
@@ -718,6 +724,8 @@ class MeshRenderer : Renderer
 			mViewBytesCounter = profiler.RegisterCounter("mesh.views bytes", .Bytes);
 			mLightBytesCounter = profiler.RegisterCounter("mesh.lights bytes", .Bytes);
 			mBoneBytesCounter = profiler.RegisterCounter("mesh.bones bytes", .Bytes);
+			mSceneBytesCounter = profiler.RegisterCounter("mesh.scene bytes", .Bytes);
+			mSceneDrawsCounter = profiler.RegisterCounter("mesh.scene draws", .Count);
 			mFrameBytesCounters = true;
 		}
 		profiler.SetCounter(mOffsetsBytesCounter, RingBytes(mOffsetsRing));
@@ -726,6 +734,8 @@ class MeshRenderer : Renderer
 			+ RingBytes(mShadowViewRing));
 		profiler.SetCounter(mLightBytesCounter, RingBytes(mLightRing) + RingBytes(mLocalShadowRing));
 		profiler.SetCounter(mBoneBytesCounter, RingBytes(mBoneRing));
+		profiler.SetCounter(mSceneBytesCounter, (double)mSceneBytes);
+		profiler.SetCounter(mSceneDrawsCounter, (double)mSceneDraws);
 	}
 
 	private static double RingBytes(DynamicUniformRing ring) => (double)ring.FrameAllocatedSlots * (double)ring.SlotSize;
@@ -733,6 +743,8 @@ class MeshRenderer : Renderer
 	public override void FinishFrame()
 	{
 		PublishFrameBytes();
+		mSceneBytes = 0;
+		mSceneDraws = 0;
 		// Scoped per ring: unmapping is where the backend flushes its shadow, and on a
 		// backend that emulates mapping that is the most expensive thing in the frame.
 		// Split so the report names WHICH ring rather than just the total.
@@ -945,6 +957,7 @@ class MeshRenderer : Renderer
 		}
 		retained.Stats = .();
 		retained.Gpu.Upload(encoder, mFrameIndex, scene.Records, scene.ChangedSlots, ref retained.Stats);
+		mSceneBytes += retained.Stats.Bytes;
 		let buffer = retained.Gpu.Buffer;
 		let offsets = mOffsetsRing.Buffer;
 		if (!buffer.IsValid || !offsets.IsValid
@@ -1100,6 +1113,7 @@ class MeshRenderer : Renderer
 				let material = (head.Material != null) ? head.Material : mDefaultMaterial;
 				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, ConfigFor(head, context), material,
 					false, offsets.ByteOffset, count, instances, outDraws);
+				mSceneDraws++;
 			});
 	}
 
@@ -1134,6 +1148,7 @@ class MeshRenderer : Renderer
 					offsetData[k] = .(slots[k], 0, 0, 0.0f);
 				EmitDepthInstanced(context, shadowViewOffset, head, mesh, false, offsets.ByteOffset, count, instances,
 					false, outDraws);
+				mSceneDraws++;
 			});
 	}
 

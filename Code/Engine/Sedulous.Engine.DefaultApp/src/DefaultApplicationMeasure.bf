@@ -16,6 +16,9 @@ extension DefaultApplication
 	private const uint64 cMeasureGpuLagFrames = 4;
 
 	private uint64 mMeasureFrames = 0;
+	/// `--mesh-scene`: the render subsystem's MeshScenes from the start, compared against
+	/// extraction under `--measure`.
+	private bool mMeshScenesAtStart = false;
 	private String mMeasureOut = new .() ~ delete _;
 	private String mMeasureLabel = new .() ~ delete _;
 	private uint64 mMeasureUpdates = 0;
@@ -40,7 +43,7 @@ extension DefaultApplication
 	/// The profiler's counters, summed.
 	private Dictionary<uint32, double> mMeasureCounters = new .() ~ delete _;
 
-	/// Takes `--measure <frames>` and `--measure-out <file>` from the command line.
+	/// Takes `--measure <frames>`, `--measure-out <file>` and `--mesh-scene` from the command line.
 	public void SetMeasureArguments(Span<String> args)
 	{
 		for (int i = 0; i < args.Length; i++)
@@ -52,6 +55,8 @@ extension DefaultApplication
 			}
 			else if ((args[i] == "--measure-out") && (i + 1 < args.Length))
 				mMeasureOut.Set(args[++i]);
+			else if (args[i] == "--mesh-scene")
+				mMeshScenesAtStart = true; // camera views draw plain meshes from retained mesh scenes
 		}
 #if SHIPPING
 		if (mMeasureFrames > 0)

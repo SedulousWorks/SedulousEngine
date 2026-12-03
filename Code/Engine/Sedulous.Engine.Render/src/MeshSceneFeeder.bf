@@ -147,6 +147,14 @@ class MeshSceneFeeder
 		mScene.ClearActivityChanged(mActivity);
 	}
 
+	/// Another resource manager (the editor replaces its own): every mesh is described again at
+	/// the next Sync, through the new one. BORROWED.
+	public void SetResources(ResourceManager resources)
+	{
+		mResources = resources;
+		mProductGeneration = uint64.MaxValue;
+	}
+
 	/// The object the mesh scene holds for `entity`'s mesh, or an unassigned handle.
 	public MeshObjectHandle ObjectOf(EntityHandle entity)
 	{

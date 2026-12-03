@@ -392,6 +392,10 @@ class DefaultApplication : IApplication, ISceneObserver
 		{
 			mRender = new RenderSubsystem(graphics.Raw, graphics.FramesInFlight, mDataMount);
 			host.Subsystems.RegisterSubsystem<RenderSubsystem>(mRender);
+			// --mesh-scene: camera views draw plain meshes from retained mesh scenes, which see a
+			// reload through whichever resource manager the app has at the time.
+			mRender.SetMeshSceneResources(new () => Resources);
+			mRender.MeshScenes = mMeshScenesAtStart;
 
 			// Drives skeletal animation off the scene tick, and needs the render managers.
 			mAnimation = host.Subsystems.AddSubsystem<AnimationSubsystem>();
