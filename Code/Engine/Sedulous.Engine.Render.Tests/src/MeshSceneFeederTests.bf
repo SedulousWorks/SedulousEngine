@@ -1,0 +1,209 @@
+using System;
+using System.Collections;
+using Sedulous.Core;
+using Sedulous.Geometry;
+using Sedulous.Materials;
+using Sedulous.Render;
+using Sedulous.Scene;
+
+namespace Sedulous.Engine.Render.Tests;
+
+/// The mesh scene's feeder against extraction: a scene is changed every way its meshes change (a
+/// move, a parent's move, a write, a reflected write, a component added or removed, an entity
+/// destroyed, an ancestor hidden, a reparent under a hidden parent, a mesh shown and hidden, a
+/// mesh resolved late, a fade), and after each the mesh scene is compared with a fresh extraction
+/// of the same scene: every drawn mesh's object, at the same sphere and world, with the same mesh,
+/// material, category and colour, and nothing more visible.
+class MeshSceneFeederTests
+{
+	private static bool Near(float a, float b) => Math.Abs(a - b) < 1e-4f;
+
+	/// Fails the test with the step and what differed.
+	private static void Expect(bool condition, StringView step, StringView what)
+	{
+		if (!condition)
+			Test.Assert(false, scope $"{step}: {what}");
+	}
+
+	/// A scene with a mesh manager, a mesh scene and the feeder between them, and the meshes and
+	/// materials its entities draw with.
+	private class World
+	{
+		public Scene Stage = new .("feeder");
+		public MeshComponentManager Meshes;
+		public MeshScene Retained = new .();
+		public MeshSceneFeeder Feeder;
+		public StaticMesh Cube = Primitives.Cube(1.0f);
+		public StaticMesh Tall = Primitives.Cube(3.0f);
+		public Material Lit;
+		public Material Other;
+		/// Every entity given a mesh, to find an extracted item's entity by.
+		public List<EntityHandle> Entities = new .();
+
+		public this()
+		{
+			Meshes = Stage.AddSystem<MeshComponentManager>();
+			Feeder = new .(Stage, Retained);
+			let lit = scope MaterialBuilder("lit");
+			Lit = lit..Shader("forward").Build();
+			let other = scope MaterialBuilder("other");
+			Other = other..Shader("forward").Build();
+		}
+
+		public ~this()
+		{
+			// The feeder first: it lets go of the scene's lists and the manager's marking.
+			delete Feeder;
+			delete Retained;
+			delete Stage;
+			delete Cube;
+			delete Tall;
+			delete Lit;
+			delete Other;
+			delete Entities;
+		}
+
+		public EntityHandle Mesh(Float3 at, StaticMesh mesh) => MeshUnder(at, mesh, .Invalid);
+
+		public EntityHandle MeshUnder(Float3 at, StaticMesh mesh, EntityHandle parent)
+		{
+			let entity = Stage.CreateEntity();
+			Stage.SetLocalPosition(entity, at);
+			if (parent.IsAssigned)
+				Stage.SetParent(entity, parent);
+			let component = Meshes.Add(entity);
+			component.Mesh.SetDirect(mesh);
+			component.SetMaterial(Lit);
+			Entities.Add(entity);
+			return entity;
+		}
+
+		/// A frame's sync, then the comparison with a fresh extraction.
+		public void Check(StringView step)
+		{
+			Stage.UpdateTransforms();
+			Feeder.Sync();
+			let snapshot = scope ExtractedScene();
+			RenderExtract.ExtractSceneInto(Stage, snapshot);
+			uint32 drawn = 0;
+			for (let data in snapshot.Items)
+			{
+				if ((data == null) || (data.Kind != .Mesh))
+					continue;
+				let item = (MeshRenderData)data;
+				if (item.MultiMesh)
+					continue;
+				drawn++;
+				var entity = EntityHandle.Invalid;
+				for (let candidate in Entities)
+				{
+					if (Stage.IsValid(candidate) && (RenderExtract.PackEntity(candidate) == item.EntityId))
+						entity = candidate;
+				}
+				Expect(entity.IsAssigned, step, "an extracted mesh's entity");
+				if (!entity.IsAssigned)
+					continue;
+				let handle = Feeder.ObjectOf(entity);
+				Expect(Retained.IsValid(handle), step, "the drawn mesh's object");
+				if (!Retained.IsValid(handle))
+					continue;
+				let sphere = Retained.Spheres[(int)handle.Index];
+				Expect(Near(sphere.X, item.WorldCenter.X), step, "sphere x");
+				Expect(Near(sphere.Y, item.WorldCenter.Y), step, "sphere y");
+				Expect(Near(sphere.Z, item.WorldCenter.Z), step, "sphere z");
+				Expect(Near(sphere.W, item.WorldRadius), step, "sphere radius");
+				let batch = Retained.Batch(Retained.BatchOf(handle));
+				Expect(batch.Mesh === item.Mesh, step, "mesh");
+				Expect(!batch.Materials.IsEmpty, step, "materials");
+				if (!batch.Materials.IsEmpty)
+					Expect(batch.Materials[0] === item.Material, step, "material");
+				Expect(batch.Category == item.Category, step, "category");
+				let record = Retained.Records[(int)Retained.SlotOf(handle)];
+				Expect(Near(record.World.M[3][0], item.World.M[3][0]), step, "world x");
+				Expect(Near(record.World.M[3][1], item.World.M[3][1]), step, "world y");
+				Expect(Near(record.Tint.R, item.Color.R), step, "tint red");
+				Expect(Near(record.Tint.G, item.Color.G), step, "tint green");
+			}
+			// Nothing more visible than extraction draws.
+			uint32 visible = 0;
+			for (let sphere in Retained.Spheres)
+			{
+				if (sphere.W >= 0.0f)
+					visible++;
+			}
+			Expect(visible == drawn, step, "as many visible as drawn");
+		}
+	}
+
+	[Test]
+	public static void TheMeshSceneMatchesAFreshExtractionAfterEveryKindOfChange()
+	{
+		let w = scope World();
+		let parent = w.Mesh(.(0, 0, 0), w.Cube);
+		let child = w.MeshUnder(.(2, 0, 0), w.Cube, parent);
+		let loose = w.Mesh(.(-4, 1, 0), w.Tall);
+		w.Check("the first sync adds every mesh");
+		Test.Assert(w.Retained.ObjectCount == 3);
+		Test.Assert(w.Retained.BatchCount == 2); // two meshes, one material
+
+		w.Stage.SetLocalPosition(loose, .(-6, 2, 1));
+		w.Check("a move");
+		w.Stage.SetLocalPosition(parent, .(0, 3, 0));
+		w.Check("a parent's move carries its child");
+
+		w.Meshes.Edit(child).Color = .(0.2f, 0.4f, 0.8f, 1.0f);
+		w.Check("a write");
+		w.Meshes.Edit(loose).SetMaterial(w.Other);
+		w.Check("a material write moves batch");
+		((MeshComponent*)w.Meshes.EditComponentAddress(parent)).Color = .(1.0f, 0.5f, 0.25f, 1.0f);
+		w.Check("a reflected write (the inspector's)");
+		w.Meshes.Edit(parent).Fade = 0.5f;
+		w.Check("a fade puts it in the masked category");
+		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(w.Feeder.ObjectOf(parent))).Category == RenderCategories.Masked);
+
+		w.Stage.SetActive(parent, false);
+		w.Check("an ancestor hidden hides its subtree");
+		w.Stage.SetActive(parent, true);
+		w.Check("and shown again");
+		w.Meshes.Edit(loose).Visible = false;
+		w.Check("a mesh hidden");
+		w.Meshes.Edit(loose).Visible = true;
+		w.Check("and shown");
+
+		let hider = w.Stage.CreateEntity();
+		w.Stage.SetActive(hider, false);
+		w.Stage.SetParent(loose, hider);
+		w.Check("a reparent under a hidden parent");
+		w.Stage.SetParent(loose, .Invalid);
+		w.Check("and out from under it");
+
+		w.Meshes.Remove(child);
+		w.Check("a component removed");
+		let late = w.Stage.CreateEntity();
+		w.Entities.Add(late);
+		w.Meshes.Add(late); // no mesh yet: extraction draws nothing for it
+		w.Check("a mesh not resolved");
+		// The resource arriving behind the reference: nothing writes the component, so nothing
+		// marks it, and the pending list is what finds it.
+		w.Meshes.Get(late).Mesh.SetDirect(w.Cube);
+		w.Meshes.Get(late).SetMaterial(w.Lit);
+		w.Check("resolved late");
+		Test.Assert(w.Retained.IsValid(w.Feeder.ObjectOf(late)));
+		w.Stage.DestroyEntity(parent);
+		w.Check("an entity destroyed");
+		w.Mesh(.(5, 5, 5), w.Tall);
+		w.Check("a mesh added after the first sync");
+	}
+
+	[Test]
+	public static void ASceneAtRestSendsTheMeshSceneNothing()
+	{
+		let w = scope World();
+		for (int32 i < 50)
+			w.Mesh(.((float)i, 0, 0), w.Cube);
+		w.Check("the first sync");
+		w.Retained.BeginFrame();
+		w.Check("a frame at rest");
+		Test.Assert(w.Retained.ChangedSlots.IsEmpty);
+	}
+}
