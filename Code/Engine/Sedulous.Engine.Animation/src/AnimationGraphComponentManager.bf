@@ -165,7 +165,8 @@ class AnimationGraphComponentManager : ResourceBindingComponentManager<Animation
 		EntityHandle owner, float deltaTime)
 	{
 		// Recorded first, so a frozen animator's meshes keep its last pose.
-		mPosed.RecordAll(mScene, meshes, owner, component.MeshEntities);
+		mPosed.RecordAll(mScene, meshes, owner, component.MeshEntities,
+			(component.Player != null) && !component.Player.EvaluatedSkinningMatrices.IsEmpty);
 		// Frozen.
 		if (!mScene.IsEffectivelyActive(owner))
 		{

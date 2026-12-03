@@ -48,4 +48,26 @@ class PosedMeshesTests
 		Test.Assert(taken != back); // the index posed is another entity's now
 		Test.Assert(Frame(posed, .(), animator) != taken); // nothing posed
 	}
+
+	/// A mesh posed before its animator's player evaluates has no palette yet: the version moves
+	/// when the palette arrives, though the same mesh stays posed by the same animator.
+	[Test]
+	public static void TheVersionMovesWhenAPosedMeshsPaletteArrives()
+	{
+		let posed = scope PosedMeshes();
+		let mesh = EntityHandle(3, 1);
+		let animator = EntityHandle(7, 1);
+		posed.Begin();
+		posed.Record(mesh, animator, false);
+		posed.End();
+		let waiting = posed.Version;
+		posed.Begin();
+		posed.Record(mesh, animator, false);
+		posed.End();
+		Test.Assert(posed.Version == waiting, "still waiting: nothing changed");
+		posed.Begin();
+		posed.Record(mesh, animator, true);
+		posed.End();
+		Test.Assert(posed.Version != waiting, "the palette arrived");
+	}
 }

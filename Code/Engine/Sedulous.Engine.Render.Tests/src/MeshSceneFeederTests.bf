@@ -230,6 +230,9 @@ class MeshSceneFeederTests
 		public EntityHandle Mesh = .Invalid;
 		public Float4x4[1] Current;
 		public Float4x4[1] Previous;
+		/// An animator whose player has not evaluated yet (its skeleton still loading): it poses
+		/// the mesh, with no matrices.
+		public bool Unevaluated = false;
 
 		public this()
 		{
@@ -239,19 +242,42 @@ class MeshSceneFeederTests
 
 		public override ISkinningPaletteSource AsSkinningPaletteSource => this;
 
-		/// Which mesh it poses.
-		public uint64 PosedVersion => ((uint64)Mesh.Index << 32) ^ (uint64)Mesh.Generation;
+		/// Which mesh it poses, and whether its palette has arrived.
+		public uint64 PosedVersion => ((uint64)Mesh.Index << 33) ^ ((uint64)Mesh.Generation << 1) ^ (Unevaluated ? 1 : 0);
 
 		public bool SkinningPaletteOf(EntityHandle entity, out SkinningPalette outPalette)
 		{
 			outPalette = .();
 			if (entity != Mesh)
 				return false;
+			if (Unevaluated)
+				return true;
 			outPalette.Current = &Current[0];
 			outPalette.Previous = &Previous[0];
 			outPalette.BoneCount = 1;
 			return true;
 		}
+	}
+
+	/// A mesh an animator poses before its player has evaluated (its skeleton still loading) draws
+	/// static, as extraction has it; when the matrices arrive the source's version moves, and the
+	/// next sync describes it skinned and poses it.
+	[Test]
+	public static void AMeshPosedBeforeItsAnimatorEvaluatesIsPosedWhenTheMatricesArrive()
+	{
+		let w = scope World();
+		let posing = w.Stage.AddSystem<FeederPose>();
+		posing.Unevaluated = true;
+		let walker = w.Mesh(.(3, 0, 0), w.Cube);
+		posing.Mesh = walker;
+		w.Check("posed, not evaluated yet");
+		let handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(!w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned, "static, as extraction has it");
+
+		posing.Unevaluated = false; // the player evaluates: no mesh starts or stops being posed
+		w.Check("the matrices arrive");
+		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned);
+		Test.Assert(w.Retained.Pose(handle.Index).Current == &posing.Current[0]);
 	}
 
 	/// A skinned mesh is posed each frame with its animator's palettes, and unposed when the

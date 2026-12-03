@@ -49,18 +49,23 @@ static class AnimationFeed
 /// Which animator posed each mesh at its last update: what an animator manager answers
 /// ISkinningPaletteSource from, so a mesh holds no pointer into the animator's player.
 /// Recorded afresh each frame (Begin, Record, End); its Version changes when the meshes posed
-/// differ from the last frame's (ISkinningPaletteSource.PosedVersion).
+/// differ from the last frame's, or a posed mesh's palette comes or goes with its animator's
+/// player evaluating (ISkinningPaletteSource.PosedVersion).
 class PosedMeshes
 {
 	private struct Posed
 	{
 		public EntityHandle Mesh;
 		public EntityHandle Animator;
+		/// Its animator's player has matrices to give: until it first evaluates (its skeleton or
+		/// clips still loading) the mesh is posed with no palette, which reads as not posed.
+		public bool Evaluated;
 
-		public this(EntityHandle mesh, EntityHandle animator)
+		public this(EntityHandle mesh, EntityHandle animator, bool evaluated)
 		{
 			Mesh = mesh;
 			Animator = animator;
+			Evaluated = evaluated;
 		}
 	}
 
@@ -72,8 +77,8 @@ class PosedMeshes
 	private int mKept = 0;
 	private uint64 mVersion = 0;
 
-	/// Changes whenever a mesh starts or stops being posed; the same meshes posed again
-	/// (by whichever animator) leave it.
+	/// Changes whenever a mesh starts or stops being posed, or its palette comes or goes; the
+	/// same meshes posed again (by whichever animator) leave it.
 	public uint64 Version => mVersion;
 
 	/// Starts a frame's recording: last frame's meshes are kept aside to compare with.
@@ -84,15 +89,20 @@ class PosedMeshes
 		mKept = 0;
 	}
 
-	public void Record(EntityHandle mesh, EntityHandle animator)
+	/// `evaluated`: the animator's player has matrices to give (Posed.Evaluated).
+	public void Record(EntityHandle mesh, EntityHandle animator, bool evaluated = true)
 	{
 		// A second animator naming it this frame.
 		let again = mByMesh.TryGetValue(mesh.Index, let now) && (now.Mesh == mesh);
-		mByMesh[mesh.Index] = Posed(mesh, animator);
+		mByMesh[mesh.Index] = Posed(mesh, animator, evaluated);
 		if (again)
 			return;
 		if (mPrevious.TryGetValue(mesh.Index, let was) && (was.Mesh == mesh))
+		{
 			mKept++;
+			if (was.Evaluated != evaluated)
+				mVersion++; // its palette arrived (or went) with no mesh starting or stopping
+		}
 		else
 			mVersion++; // starts being posed
 	}
@@ -115,20 +125,22 @@ class PosedMeshes
 	/// Records the meshes the animator on `owner` poses: its own entity's when it names none,
 	/// otherwise every named target resolved afresh (an id becomes a live handle each frame, so
 	/// a target destroyed and respawned is picked up).
-	public void RecordAll(Scene scene, MeshComponentManager meshes, EntityHandle owner, List<EntityRef> targets)
+	/// `evaluated`: the animator's player has matrices to give.
+	public void RecordAll(Scene scene, MeshComponentManager meshes, EntityHandle owner, List<EntityRef> targets,
+		bool evaluated)
 	{
 		if (targets.IsEmpty)
 		{
-			RecordOne(meshes, owner, owner);
+			RecordOne(meshes, owner, owner, evaluated);
 			return;
 		}
 		for (let target in targets)
-			RecordOne(meshes, scene.FindEntity(target.Id), owner);
+			RecordOne(meshes, scene.FindEntity(target.Id), owner, evaluated);
 	}
 
-	private void RecordOne(MeshComponentManager meshes, EntityHandle mesh, EntityHandle owner)
+	private void RecordOne(MeshComponentManager meshes, EntityHandle mesh, EntityHandle owner, bool evaluated)
 	{
 		if (mesh.IsAssigned && meshes.Has(mesh))
-			Record(mesh, owner);
+			Record(mesh, owner, evaluated);
 	}
 }
