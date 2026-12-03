@@ -322,6 +322,11 @@ class MeshRenderer : Renderer
 	/// GroupMeshScene's scratch: a batch's visible members' slots and objects, by level of detail.
 	private List<List<uint32>> mSceneLodSlots = new .() ~ DeleteContainerAndItems!(_);
 	private List<List<uint32>> mSceneLodObjects = new .() ~ DeleteContainerAndItems!(_);
+	/// GroupMeshScene's scratch for ordering a level's members nearest first
+	/// (DrawItemSorter.SortNearestFirst).
+	private List<uint64> mSceneDepthKeys = new .() ~ delete _;
+	private List<uint64> mSceneDepthScratch = new .() ~ delete _;
+	private List<uint32> mSceneDepthReordered = new .() ~ delete _;
 	/// GroupMeshScene's stand ins: a member as its level of detail is picked, and a batch's level
 	/// as it is drawn.
 	private MeshRenderData mSceneLodItem = new .() ~ delete _;
@@ -1102,6 +1107,16 @@ class MeshRenderer : Renderer
 				let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
 				mSceneLodSlots[(int)lod].Add(batch.FirstSlot + k);
 				mSceneLodObjects[(int)lod].Add(objectIndex);
+			}
+			if (!castersOnly)
+			{
+				// A camera pass draws each run nearest first, as the view's sorted items do; a
+				// shadow pass's casters are not sorted, as the items' are not.
+				for (uint32 lod < cMaxSceneLods)
+				{
+					DrawItemSorter.SortNearestFirst(mSceneLodSlots[(int)lod], mSceneLodObjects[(int)lod], spheres,
+						context.ViewMatrix, mSceneDepthKeys, mSceneDepthScratch, mSceneDepthReordered);
+				}
 			}
 			for (uint32 lod < cMaxSceneLods)
 			{

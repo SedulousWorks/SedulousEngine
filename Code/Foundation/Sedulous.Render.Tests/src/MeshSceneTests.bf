@@ -623,4 +623,36 @@ class MeshSceneTests
 		f.Scene.Remove(a);
 		Test.Assert(f.Scene.Casters[(int)a.Index] == 0, "gone");
 	}
+
+	[Test]
+	public static void ACameraPassesMembersSortNearestFirstByViewDepthStableSlotsFollowingObjects()
+	{
+		// A camera at z = 10 looking down -z: an object's view depth is 10 minus its z.
+		let view = Float4x4.LookAtRH(.(0.0f, 0.0f, 10.0f), .(0.0f, 0.0f, 0.0f), .(0.0f, 1.0f, 0.0f));
+		Float4[5] spheres = .(
+			.(0.0f, 0.0f, 0.0f, 1.0f), // object 0: depth 10
+			.(0.0f, 0.0f, 8.0f, 1.0f), // object 1: depth 2
+			.(0.0f, 0.0f, -20.0f, 1.0f), // object 2: depth 30
+			.(5.0f, 0.0f, 8.0f, 1.0f), // object 3: depth 2, after object 1 (stable)
+			.(0.0f, 0.0f, 12.0f, 1.0f)); // object 4: behind the camera, first
+		let objects = scope List<uint32>();
+		let slots = scope List<uint32>();
+		uint32[5] order = .(2, 0, 1, 4, 3);
+		for (let objectIndex in order)
+		{
+			objects.Add(objectIndex);
+			slots.Add(100 + objectIndex);
+		}
+		let keys = scope List<uint64>();
+		let scratch = scope List<uint64>();
+		let reordered = scope List<uint32>();
+		DrawItemSorter.SortNearestFirst(slots, objects, .(&spheres[0], 5), view, keys, scratch, reordered);
+		uint32[5] expected = .(4, 1, 3, 0, 2);
+		Test.Assert(objects.Count == 5);
+		for (int k < 5)
+		{
+			Test.Assert(objects[k] == expected[k]);
+			Test.Assert(slots[k] == 100 + expected[k]);
+		}
+	}
 }
