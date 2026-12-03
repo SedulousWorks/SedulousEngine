@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.Geometry;
 using Sedulous.Materials;
 using Sedulous.Render;
+using Sedulous.Resource;
 using Sedulous.Scene;
 
 namespace Sedulous.Engine.Render;
@@ -35,6 +36,10 @@ class MeshSceneFeeder
 
 	private Scene mScene;
 	private MeshScene mMeshes;
+	/// What the scene's references resolve through (optional). BORROWED.
+	private ResourceManager mResources;
+	/// The resources' product generation the meshes were last described at.
+	private uint64 mProductGeneration = 0;
 	/// The manager it last started on; its marking is on while it is fed.
 	private MeshComponentManager mManager = null;
 	private ChangeListId mMoved;
@@ -50,11 +55,15 @@ class MeshSceneFeeder
 	/// Scratch: a description's materials.
 	private List<Material> mSlots = new .() ~ delete _;
 
-	/// Both are BORROWED and must outlive the feeder.
-	public this(Scene scene, MeshScene meshes)
+	/// All are BORROWED and must outlive the feeder. `resources` (optional) is what the scene's
+	/// references resolve through: when its product generation moves (a reload, a late load, an
+	/// eviction), the next Sync describes every mesh again, since a product swapped behind a
+	/// reference marks no component.
+	public this(Scene scene, MeshScene meshes, ResourceManager resources = null)
 	{
 		mScene = scene;
 		mMeshes = meshes;
+		mResources = resources;
 		mMoved = scene.AddMovedList();
 		mActivity = scene.AddActivityList();
 	}
@@ -78,6 +87,14 @@ class MeshSceneFeeder
 		{
 			Start(manager);
 			return;
+		}
+		// A product swapped behind a reference (a reload, a late load) marks no component: when
+		// the resources say any product changed, every mesh is described again, on that frame
+		// alone.
+		if ((mResources != null) && (mResources.ProductGeneration != mProductGeneration))
+		{
+			mProductGeneration = mResources.ProductGeneration;
+			manager.ForEach(scope (component, entity) => { AddOrSet(entity, component); });
 		}
 		// Removals first: a component removed and added again is in both lists, dropped then added.
 		for (let entity in manager.Removed())
@@ -151,6 +168,7 @@ class MeshSceneFeeder
 		mSkinned.Clear();
 		mPending.Clear();
 		mManager = manager;
+		mProductGeneration = (mResources != null) ? mResources.ProductGeneration : 0;
 		manager.SetMarking(true);
 		manager.ForEach(scope (component, entity) => { AddOrSet(entity, component); });
 		manager.ClearMarked();

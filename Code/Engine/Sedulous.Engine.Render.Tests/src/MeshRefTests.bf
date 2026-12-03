@@ -4,6 +4,7 @@ using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Geometry;
 using Sedulous.Materials;
+using Sedulous.Render;
 using Sedulous.Resource;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
@@ -81,6 +82,17 @@ class MeshRefTests
 		Test.Assert(!live.Vertices.IsEmpty);
 		Test.Assert(Near(live.Bounds.Max.X - live.Bounds.Min.X, 1.0f));
 
+		// A retained mesh scene fed from the scene holds the mesh the reference resolves to now.
+		let retained = scope MeshScene();
+		let feeder = scope MeshSceneFeeder(loaded, retained, fixture.Manager);
+		loaded.UpdateTransforms();
+		feeder.Sync();
+		let boxEntity = loaded.GetSystem<MeshComponentManager>().Owners[0];
+		Test.Assert(retained.IsValid(feeder.ObjectOf(boxEntity)));
+		Test.Assert(retained.Batch(retained.BatchOf(feeder.ObjectOf(boxEntity))).Mesh === live);
+		let radiusBefore = retained.Spheres[(int)feeder.ObjectOf(boxEntity).Index].W;
+		let generationBefore = fixture.Manager.ProductGeneration;
+
 		// PROXY semantics: rewrite the cooked source as a bigger cube, reload, and the SAME
 		// reference sees the new product through its handle with no second resolve. Reference
 		// equality is not a valid signal here: the allocator may hand back the freed block.
@@ -94,6 +106,13 @@ class MeshRefTests
 		let reloaded = component.Mesh.Get;
 		Test.Assert(reloaded != null);
 		Test.Assert(Near(reloaded.Bounds.Max.X - reloaded.Bounds.Min.X, 2.0f));
+
+		// The reload marked no component, but moved the resources' product generation: the next
+		// sync gives the object the new mesh, and its bounds.
+		Test.Assert(fixture.Manager.ProductGeneration != generationBefore);
+		feeder.Sync();
+		Test.Assert(retained.Batch(retained.BatchOf(feeder.ObjectOf(boxEntity))).Mesh === reloaded);
+		Test.Assert(Near(retained.Spheres[(int)feeder.ObjectOf(boxEntity).Index].W, radiusBefore * 2.0f));
 	}
 
 	/// A DIRECT object is the procedural path, and it wins over anything the id would
