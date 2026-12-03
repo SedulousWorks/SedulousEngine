@@ -292,4 +292,54 @@ class MeshSceneTests
 		Test.Assert(!f.Scene.IsBatch(batch));
 		Test.Assert(f.Scene.Batch(batch).Mesh == null, "and lets go after");
 	}
+
+	/// A mesh scene's records go to a buffer of its own, only what changed after the first frame.
+	[Test]
+	public static void AMeshScenesRecordsGoToABufferOfItsOwnOnlyWhatChangedAfterTheFirstFrame()
+	{
+		let fixture = scope RenderFrameFixture(64, 64);
+		if (!fixture.Ready)
+			return;
+		let renderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache, fixture.Materials, 2);
+		if (renderer.Initialize() case .Err)
+			return;
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete material;
+		Material[1] slots = .(material);
+		let meshes = scope MeshScene();
+		var description = MeshObjectDescription();
+		description.Mesh = cube;
+		description.Materials = .(&slots[0], 1);
+		MeshObjectHandle[3] objects = default;
+		for (int i < 3)
+			objects[i] = meshes.Add(description, Float4x4.Translation(.((float)i, 0, 0)), cube.Bounds);
+
+		Test.Assert(!renderer.MeshSceneInstances(meshes).IsValid, "nothing before its first upload");
+		renderer.PrepareFrame(1, 0);
+		renderer.UploadMeshScene(meshes, fixture.Encoder);
+		Test.Assert(renderer.MeshSceneInstances(meshes).IsValid);
+		Test.Assert(renderer.MeshSceneUploadStats(meshes).Grew, "made, and filled whole");
+		Test.Assert(renderer.MeshSceneUploadStats(meshes).Bytes == (uint64)meshes.SlotSpan * (uint64)sizeof(MeshInstanceData));
+		let first = renderer.MeshSceneInstances(meshes);
+
+		meshes.BeginFrame();
+		renderer.PrepareFrame(1, 1);
+		renderer.UploadMeshScene(meshes, fixture.Encoder);
+		Test.Assert(renderer.MeshSceneUploadStats(meshes).Copies == 0, "at rest: nothing copied");
+		Test.Assert(renderer.MeshSceneInstances(meshes) == first, "the same buffer, the same group");
+
+		meshes.BeginFrame();
+		meshes.SetTransform(objects[1], Float4x4.Translation(.(9, 0, 0)), cube.Bounds);
+		renderer.PrepareFrame(1, 0);
+		renderer.UploadMeshScene(meshes, fixture.Encoder);
+		Test.Assert(renderer.MeshSceneUploadStats(meshes).Copies == 1, "the one moved record");
+		Test.Assert(renderer.MeshSceneUploadStats(meshes).Bytes == (uint64)sizeof(MeshInstanceData));
+
+		renderer.ForgetMeshScene(meshes);
+		Test.Assert(!renderer.MeshSceneInstances(meshes).IsValid);
+		renderer.FinishFrame();
+	}
 }

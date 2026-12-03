@@ -9,7 +9,7 @@ namespace Sedulous.Render;
 /// changed records are copied, through a staging ring, as runs of neighbouring slots (or one span
 /// over them all when they scatter too far), between a transition from shader reads to the copy
 /// and back. Outgrown, it is made again twice as large (Generation moves, so a bind group over it
-/// is made again) and filled whole. The instance table keeps one.
+/// is made again) and filled whole. The instance table and each retained mesh scene keep one.
 class GpuInstanceBuffer
 {
 	public const uint32 cInitialSlots = 1024;

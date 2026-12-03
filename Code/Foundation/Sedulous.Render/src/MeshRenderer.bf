@@ -279,6 +279,24 @@ class MeshRenderer : Renderer
 	private uint32 mInstanceBindGroupGeneration = 0;
 	/// The offsets ring's generation mInstanceBindGroup binds.
 	private uint32 mInstanceBindGroupOffsetsGeneration = 0;
+
+	/// A retained mesh scene's records on the GPU (UploadMeshScene).
+	private class RetainedInstances
+	{
+		public GpuInstanceBuffer Gpu ~ delete _;
+		public BindGroupHandle Group = .Invalid;
+		public uint32 GroupGeneration = 0;
+		/// The offsets ring's, which the group binds too.
+		public uint32 GroupOffsetsGeneration = 0;
+		public InstanceTableFrameStats Stats = .();
+
+		public this(IDevice device, uint32 framesInFlight)
+		{
+			Gpu = new .(device, framesInFlight, "mesh.scene.instances");
+		}
+	}
+	/// Each retained mesh scene's records, by its scene (BORROWED keys).
+	private Dictionary<MeshScene, RetainedInstances> mMeshScenes = new .() ~ delete _;
 	/// The device's storage buffer offset alignment, in bytes: where each draw's offsets run
 	/// starts, since a draw binds its run as a dynamic offset into the instance set.
 	private uint32 mOffsetsAlign = 16;
@@ -902,6 +920,66 @@ class MeshRenderer : Renderer
 
 	/// The instance table, the frame's per object records (the instances at set one).
 	public InstanceTable InstanceRecords => mInstanceTable;
+
+	/// A retained mesh scene's instance records on the GPU, in a buffer of its own laid out as
+	/// the instance table is, with an instance bind group over it (set one): its batches draw
+	/// from it, their offsets naming its slots. Called once a frame for each mesh scene the frame
+	/// draws, after the scene's sync; only the records it changed are copied.
+	public void UploadMeshScene(MeshScene scene, ICommandEncoder encoder)
+	{
+		var uploadScope = ProfileScope("mesh.scene.upload");
+		defer uploadScope.Dispose();
+		RetainedInstances retained;
+		if (!mMeshScenes.TryGetValue(scene, out retained))
+		{
+			retained = new RetainedInstances(mDevice, mFramesInFlight);
+			mMeshScenes[scene] = retained;
+		}
+		retained.Stats = .();
+		retained.Gpu.Upload(encoder, mFrameIndex, scene.Records, scene.ChangedSlots, ref retained.Stats);
+		let buffer = retained.Gpu.Buffer;
+		let offsets = mOffsetsRing.Buffer;
+		if (!buffer.IsValid || !offsets.IsValid
+			|| (retained.Group.IsValid && (retained.GroupGeneration == retained.Gpu.Generation)
+				&& (retained.GroupOffsetsGeneration == mOffsetsRing.Generation)))
+			return;
+		// The same layout as the instance table's group: the shaders index the instances by the
+		// offsets' slot, here a slot of the mesh scene, and read the offsets from the shared ring
+		// at each draw's own run (the dynamic offset).
+		ReleaseBindGroup(retained.Group);
+		retained.Group = .Invalid;
+		BindGroupEntry[3] entries = .(
+			BindGroupEntry.BufferEntry(buffer, 0, (uint64)retained.Gpu.Capacity * (uint64)sizeof(MeshInstanceData)),
+			BindGroupEntry.BufferEntry(mNoFadeSetBuffer, 0, mDevice.Describe(mNoFadeSetBuffer).Size),
+			BindGroupEntry.BufferEntry(offsets, 0, mOffsetsRing.RegionBytes));
+		var desc = BindGroupDesc();
+		desc.Layout = mInstanceLayout;
+		desc.Entries = .(&entries[0], 3);
+		if (!(mDevice.CreateBindGroup(desc) case .Ok(let created)))
+			return;
+		retained.Group = created;
+		retained.GroupGeneration = retained.Gpu.Generation;
+		retained.GroupOffsetsGeneration = mOffsetsRing.Generation;
+	}
+
+	/// The instance bind group over a mesh scene's records: invalid before its first upload.
+	public BindGroupHandle MeshSceneInstances(MeshScene scene)
+		=> mMeshScenes.TryGetValue(scene, let retained) ? retained.Group : .Invalid;
+
+	/// What the mesh scene's last upload did (for tests and measures).
+	public InstanceTableFrameStats MeshSceneUploadStats(MeshScene scene)
+		=> mMeshScenes.TryGetValue(scene, let retained) ? retained.Stats : .();
+
+	/// Lets go of a mesh scene's buffer and bind group: its scene is gone. The device keeps
+	/// both for the frames in flight.
+	public void ForgetMeshScene(MeshScene scene)
+	{
+		if (mMeshScenes.GetAndRemove(scene) case .Ok(let pair))
+		{
+			ReleaseBindGroup(pair.value.Group);
+			delete pair.value;
+		}
+	}
 
 	/// Writes every distinct skinned palette of every scene the frame draws into the pool ONCE
 	/// this frame and copies the populated range to the device, then records where each landed so
@@ -3349,6 +3427,12 @@ class MeshRenderer : Renderer
 			mDevice.DestroyBindGroup(ref mShadowViewBindGroup);
 		if (mInstanceBindGroup.IsValid)
 			mDevice.DestroyBindGroup(ref mInstanceBindGroup);
+		for (let pair in mMeshScenes)
+		{
+			ReleaseBindGroup(pair.value.Group);
+			delete pair.value; // its buffer goes with it
+		}
+		mMeshScenes.Clear();
 		if (mNoFadeSetBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mNoFadeSetBuffer);
 
