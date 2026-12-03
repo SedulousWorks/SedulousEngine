@@ -15,7 +15,9 @@ namespace Sedulous.Render;
 /// category and the same skinned and faded flags, compared exactly. An object with material
 /// overrides is a batch of one, and stays in it while it keeps overrides, whatever their values;
 /// the scene keeps a copy of them, names and all. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
-/// scene keeps them alive while an object draws with them.
+/// scene keeps them alive while an object draws with them. A skinned object's pose (SetPose) is
+/// its animator's palettes, BORROWED for the frame: its feeder gives it again every frame the
+/// scene is drawn, before the frame's upload reads it.
 ///
 /// Each batch owns a contiguous range of instance slots, its members packed at the front, so a
 /// batch whose members are all visible draws its range directly. A batch that fills its range
@@ -114,6 +116,10 @@ class MeshScene
 	private List<uint32> mMovedLastFrame = new .() ~ delete _;
 	/// By object index, the few that have them: copies of their overrides, the names owned here.
 	private Dictionary<uint32, List<MaterialPropertyOverride>> mOverrides = new .() ~ delete _;
+	/// By object index.
+	private List<MeshPose> mPoses = new .() ~ delete _;
+	/// The object indices with a pose.
+	private List<uint32> mPosed = new .() ~ delete _;
 	private uint32 mSpan = 0;
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
@@ -154,25 +160,23 @@ class MeshScene
 
 	/// Whether the batch path draws a batch's members (the camera views' opaque and masked plain
 	/// meshes, faded or not, with overrides of their own or not, and the opaque and masked slots of
-	/// a mesh split by category): not skinned. The item path draws everything else (a split mesh's blended
-	/// slots among it), and leaves out exactly the items DrawnFromMeshScene names, so nothing is
-	/// drawn twice or missed.
+	/// a mesh split by category), skinned or not. The item path draws everything else (a split
+	/// mesh's blended slots among it), and leaves out exactly the items DrawnFromMeshScene names, so
+	/// nothing is drawn twice or missed.
 	public static bool BatchPathDraws(MeshBatchView batch)
 	{
-		return !batch.Skinned
-			&& (BatchDrawsIn(batch, RenderCategories.Opaque) || BatchDrawsIn(batch, RenderCategories.Masked));
+		return BatchDrawsIn(batch, RenderCategories.Opaque) || BatchDrawsIn(batch, RenderCategories.Masked);
 	}
 
 	/// The same, asked of an extracted item: a plain mesh's item (or one category's item of a split
-	/// mesh) drawn opaque or masked, not skinned.
+	/// mesh) drawn opaque or masked.
 	public static bool DrawnFromMeshScene(RenderData item)
 	{
 		if (item.Kind != .Mesh)
 			return false;
 		let mesh = (MeshRenderData)item;
 		return !mesh.MultiMesh
-			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked))
-			&& (mesh.BoneMatrices == null);
+			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked));
 	}
 
 	// ---- changes ----
@@ -192,6 +196,7 @@ class MeshScene
 			index = (uint32)mObjects.Count;
 			mObjects.Add(.());
 			mSpheres.Add(.(0.0f, 0.0f, 0.0f, -1.0f));
+			mPoses.Add(.());
 		}
 		var state = ref mObjects[index];
 		state.Alive = true;
@@ -257,11 +262,34 @@ class MeshScene
 		UpdateSphere(handle.Index);
 	}
 
+	/// A skinned object's pose, given every frame it is drawn (its palettes are the frame's); an
+	/// empty pose takes it off the posed list. A stale handle poses nothing.
+	public void SetPose(MeshObjectHandle handle, MeshPose pose)
+	{
+		if (!Live(handle))
+			return;
+		var kept = ref mPoses[handle.Index];
+		let was = kept.Current != null;
+		let posed = (pose.Current != null) && (pose.BoneCount > 0);
+		kept = posed ? pose : .();
+		if (posed && !was)
+		{
+			mPosed.Add(handle.Index);
+		}
+		else if (!posed && was)
+		{
+			let at = mPosed.IndexOf(handle.Index);
+			if (at >= 0)
+				mPosed.RemoveAtFast(at);
+		}
+	}
+
 	public void Remove(MeshObjectHandle handle)
 	{
 		if (!Live(handle))
 			return;
 		Leave(handle.Index);
+		SetPose(handle, .()); // off the posed list, while the handle still names it
 		var state = ref mObjects[handle.Index];
 		state.Alive = false;
 		state.Generation++;
@@ -321,6 +349,12 @@ class MeshScene
 
 	/// One past the highest batch index (some below it may be free: IsBatch).
 	public uint32 BatchIndexEnd => (uint32)mBatches.Count;
+
+	/// An object's pose this frame (SetPose): empty when it has none.
+	public MeshPose Pose(uint32 objectIndex) => mPoses[objectIndex];
+
+	/// The objects with a pose, whose bones the frame uploads.
+	public Span<uint32> Posed => .(mPosed.Ptr, mPosed.Count);
 
 	/// What an object was described with (its materials span is not kept: see the batch; its
 	/// overrides span reads the scene's own copy, valid until the object is next set or removed).

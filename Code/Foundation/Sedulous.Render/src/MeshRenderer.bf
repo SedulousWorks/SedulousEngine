@@ -295,6 +295,10 @@ class MeshRenderer : Renderer
 		/// The offsets ring's, which the group binds too.
 		public uint32 GroupOffsetsGeneration = 0;
 		public InstanceTableFrameStats Stats = .();
+		/// A posed object's bone bases this frame, by object index, valid where `BonesFrame` holds
+		/// this frame's clock (UploadSkinning).
+		public List<BoneSlot> Bones = new .() ~ delete _;
+		public List<uint32> BonesFrame = new .() ~ delete _;
 
 		public this(IDevice device, uint32 framesInFlight)
 		{
@@ -303,6 +307,16 @@ class MeshRenderer : Renderer
 	}
 	/// Each retained mesh scene's records, by its scene (BORROWED keys).
 	private Dictionary<MeshScene, RetainedInstances> mMeshScenes = new .() ~ delete _;
+	/// The mesh scenes this frame uploads (UploadMeshScenes), whose poses UploadSkinning slots.
+	/// BORROWED, and cleared when the frame finishes: a scene forgotten between frames is never
+	/// read again.
+	private List<MeshScene> mFrameMeshScenes = new .() ~ delete _;
+	/// GroupMeshScene's scratch for a skinned batch's level: the members with bones, and those
+	/// without.
+	private List<uint32> mSceneSkinnedSlots = new .() ~ delete _;
+	private List<uint32> mSceneSkinnedObjects = new .() ~ delete _;
+	private List<uint32> mSceneBindSlots = new .() ~ delete _;
+	private List<uint32> mSceneBindObjects = new .() ~ delete _;
 	/// GroupMeshScene's levels of detail, at most.
 	private const uint32 cMaxSceneLods = 8;
 	/// GroupMeshScene's scratch: a batch's visible members' slots and objects, by level of detail.
@@ -744,6 +758,7 @@ class MeshRenderer : Renderer
 	public override void FinishFrame()
 	{
 		PublishFrameBytes();
+		mFrameMeshScenes.Clear(); // a scene forgotten between frames is never read again
 		mSceneBytes = 0;
 		mSceneDraws = 0;
 		// Scoped per ring: unmapping is where the backend flushes its shadow, and on a
@@ -1005,20 +1020,39 @@ class MeshRenderer : Renderer
 
 	public override void UploadMeshScenes(Span<MeshScene> scenes, ICommandEncoder encoder)
 	{
+		mFrameMeshScenes.Clear();
 		for (let scene in scenes)
 		{
 			if (scene != null)
+			{
 				UploadMeshScene(scene, encoder);
+				mFrameMeshScenes.Add(scene); // its poses get bones in UploadSkinning
+			}
 		}
+	}
+
+	/// A mesh scene's records on the GPU, or null before its first upload.
+	private RetainedInstances RetainedOf(MeshScene scene)
+		=> mMeshScenes.TryGetValue(scene, let retained) ? retained : null;
+
+	/// A mesh scene object's bone slot this frame, or null (not posed, or the pool was full).
+	private BoneSlot* SceneBones(RetainedInstances retained, uint32 objectIndex)
+	{
+		if ((retained == null) || (objectIndex >= (uint32)retained.BonesFrame.Count)
+			|| (retained.BonesFrame[(int)objectIndex] != mFrameClock))
+			return null;
+		return &retained.Bones[(int)objectIndex];
 	}
 
 	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
 	/// context's view (shadow casters alone when castersOnly): for each batch and level of detail
 	/// with visible members, a stand in head (the batch's mesh and materials, the level forced) per
-	/// opaque or masked category its slots draw in, the members' slots and their objects.
+	/// opaque or masked category its slots draw in, the members' slots and their objects. A skinned
+	/// batch's members with bones this frame draw `skinned`, apart from any without.
 	private void GroupMeshScene(RenderRecordContext context, MeshScene scene, bool castersOnly,
-		delegate void(MeshRenderData head, GpuMesh mesh, Span<uint32> slots, Span<uint32> objects) each)
+		delegate void(MeshRenderData head, GpuMesh mesh, bool skinned, Span<uint32> slots, Span<uint32> objects) each)
 	{
+		let retained = RetainedOf(scene);
 		while (mSceneLodSlots.Count < cMaxSceneLods)
 			mSceneLodSlots.Add(new List<uint32>());
 		while (mSceneLodObjects.Count < cMaxSceneLods)
@@ -1114,7 +1148,40 @@ class MeshRenderer : Renderer
 						continue;
 					head.Category = category;
 					head.CategorySlots = split;
-					each(head, gpuMesh, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
+					if (!batch.Skinned || !gpuMesh.SkinBuffer.IsValid)
+					{
+						each(head, gpuMesh, false, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
+						continue;
+					}
+					// Skinned: the members with bones this frame draw skinned; any the bone pool
+					// could not take draw in the bind pose, never with another skeleton's bones.
+					mSceneSkinnedSlots.Clear();
+					mSceneSkinnedObjects.Clear();
+					mSceneBindSlots.Clear();
+					mSceneBindObjects.Clear();
+					for (int k < objects.Count)
+					{
+						if (SceneBones(retained, objects[k]) != null)
+						{
+							mSceneSkinnedSlots.Add(slots[k]);
+							mSceneSkinnedObjects.Add(objects[k]);
+						}
+						else
+						{
+							mSceneBindSlots.Add(slots[k]);
+							mSceneBindObjects.Add(objects[k]);
+						}
+					}
+					if (!mSceneSkinnedSlots.IsEmpty)
+					{
+						each(head, gpuMesh, true, .(mSceneSkinnedSlots.Ptr, mSceneSkinnedSlots.Count),
+							.(mSceneSkinnedObjects.Ptr, mSceneSkinnedObjects.Count));
+					}
+					if (!mSceneBindSlots.IsEmpty)
+					{
+						each(head, gpuMesh, false, .(mSceneBindSlots.Ptr, mSceneBindSlots.Count),
+							.(mSceneBindObjects.Ptr, mSceneBindObjects.Count));
+					}
 				}
 			}
 		}
@@ -1130,7 +1197,8 @@ class MeshRenderer : Renderer
 		BindGroupHandle clusterBindGroup;
 		if (!PrepareForwardView(context, out viewOffset, out clusterBindGroup))
 			return;
-		GroupMeshScene(context, scene, false, scope [&] (head, mesh, slots, objects) =>
+		let retained = RetainedOf(scene);
+		GroupMeshScene(context, scene, false, scope [&] (head, mesh, skinned, slots, objects) =>
 			{
 				let count = (uint32)slots.Length;
 				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
@@ -1140,12 +1208,22 @@ class MeshRenderer : Renderer
 					return;
 				}
 				let offsetData = (MeshDrawOffsets*)offsets.Ptr;
-				// Each member's own fade (0 in an unfaded batch), as an item's.
+				// Each member's own fade (0 in an unfaded batch) and bones, as an item's.
 				for (uint32 k < count)
-					offsetData[k] = .(slots[k], 0, 0, scene.Description(objects[k]).Fade);
+				{
+					let bones = skinned ? SceneBones(retained, objects[k]) : null;
+					offsetData[k] = .(slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
+						scene.Description(objects[k]).Fade);
+				}
 				let material = (head.Material != null) ? head.Material : mDefaultMaterial;
-				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, ConfigFor(head, context), material,
-					false, offsets.ByteOffset, count, instances, outDraws);
+				var config = ConfigFor(head, context);
+				if (skinned)
+				{
+					config.VertexLayout = .SkinnedMesh;
+					config.ShaderFlags |= .Skinned;
+				}
+				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, config, material,
+					skinned, offsets.ByteOffset, count, instances, outDraws);
 				mSceneDraws++;
 			});
 	}
@@ -1180,7 +1258,8 @@ class MeshRenderer : Renderer
 		let shadowViewOffset = shadowView.ByteOffset;
 		StringView label = (pass == .Prepass) ? "depth (mesh scene)"
 			: ((pass == .Shadow) ? "shadow (mesh scene)" : "pick (mesh scene)");
-		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (head, mesh, slots, objects) =>
+		let retained = RetainedOf(scene);
+		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (head, mesh, skinned, slots, objects) =>
 			{
 				if ((pass == .Prepass) && (head.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
@@ -1198,16 +1277,22 @@ class MeshRenderer : Renderer
 					for (uint32 k < count)
 					{
 						let entity = scene.Description(objects[k]).EntityId;
-						pickOffsetData[k] = .(slots[k], 0, EntityTag.Generation(entity), EntityTag.Index(entity) + 1);
+						let bones = skinned ? SceneBones(retained, objects[k]) : null;
+						pickOffsetData[k] = .(slots[k], (bones != null) ? bones.Base : 0, EntityTag.Generation(entity),
+							EntityTag.Index(entity) + 1);
 					}
 				}
 				else
 				{
 					let offsetData = (MeshDrawOffsets*)offsets.Ptr;
 					for (uint32 k < count)
-						offsetData[k] = .(slots[k], 0, 0, 0.0f);
+					{
+						let bones = skinned ? SceneBones(retained, objects[k]) : null;
+						offsetData[k] = .(slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
+							0.0f);
+					}
 				}
-				EmitDepthInstanced(context, shadowViewOffset, head, mesh, false, offsets.ByteOffset, count, instances,
+				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, offsets.ByteOffset, count, instances,
 					pick, outDraws);
 				mSceneDraws++;
 			});
@@ -1277,6 +1362,25 @@ class MeshRenderer : Renderer
 					Count = mesh.BoneCount, HasPrevious = true
 				});
 			total += mesh.BoneCount * 2;
+		}
+
+		// The mesh scenes' skinned objects, as the items: one palette pair each, shared by address.
+		for (let meshScene in mFrameMeshScenes)
+		{
+			for (let objectIndex in meshScene.Posed)
+			{
+				let pose = meshScene.Pose(objectIndex);
+				let mesh = meshScene.Description(objectIndex).Mesh;
+				let key = (int)(void*)pose.Current;
+				if ((mesh == null) || !mesh.IsSkinned || mBoneStart.ContainsKey(key))
+					continue;
+				mBoneStart[key] = .();
+				mSkinnedScratch.Add(.()
+					{
+						Current = pose.Current, Previous = pose.Previous, Count = pose.BoneCount, HasPrevious = true
+					});
+				total += pose.BoneCount * 2;
+			}
 		}
 
 		// Then the crowds' POSE POOLS: a set's palettes uploaded once, whatever its size.
@@ -1375,6 +1479,25 @@ class MeshRenderer : Renderer
 				md.BoneBase = slot.Base;
 				md.PrevBoneBase = slot.PrevBase;
 				md.BoneSlotted = true;
+			}
+		}
+
+		// Each posed mesh scene object's bases, read by its batch's draws this frame.
+		for (let meshScene in mFrameMeshScenes)
+		{
+			if (!mMeshScenes.TryGetValue(meshScene, let retained))
+				continue;
+			for (let objectIndex in meshScene.Posed)
+			{
+				if (!mBoneStart.TryGetValue((int)(void*)meshScene.Pose(objectIndex).Current, let slot))
+					continue;
+				if (objectIndex >= (uint32)retained.Bones.Count)
+				{
+					retained.Bones.Resize((int)objectIndex + 1, .());
+					retained.BonesFrame.Resize((int)objectIndex + 1, 0);
+				}
+				retained.Bones[(int)objectIndex] = slot;
+				retained.BonesFrame[(int)objectIndex] = mFrameClock;
 			}
 		}
 

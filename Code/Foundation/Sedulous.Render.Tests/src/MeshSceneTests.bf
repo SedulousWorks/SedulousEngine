@@ -368,7 +368,8 @@ class MeshSceneTests
 
 		var skinned = f.Describe(f.Box, f.RedSlot);
 		skinned.Skinned = true;
-		Test.Assert(!MeshScene.BatchPathDraws(f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(skinned, .Identity(), f.Unit)))));
+		Test.Assert(MeshScene.BatchPathDraws(f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(skinned, .Identity(), f.Unit)))),
+			"with its bones");
 	}
 
 	/// A mesh scene's records go to a buffer of its own, only what changed after the first frame.
@@ -469,5 +470,31 @@ class MeshSceneTests
 		f.Scene.Remove(own);
 		Test.Assert(!f.Scene.IsValid(own));
 		Test.Assert(f.Scene.BatchCount == 1);
+	}
+
+	/// A posed object is listed once while it has a pose, and leaves the list when unposed or
+	/// removed; a stale handle poses nothing.
+	[Test]
+	public static void APosedObjectIsListedOnceWhileItHasAPoseAndLeavesTheListWhenUnposedOrRemoved()
+	{
+		let f = scope Fixture();
+		Float4x4[2] palette = .(.Identity(), .Identity());
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		let b = f.AddAt(1, f.Box, f.RedSlot);
+		Test.Assert(f.Scene.Posed.IsEmpty);
+		f.Scene.SetPose(a, .(&palette[0], &palette[0], 2));
+		f.Scene.SetPose(a, .(&palette[0], null, 2)); // the next frame's: still listed once
+		f.Scene.SetPose(b, .(&palette[0], &palette[0], 2));
+		Test.Assert(f.Scene.Posed.Length == 2);
+		Test.Assert(f.Scene.Pose(a.Index).Previous == null);
+		Test.Assert(f.Scene.Pose(a.Index).BoneCount == 2);
+		f.Scene.SetPose(a, .()); // unposed
+		Test.Assert(f.Scene.Posed.Length == 1);
+		Test.Assert(f.Scene.Posed[0] == b.Index);
+		Test.Assert(f.Scene.Pose(a.Index).Current == null);
+		f.Scene.Remove(b); // removed while posed
+		Test.Assert(f.Scene.Posed.IsEmpty);
+		f.Scene.SetPose(b, .(&palette[0], &palette[0], 2)); // a stale handle poses nothing
+		Test.Assert(f.Scene.Posed.IsEmpty);
 	}
 }

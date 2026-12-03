@@ -819,7 +819,8 @@ class RenderFrame
 				{
 					context.AnimatedSpheres.Add(.(mesh.WorldCenter, mesh.WorldRadius));
 					context.MovingCasters++;
-					context.Casters.Add(.(SortKeys.MakeSortKey(data.Category, stateBits, 0), data));
+					if (!retained)
+						context.Casters.Add(.(SortKeys.MakeSortKey(data.Category, stateBits, 0), data));
 					continue;
 				}
 			}
@@ -1306,9 +1307,8 @@ class RenderFrame
 		mFrameScenes.Clear();
 		for (int k < sceneCount)
 			mFrameScenes.Add(mSceneShadowPool[k].Scene);
-		for (let renderer in mRegistry.Unique)
-			renderer.UploadSkinning(mFrameScenes, mEncoder);
-		// The retained mesh scenes the camera views draw from, each once.
+		// The retained mesh scenes the camera views draw from, each once: their records, and what
+		// the skinning upload then gives bones (their skinned objects' palettes).
 		mFrameMeshScenes.Clear();
 		for (int v < mViews.ActiveCount)
 		{
@@ -1321,6 +1321,8 @@ class RenderFrame
 			for (let renderer in mRegistry.Unique)
 				renderer.UploadMeshScenes(mFrameMeshScenes, mEncoder);
 		}
+		for (let renderer in mRegistry.Unique)
+			renderer.UploadSkinning(mFrameScenes, mEncoder);
 
 		if (mClusters != null)
 			mClusters.PrepareFrame(mFrameIndex, (uint32)mViews.ActiveCount);

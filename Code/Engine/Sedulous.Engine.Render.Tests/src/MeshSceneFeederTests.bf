@@ -222,6 +222,72 @@ class MeshSceneFeederTests
 		Test.Assert(w.Retained.ChangedSlots.IsEmpty);
 	}
 
+	/// Poses one mesh with fixed palettes, as an animator would, until told to stop.
+	private class FeederPose : SceneSystem, ISkinningPaletteSource
+	{
+		public EntityHandle Mesh = .Invalid;
+		public Float4x4[1] Current;
+		public Float4x4[1] Previous;
+
+		public this()
+		{
+			Current[0] = Float4x4.Translation(.(0, 1, 0));
+			Previous[0] = Float4x4.Identity();
+		}
+
+		public override ISkinningPaletteSource AsSkinningPaletteSource => this;
+
+		public bool SkinningPaletteOf(EntityHandle entity, out SkinningPalette outPalette)
+		{
+			outPalette = .();
+			if (entity != Mesh)
+				return false;
+			outPalette.Current = &Current[0];
+			outPalette.Previous = &Previous[0];
+			outPalette.BoneCount = 1;
+			return true;
+		}
+	}
+
+	/// A skinned mesh is posed each frame with its animator's palettes, and unposed when the
+	/// animator stops or the mesh goes.
+	[Test]
+	public static void ASkinnedMeshIsPosedEachFrameWithItsAnimatorsPalettesAndUnposedWhenItStops()
+	{
+		let w = scope World();
+		let posing = w.Stage.AddSystem<FeederPose>();
+		let still = w.Mesh(.(0, 0, 0), w.Cube);
+		let walker = w.Mesh(.(3, 0, 0), w.Cube);
+		posing.Mesh = walker;
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+
+		let handle = w.Feeder.ObjectOf(walker);
+		Test.Assert(w.Retained.IsValid(handle));
+		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(handle)).Skinned);
+		Test.Assert(w.Retained.Pose(handle.Index).Current == &posing.Current[0]);
+		Test.Assert(w.Retained.Pose(handle.Index).Previous == &posing.Previous[0]);
+		Test.Assert(w.Retained.Pose(handle.Index).BoneCount == 1);
+		Test.Assert(w.Retained.Posed.Length == 1);
+		Test.Assert(w.Retained.Posed[0] == handle.Index);
+		Test.Assert(w.Retained.Pose(w.Feeder.ObjectOf(still).Index).Current == null);
+
+		// The animator stops posing it: the next frame's sync takes it off the posed list.
+		posing.Mesh = .Invalid;
+		w.Feeder.Sync();
+		Test.Assert(w.Retained.Posed.IsEmpty);
+		Test.Assert(w.Retained.Pose(handle.Index).Current == null);
+
+		// Removed while posed: off the list too.
+		posing.Mesh = walker;
+		w.Meshes.Edit(walker).Color = .(0.5f, 0.5f, 0.5f, 1.0f); // described again: skinned once more
+		w.Feeder.Sync();
+		Test.Assert(w.Retained.Posed.Length == 1);
+		w.Meshes.Remove(walker);
+		w.Feeder.Sync();
+		Test.Assert(w.Retained.Posed.IsEmpty);
+	}
+
 	/// The render subsystem keeps a scene's retained meshes while mesh scenes are on, brings them
 	/// up to date at each sync, and lets them go with the scene or when turned off.
 	[Test]

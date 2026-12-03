@@ -92,7 +92,8 @@ abstract class Renderer
 	public virtual void UploadSkinning(Span<ExtractedScene> scenes, ICommandEncoder encoder) {}
 
 	/// The retained mesh scenes this frame's camera views draw from (RenderView.MeshSceneToDraw),
-	/// each once: their changed records up to the device, after UploadSkinning.
+	/// each once: their changed records up to the device, before UploadSkinning, which gives their
+	/// skinned objects' palettes bones beside the items'.
 	public virtual void UploadMeshScenes(Span<MeshScene> scenes, ICommandEncoder encoder) {}
 
 	/// A camera view's retained meshes the batch path draws (MeshScene.BatchPathDraws), culled

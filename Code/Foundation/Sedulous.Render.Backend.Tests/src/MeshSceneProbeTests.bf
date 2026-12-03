@@ -13,8 +13,7 @@ namespace Sedulous.Render.Backend.Tests;
 /// The mesh scene's batch path against the item path, on real devices: a few cubes of three meshes
 /// and five materials on a ground, one behind the camera, two half faded, two split by category
 /// (a blended half and an opaque one, an opaque half and a masked one), two with a colour of their
-/// own, under a sun that casts
-/// their shadows, drawn once from the view's items and once from a retained mesh scene holding the
+/// own, two of one skinned mesh in poses of their own, under a sun that casts their shadows, drawn once from the view's items and once from a retained mesh scene holding the
 /// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
 /// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
 /// the same entities; and an empty mesh scene draws none of those meshes and picks none of them,
@@ -24,7 +23,7 @@ class MeshSceneProbeTests
 	private const uint32 cSize = 128;
 	/// Picks over a grid of this many pixels a side.
 	private const uint32 cPickGrid = 8;
-	private const int cCubeCount = 13;
+	private const int cCubeCount = 15;
 
 	private enum DrawPath
 	{
@@ -59,9 +58,11 @@ class MeshSceneProbeTests
 		public Material Second;
 		/// One property of its own, or null.
 		public MaterialPropertyOverride* Overrides;
+		/// A skinned cube's palette (one bone), and the frame before's, or null.
+		public Float4x4* Pose;
 
 		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f, Material second = null,
-			MaterialPropertyOverride* overrides = null)
+			MaterialPropertyOverride* overrides = null, Float4x4* pose = null)
 		{
 			Mesh = mesh;
 			Material = material;
@@ -69,7 +70,29 @@ class MeshSceneProbeTests
 			Fade = fade;
 			Second = second;
 			Overrides = overrides;
+			Pose = pose;
 		}
+	}
+
+	/// A cube whose every vertex follows bone 0: its palette moves it. THE CALLER OWNS it.
+	private static SkinnedMesh SkinnedCube(float size)
+	{
+		let skinned = new SkinnedMesh();
+		let cube = Primitives.Cube(size);
+		defer delete cube;
+		var one = VertexSkinning();
+		one.Weights = .(1, 0, 0, 0);
+		for (let vertex in cube.Vertices)
+		{
+			skinned.Vertices.Add(vertex);
+			skinned.Skinning.Add(one);
+		}
+		skinned.Indices.Resize(cube.Indices.Count);
+		for (uint32 k < cube.Indices.Count)
+			skinned.Indices.Add(cube.Indices.Get(k));
+		skinned.Bounds = cube.Bounds;
+		skinned.SubMeshes.Add(SubMesh(0, (int32)cube.Indices.Count, 0, .Triangles));
+		return skinned;
 	}
 
 	/// The frame drawn by `path`, the sun casting shadows when `sunShadows`, or null when it could
@@ -134,6 +157,11 @@ class MeshSceneProbeTests
 		reddish.Value = .(0.9f, 0.1f, 0.1f, 1.0f);
 		var greenish = reddish;
 		greenish.Value = .(0.1f, 0.9f, 0.1f, 1.0f);
+		let skinnedCube = SkinnedCube(0.7f);
+		defer delete skinnedCube;
+		// Two poses of one skinned mesh: one lifted and turned, one pushed aside.
+		Float4x4[2] poses = .(Float4x4.RotationY(0.6f) * Float4x4.Translation(.(0.0f, 0.5f, 0.0f)),
+			Float4x4.Translation(.(0.4f, 0.0f, 0.0f)));
 		Cube[cCubeCount] cubes = .(
 			Cube(small, warm, .(-2.0f, -1.0f, -6.0f)),
 			Cube(small, warm, .(0.0f, -1.0f, -6.0f)),
@@ -147,7 +175,9 @@ class MeshSceneProbeTests
 			Cube(pane, glass, .(-2.4f, 0.8f, -6.0f), 0.0f, warm), // blended and opaque
 			Cube(pane, cool, .(2.4f, 0.8f, -6.0f), 0.0f, cutout), // opaque and masked
 			Cube(small, warm, .(-1.0f, -0.2f, -4.5f), 0.0f, null, &reddish), // its own colour
-			Cube(small, warm, .(1.0f, -0.2f, -4.5f), 0.0f, null, &greenish)); // another
+			Cube(small, warm, .(1.0f, -0.2f, -4.5f), 0.0f, null, &greenish), // another
+			Cube(skinnedCube, cool, .(-3.0f, -0.6f, -7.0f), 0.0f, null, null, &poses[0]), // skinned
+			Cube(skinnedCube, cool, .(3.0f, -0.6f, -7.0f), 0.0f, null, null, &poses[1])); // its own pose
 		// Each cube's slots, two apiece, which its items point at.
 		Material[cCubeCount * 2] slotRefs = default;
 
@@ -208,6 +238,13 @@ class MeshSceneProbeTests
 				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
 					Internal.UnsafeCastToPtr(cube.Material), data.SubmeshMaterials, data.SubmeshMaterialCount);
 				data.EntityId = entityId;
+				if (cube.Pose != null)
+				{
+					data.BoneMatrices = cube.Pose;
+					data.PreviousBoneMatrices = cube.Pose;
+					data.BoneCount = 1;
+					data.WorldRadius *= 2.0f; // room for the pose
+				}
 				if (cube.Overrides != null)
 				{
 					data.Overrides = cube.Overrides;
@@ -229,8 +266,16 @@ class MeshSceneProbeTests
 					description.Overrides = .(cube.Overrides, 1);
 					description.OverrideVersion = 1;
 				}
-				if (!meshes.Add(description, world, cube.Mesh.Bounds).IsAssigned)
+				description.Skinned = cube.Pose != null;
+				let handle = meshes.Add(description, world, cube.Mesh.Bounds);
+				if (!handle.IsAssigned)
 					return null;
+				if (cube.Pose != null)
+				{
+					meshes.SetPose(handle, .(cube.Pose, cube.Pose, 1));
+					// Posed bounds, as the feeder gives a skinned mesh: room for the pose.
+					meshes.SetTransform(handle, world, AABB(.(-1.4f, -1.4f, -1.4f), .(1.4f, 1.4f, 1.4f)));
+				}
 			}
 			entity++;
 		}

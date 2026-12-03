@@ -14,7 +14,7 @@ namespace Sedulous.Engine.Render;
 /// Once a frame, where extraction runs, it turns what changed into calls: the mesh manager's
 /// marks (a component added, written, read in or set by a script) and removals, the scene's
 /// moved list and its activity list, and the few meshes that change every frame (a skinned
-/// mesh's posed bounds). A mesh at rest costs it nothing. What it gives an object is what
+/// mesh's posed bounds and its pose, its animator's palettes for the frame). A mesh at rest costs it nothing. What it gives an object is what
 /// extraction gives the mesh's item (RenderExtract.FillMeshRenderData): the same world sphere,
 /// mesh, materials, category, colour, fade and material properties of its own.
 ///
@@ -245,6 +245,8 @@ class MeshSceneFeeder
 		held.MeshUid = mesh.Uid;
 		if (skinned || otherMesh)
 			Place(entity, component); // its posed bounds, or a new mesh's, not those it was given
+		if (!skinned)
+			mMeshes.SetPose(held.Object, .()); // no longer skinned: no bones to upload
 		mMeshes.SetVisible(held.Object, Visible(entity, component));
 	}
 
@@ -265,11 +267,15 @@ class MeshSceneFeeder
 			return;
 		// The bounds extraction culls by: the bind pose's, or a pose reaching past it (an arm raised).
 		var bounds = mesh.Bounds;
-		SkinningPalette palette;
+		SkinningPalette palette = .();
 		AABB posed;
-		if (held.Skinned && mScene.FindSkinningPalette(entity, out palette)
-			&& mesh.PosedBounds(.(palette.Current, (int)palette.BoneCount), out posed))
+		let posedNow = held.Skinned && mScene.FindSkinningPalette(entity, out palette);
+		if (posedNow && mesh.PosedBounds(.(palette.Current, (int)palette.BoneCount), out posed))
 			bounds = posed;
+		// Its palettes are this frame's: the frame's bone upload reads them.
+		mMeshes.SetPose(held.Object, posedNow
+			? MeshPose(palette.Current, palette.Previous, palette.BoneCount)
+			: MeshPose());
 		mMeshes.SetTransform(held.Object, mScene.GetWorldMatrix(entity), bounds);
 	}
 
