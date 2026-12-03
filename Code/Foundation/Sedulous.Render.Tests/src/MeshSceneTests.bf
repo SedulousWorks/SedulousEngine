@@ -664,4 +664,35 @@ class MeshSceneTests
 		for (int i < 4)
 			Test.Assert(DrawItemSorter.MemberKeyIndex(keys[i]) == expected[i]);
 	}
+
+	[Test]
+	public static void GroupingJobsPackLightBatchesTogetherAndGiveAHeavyOneItsOwn()
+	{
+		let starts = scope List<uint32>();
+		// Ten thousand one member batches, as a scene where every object has its own material:
+		// three jobs of 4096, 4096 and the 1808 left, not ten thousand.
+		DrawItemSorter.SplitByWeight(10000, 4096, scope (i) => 1, starts);
+		Test.Assert(starts.Count == 4);
+		Test.Assert(starts[0] == 0);
+		Test.Assert(starts[1] == 4096);
+		Test.Assert(starts[2] == 8192);
+		Test.Assert(starts[3] == 10000);
+
+		// Full chunks each get a job, and the small ones after them share one.
+		uint32[5] weights = .(4096, 4096, 10, 20, 30);
+		DrawItemSorter.SplitByWeight(5, 4096, scope [&] (i) => weights[(int)i], starts);
+		Test.Assert(starts.Count == 4);
+		Test.Assert(starts[0] == 0);
+		Test.Assert(starts[1] == 1);
+		Test.Assert(starts[2] == 2);
+		Test.Assert(starts[3] == 5);
+
+		// Nothing to split, no jobs; items that weigh nothing (runs with no visible members) share
+		// one.
+		DrawItemSorter.SplitByWeight(0, 4096, scope (i) => 1, starts);
+		Test.Assert(starts.IsEmpty);
+		DrawItemSorter.SplitByWeight(7, 4096, scope (i) => 0, starts);
+		Test.Assert(starts.Count == 2);
+		Test.Assert(starts[1] == 7);
+	}
 }

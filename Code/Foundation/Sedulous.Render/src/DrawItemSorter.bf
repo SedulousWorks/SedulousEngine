@@ -120,4 +120,28 @@ static class DrawItemSorter
 		if (source != keys.Ptr)
 			Internal.MemCpy(keys.Ptr, source, count * sizeof(uint64));
 	}
+
+	/// Splits items [0, count) into consecutive ranges of about `target` work each, one job a
+	/// range: a range closes once its items' weightOf(i) reach `target`, so many light items (a
+	/// scene of one member batches) share a job instead of costing one each, and a heavy item has
+	/// one to itself. `starts` gets each range's first item, then `count`; empty when there are
+	/// none.
+	public static void SplitByWeight(uint32 count, uint32 target, delegate uint32(uint32) weightOf, List<uint32> starts)
+	{
+		starts.Clear();
+		if (count == 0)
+			return;
+		uint32 weight = 0;
+		starts.Add(0);
+		for (uint32 i < count)
+		{
+			if (weight >= target)
+			{
+				starts.Add(i);
+				weight = 0;
+			}
+			weight += weightOf(i);
+		}
+		starts.Add(count);
+	}
 }

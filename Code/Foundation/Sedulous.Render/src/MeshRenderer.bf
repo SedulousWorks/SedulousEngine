@@ -382,6 +382,10 @@ class MeshRenderer : Renderer
 		public List<RememberedLevel> Remembered = new .() ~ delete _;
 		public List<Run> Runs = new .() ~ delete _;
 		public List<Chunk> Chunks = new .() ~ delete _;
+		/// The chunks and the runs as jobs of about cGroupChunkMembers members
+		/// (DrawItemSorter.SplitByWeight): each job's first, then the count.
+		public List<uint32> ChunkJobs = new .() ~ delete _;
+		public List<uint32> RunJobs = new .() ~ delete _;
 		/// What it was grouped for (a camera view's, shared by its prepass and forward): the
 		/// frame's mFrameClock, the view, the scene (BORROWED) and both matrices.
 		public uint32 Frame = uint32.MaxValue;
@@ -1170,9 +1174,11 @@ class MeshRenderer : Renderer
 	/// region, as long as its members, so no two chunks' parts overlap) and its own Chunk entry.
 	/// It reads the scene, the context and the hysteresis map, which nothing writes meanwhile.
 	/// This thread then closes each batch's chunks up to the start of its region and remembers
-	/// their levels (RememberLod), and each batch's job sorts its own region of the keys and the
-	/// scratch (regions never overlap: each starts where the one before it ends, as long as its
-	/// batch's members).
+	/// their levels (RememberLod), and each batch's sort touches only its own region of the keys
+	/// and the scratch (regions never overlap: each starts where the one before it ends, as long
+	/// as its batch's members). Consecutive chunks, and consecutive batches' sorts, share a job up
+	/// to about cGroupChunkMembers members (DrawItemSorter.SplitByWeight), so a scene of one
+	/// member batches does not cost a job per batch; a job runs its own range of them alone.
 	private void BuildGrouping(RenderRecordContext context, MeshScene scene, bool castersOnly,
 		MeshSceneGrouping grouping)
 	{
@@ -1269,9 +1275,19 @@ class MeshRenderer : Renderer
 			let chunkCount = (int32)grouping.Chunks.Count;
 			let runCount = (int32)grouping.Runs.Count;
 			let parallel = (total >= cParallelGroupMembers) && HasGlobalJobSystem();
-			if (parallel && (chunkCount > 1))
+			// A job per chunk would cost a job per batch where every batch has one member (each
+			// object its own material): the chunks go in jobs of about cGroupChunkMembers members
+			// instead.
+			DrawItemSorter.SplitByWeight((uint32)chunkCount, cGroupChunkMembers,
+				scope [&] (c) => grouping.Chunks[(int)c].Members, grouping.ChunkJobs);
+			let chunkJobCount = (chunkCount > 0) ? (int32)grouping.ChunkJobs.Count - 1 : 0;
+			if (parallel && (chunkJobCount > 1))
 			{
-				GlobalJobs().ParallelFor(chunkCount, groupChunk, 1);
+				GlobalJobs().ParallelFor(chunkJobCount, scope [&] (j) =>
+					{
+						for (uint32 c = grouping.ChunkJobs[j]; c < grouping.ChunkJobs[j + 1]; c++)
+							groupChunk((int32)c);
+					}, 1);
 			}
 			else
 			{
@@ -1296,9 +1312,17 @@ class MeshRenderer : Renderer
 				for (uint32 i < chunk.Remembered)
 					RememberLod(remembered[(int)i].Key, remembered[(int)i].Level);
 			}
-			if (parallel && (runCount > 1))
+			// The sorts likewise, a job holding runs of about cGroupChunkMembers visible members.
+			DrawItemSorter.SplitByWeight((uint32)runCount, cGroupChunkMembers,
+				scope [&] (r) => grouping.Runs[(int)r].Count, grouping.RunJobs);
+			let runJobCount = (runCount > 0) ? (int32)grouping.RunJobs.Count - 1 : 0;
+			if (parallel && (runJobCount > 1))
 			{
-				GlobalJobs().ParallelFor(runCount, sortRun, 1);
+				GlobalJobs().ParallelFor(runJobCount, scope [&] (j) =>
+					{
+						for (uint32 r = grouping.RunJobs[j]; r < grouping.RunJobs[j + 1]; r++)
+							sortRun((int32)r);
+					}, 1);
 			}
 			else
 			{
