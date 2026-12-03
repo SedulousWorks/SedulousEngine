@@ -36,10 +36,8 @@ class InstanceTable
 	public const uint32 cSceneDropFrames = 120;
 	/// Above this many runs of changed slots, one copy covers them all, from the first to the
 	/// last: scattered changes would otherwise record a copy each.
-	public const uint32 cMaxCopyRuns = 64;
-	public const uint32 cInitialSlots = 1024;
-	/// Staging records copied per job when a frame stages enough to split.
-	private const uint32 cStagePieceRecords = 4096;
+	public const uint32 cMaxCopyRuns = GpuInstanceBuffer.cMaxCopyRuns;
+	public const uint32 cInitialSlots = GpuInstanceBuffer.cInitialSlots;
 
 	private struct Entry
 	{
@@ -59,28 +57,8 @@ class InstanceTable
 		public uint64 WrittenFrame = 0;
 	}
 
-	private struct Run
-	{
-		/// Its first slot.
-		public uint32 First;
-		public uint32 Count;
-		/// Its first record's place in this frame's staging.
-		public uint32 Staged;
-
-		public this(uint32 first, uint32 count, uint32 staged = 0)
-		{
-			First = first;
-			Count = count;
-			Staged = staged;
-		}
-	}
-
-	private IDevice mDevice;
-	/// The changed records, a region per frame in flight.
-	private DynamicUniformRing mStaging ~ delete _;
-	private BufferHandle mBuffer = .Invalid;
-	private uint32 mCapacity = 0;
-	private uint32 mGeneration = 0;
+	/// The table the passes bind.
+	private GpuInstanceBuffer mGpu ~ delete _;
 	/// Slots ever handed out; the free ones are in mFreeSlots.
 	private uint32 mUsed = 0;
 	private uint32 mFrameIndex = 0;
@@ -105,15 +83,7 @@ class InstanceTable
 
 	public this(IDevice device, uint32 framesInFlight)
 	{
-		mDevice = device;
-		mStaging = new .(device, framesInFlight, (uint64)sizeof(MeshInstanceData), .CopySrc,
-			"mesh.instances.staging");
-	}
-
-	public ~this()
-	{
-		if (mBuffer.IsValid)
-			mDevice.DestroyBuffer(ref mBuffer);
+		mGpu = new .(device, framesInFlight, "mesh.instances");
 	}
 
 	/// A frame begins: the slots last frame gave items with no entity are free again.
@@ -264,78 +234,14 @@ class InstanceTable
 	/// nothing changed records nothing. A table outgrown is made again, larger, and filled whole.
 	public void Upload(ICommandEncoder encoder)
 	{
-		// Whatever was staged is flushed and unmapped however the upload ends.
-		defer mStaging.EndFrame();
-		let grow = !mBuffer.IsValid || (mUsed > mCapacity);
-		if (grow)
-		{
-			if (!Grow())
-				return;
-			mStats.Grew = true;
-		}
-		if (!grow && mChanged.IsEmpty)
-			return;
-		// The runs to copy: the whole used range after a growth, else the changed slots in the
-		// order they were marked (items in slot order make few runs), neighbours merged, or one
-		// span over them all when they scatter too far.
-		List<Run> runs = scope .();
-		if (grow)
-		{
-			if (mUsed > 0)
-				runs.Add(.(0, mUsed));
-		}
-		else
-		{
-			AppendRuns(runs);
-			if (runs.Count > cMaxCopyRuns)
-			{
-				mChanged.Sort();
-				runs.Clear();
-				AppendRuns(runs);
-			}
-			if (runs.Count > cMaxCopyRuns)
-			{
-				let first = runs[0].First;
-				let end = runs.Back.First + runs.Back.Count;
-				runs.Clear();
-				runs.Add(.(first, (uint32)(end - first)));
-			}
-		}
-		if (runs.IsEmpty)
-			return;
-		uint32 total = 0;
-		for (var run in ref runs)
-		{
-			run.Staged = total;
-			total += run.Count;
-		}
-		if (!mStaging.Reserve(Math.Max(total, cInitialSlots)))
-			return;
-		mStaging.BeginFrame(mFrameIndex);
-		let staged = mStaging.AllocateRange(total);
-		if (!staged.Ok)
-			return;
-		StageRecords(runs, (MeshInstanceData*)staged.Ptr, total);
-		let stride = (uint64)sizeof(MeshInstanceData);
-		encoder.TransitionBuffer(mBuffer, grow ? .Undefined : .ShaderRead, .CopyDst);
-		mStats.Transitions++;
-		for (let run in runs)
-		{
-			let bytes = (uint64)run.Count * stride;
-			encoder.CopyBufferToBuffer(mStaging.Buffer, (uint64)staged.ByteOffset + (uint64)run.Staged * stride,
-				mBuffer, (uint64)run.First * stride, bytes);
-			mStats.Copies++;
-			mStats.Bytes += bytes;
-		}
-		encoder.TransitionBuffer(mBuffer, .CopyDst, .ShaderRead);
-		mStats.Transitions++;
+		mGpu.Upload(encoder, mFrameIndex, .(mMirror.Ptr, (int)mUsed), .(mChanged.Ptr, mChanged.Count), ref mStats);
 	}
 
 	/// The table the passes bind (whole, as `Instances`); made again when it grows.
-	public BufferHandle Buffer => mBuffer;
+	public BufferHandle Buffer => mGpu.Buffer;
 	/// Moves each time the table is made again, so a bind group over it is made again too.
-	public uint32 Generation => mGeneration;
-	public uint32 Capacity => mCapacity;
+	public uint32 Generation => mGpu.Generation;
+	public uint32 Capacity => mGpu.Capacity;
 	/// Slots handed out and not freed.
 	public uint32 LiveSlots => mUsed - (uint32)mFreeSlots.Count;
 	/// The record a slot holds, as the mirror has it (what the table holds after Upload).
@@ -376,67 +282,5 @@ class InstanceTable
 	{
 		mMirror[slot] = record;
 		mSettled[slot] = settled;
-	}
-
-	private void AppendRuns(List<Run> runs)
-	{
-		for (let slot in mChanged)
-		{
-			if (!runs.IsEmpty && ((runs.Back.First + runs.Back.Count) == slot))
-				runs.Back.Count++;
-			else
-				runs.Add(.(slot, 1));
-		}
-	}
-
-	/// The runs' records from the mirror into staging, in pieces the job system copies at once
-	/// when there are enough of them: a frame where every mesh moved stages megabytes.
-	private void StageRecords(List<Run> runs, MeshInstanceData* staged, uint32 total)
-	{
-		if ((total < 2 * cStagePieceRecords) || !HasGlobalJobSystem())
-		{
-			for (let run in runs)
-				StageRange(staged, run);
-			return;
-		}
-		List<Run> pieces = scope .();
-		for (let run in runs)
-		{
-			for (uint32 done = 0; done < run.Count; done += cStagePieceRecords)
-			{
-				let count = (uint32)Math.Min(run.Count - done, cStagePieceRecords);
-				pieces.Add(.((uint32)(run.First + done), count, (uint32)(run.Staged + done)));
-			}
-		}
-		GlobalJobs().ParallelFor((int32)pieces.Count, scope [&] (i) => StageRange(staged, pieces[i]), 1);
-	}
-
-	private void StageRange(MeshInstanceData* staged, Run run)
-	{
-		Internal.MemCpy(staged + run.Staged, &mMirror[run.First], (int)run.Count * sizeof(MeshInstanceData));
-	}
-
-	private bool Grow()
-	{
-		var capacity = Math.Max(mCapacity, cInitialSlots);
-		while (capacity < mUsed)
-			capacity *= 2;
-		if (mBuffer.IsValid)
-			mDevice.DestroyBuffer(ref mBuffer); // the device keeps it while frames in flight read it
-		var desc = BufferDesc();
-		desc.Size = (uint64)capacity * (uint64)sizeof(MeshInstanceData);
-		desc.Usage = .StorageRead | .CopyDst;
-		desc.Memory = .GpuOnly;
-		desc.Label = "mesh.instances";
-		if (!(mDevice.CreateBuffer(desc) case .Ok(let buffer)))
-		{
-			mBuffer = .Invalid;
-			mCapacity = 0;
-			return false;
-		}
-		mBuffer = buffer;
-		mCapacity = capacity;
-		mGeneration++;
-		return true;
 	}
 }
