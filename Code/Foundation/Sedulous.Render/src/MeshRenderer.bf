@@ -1077,7 +1077,7 @@ class MeshRenderer : Renderer
 				head.Category = batch.Category;
 				head.EntityId = 0;
 				head.Scene = 0;
-				head.Fade = 0.0f;
+				head.Fade = batch.Faded ? 1.0f : 0.0f; // a faded batch draws dithered (ConfigFor)
 				head.Mesh = batch.Mesh;
 				head.Material = batch.Materials.IsEmpty ? null : batch.Materials[0];
 				head.SubmeshMaterials = (batch.Materials.Length > 1) ? batch.Materials.Ptr : null;
@@ -1118,8 +1118,9 @@ class MeshRenderer : Renderer
 					return;
 				}
 				let offsetData = (MeshDrawOffsets*)offsets.Ptr;
+				// Each member's own fade (0 in an unfaded batch), as an item's.
 				for (uint32 k < count)
-					offsetData[k] = .(slots[k], 0, 0, 0.0f);
+					offsetData[k] = .(slots[k], 0, 0, scene.Description(objects[k]).Fade);
 				let material = (head.Material != null) ? head.Material : mDefaultMaterial;
 				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, ConfigFor(head, context), material,
 					false, offsets.ByteOffset, count, instances, outDraws);

@@ -293,6 +293,32 @@ class MeshSceneTests
 		Test.Assert(f.Scene.Batch(batch).Mesh == null, "and lets go after");
 	}
 
+	[Test]
+	public static void FadedObjectsBatchApartFromUnfadedOnesTogetherWhateverTheirAmountsAndBackWhenUnfaded()
+	{
+		let f = scope Fixture();
+		let plain = f.AddAt(0, f.Box, f.RedSlot);
+		var half = f.Describe(f.Box, f.RedSlot);
+		half.Fade = 0.5f;
+		let a = f.Scene.Add(half, .Identity(), f.Unit);
+		var quarter = half;
+		quarter.Fade = 0.25f;
+		let b = f.Scene.Add(quarter, .Identity(), f.Unit);
+		Test.Assert(f.Scene.BatchOf(a) != f.Scene.BatchOf(plain), "the dithered forward is another pipeline");
+		Test.Assert(f.Scene.BatchOf(a) == f.Scene.BatchOf(b), "each draws its own amount");
+		Test.Assert(f.Scene.Batch(f.Scene.BatchOf(a)).Faded);
+		Test.Assert(!f.Scene.Batch(f.Scene.BatchOf(plain)).Faded);
+		Test.Assert(Near(f.Scene.Description(b.Index).Fade, 0.25f));
+
+		quarter.Fade = 0.75f; // another amount: the same batch, the description kept
+		f.Scene.Set(b, quarter);
+		Test.Assert(f.Scene.BatchOf(b) == f.Scene.BatchOf(a));
+		Test.Assert(Near(f.Scene.Description(b.Index).Fade, 0.75f));
+		f.Scene.Set(b, f.Describe(f.Box, f.RedSlot)); // unfaded: back with the plain one
+		Test.Assert(f.Scene.BatchOf(b) == f.Scene.BatchOf(plain));
+		f.CheckPacked();
+	}
+
 	/// A mesh scene's records go to a buffer of its own, only what changed after the first frame.
 	[Test]
 	public static void AMeshScenesRecordsGoToABufferOfItsOwnOnlyWhatChangedAfterTheFirstFrame()

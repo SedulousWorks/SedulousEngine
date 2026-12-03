@@ -11,10 +11,10 @@ using Sedulous.RHI.TestSupport;
 namespace Sedulous.Render.Backend.Tests;
 
 /// The mesh scene's batch path against the item path, on real devices: a few cubes of two meshes
-/// and three materials on a ground, one behind the camera, under a sun that casts their shadows,
-/// drawn once from the view's items and once from a retained mesh scene holding the same meshes
-/// (the items it draws left out of the opaque pass, the depth prepass, the shadow casters and the
-/// pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
+/// and three materials on a ground, one behind the camera, two half faded, under a sun that casts
+/// their shadows, drawn once from the view's items and once from a retained mesh scene holding the
+/// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
+/// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
 /// the same entities; and an empty mesh scene draws none of those meshes and picks none of them,
 /// so the items really were left out.
 class MeshSceneProbeTests
@@ -49,12 +49,15 @@ class MeshSceneProbeTests
 		public StaticMesh Mesh;
 		public Material Material;
 		public Float3 At;
+		/// Above nought: dissolved by the screen door dither, drawn masked.
+		public float Fade;
 
-		public this(StaticMesh mesh, Material material, Float3 at)
+		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f)
 		{
 			Mesh = mesh;
 			Material = material;
 			At = at;
+			Fade = fade;
 		}
 	}
 
@@ -101,14 +104,16 @@ class MeshSceneProbeTests
 		defer delete ground;
 		let grey = MaterialPresets.CreatePbr("scene.ground", .(0.7f, 0.7f, 0.7f, 1), 0.0f, 0.9f);
 		defer delete grey;
-		Cube[7] cubes = .(
+		Cube[9] cubes = .(
 			Cube(small, warm, .(-2.0f, -1.0f, -6.0f)),
 			Cube(small, warm, .(0.0f, -1.0f, -6.0f)),
 			Cube(small, masked, .(2.0f, -1.0f, -6.0f)),
 			Cube(large, warm, .(-1.5f, 1.2f, -8.0f)),
 			Cube(large, cool, .(1.5f, 1.2f, -8.0f)),
 			Cube(small, warm, .(0.0f, 0.0f, 20.0f)), // behind the camera
-			Cube(ground, grey, .(0.0f, -1.6f, -8.0f)));
+			Cube(ground, grey, .(0.0f, -1.6f, -8.0f)),
+			Cube(small, cool, .(-0.6f, 0.6f, -5.0f), 0.5f), // half faded
+			Cube(small, cool, .(0.9f, 0.4f, -5.0f), 0.25f)); // the same batch, its own fade
 
 		let scene = scope ExtractedScene();
 		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
@@ -139,7 +144,8 @@ class MeshSceneProbeTests
 			data.Mesh = cube.Mesh;
 			data.Material = cube.Material;
 			data.RendererId = meshRenderer.RendererId;
-			data.Category = RenderCategories.MeshSlotCategory(cube.Material, 0.0f);
+			data.Category = RenderCategories.MeshSlotCategory(cube.Material, cube.Fade);
+			data.Fade = cube.Fade;
 			data.WorldCenter = TransformPoint(cube.Mesh.Bounds.Center(), world);
 			data.WorldRadius = Length(cube.Mesh.Bounds.Extents());
 			data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
@@ -154,6 +160,7 @@ class MeshSceneProbeTests
 				description.Materials = .(&slots[0], 1);
 				description.EntityId = data.EntityId;
 				description.Category = data.Category;
+				description.Fade = cube.Fade;
 				if (!meshes.Add(description, world, cube.Mesh.Bounds).IsAssigned)
 					return null;
 			}

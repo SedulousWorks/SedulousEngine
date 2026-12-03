@@ -12,8 +12,8 @@ namespace Sedulous.Render;
 /// It holds objects and batches. An object is one mesh at one transform, reached by a handle
 /// (index and generation) its feeder keeps; its culling data sits in flat lists by index, apart
 /// from the rest. A batch is every object drawing with the same mesh, the same materials, the same
-/// category and the same skinned flag, compared exactly. An object with material overrides is a
-/// batch of one. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
+/// category and the same skinned and faded flags, compared exactly. An object with material
+/// overrides is a batch of one. A batch keeps its mesh and materials by reference, BORROWED: whoever feeds the
 /// scene keeps them alive while an object draws with them.
 ///
 /// Each batch owns a contiguous range of instance slots, its members packed at the front, so a
@@ -56,6 +56,7 @@ class MeshScene
 		public List<Material> Materials = new .() ~ delete _;
 		public uint16 Category = RenderCategories.Opaque;
 		public bool Skinned = false;
+		public bool Faded = false;
 		/// An object with overrides: its batch alone.
 		public uint32 Alone = MeshObjectHandle.cNone;
 		/// The hash of its key, which it is listed under while shared.
@@ -72,6 +73,7 @@ class MeshScene
 			Materials.Clear();
 			Category = RenderCategories.Opaque;
 			Skinned = false;
+			Faded = false;
 			Alone = MeshObjectHandle.cNone;
 			Key = 0;
 			FirstSlot = 0;
@@ -112,18 +114,18 @@ class MeshScene
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
 
-	/// Whether the batch path draws an object (the camera views' opaque and masked plain meshes):
-	/// not skinned, not faded, no overrides of its own, in one category. The item path draws
+	/// Whether the batch path draws an object (the camera views' opaque and masked plain meshes,
+	/// faded or not): not skinned, no overrides of its own, in one category. The item path draws
 	/// everything else, and leaves out exactly the items DrawnFromMeshScene names, so nothing is
 	/// drawn twice or missed.
 	public static bool BatchPathDraws(MeshBatchView batch, MeshObjectDescription description)
 	{
 		return ((batch.Category == RenderCategories.Opaque) || (batch.Category == RenderCategories.Masked))
-			&& !batch.Skinned && !batch.Alone && (description.Fade <= 0.0f) && !description.SplitCategories;
+			&& !batch.Skinned && !batch.Alone && !description.SplitCategories;
 	}
 
-	/// The same, asked of an extracted item: a plain mesh, opaque or masked, not skinned, not
-	/// faded, no overrides, not split by category.
+	/// The same, asked of an extracted item: a plain mesh, opaque or masked, not skinned, no
+	/// overrides, not split by category.
 	public static bool DrawnFromMeshScene(RenderData item)
 	{
 		if (item.Kind != .Mesh)
@@ -131,7 +133,7 @@ class MeshScene
 		let mesh = (MeshRenderData)item;
 		return !mesh.MultiMesh
 			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked))
-			&& (mesh.BoneMatrices == null) && (mesh.Fade <= 0.0f) && (mesh.OverrideCount == 0) && !mesh.CategorySlots;
+			&& (mesh.BoneMatrices == null) && (mesh.OverrideCount == 0) && !mesh.CategorySlots;
 	}
 
 	// ---- changes ----
@@ -287,7 +289,7 @@ class MeshScene
 			return .();
 		let state = mBatches[batch];
 		return .(state.Mesh, .(state.Materials.Ptr, state.Materials.Count), state.Category, state.Skinned,
-			state.Alone != MeshObjectHandle.cNone, state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
+			state.Faded, state.Alone != MeshObjectHandle.cNone, state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
 	}
 
 	/// The object index at each of a batch's member slots, in slot order.
@@ -372,11 +374,12 @@ class MeshScene
 		(mObjects[handle.Index].Generation == handle.Generation);
 
 	/// Whether `description` draws in `batch`: the same mesh, the same material in every slot, the
-	/// same category and the same skinned flag, compared exactly.
+	/// same category and the same skinned and faded flags, compared exactly.
 	private static bool SameKey(BatchState batch, MeshObjectDescription description)
 	{
 		if ((batch.Mesh !== description.Mesh) || (batch.Category != description.Category) ||
-			(batch.Skinned != description.Skinned) || (batch.Materials.Count != description.Materials.Length))
+			(batch.Skinned != description.Skinned) || (batch.Faded != (description.Fade > 0.0f)) ||
+			(batch.Materials.Count != description.Materials.Length))
 			return false;
 		for (int i < batch.Materials.Count)
 		{
@@ -392,8 +395,9 @@ class MeshScene
 	{
 		var meshUid = description.Mesh.Uid;
 		var hash = HashBytes(&meshUid, sizeof(uint64));
-		uint64[2] rest = .((uint64)description.Category, description.Skinned ? 1UL : 0UL);
-		hash = HashBytes(&rest[0], 2 * sizeof(uint64), hash);
+		uint64[3] rest = .((uint64)description.Category, description.Skinned ? 1UL : 0UL,
+			(description.Fade > 0.0f) ? 1UL : 0UL);
+		hash = HashBytes(&rest[0], 3 * sizeof(uint64), hash);
 		for (let material in description.Materials)
 		{
 			uint64 materialUid = (material != null) ? material.Uid : 0UL;
@@ -435,6 +439,7 @@ class MeshScene
 		batch.Materials.AddRange(description.Materials);
 		batch.Category = description.Category;
 		batch.Skinned = description.Skinned;
+		batch.Faded = description.Fade > 0.0f;
 		batch.Alone = description.HasOverrides ? objectIndex : MeshObjectHandle.cNone;
 		batch.Key = hash;
 		batch.FirstSlot = 0;
