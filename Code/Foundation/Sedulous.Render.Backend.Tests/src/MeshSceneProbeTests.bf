@@ -308,14 +308,15 @@ class MeshSceneProbeTests
 		Material[cCubeCount * 2] slotRefs = default;
 
 		// Two scenes in one frame, each with its own mesh scene, drawn into targets of their own: the
-		// second is the same cubes moved.
+		// second is the same cubes moved, less the first, so its objects' indices are not the first
+		// scene's and a grouping one scene's view made cannot draw the other's.
 		let scene = scope ExtractedScene();
 		let meshes = scope MeshScene();
 		if (!Fill(scene, meshes, .(&cubes[0], cubes.Count), &slotRefs[0], path, sunShadows, meshRenderer.RendererId, .(0, 0, 0), 1))
 			return null;
 		let otherScene = scope ExtractedScene();
 		let otherMeshes = scope MeshScene();
-		if (!Fill(otherScene, otherMeshes, .(&cubes[0], cubes.Count), &slotRefs[0], path, sunShadows, meshRenderer.RendererId, .(0.7f, 0.3f, -1.0f), 100))
+		if (!Fill(otherScene, otherMeshes, .(&cubes[1], cubes.Count - 1), &slotRefs[2], path, sunShadows, meshRenderer.RendererId, .(0.7f, 0.3f, -1.0f), 100))
 			return null;
 
 		var camera = ViewCamera();

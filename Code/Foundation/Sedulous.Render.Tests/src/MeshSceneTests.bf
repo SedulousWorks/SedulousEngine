@@ -625,34 +625,44 @@ class MeshSceneTests
 	}
 
 	[Test]
-	public static void ACameraPassesMembersSortNearestFirstByViewDepthStableSlotsFollowingObjects()
+	public static void ACameraPassesMembersSortByLevelThenNearestFirstByViewDepthStable()
 	{
 		// A camera at z = 10 looking down -z: an object's view depth is 10 minus its z.
-		let view = Float4x4.LookAtRH(.(0.0f, 0.0f, 10.0f), .(0.0f, 0.0f, 0.0f), .(0.0f, 1.0f, 0.0f));
-		Float4[5] spheres = .(
+		var view = Float4x4.LookAtRH(.(0.0f, 0.0f, 10.0f), .(0.0f, 0.0f, 0.0f), .(0.0f, 1.0f, 0.0f));
+		Float4[6] spheres = .(
 			.(0.0f, 0.0f, 0.0f, 1.0f), // object 0: depth 10
 			.(0.0f, 0.0f, 8.0f, 1.0f), // object 1: depth 2
 			.(0.0f, 0.0f, -20.0f, 1.0f), // object 2: depth 30
 			.(5.0f, 0.0f, 8.0f, 1.0f), // object 3: depth 2, after object 1 (stable)
-			.(0.0f, 0.0f, 12.0f, 1.0f)); // object 4: behind the camera, first
-		let objects = scope List<uint32>();
-		let slots = scope List<uint32>();
-		uint32[5] order = .(2, 0, 1, 4, 3);
-		for (let objectIndex in order)
+			.(0.0f, 0.0f, 12.0f, 1.0f), // object 4: behind the camera, first
+			.(0.0f, 0.0f, 9.0f, 1.0f)); // object 5: depth 1, but at level 1, after every level 0 member
+		// The batch's members (its member index k names object members[k]), in the order culled.
+		uint32[6] members = .(2, 0, 1, 4, 3, 5);
+		uint64[6] keys = default;
+		for (uint32 k < 6)
+			keys[(int)k] = DrawItemSorter.MemberKey((uint32)((k == 5) ? 1 : 0), k);
+		uint64[6] scratch = default;
+		DrawItemSorter.SortBatchMembers(.(&keys[0], 6), .(&scratch[0], 6), .(&members[0], 6), .(&spheres[0], 6), &view);
+		uint32[6] expected = .(4, 1, 3, 0, 2, 5);
+		for (int i < 6)
 		{
-			objects.Add(objectIndex);
-			slots.Add(100 + objectIndex);
+			Test.Assert(members[(int)DrawItemSorter.MemberKeyIndex(keys[i])] == expected[i]);
+			Test.Assert(DrawItemSorter.MemberKeyLevel(keys[i]) == (uint32)((i == 5) ? 1 : 0));
 		}
-		let keys = scope List<uint64>();
-		let scratch = scope List<uint64>();
-		let reordered = scope List<uint32>();
-		DrawItemSorter.SortNearestFirst(slots, objects, .(&spheres[0], 5), view, keys, scratch, reordered);
-		uint32[5] expected = .(4, 1, 3, 0, 2);
-		Test.Assert(objects.Count == 5);
-		for (int k < 5)
-		{
-			Test.Assert(objects[k] == expected[k]);
-			Test.Assert(slots[k] == 100 + expected[k]);
-		}
+	}
+
+	[Test]
+	public static void AShadowPassesMembersSortByLevelAloneKeepingTheirOrderWithinIt()
+	{
+		Float4[4] spheres = .(.(0.0f, 0.0f, 0.0f, 1.0f), .(0.0f, 0.0f, 5.0f, 1.0f), .(0.0f, 0.0f, -5.0f, 1.0f),
+			.(0.0f, 0.0f, 1.0f, 1.0f));
+		uint32[4] members = .(0, 1, 2, 3);
+		uint64[4] keys = .(DrawItemSorter.MemberKey(2, 0), DrawItemSorter.MemberKey(0, 1), DrawItemSorter.MemberKey(2, 2),
+			DrawItemSorter.MemberKey(0, 3));
+		uint64[4] scratch = default;
+		DrawItemSorter.SortBatchMembers(.(&keys[0], 4), .(&scratch[0], 4), .(&members[0], 4), .(&spheres[0], 4), null);
+		uint32[4] expected = .(1, 3, 0, 2);
+		for (int i < 4)
+			Test.Assert(DrawItemSorter.MemberKeyIndex(keys[i]) == expected[i]);
 	}
 }

@@ -322,11 +322,43 @@ class MeshRenderer : Renderer
 	/// GroupMeshScene's scratch: a batch's visible members' slots and objects, by level of detail.
 	private List<List<uint32>> mSceneLodSlots = new .() ~ DeleteContainerAndItems!(_);
 	private List<List<uint32>> mSceneLodObjects = new .() ~ DeleteContainerAndItems!(_);
-	/// GroupMeshScene's scratch for ordering a level's members nearest first
-	/// (DrawItemSorter.SortNearestFirst).
-	private List<uint64> mSceneDepthKeys = new .() ~ delete _;
-	private List<uint64> mSceneDepthScratch = new .() ~ delete _;
-	private List<uint32> mSceneDepthReordered = new .() ~ delete _;
+	/// A pass's grouping of a mesh scene: each drawn batch's visible members as member keys
+	/// (DrawItemSorter.MemberKey), sorted, every batch in a region of one array.
+	private class MeshSceneGrouping
+	{
+		public struct Run
+		{
+			/// The scene's batch index.
+			public uint32 Batch;
+			/// Its region's first key.
+			public uint32 Base;
+			/// Its visible members.
+			public uint32 Count;
+
+			public this(uint32 batch, uint32 regionBase, uint32 count)
+			{
+				Batch = batch;
+				Base = regionBase;
+				Count = count;
+			}
+		}
+		public List<uint64> Keys = new .() ~ delete _;
+		public List<uint64> Scratch = new .() ~ delete _;
+		public List<Run> Runs = new .() ~ delete _;
+		/// What it was grouped for (a camera view's, shared by its prepass and forward): the
+		/// frame's mFrameClock, the view, the scene (BORROWED) and both matrices.
+		public uint32 Frame = uint32.MaxValue;
+		public RenderView View = null;
+		public MeshScene Scene = null;
+		public Float4x4 ViewProj = .Identity();
+		public Float4x4 ViewMatrix = .Identity();
+	}
+	/// The camera views' groupings, reused by their own view's other pass in a frame (and kept
+	/// between frames for their capacity), and the one every other pass groups into.
+	private List<MeshSceneGrouping> mViewGroupings = new .() ~ DeleteContainerAndItems!(_);
+	private MeshSceneGrouping mPassGrouping = new .() ~ delete _;
+	/// Visible members below which a grouping sorts on one thread: a job costs more than it saves.
+	private const uint32 cParallelGroupMembers = 4096;
 	/// GroupMeshScene's stand ins: a member as its level of detail is picked, and a batch's level
 	/// as it is drawn.
 	private MeshRenderData mSceneLodItem = new .() ~ delete _;
@@ -1049,11 +1081,143 @@ class MeshRenderer : Renderer
 		return &retained.Bones[(int)objectIndex];
 	}
 
+	/// The grouping for the context's pass: a camera view's from earlier this frame when it has
+	/// one, else grouped now (BuildGrouping).
+	private MeshSceneGrouping GroupingFor(RenderRecordContext context, MeshScene scene, bool castersOnly)
+	{
+		if (castersOnly || (context.View == null))
+		{
+			// Casters are culled per cascade or tile, and a pass with no view has nothing to share
+			// with: grouped again each time, in one grouping kept for its capacity.
+			mPassGrouping.View = null;
+			BuildGrouping(context, scene, castersOnly, mPassGrouping);
+			return mPassGrouping;
+		}
+		// A camera view's prepass and forward cull, choose levels and sort the same way: the first
+		// of them this frame groups, the other reuses it. The same view matrix and projection are
+		// part of the match, so a pass that sees differently groups for itself.
+		var viewProj = context.ViewProj;
+		var viewMatrix = context.ViewMatrix;
+		MeshSceneGrouping stale = null;
+		for (let grouping in mViewGroupings)
+		{
+			if ((grouping.Frame == mFrameClock) && (grouping.View === context.View) && (grouping.Scene === scene)
+				&& (Internal.MemCmp(&grouping.ViewProj, &viewProj, sizeof(Float4x4)) == 0)
+				&& (Internal.MemCmp(&grouping.ViewMatrix, &viewMatrix, sizeof(Float4x4)) == 0))
+				return grouping;
+			if ((stale == null) && (grouping.Frame != mFrameClock))
+				stale = grouping;
+		}
+		if (stale == null)
+		{
+			stale = new MeshSceneGrouping();
+			mViewGroupings.Add(stale);
+		}
+		BuildGrouping(context, scene, false, stale);
+		stale.Frame = mFrameClock;
+		stale.View = context.View;
+		stale.Scene = scene;
+		stale.ViewProj = viewProj;
+		stale.ViewMatrix = viewMatrix;
+		return stale;
+	}
+
+	/// Culls, chooses levels of detail for and sorts (DrawItemSorter.SortBatchMembers) the
+	/// members of a mesh scene's batches the batch path draws, for the context's view.
+	///
+	/// Culling and the levels run on one thread: SelectLod writes its hysteresis map. Only the
+	/// sorts go across the job system, each job sorting one batch's region of the keys and the
+	/// scratch (regions never overlap: each starts where the one before it ends, as long as its
+	/// batch's members) and reading only the scene, which nothing writes meanwhile.
+	private void BuildGrouping(RenderRecordContext context, MeshScene scene, bool castersOnly,
+		MeshSceneGrouping grouping)
+	{
+		using (ProfileScope("mesh.scene.group"))
+		{
+			let frustum = BoundingFrustum(context.ViewProj);
+			let spheres = scene.Spheres;
+			// Each batch the batch path draws gets a region as long as its members, at the end of
+			// the last.
+			grouping.Runs.Clear();
+			uint32 total = 0;
+			for (uint32 b < scene.BatchIndexEnd)
+			{
+				if (!scene.IsBatch(b))
+					continue;
+				let batch = scene.Batch(b);
+				if ((batch.Mesh == null) || !MeshScene.BatchPathDraws(batch) || (mMeshes.GetOrUpload(batch.Mesh) case .Err))
+					continue;
+				grouping.Runs.Add(.(b, total, 0));
+				total += (uint32)scene.BatchMembers(b).Length;
+			}
+			grouping.Keys.Count = (int)total;
+			grouping.Scratch.Count = (int)total;
+			// Each visible member at its own level of detail, chosen as an item's is (by the view's
+			// coverage of its sphere, with the same hysteresis, keyed by its entity).
+			uint32 visible = 0;
+			for (var run in ref grouping.Runs)
+			{
+				let batch = scene.Batch(run.Batch);
+				let members = scene.BatchMembers(run.Batch);
+				let keys = grouping.Keys.Ptr + (int)run.Base;
+				for (uint32 k < (uint32)members.Length)
+				{
+					let objectIndex = members[k];
+					let description = scene.Description(objectIndex);
+					let sphere = spheres[objectIndex];
+					let center = Float3(sphere.X, sphere.Y, sphere.Z);
+					// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
+					let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
+						&& ((objectIndex >= (uint32)context.MeshSceneCascades.Length)
+							|| ((context.MeshSceneCascades[(int)objectIndex] & context.CascadeBit) == 0));
+					if ((sphere.W < 0.0f) || cascadeSkips
+						|| (castersOnly && !description.CastShadows)
+						|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
+						continue;
+					let lodItem = mSceneLodItem;
+					lodItem.Mesh = batch.Mesh;
+					lodItem.WorldCenter = center;
+					lodItem.WorldRadius = sphere.W;
+					lodItem.LodBias = description.LodBias;
+					lodItem.ForceLod = description.ForceLod;
+					lodItem.EntityId = description.EntityId;
+					let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
+					keys[(int)run.Count++] = DrawItemSorter.MemberKey(lod, k);
+				}
+				visible += run.Count;
+			}
+			// Each batch's visible members by level and, in a camera pass, nearest first, as the
+			// view's sorted items draw (a shadow pass's casters are not sorted by depth, as the
+			// items' are not). Each batch sorts its own region, so batches sort across the job
+			// system.
+			var viewMatrix = context.ViewMatrix;
+			Float4x4* view = castersOnly ? null : &viewMatrix;
+			let runCount = (int32)grouping.Runs.Count;
+			delegate void(int32) sortRun = scope [&] (r) =>
+				{
+					let run = grouping.Runs[r];
+					DrawItemSorter.SortBatchMembers(.(grouping.Keys.Ptr + (int)run.Base, (int)run.Count),
+						.(grouping.Scratch.Ptr + (int)run.Base, (int)run.Count), scene.BatchMembers(run.Batch), spheres, view);
+				};
+			if ((runCount > 1) && (visible >= cParallelGroupMembers) && HasGlobalJobSystem())
+			{
+				GlobalJobs().ParallelFor(runCount, sortRun, 1);
+			}
+			else
+			{
+				for (int32 r < runCount)
+					sortRun(r);
+			}
+		}
+	}
+
 	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
 	/// context's view (shadow casters alone when castersOnly): for each batch and level of detail
 	/// with visible members, a stand in head (the batch's mesh and materials, the level forced) per
-	/// opaque or masked category its slots draw in, the members' slots and their objects. A skinned
-	/// batch's members with bones this frame draw `skinned`, apart from any without.
+	/// opaque or masked category its slots draw in, the members' slots and their objects, nearest
+	/// first in a camera pass. A skinned batch's members with bones this frame draw `skinned`,
+	/// apart from any without. A camera view's prepass and forward share one grouping
+	/// (GroupingFor).
 	private void GroupMeshScene(RenderRecordContext context, MeshScene scene, bool castersOnly,
 		delegate void(MeshRenderData head, GpuMesh mesh, bool skinned, Span<uint32> slots, Span<uint32> objects) each)
 	{
@@ -1062,61 +1226,31 @@ class MeshRenderer : Renderer
 			mSceneLodSlots.Add(new List<uint32>());
 		while (mSceneLodObjects.Count < cMaxSceneLods)
 			mSceneLodObjects.Add(new List<uint32>());
-		let frustum = BoundingFrustum(context.ViewProj);
-		let spheres = scene.Spheres;
-		for (uint32 b < scene.BatchIndexEnd)
+		let grouping = GroupingFor(context, scene, castersOnly);
+		for (let run in grouping.Runs)
 		{
-			if (!scene.IsBatch(b))
+			if (run.Count == 0)
 				continue;
-			let batch = scene.Batch(b);
-			if ((batch.Mesh == null) || !MeshScene.BatchPathDraws(batch))
-				continue;
+			let batch = scene.Batch(run.Batch);
+			// Looked up again rather than kept: an upload between the passes may move what it
+			// points at.
 			let uploaded = mMeshes.GetOrUpload(batch.Mesh);
 			if (uploaded case .Err)
 				continue;
 			let gpuMesh = uploaded.Value;
+			let members = scene.BatchMembers(run.Batch);
 			for (uint32 lod < cMaxSceneLods)
 			{
 				mSceneLodSlots[(int)lod].Clear();
 				mSceneLodObjects[(int)lod].Clear();
 			}
-			// Each visible member at its own level of detail, chosen as an item's is (by the
-			// view's coverage of its sphere, with the same hysteresis, keyed by its entity).
-			let members = scene.BatchMembers(b);
-			for (uint32 k < (uint32)members.Length)
+			for (uint32 i < run.Count)
 			{
-				let objectIndex = members[k];
-				let description = scene.Description(objectIndex);
-				let sphere = spheres[objectIndex];
-				let center = Float3(sphere.X, sphere.Y, sphere.Z);
-				// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
-				let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
-					&& ((objectIndex >= (uint32)context.MeshSceneCascades.Length)
-						|| ((context.MeshSceneCascades[(int)objectIndex] & context.CascadeBit) == 0));
-				if ((sphere.W < 0.0f) || cascadeSkips
-					|| (castersOnly && !description.CastShadows)
-					|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
-					continue;
-				let lodItem = mSceneLodItem;
-				lodItem.Mesh = batch.Mesh;
-				lodItem.WorldCenter = center;
-				lodItem.WorldRadius = sphere.W;
-				lodItem.LodBias = description.LodBias;
-				lodItem.ForceLod = description.ForceLod;
-				lodItem.EntityId = description.EntityId;
-				let lod = Math.Min(SelectLod(context, lodItem), cMaxSceneLods - 1);
-				mSceneLodSlots[(int)lod].Add(batch.FirstSlot + k);
-				mSceneLodObjects[(int)lod].Add(objectIndex);
-			}
-			if (!castersOnly)
-			{
-				// A camera pass draws each run nearest first, as the view's sorted items do; a
-				// shadow pass's casters are not sorted, as the items' are not.
-				for (uint32 lod < cMaxSceneLods)
-				{
-					DrawItemSorter.SortNearestFirst(mSceneLodSlots[(int)lod], mSceneLodObjects[(int)lod], spheres,
-						context.ViewMatrix, mSceneDepthKeys, mSceneDepthScratch, mSceneDepthReordered);
-				}
+				let key = grouping.Keys[(int)(run.Base + i)];
+				let k = DrawItemSorter.MemberKeyIndex(key);
+				let lod = (int)DrawItemSorter.MemberKeyLevel(key);
+				mSceneLodSlots[lod].Add(batch.FirstSlot + k);
+				mSceneLodObjects[lod].Add(members[k]);
 			}
 			for (uint32 lod < cMaxSceneLods)
 			{
