@@ -26,7 +26,8 @@ namespace Samples.RenderStressTest;
 ///
 /// Measuring, for numbers that compare across builds: `--spheres N` starts with N spheres, `--bob`
 /// starts them moving (`--bob-count N` moves only the first N, the rest at rest), `--unique` gives
-/// each its own material (no batching), and the base app's
+/// each its own material (no batching), `--taa` starts with TAA on (motion vectors written), and
+/// the base app's
 /// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits.
 /// Measure a Release build; Debug says nothing about speed.
 class RenderStressTestApp : DefaultApplication
@@ -66,6 +67,8 @@ class RenderStressTestApp : DefaultApplication
 	/// --spheres and --bob: the scene a measure starts with.
 	private int32 mStartSpheres = 0;
 	private bool mStartBob = false;
+	/// --taa: the measure starts with TAA on, a view that reads motion vectors.
+	private bool mStartTaa = false;
 	private float mTime = 0.0f;
 	private float mFrameMs = 0.0f;
 
@@ -165,9 +168,14 @@ class RenderStressTestApp : DefaultApplication
 			for (int32 left = mStartSpheres; left > 0; left -= cSpheresPerBatch)
 				AddSphereBatch(Math.Min(left, cSpheresPerBatch));
 			mBob = mStartBob;
+			if (mStartTaa)
+			{
+				if (let render = host.Subsystems.GetSubsystem<RenderSubsystem>())
+					render.TaaEnabled = true;
+			}
 			mShowStats = !Measuring; // the HUD costs a frame something; a measure leaves it out
-			let label = scope String()..AppendF("{} spheres, bob {}, unique materials {}", mStartSpheres,
-				mBob ? "on" : "off", mUnique ? "on" : "off");
+			let label = scope String()..AppendF("{} spheres, bob {}, unique materials {}, taa {}", mStartSpheres,
+				mBob ? "on" : "off", mUnique ? "on" : "off", mStartTaa ? "on" : "off");
 			SetMeasureLabel(label);
 		}
 		else
@@ -433,6 +441,8 @@ class RenderStressTestApp : DefaultApplication
 			}
 			else if (args[i] == "--unique")
 				mUnique = true; // a material per sphere: every sphere draws alone
+			else if (args[i] == "--taa")
+				mStartTaa = true; // a view that reads motion vectors
 		}
 	}
 
