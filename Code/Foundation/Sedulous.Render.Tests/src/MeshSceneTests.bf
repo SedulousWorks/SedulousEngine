@@ -497,4 +497,57 @@ class MeshSceneTests
 		f.Scene.SetPose(b, .(&palette[0], &palette[0], 2)); // a stale handle poses nothing
 		Test.Assert(f.Scene.Posed.IsEmpty);
 	}
+
+	[Test]
+	public static void CastersThatAppearMoveHideGoOrStopCastingAreListedWithWhereTheyWereAndAreUntilTheNextFrame()
+	{
+		let f = scope Fixture();
+		let glassBuilder = scope MaterialBuilder("glass");
+		let glass = glassBuilder..Shader("forward")..Transparent().Build();
+		defer delete glass;
+		let glassSlot = scope Material[1];
+		glassSlot[0] = glass;
+		let a = f.AddAt(0, f.Box, f.RedSlot);
+		Test.Assert(f.Scene.CasterChanges.Length == 1); // appeared: where it is
+		f.Scene.Add(f.Describe(f.Box, glassSlot), .Identity(), f.Unit);
+		Test.Assert(f.Scene.CasterChanges.Length == 1); // a blended mesh casts nothing
+		f.Scene.BeginFrame();
+		Test.Assert(f.Scene.CasterChanges.IsEmpty);
+
+		f.Scene.SetTransform(a, Float4x4.Translation(.(5, 0, 0)), f.Unit);
+		Test.Assert(f.Scene.CasterChanges.Length == 2); // where it was, where it is
+		Test.Assert(Near(f.Scene.CasterChanges[0].X, 0.0f));
+		Test.Assert(Near(f.Scene.CasterChanges[1].X, 5.0f));
+		f.Scene.BeginFrame();
+		f.Scene.SetTransform(a, Float4x4.Translation(.(5, 0, 0)), f.Unit);
+		Test.Assert(f.Scene.CasterChanges.IsEmpty); // placed where it was: nothing moved
+
+		f.Scene.SetVisible(a, false);
+		Test.Assert(f.Scene.CasterChanges.Length == 1); // hidden: where it was
+		f.Scene.SetVisible(a, true);
+		Test.Assert(f.Scene.CasterChanges.Length == 2);
+		f.Scene.BeginFrame();
+
+		f.Scene.Set(a, f.Describe(f.Box, glassSlot)); // gone to glass: its shadow leaves
+		Test.Assert(f.Scene.CasterChanges.Length == 1);
+		f.Scene.Set(a, f.Describe(f.Box, f.RedSlot)); // and comes back
+		Test.Assert(f.Scene.CasterChanges.Length == 2);
+		f.Scene.BeginFrame();
+		f.Scene.Remove(a);
+		Test.Assert(f.Scene.CasterChanges.Length == 1); // gone: where it was
+		Test.Assert(!f.Scene.WorldBoxes[(int)a.Index].IsValid());
+	}
+
+	[Test]
+	public static void EachObjectsWorldBoxIsItsBoundsWhereItStandsEmptyWhenHidden()
+	{
+		let f = scope Fixture();
+		let a = f.AddAt(3, f.Box, f.RedSlot);
+		let worldBox = f.Scene.WorldBoxes[(int)a.Index];
+		Test.Assert(worldBox.IsValid());
+		Test.Assert(Near(worldBox.Min.X, 2.0f));
+		Test.Assert(Near(worldBox.Max.X, 4.0f));
+		f.Scene.SetVisible(a, false);
+		Test.Assert(!f.Scene.WorldBoxes[(int)a.Index].IsValid());
+	}
 }

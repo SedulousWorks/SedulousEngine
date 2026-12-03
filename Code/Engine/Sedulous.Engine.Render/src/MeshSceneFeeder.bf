@@ -30,6 +30,8 @@ class MeshSceneFeeder
 		/// mesh: a freed mesh's address can be handed to the next one made.
 		public uint64 MeshUid = 0;
 		public bool Skinned = false;
+		/// Listed in mItemMeshes.
+		public bool Items = false;
 
 		public this() {}
 	}
@@ -52,6 +54,8 @@ class MeshSceneFeeder
 	private List<EntityHandle> mPending = new .() ~ delete _;
 	/// The pending list a sync walks while the next one fills.
 	private List<EntityHandle> mRetrying = new .() ~ delete _;
+	/// ItemMeshes.
+	private List<EntityHandle> mItemMeshes = new .() ~ delete _;
 	/// Scratch: a description's materials.
 	private List<Material> mSlots = new .() ~ delete _;
 
@@ -155,6 +159,11 @@ class MeshSceneFeeder
 		mProductGeneration = uint64.MaxValue;
 	}
 
+	/// The meshes with a slot the mesh scene does not draw (a blended one): their items are still
+	/// extracted each frame (RenderExtract.ExtractMeshItemsInto), for depth order against sprites
+	/// and particles.
+	public Span<EntityHandle> ItemMeshes => .(mItemMeshes.Ptr, mItemMeshes.Count);
+
 	/// The object the mesh scene holds for `entity`'s mesh, or an unassigned handle.
 	public MeshObjectHandle ObjectOf(EntityHandle entity)
 	{
@@ -175,6 +184,7 @@ class MeshSceneFeeder
 		mHeld.Clear();
 		mSkinned.Clear();
 		mPending.Clear();
+		mItemMeshes.Clear();
 		mManager = manager;
 		mProductGeneration = (mResources != null) ? mResources.ProductGeneration : 0;
 		manager.SetMarking(true);
@@ -229,6 +239,7 @@ class MeshSceneFeeder
 		if ((held.Entity != entity) || !mMeshes.IsValid(held.Object))
 		{
 			mMeshes.Remove(held.Object); // a stale one at this index: nothing when there is none
+			ListItems(ref held, false); // a stale holder of the index (never dropped) leaves the list
 			held = Held();
 			held.Entity = entity;
 			held.Object = mMeshes.Add(description, mScene.GetWorldMatrix(entity), mesh.Bounds);
@@ -245,6 +256,14 @@ class MeshSceneFeeder
 		held.MeshUid = mesh.Uid;
 		if (skinned || otherMesh)
 			Place(entity, component); // its posed bounds, or a new mesh's, not those it was given
+		// A slot drawn in neither opaque nor masked (blended) stays an extracted item.
+		var items = false;
+		for (let slot in mSlots)
+		{
+			let category = RenderCategories.MeshSlotCategory((slot != null) ? slot : mSlots[0], description.Fade);
+			items = items || ((category != RenderCategories.Opaque) && (category != RenderCategories.Masked));
+		}
+		ListItems(ref held, items);
 		if (!skinned)
 			mMeshes.SetPose(held.Object, .()); // no longer skinned: no bones to upload
 		mMeshes.SetVisible(held.Object, Visible(entity, component));
@@ -256,7 +275,24 @@ class MeshSceneFeeder
 		if (held == null)
 			return;
 		mMeshes.Remove(held.Object);
+		ListItems(ref *held, false);
 		*held = Held();
+	}
+
+	/// Puts a held mesh on the item list, or takes it off.
+	private void ListItems(ref Held held, bool items)
+	{
+		if (held.Items == items)
+			return;
+		held.Items = items;
+		if (items)
+		{
+			mItemMeshes.Add(held.Entity);
+			return;
+		}
+		let at = mItemMeshes.IndexOf(held.Entity);
+		if (at >= 0)
+			mItemMeshes.RemoveAtFast(at);
 	}
 
 	private void Place(EntityHandle entity, MeshComponent* component)

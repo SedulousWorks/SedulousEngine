@@ -1117,13 +1117,22 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 			using (ProfileScope("Render.Extract"))
 			{
-				// Parallel where the job system is up, and it resets the snapshot itself.
-				RenderExtract.ExtractSceneInto(scene, snapshot, mRenderContext);
+				if (mMeshScenesOn)
+				{
+					// The scene's plain meshes are its mesh scene's, brought up to date from what
+					// changed; only the parts it does not draw (blended slots) are extracted as items.
+					snapshot.Reset();
+					SyncMeshScene(scene);
+					if (mMeshScenes.TryGetValue(scene, let retained))
+						RenderExtract.ExtractMeshItemsInto(scene, retained.Feeder.ItemMeshes, snapshot);
+				}
+				else
+				{
+					// Parallel where the job system is up, and it resets the snapshot itself.
+					RenderExtract.ExtractSceneInto(scene, snapshot, mRenderContext);
+				}
 				// After the reset, before the providers read it.
 				snapshot.SetViewOrigin(camera.Position);
-				// Once a frame, beside extraction.
-				if (mMeshScenesOn)
-					SyncMeshScene(scene);
 				// The instanced sets: one item each, so O(1) a frame rather than per instance.
 				RenderExtract.ExtractInstancedMeshesInto(scene, snapshot);
 				// Billboards, into the same snapshot and after the meshes.

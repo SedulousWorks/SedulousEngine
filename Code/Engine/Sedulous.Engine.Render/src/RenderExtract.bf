@@ -278,6 +278,41 @@ static class RenderExtract
 		context.MergeInto(outScene);
 	}
 
+	/// For a scene whose plain meshes a retained mesh scene draws (MeshSceneFeeder): fills the
+	/// snapshot with the items of `entities`' meshes that the mesh scene does not draw
+	/// (MeshScene.DrawnFromMeshScene: a mesh's blended slots), made as ExtractSceneInto makes
+	/// them, the hidden and inactive skipped. Does not reset the snapshot.
+	public static void ExtractMeshItemsInto(Scene scene, Span<EntityHandle> entities, ExtractedScene outScene)
+	{
+		let meshes = scene.GetSystem<MeshComponentManager>();
+		if (meshes == null)
+			return;
+		// Scratch items: a mesh and its copies per category, at most one per category.
+		let fresh = scope MeshRenderData();
+		let made = scope List<MeshRenderData>();
+		for (int i < 5)
+			made.Add(scope:: MeshRenderData());
+		for (let entity in entities)
+		{
+			let component = scene.IsValid(entity) ? meshes.Get(entity) : null;
+			if ((component == null) || !scene.IsEffectivelyActive(entity) || !component.Visible
+				|| (component.Mesh.Get == null))
+				continue;
+			// The mesh's items as extraction splits them, kept only where the mesh scene does not draw.
+			made[0].CopyFrom(fresh); // what a new item starts with, for the fields the fill leaves
+			FillMeshRenderData(scene, component, entity, made[0]);
+			int count = 1;
+			SplitMeshByCategory(made[0], scope [&] () => (count < made.Count) ? made[count++] : null);
+			for (int i < count)
+			{
+				if (MeshScene.DrawnFromMeshScene(made[i]))
+					continue;
+				if (let item = outScene.Add<MeshRenderData>())
+					item.CopyFrom(made[i]);
+			}
+		}
+	}
+
 	/// Fills the snapshot with ONE record per visible instanced set: the set, not its
 	/// instances.
 	///

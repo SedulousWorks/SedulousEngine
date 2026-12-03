@@ -14,8 +14,8 @@ namespace Sedulous.Render.Backend.Tests;
 /// and five materials on a ground, one behind the camera, two half faded, two split by category
 /// (a blended half and an opaque one, an opaque half and a masked one), two with a colour of their
 /// own, two of one skinned mesh in poses of their own, under a sun that casts their shadows, drawn once from the view's items and once from a retained mesh scene holding the
-/// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
-/// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
+/// same meshes (only the items it does not draw, the blended halves, made beside it, as extraction
+/// makes them with a mesh scene). The two images are the same, shadows and all; the picks over a grid of pixels name
 /// the same entities; and an empty mesh scene draws none of those meshes and picks none of them,
 /// so the items really were left out. A second scene, the same cubes moved, draws in the same frames
 /// into a target of its own from a mesh scene of its own, and matches its items too.
@@ -77,6 +77,15 @@ class MeshSceneProbeTests
 		}
 	}
 
+	/// A box's world sphere radius, as extraction and the mesh scene measure it.
+	private static float WorldBoundsRadiusOf(AABB local, Float4x4 world)
+	{
+		let sx = Length(Float3(world.M[0][0], world.M[0][1], world.M[0][2]));
+		let sy = Length(Float3(world.M[1][0], world.M[1][1], world.M[1][2]));
+		let sz = Length(Float3(world.M[2][0], world.M[2][1], world.M[2][2]));
+		return Length(local.Extents()) * Max(sx, Max(sy, sz));
+	}
+
 	/// A cube whose every vertex follows bone 0: its palette moves it. THE CALLER OWNS it.
 	private static SkinnedMesh SkinnedCube(float size)
 	{
@@ -106,6 +115,8 @@ class MeshSceneProbeTests
 		DrawPath path, bool sunShadows, uint16 rendererId, Float3 shift, uint64 firstEntity)
 	{
 		var entity = firstEntity;
+		// A skinned cube's posed bounds: room for the pose.
+		let posedBox = AABB(.(-1.4f, -1.4f, -1.4f), .(1.4f, 1.4f, 1.4f));
 		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
 		var sun = GpuLight();
 		sun.Type = 0.0f;
@@ -139,6 +150,10 @@ class MeshSceneProbeTests
 			{
 				if ((path == .Empty) && (categories[k] == RenderCategories.Transparent))
 					continue; // a blended half stays an item: only what the batches take is checked gone
+				// On the batched path, as extraction does with a mesh scene, only the items it does
+				// not draw (a blended half) are made: nothing may lean on the others.
+				if ((path == .Batched) && (categories[k] != RenderCategories.Transparent))
+					continue;
 				let data = scene.Add<MeshRenderData>();
 				if (data == null)
 					return false;
@@ -165,7 +180,9 @@ class MeshSceneProbeTests
 					data.BoneMatrices = cube.Pose;
 					data.PreviousBoneMatrices = cube.Pose;
 					data.BoneCount = 1;
-					data.WorldRadius *= 2.0f; // room for the pose
+					// Posed bounds, as extraction gives a skinned mesh: room for the pose.
+					data.WorldRadius = WorldBoundsRadiusOf(posedBox, world);
+					data.WorldBounds = TransformAABB(posedBox, world);
 				}
 				if (cube.Overrides != null)
 				{
@@ -196,7 +213,7 @@ class MeshSceneProbeTests
 				{
 					meshes.SetPose(handle, .(cube.Pose, cube.Pose, 1));
 					// Posed bounds, as the feeder gives a skinned mesh: room for the pose.
-					meshes.SetTransform(handle, world, AABB(.(-1.4f, -1.4f, -1.4f), .(1.4f, 1.4f, 1.4f)));
+					meshes.SetTransform(handle, world, posedBox);
 				}
 			}
 			entity++;

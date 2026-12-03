@@ -860,6 +860,29 @@ class RenderFrame
 			}
 		}
 
+		if (context.MeshScene != null)
+		{
+			// The retained meshes receive shadows too, wherever they are drawn; and the casters
+			// among them that appeared, moved or went this frame redraw the cached tiles they touch
+			// (where they were and where they are), from the mesh scene's own list, not a map by
+			// entity.
+			for (let worldBox in context.MeshScene.WorldBoxes)
+			{
+				if (worldBox.IsValid())
+				{
+					context.ReceiverBounds.Expand(worldBox.Min);
+					context.ReceiverBounds.Expand(worldBox.Max);
+				}
+			}
+			if (cached)
+			{
+				let changes = context.MeshScene.CasterChanges;
+				for (let sphere in changes)
+					context.AnimatedSpheres.Add(BoundingSphere(Float3(sphere.X, sphere.Y, sphere.Z), sphere.W));
+				context.MovingCasters += changes.Length;
+			}
+		}
+
 		DrawItemSorter.RadixSortDrawItems(context.Casters, mSortScratch);
 
 		// The compact bounds, aligned to the SORTED order, so the per cascade cull streams them
@@ -1115,7 +1138,13 @@ class RenderFrame
 		var phase = ProfileScope("Compose.Head");
 		uint32 totalDraws = 0;
 		for (int i < mViews.ActiveCount)
+		{
 			totalDraws += (uint32)mViews.At(i).DrawList.Length;
+			// A view drawn from a mesh scene draws at most each of its objects once a pass.
+			let meshScene = mViews.At(i).MeshSceneToDraw;
+			if (meshScene != null)
+				totalDraws += meshScene.ObjectCount;
+		}
 
 		// ---- The per scene shadow composition ----
 		//

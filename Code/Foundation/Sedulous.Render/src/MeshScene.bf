@@ -120,6 +120,10 @@ class MeshScene
 	private List<MeshPose> mPoses = new .() ~ delete _;
 	/// The object indices with a pose.
 	private List<uint32> mPosed = new .() ~ delete _;
+	/// CasterChanges.
+	private List<Float4> mCasterChanges = new .() ~ delete _;
+	/// WorldBoxes, by object index.
+	private List<AABB> mBoxes = new .() ~ delete _;
 	private uint32 mSpan = 0;
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
@@ -197,6 +201,7 @@ class MeshScene
 			mObjects.Add(.());
 			mSpheres.Add(.(0.0f, 0.0f, 0.0f, -1.0f));
 			mPoses.Add(.());
+			mBoxes.Add(AABB.Empty());
 		}
 		var state = ref mObjects[index];
 		state.Alive = true;
@@ -240,16 +245,26 @@ class MeshScene
 		let sameBatch = (alone ? (current.Alone == handle.Index) : (current.Alone == MeshObjectHandle.cNone)) &&
 			SameKey(current, description);
 		let sameRecord = state.Tint == description.Color;
+		let wasCaster = CastsFromBatches(handle.Index);
 		KeepDescription(handle.Index, description);
 		state.Tint = description.Color;
 		if (!sameBatch)
 		{
 			Leave(handle.Index);
-			Join(handle.Index, FindOrMakeBatch(description, handle.Index));
-			return; // Join wrote its record in its new slot
+			Join(handle.Index, FindOrMakeBatch(description, handle.Index)); // writes its record in its new slot
 		}
-		if (!sameRecord)
+		else if (!sameRecord)
+		{
 			WriteRecord(handle.Index, mRecords[current.FirstSlot + state.Member].PrevWorld);
+		}
+		// A caster no longer (a material gone to glass, shadows turned off), or newly one: its
+		// shadow leaves or comes.
+		let isCaster = CastsFromBatches(handle.Index);
+		if (wasCaster != isCaster)
+		{
+			let none = Float4(0.0f, 0.0f, 0.0f, -1.0f);
+			NoteCasterChange(true, wasCaster ? mSpheres[handle.Index] : none, isCaster ? mSpheres[handle.Index] : none);
+		}
 	}
 
 	/// Its entity's effective activity: a hidden object keeps its batch and its slot, and is
@@ -288,6 +303,8 @@ class MeshScene
 	{
 		if (!Live(handle))
 			return;
+		let caster = CastsFromBatches(handle.Index);
+		let before = mSpheres[handle.Index];
 		Leave(handle.Index);
 		SetPose(handle, .()); // off the posed list, while the handle still names it
 		var state = ref mObjects[handle.Index];
@@ -297,6 +314,8 @@ class MeshScene
 		if (mOverrides.GetAndRemove(handle.Index) case .Ok(let pair))
 			FreeOverrides(pair.value);
 		mSpheres[handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
+		mBoxes[handle.Index] = AABB.Empty();
+		NoteCasterChange(caster, before, mSpheres[handle.Index]); // its shadow leaves
 		mFreeObjects.Add(handle.Index);
 		mLiveObjects--;
 	}
@@ -305,6 +324,7 @@ class MeshScene
 	/// (their records are listed once more), and the changed list starts empty.
 	public void BeginFrame()
 	{
+		mCasterChanges.Clear(); // last frame's, read by last frame's shadows
 		for (let slot in mChanged)
 		{
 			if (slot < mSlotChanged.Count)
@@ -334,6 +354,14 @@ class MeshScene
 	/// Per object index: xyz the world centre, w the radius, negative for no object or a hidden
 	/// one (never visible).
 	public Span<Float4> Spheres => .(mSpheres.Ptr, mSpheres.Count);
+
+	/// Each object's world box by index, as extraction gives an item (empty when hidden or none):
+	/// what shadows land on, which the cascades fit to.
+	public Span<AABB> WorldBoxes => .(mBoxes.Ptr, mBoxes.Count);
+
+	/// This frame's shadow casters that appeared, moved or went (since BeginFrame): each one's
+	/// sphere before and after, whichever it had. Cached shadows redraw what these touch.
+	public Span<Float4> CasterChanges => .(mCasterChanges.Ptr, mCasterChanges.Count);
 
 	public uint32 BatchOf(MeshObjectHandle handle) => Live(handle) ? mObjects[handle.Index].Batch : cNoBatch;
 
@@ -720,12 +748,38 @@ class MeshScene
 	private void UpdateSphere(uint32 objectIndex)
 	{
 		let state = mObjects[objectIndex];
+		let before = mSpheres[objectIndex];
 		if (!state.Alive || !state.Visible)
 		{
 			mSpheres[objectIndex] = .(0.0f, 0.0f, 0.0f, -1.0f);
-			return;
+			mBoxes[objectIndex] = AABB.Empty();
 		}
-		let center = TransformPoint(state.LocalBounds.Center(), state.World);
-		mSpheres[objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
+		else
+		{
+			let center = TransformPoint(state.LocalBounds.Center(), state.World);
+			mSpheres[objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
+			mBoxes[objectIndex] = TransformAABB(state.LocalBounds, state.World);
+		}
+		NoteCasterChange(CastsFromBatches(objectIndex), before, mSpheres[objectIndex]);
+	}
+
+	/// Whether an object casts a shadow from the batches: alive, in a batch the batch path draws,
+	/// and described as a caster.
+	private bool CastsFromBatches(uint32 objectIndex)
+	{
+		let state = mObjects[objectIndex];
+		return state.Alive && (state.Batch != cNoBatch) && state.Description.CastShadows &&
+			BatchPathDraws(Batch(state.Batch));
+	}
+
+	/// Lists a caster's sphere before and after a change, whichever it had, when they differ.
+	private void NoteCasterChange(bool caster, Float4 before, Float4 after)
+	{
+		if (!caster || ((before.X == after.X) && (before.Y == after.Y) && (before.Z == after.Z) && (before.W == after.W)))
+			return;
+		if (before.W >= 0.0f)
+			mCasterChanges.Add(before); // where it was: its old shadow leaves the cache
+		if (after.W >= 0.0f)
+			mCasterChanges.Add(after);
 	}
 }

@@ -298,6 +298,61 @@ class MeshSceneFeederTests
 		Test.Assert(w.Retained.Posed.IsEmpty);
 	}
 
+	/// Meshes with a blended slot are listed for item extraction, and their items are only the
+	/// blended ones: the rest the mesh scene draws.
+	[Test]
+	public static void MeshesWithABlendedSlotAreListedAndTheirItemsAreOnlyTheBlendedOnes()
+	{
+		let w = scope World();
+		let glassBuilder = scope MaterialBuilder("glass");
+		let glass = glassBuilder..Shader("forward")..Transparent().Build();
+		defer delete glass;
+		let solid = w.Mesh(.(0, 0, 0), w.Cube);
+		let window = w.Mesh(.(2, 0, 0), w.Cube);
+		w.Meshes.Edit(window).SetMaterial(glass);
+		let pane = w.Mesh(.(4, 0, 0), w.Cube);
+		w.Meshes.Edit(pane).SetMaterials(scope Material[](glass, w.Lit)); // the glass slot first, then a solid one
+		w.Stage.UpdateTransforms();
+		w.Feeder.Sync();
+		let listed = w.Feeder.ItemMeshes;
+		Test.Assert(listed.Length == 2);
+		var hasWindow = false;
+		var hasPane = false;
+		for (let entity in listed)
+		{
+			hasWindow = hasWindow || (entity == window);
+			hasPane = hasPane || (entity == pane);
+		}
+		Test.Assert(hasWindow);
+		Test.Assert(hasPane);
+		Test.Assert(w.Feeder.ObjectOf(solid).IsAssigned); // drawn by the mesh scene, not listed
+
+		// Their items: only what the mesh scene does not draw, the blended ones.
+		let snapshot = scope ExtractedScene();
+		RenderExtract.ExtractMeshItemsInto(w.Stage, listed, snapshot);
+		int items = 0;
+		for (let data in snapshot.Items)
+		{
+			items++;
+			Test.Assert(data.Category == RenderCategories.Transparent);
+			Test.Assert(!MeshScene.DrawnFromMeshScene(data));
+		}
+		Test.Assert(items == 2); // the window, and the pane's glass half
+
+		// Hidden: no item. Back to solid: off the list.
+		w.Meshes.Edit(window).Visible = false;
+		w.Feeder.Sync();
+		let hidden = scope ExtractedScene();
+		RenderExtract.ExtractMeshItemsInto(w.Stage, w.Feeder.ItemMeshes, hidden);
+		Test.Assert(hidden.Size == 1);
+		w.Meshes.Edit(window).SetMaterial(w.Lit);
+		w.Feeder.Sync();
+		Test.Assert(w.Feeder.ItemMeshes.Length == 1);
+		w.Meshes.Remove(pane);
+		w.Feeder.Sync();
+		Test.Assert(w.Feeder.ItemMeshes.IsEmpty);
+	}
+
 	/// The render subsystem keeps a scene's retained meshes while mesh scenes are on, brings them
 	/// up to date at each sync, and lets them go with the scene or when turned off.
 	[Test]
