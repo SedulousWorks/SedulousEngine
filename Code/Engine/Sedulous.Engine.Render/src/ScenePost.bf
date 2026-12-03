@@ -11,6 +11,14 @@ namespace Sedulous.Engine.Render;
 /// enums, what a pass wants is multipliers and booleans.
 static class ScenePost
 {
+	/// Whether a view's post settings read motion vectors: TAA, SSR with its temporal pass
+	/// (`ssrTemporal`, frame global in the reflection pass's parameters), and SSGI, whose temporal
+	/// resolve reprojects by velocity. A view that needs none draws its forward pass without them
+	/// (NO_MOTION), so an effect that reads them and is missing here reprojects its history by
+	/// zero motion.
+	public static bool NeedsMotion(ViewPostConfig post, bool ssrTemporal)
+		=> post.TaaEnabled || (post.SsrEnabled && ssrTemporal) || post.SsgiEnabled;
+
 	public static ViewPostConfig Resolve(PostProcessSettings settings)
 	{
 		var config = ViewPostConfig();
@@ -40,8 +48,8 @@ static class ScenePost
 		config.SsgiEnabled = settings.SsgiEnabled;
 		config.SsgiIntensity = settings.SsgiIntensity;
 
-		// Only the temporal half is known here. The caller ORs in the reflection pass's own
-		// temporal flag, which is frame global rather than per view.
+		// Only the temporal half is known here. The reflection pass's own temporal flag is frame
+		// global rather than per view, so the caller resolves the rest with NeedsMotion.
 		config.NeedsMotion = config.TaaEnabled;
 
 		config.AutoExposure = settings.AutoExposure;

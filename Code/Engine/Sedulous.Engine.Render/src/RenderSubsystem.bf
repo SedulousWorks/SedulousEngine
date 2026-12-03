@@ -1100,13 +1100,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		if (debugView != null)
 			settings.Debug = debugView;
 
-		// The motion vector requirement settles AFTER the overrides: antialiasing OR a temporal
-		// reflection pass. The reflection temporal flag is frame global, which is why the
-		// disjunction lands here rather than in the resolve.
-		settings.Post.NeedsMotion = settings.Post.TaaEnabled
-			|| (settings.Post.SsrEnabled && mSsrParams.Temporal)
-			// The indirect lighting's temporal resolve reprojects by velocity.
-			|| settings.Post.SsgiEnabled;
+		// The motion vector requirement settles AFTER the overrides. The reflection temporal flag
+		// is frame global, which is why it is resolved here rather than in the resolve.
+		settings.Post.NeedsMotion = ScenePost.NeedsMotion(settings.Post, mSsrParams.Temporal);
 
 		// The scene pass's multisampling: the AUTHORED intent snapped to what the device does.
 		// The supported set is NOT one through the ceiling, the web backend supporting only one

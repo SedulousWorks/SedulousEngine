@@ -75,6 +75,32 @@ class ScenePostTests
 		Test.Assert(!config.NeedsMotion);
 	}
 
+	/// A view that needs no motion vectors draws its forward pass without them, so each effect
+	/// that reprojects its history by velocity must be in the rule: missing, it would reproject by
+	/// zero motion.
+	[Test]
+	public static void AViewNeedsMotionForTaaTemporalSsrAndSsgiAndForNothingElse()
+	{
+		var authored = PostProcessSettings();
+		authored.SsrEnabled = false;
+		authored.SsgiEnabled = false;
+		let none = ScenePost.Resolve(authored);
+		Test.Assert(!ScenePost.NeedsMotion(none, true));
+
+		var taa = none; // which antialiasing runs is the quality level's (QualityApply)
+		taa.TaaEnabled = true;
+		Test.Assert(ScenePost.NeedsMotion(taa, false));
+
+		var ssr = authored;
+		ssr.SsrEnabled = true;
+		Test.Assert(ScenePost.NeedsMotion(ScenePost.Resolve(ssr), true));
+		Test.Assert(!ScenePost.NeedsMotion(ScenePost.Resolve(ssr), false), "SSR alone reads no history");
+
+		var ssgi = authored;
+		ssgi.SsgiEnabled = true;
+		Test.Assert(ScenePost.NeedsMotion(ScenePost.Resolve(ssgi), false));
+	}
+
 	[Test]
 	public static void TheTonemapOperatorAndReflectionsMapStraightThrough()
 	{
