@@ -42,10 +42,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - The player and the samples take `--measure <frames>`: after a warm-up they average that many
   frames from the profiler (every CPU scope and GPU pass), print them (and write them with
   `--measure-out <file>`), and exit, for numbers that compare across builds.
-- The player and the samples take `--mesh-scene`: camera views draw their plain opaque and masked
-  meshes from a mesh scene kept per scene and fed only what changed, instead of from each frame's
-  extraction. Off by default while the two are measured against each other; `--measure` reports
-  its draws and uploads as `mesh.scene draws` and `mesh.scene bytes`.
+- The player, the editor and the samples take `--mesh-scene`: a scene's meshes are kept in a mesh
+  scene fed only what changed, instead of extracted every frame, and drawn from its batches in every
+  pass (camera views, shadows, picking, probe capture), skinned, faded and overridden meshes
+  included; a mesh's blended slots are still extracted, for depth order. Off by default while the
+  two are measured against each other; `--measure` reports its draws and uploads as
+  `mesh.scene draws` and `mesh.scene bytes`, and Debug builds compare it with an extraction every
+  120 frames and warn on a difference.
 - A GPU resource used after it was destroyed is logged once, naming the label it was made with.
   In gdb, `Code/Tools/debug/handles_gdb.py` shows a handle with its label and whether it is live,
   and the Beef IDE shows a handle's slot, count and pool.

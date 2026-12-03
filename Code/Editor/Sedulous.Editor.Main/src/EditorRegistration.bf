@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.VFS;
 using Sedulous.Runtime.Client;
 using Sedulous.Engine.Render;
@@ -44,10 +45,18 @@ static class EditorRegistration
 	private const int cThumbnailGenerators = 4;
 	private const int cSceneThumbnailGenerators = 7;
 
-	public static void RegisterEditors(EditorApplication app, IApplicationHost host)
+	/// `meshScenes`: --mesh-scene, plain meshes drawn from retained mesh scenes.
+	public static void RegisterEditors(EditorApplication app, IApplicationHost host, bool meshScenes = false)
 	{
 		let context = app.Context;
-		app.SetSceneRenderer(host.Subsystems.GetSubsystem<RenderSubsystem>());
+		let render = host.Subsystems.GetSubsystem<RenderSubsystem>();
+		// Every page's scenes and every Game tab draw through this one render subsystem.
+		if ((render != null) && meshScenes)
+		{
+			render.MeshScenes = true;
+			GlobalLog(.Information, "Editor: mesh scenes on: plain meshes draw from retained mesh scenes");
+		}
+		app.SetSceneRenderer(render);
 
 		// The pipeline's composition root first: every asset and product type, the script
 		// backend and its cook, which the creators below enumerate.

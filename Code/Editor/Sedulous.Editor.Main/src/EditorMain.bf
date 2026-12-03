@@ -32,6 +32,7 @@ namespace Sedulous.Editor.Main;
 ///   this run, beside the folders Preferences allows)
 ///   [--release-files <url or folder>] (where the project manager's Samples tab reads this version's
 ///   release files instead of GitHub: a base URL, or a folder Code/Tools/pack-samples.py wrote)
+///   [--mesh-scene] (scene views and the Game tab draw plain meshes from retained mesh scenes)
 ///   [--seed] [--version]
 ///   GPU: [--vulkan|--dx12|--webgpu|--null-gpu] [--gpu-validation|--no-gpu-validation]
 ///   (validation defaults on for a dev build, off for an optimized one).
@@ -85,7 +86,8 @@ static class EditorMain
 		let splashFontPath = DataPath(dataRoot, "Engine/Fonts/roboto/Roboto-Regular.ttf", .. scope .());
 		config.LogBuffer = logBuffer;
 		config.SeedNewProject = new (ctx, project) => EditorSeed.SeedNewProject(ctx, project);
-		config.RegisterEditors = new (app, host) => EditorRegistration.RegisterEditors(app, host);
+		let meshScenes = config.MeshScenes;
+		config.RegisterEditors = new (app, host) => EditorRegistration.RegisterEditors(app, host, meshScenes);
 
 		GlobalLog(.Information, "Editor: starting (project: {})", config.ProjectDirectory);
 
@@ -178,6 +180,8 @@ static class EditorMain
 				config.ScreenshotExit = true;
 			else if (arg == "--mcp")
 				config.McpEnabled = true; // the MCP host for this run, whatever the preference says
+			else if (arg == "--mesh-scene")
+				config.MeshScenes = true;
 		}
 	}
 }
