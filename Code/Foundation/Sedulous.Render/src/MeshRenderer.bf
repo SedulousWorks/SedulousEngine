@@ -1884,11 +1884,24 @@ class MeshRenderer : Renderer
 			offsetsByteOffset = offsets.ByteOffset;
 		}
 
+		EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, config, material, skinned,
+			offsetsByteOffset, count, mInstanceBindGroup, outDraws);
+	}
+
+	/// The draws of an instanced run or batch, once its draw offsets are written at
+	/// `offsetsByteOffset` (`count` of them): its submeshes with their materials, at the level
+	/// of detail the head selects, reading the instances from `instances` (the instance table's
+	/// group, or another holder's).
+	private void EmitInstanced(RenderRecordContext context, uint32 viewOffset,
+		BindGroupHandle clusterBindGroup, MeshRenderData head, GpuMesh mesh, PipelineConfig config,
+		Material material, bool skinned, uint64 offsetsByteOffset, uint32 count,
+		BindGroupHandle instances, List<ResolvedDraw> outDraws)
+	{
 		var template = ResolvedDraw();
 		template.ViewSet = mViewBindGroup;
 		template.ViewOffset = viewOffset;
 		template.ViewDynamic = true;
-		template.DrawSet = mInstanceBindGroup;
+		template.DrawSet = instances;
 		// Set one: the instances (whole), and this run's draw offsets (DrawOffsets).
 		template.DrawDynamic = true;
 		template.DrawOffset = (uint32)offsetsByteOffset;
@@ -2022,14 +2035,24 @@ class MeshRenderer : Renderer
 				.() { OffsetsByteOffset = offsets.ByteOffset, Count = count };
 		}
 
+		EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, offsets.ByteOffset, count,
+			mInstanceBindGroup, pick, outDraws);
+	}
+
+	/// The depth like pass's draws of an instanced run or batch (depth prepass, shadows, pick),
+	/// once its draw offsets are written at `offsetsByteOffset`.
+	private void EmitDepthInstanced(RenderRecordContext context, uint32 shadowViewOffset,
+		MeshRenderData head, GpuMesh mesh, bool skinned, uint64 offsetsByteOffset, uint32 count,
+		BindGroupHandle instances, bool pick, List<ResolvedDraw> outDraws)
+	{
 		var draw = ResolvedDraw();
 		draw.ViewSet = mShadowViewBindGroup;
 		draw.ViewOffset = shadowViewOffset;
 		draw.ViewDynamic = true;
-		draw.DrawSet = mInstanceBindGroup;
+		draw.DrawSet = instances;
 		// Set one: the instances (whole), and this run's draw (or pick) offsets (DrawOffsets).
 		draw.DrawDynamic = true;
-		draw.DrawOffset = offsets.ByteOffset;
+		draw.DrawOffset = (uint32)offsetsByteOffset;
 		draw.VertexBuffer0 = mesh.VertexBuffer;
 		draw.VertexOffset0 = mesh.VertexOffset;
 		if (skinned)
