@@ -39,6 +39,8 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 	private List<bool> mMarkBits = new .() ~ delete _;
 	/// Written since ClearMarked, for the consumer.
 	private List<EntityHandle> mMarked = new .() ~ delete _;
+	/// Removed since ClearMarked, for the consumer.
+	private List<EntityHandle> mRemoved = new .() ~ delete _;
 	private bool mMarking = false;
 	/// The consumer's Debug check (SetMarkCheck). Owned.
 	private delegate bool(T* component, EntityHandle owner) mMarkCheck ~ delete _;
@@ -142,6 +144,8 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		mDense.PopBack();
 		mOwners.PopBack();
 		mMarkBits.PopBack(); // a listed entry for the removed one is dropped at the next Marked
+		if (mMarking)
+			mRemoved.Add(entity);
 		mSparse.Remove(entity.Index);
 
 		OnComponentDestroyed(&removed, entity);
@@ -251,8 +255,11 @@ class ComponentManager<T> : ComponentManagerBase where T : struct, new
 		return mMarked;
 	}
 
+	public override Span<EntityHandle> Removed() => mRemoved;
+
 	public override void ClearMarked()
 	{
+		mRemoved.Clear();
 		for (let entity in mMarked)
 		{
 			let index = RawIndex(entity);

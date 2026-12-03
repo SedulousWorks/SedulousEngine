@@ -54,6 +54,10 @@ abstract class ComponentManagerBase : SceneSystem
 	/// The entities whose component was written since the last ClearMarked, each once; one
 	/// removed since is left out. BORROWED until the next write or clear.
 	public virtual Span<EntityHandle> Marked() => .();
+	/// The entities whose component was removed since the last ClearMarked (with marking on): a
+	/// consumer drops what it holds for them. One removed and added again is in both lists.
+	/// BORROWED until the next removal or clear.
+	public virtual Span<EntityHandle> Removed() => .();
 	public virtual void ClearMarked() {}
 
 	// ---- serialization, opted into by SerializableComponentManager ----

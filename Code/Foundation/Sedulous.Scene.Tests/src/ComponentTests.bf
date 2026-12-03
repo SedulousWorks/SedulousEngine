@@ -231,6 +231,27 @@ class ComponentTests
 		Test.Assert(manager.Get(E(3)).Value == 99.0f);
 	}
 
+	/// A removed component is listed as removed until ClearMarked, and nothing is listed with
+	/// marking off.
+	[Test]
+	public static void ARemovedComponentIsListedAsRemovedUntilClearMarked()
+	{
+		let manager = scope HealthManager();
+		manager.Add(E(0));
+		manager.Add(E(1));
+		manager.Remove(E(0));
+		Test.Assert(manager.Removed().IsEmpty, "off: no list");
+		manager.SetMarking(true);
+		manager.Remove(E(1));
+		Test.Assert(manager.Removed().Length == 1);
+		Test.Assert(manager.Removed()[0] == E(1));
+		manager.Add(E(1)); // back again: in both lists, the consumer drops then adds
+		Test.Assert(Listed(manager.Marked(), E(1)));
+		Test.Assert(manager.Removed().Length == 1);
+		manager.ClearMarked();
+		Test.Assert(manager.Removed().IsEmpty);
+	}
+
 	private static bool Listed(Span<EntityHandle> marked, EntityHandle entity)
 	{
 		for (let listed in marked)
