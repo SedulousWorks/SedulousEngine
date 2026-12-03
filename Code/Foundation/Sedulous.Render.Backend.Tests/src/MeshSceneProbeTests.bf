@@ -10,8 +10,9 @@ using Sedulous.RHI.TestSupport;
 
 namespace Sedulous.Render.Backend.Tests;
 
-/// The mesh scene's batch path against the item path, on real devices: a few cubes of two meshes
-/// and three materials on a ground, one behind the camera, two half faded, under a sun that casts
+/// The mesh scene's batch path against the item path, on real devices: a few cubes of three meshes
+/// and five materials on a ground, one behind the camera, two half faded, two split by category
+/// (a blended half and an opaque one, an opaque half and a masked one), under a sun that casts
 /// their shadows, drawn once from the view's items and once from a retained mesh scene holding the
 /// same meshes (the items it draws left out of the opaque pass, the depth prepass, the shadow
 /// casters and the pick pass). The two images are the same, shadows and all; the picks over a grid of pixels name
@@ -22,6 +23,7 @@ class MeshSceneProbeTests
 	private const uint32 cSize = 128;
 	/// Picks over a grid of this many pixels a side.
 	private const uint32 cPickGrid = 8;
+	private const int cCubeCount = 11;
 
 	private enum DrawPath
 	{
@@ -29,7 +31,8 @@ class MeshSceneProbeTests
 		Items,
 		/// The same cubes drawn from a mesh scene's batches.
 		Batched,
-		/// A mesh scene with nothing in it: the cubes' items are still left out.
+		/// A mesh scene with nothing in it: the cubes' items are still left out (blended halves,
+		/// which stay items, are not added).
 		Empty
 	}
 
@@ -51,13 +54,16 @@ class MeshSceneProbeTests
 		public Float3 At;
 		/// Above nought: dissolved by the screen door dither, drawn masked.
 		public float Fade;
+		/// A second slot: the pane's other half.
+		public Material Second;
 
-		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f)
+		public this(StaticMesh mesh, Material material, Float3 at, float fade = 0.0f, Material second = null)
 		{
 			Mesh = mesh;
 			Material = material;
 			At = at;
 			Fade = fade;
+			Second = second;
 		}
 	}
 
@@ -104,7 +110,20 @@ class MeshSceneProbeTests
 		defer delete ground;
 		let grey = MaterialPresets.CreatePbr("scene.ground", .(0.7f, 0.7f, 0.7f, 1), 0.0f, 0.9f);
 		defer delete grey;
-		Cube[9] cubes = .(
+		// A cube of two submeshes, half each, for meshes whose slots draw in two categories.
+		let pane = Primitives.Cube(0.9f);
+		defer delete pane;
+		pane.SubMeshes.Clear();
+		pane.SubMeshes.Add(SubMesh(0, 18, 0, .Triangles));
+		pane.SubMeshes.Add(SubMesh(18, 18, 1, .Triangles));
+		let glass = MaterialPresets.CreatePbr("scene.glass", .(0.3f, 0.9f, 0.4f, 0.5f), 0.0f, 0.3f);
+		defer delete glass;
+		glass.Pipeline.BlendMode = .AlphaBlend;
+		glass.Pipeline.DepthMode = .ReadOnly;
+		let cutout = MaterialPresets.CreatePbr("scene.cutout", .(0.9f, 0.9f, 0.3f, 1), 0.0f, 0.6f);
+		defer delete cutout;
+		cutout.Pipeline.BlendMode = .Masked;
+		Cube[cCubeCount] cubes = .(
 			Cube(small, warm, .(-2.0f, -1.0f, -6.0f)),
 			Cube(small, warm, .(0.0f, -1.0f, -6.0f)),
 			Cube(small, masked, .(2.0f, -1.0f, -6.0f)),
@@ -113,7 +132,11 @@ class MeshSceneProbeTests
 			Cube(small, warm, .(0.0f, 0.0f, 20.0f)), // behind the camera
 			Cube(ground, grey, .(0.0f, -1.6f, -8.0f)),
 			Cube(small, cool, .(-0.6f, 0.6f, -5.0f), 0.5f), // half faded
-			Cube(small, cool, .(0.9f, 0.4f, -5.0f), 0.25f)); // the same batch, its own fade
+			Cube(small, cool, .(0.9f, 0.4f, -5.0f), 0.25f), // the same batch, its own fade
+			Cube(pane, glass, .(-2.4f, 0.8f, -6.0f), 0.0f, warm), // blended and opaque
+			Cube(pane, cool, .(2.4f, 0.8f, -6.0f), 0.0f, cutout)); // opaque and masked
+		// Each cube's slots, two apiece, which its items point at.
+		Material[cCubeCount * 2] slotRefs = default;
 
 		let scene = scope ExtractedScene();
 		scene.SetAmbient(.(0.2f, 0.2f, 0.2f));
@@ -137,29 +160,50 @@ class MeshSceneProbeTests
 		{
 			let cube = cubes[c];
 			let world = Float4x4.Translation(cube.At);
-			let data = scene.Add<MeshRenderData>();
-			if (data == null)
-				return null;
-			data.World = world;
-			data.Mesh = cube.Mesh;
-			data.Material = cube.Material;
-			data.RendererId = meshRenderer.RendererId;
-			data.Category = RenderCategories.MeshSlotCategory(cube.Material, cube.Fade);
-			data.Fade = cube.Fade;
-			data.WorldCenter = TransformPoint(cube.Mesh.Bounds.Center(), world);
-			data.WorldRadius = Length(cube.Mesh.Bounds.Extents());
-			data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
-			data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
-				Internal.UnsafeCastToPtr(cube.Material));
-			data.EntityId = EntityTag.Pack((uint32)entity, 3);
+			let entityId = EntityTag.Pack((uint32)entity, 3);
+			slotRefs[c * 2] = cube.Material;
+			slotRefs[c * 2 + 1] = cube.Second;
+			let slotCount = (uint32)((cube.Second != null) ? 2 : 1);
+			// An item per category its slots draw in, as extraction splits a mesh.
+			let first = RenderCategories.MeshSlotCategory(cube.Material, cube.Fade);
+			uint16[2] categories = .(first, first);
+			var categoryCount = 1;
+			if ((cube.Second != null) && (RenderCategories.MeshSlotCategory(cube.Second, cube.Fade) != first))
+				categories[categoryCount++] = RenderCategories.MeshSlotCategory(cube.Second, cube.Fade);
+			for (int k < categoryCount)
+			{
+				if ((path == .Empty) && (categories[k] == RenderCategories.Transparent))
+					continue; // a blended half stays an item: only what the batches take is checked gone
+				let data = scene.Add<MeshRenderData>();
+				if (data == null)
+					return null;
+				data.World = world;
+				data.Mesh = cube.Mesh;
+				data.Material = cube.Material;
+				if (slotCount > 1)
+				{
+					data.SubmeshMaterials = &slotRefs[c * 2];
+					data.SubmeshMaterialCount = slotCount;
+				}
+				data.CategorySlots = categoryCount > 1;
+				data.RendererId = meshRenderer.RendererId;
+				data.Category = categories[k];
+				data.Fade = cube.Fade;
+				data.WorldCenter = TransformPoint(cube.Mesh.Bounds.Center(), world);
+				data.WorldRadius = Length(cube.Mesh.Bounds.Extents());
+				data.WorldBounds = TransformAABB(cube.Mesh.Bounds, world);
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube.Mesh),
+					Internal.UnsafeCastToPtr(cube.Material), data.SubmeshMaterials, data.SubmeshMaterialCount);
+				data.EntityId = entityId;
+			}
 			if (path == .Batched)
 			{
-				Material[1] slots = .(cube.Material);
+				Material[2] slots = .(cube.Material, cube.Second);
 				var description = MeshObjectDescription();
 				description.Mesh = cube.Mesh;
-				description.Materials = .(&slots[0], 1);
-				description.EntityId = data.EntityId;
-				description.Category = data.Category;
+				description.Materials = .(&slots[0], (int)slotCount);
+				description.EntityId = entityId;
+				description.Category = first;
 				description.Fade = cube.Fade;
 				if (!meshes.Add(description, world, cube.Mesh.Bounds).IsAssigned)
 					return null;

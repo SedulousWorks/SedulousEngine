@@ -319,6 +319,54 @@ class MeshSceneTests
 		f.CheckPacked();
 	}
 
+	[Test]
+	public static void ABatchNamesTheCategoriesItsSlotsDrawInAndTheBatchPathTakesItsOpaqueAndMaskedOnes()
+	{
+		let glass = scope MaterialBuilder("glass")..Shader("forward")..Transparent().Build();
+		defer delete glass;
+		let cutout = scope MaterialBuilder("cutout")..Shader("forward").Build();
+		defer delete cutout;
+		cutout.Pipeline.BlendMode = .Masked;
+		let f = scope Fixture();
+
+		let plain = f.AddAt(0, f.Box, f.RedSlot);
+		let plainBatch = f.Scene.Batch(f.Scene.BatchOf(plain));
+		Test.Assert(!MeshScene.BatchSplitsCategories(plainBatch));
+		Test.Assert(MeshScene.BatchDrawsIn(plainBatch, RenderCategories.Opaque));
+		Test.Assert(MeshScene.BatchPathDraws(plainBatch));
+
+		let paneSlots = scope Material[](glass, f.Red); // blended first, opaque second
+		var pane = f.Describe(f.Box, paneSlots, 2);
+		pane.Category = RenderCategories.Transparent; // its first slot's
+		let paneBatch = f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(pane, .Identity(), f.Unit)));
+		Test.Assert(MeshScene.BatchSplitsCategories(paneBatch));
+		Test.Assert(MeshScene.BatchDrawsIn(paneBatch, RenderCategories.Transparent));
+		Test.Assert(MeshScene.BatchDrawsIn(paneBatch, RenderCategories.Opaque));
+		Test.Assert(!MeshScene.BatchDrawsIn(paneBatch, RenderCategories.Masked));
+		Test.Assert(MeshScene.BatchPathDraws(paneBatch), "its opaque half; the blended half is the items'");
+
+		var glassOnly = f.Describe(f.Box, paneSlots, 1);
+		glassOnly.Category = RenderCategories.Transparent;
+		let glassBatch = f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(glassOnly, .Identity(), f.Unit)));
+		Test.Assert(!MeshScene.BatchPathDraws(glassBatch), "all blended: the items draw it");
+
+		let fenceSlots = scope Material[](f.Red, cutout);
+		let fenceBatch = f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(f.Describe(f.Box, fenceSlots, 2), .Identity(), f.Unit)));
+		Test.Assert(MeshScene.BatchSplitsCategories(fenceBatch));
+		Test.Assert(MeshScene.BatchDrawsIn(fenceBatch, RenderCategories.Masked));
+		Test.Assert(MeshScene.BatchPathDraws(fenceBatch));
+
+		let cutoutSlots = scope Material[](cutout);
+		var cutoutOnly = f.Describe(f.Ball, cutoutSlots);
+		cutoutOnly.Category = RenderCategories.Masked;
+		let cutoutBatch = f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(cutoutOnly, .Identity(), f.Unit)));
+		Test.Assert(MeshScene.BatchPathDraws(cutoutBatch), "all masked: the batch path draws it");
+
+		var skinned = f.Describe(f.Box, f.RedSlot);
+		skinned.Skinned = true;
+		Test.Assert(!MeshScene.BatchPathDraws(f.Scene.Batch(f.Scene.BatchOf(f.Scene.Add(skinned, .Identity(), f.Unit)))));
+	}
+
 	/// A mesh scene's records go to a buffer of its own, only what changed after the first frame.
 	[Test]
 	public static void AMeshScenesRecordsGoToABufferOfItsOwnOnlyWhatChangedAfterTheFirstFrame()

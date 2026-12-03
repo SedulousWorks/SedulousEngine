@@ -21,9 +21,6 @@ struct MeshObjectDescription
 	public bool CastShadows = true;
 	/// Material properties of its own: it draws alone, a batch of one.
 	public bool HasOverrides = false;
-	/// Its slots draw in more than one category (a pane's glass blended, its frame opaque):
-	/// extraction splits it into an item per category.
-	public bool SplitCategories = false;
 	/// Linear.
 	public Color Color = .(1.0f, 1.0f, 1.0f, 1.0f);
 	public float Fade = 0.0f;

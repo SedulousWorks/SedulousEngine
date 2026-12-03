@@ -114,18 +114,47 @@ class MeshScene
 	private uint32 mLiveObjects = 0;
 	private uint32 mLiveBatches = 0;
 
-	/// Whether the batch path draws an object (the camera views' opaque and masked plain meshes,
-	/// faded or not): not skinned, no overrides of its own, in one category. The item path draws
-	/// everything else, and leaves out exactly the items DrawnFromMeshScene names, so nothing is
-	/// drawn twice or missed.
-	public static bool BatchPathDraws(MeshBatchView batch, MeshObjectDescription description)
+	/// Whether any of a batch's slots draws in `category` (an unset slot draws as slot 0), as
+	/// extraction splits a mesh into an item per category its slots draw in.
+	public static bool BatchDrawsIn(MeshBatchView batch, uint16 category)
 	{
-		return ((batch.Category == RenderCategories.Opaque) || (batch.Category == RenderCategories.Masked))
-			&& !batch.Skinned && !batch.Alone && !description.SplitCategories;
+		let first = batch.Materials.IsEmpty ? null : batch.Materials[0];
+		let fade = batch.Faded ? 1.0f : 0.0f;
+		for (let slot in batch.Materials)
+		{
+			if (RenderCategories.MeshSlotCategory((slot != null) ? slot : first, fade) == category)
+				return true;
+		}
+		return batch.Materials.IsEmpty && (category == batch.Category);
 	}
 
-	/// The same, asked of an extracted item: a plain mesh, opaque or masked, not skinned, no
-	/// overrides, not split by category.
+	/// Whether a batch's slots draw in more than one category (a pane's glass blended, its frame
+	/// opaque): each category's draw then takes only its own slots' submeshes.
+	public static bool BatchSplitsCategories(MeshBatchView batch)
+	{
+		let first = batch.Materials.IsEmpty ? null : batch.Materials[0];
+		let fade = batch.Faded ? 1.0f : 0.0f;
+		for (let slot in batch.Materials)
+		{
+			if (RenderCategories.MeshSlotCategory((slot != null) ? slot : first, fade) != batch.Category)
+				return true;
+		}
+		return false;
+	}
+
+	/// Whether the batch path draws a batch's members (the camera views' opaque and masked plain
+	/// meshes, faded or not, and the opaque and masked slots of a mesh split by category): not
+	/// skinned, no overrides of its own. The item path draws everything else (a split mesh's blended
+	/// slots among it), and leaves out exactly the items DrawnFromMeshScene names, so nothing is
+	/// drawn twice or missed.
+	public static bool BatchPathDraws(MeshBatchView batch)
+	{
+		return !batch.Skinned && !batch.Alone
+			&& (BatchDrawsIn(batch, RenderCategories.Opaque) || BatchDrawsIn(batch, RenderCategories.Masked));
+	}
+
+	/// The same, asked of an extracted item: a plain mesh's item (or one category's item of a split
+	/// mesh) drawn opaque or masked, not skinned, no overrides.
 	public static bool DrawnFromMeshScene(RenderData item)
 	{
 		if (item.Kind != .Mesh)
@@ -133,7 +162,7 @@ class MeshScene
 		let mesh = (MeshRenderData)item;
 		return !mesh.MultiMesh
 			&& ((mesh.Category == RenderCategories.Opaque) || (mesh.Category == RenderCategories.Masked))
-			&& (mesh.BoneMatrices == null) && (mesh.OverrideCount == 0) && !mesh.CategorySlots;
+			&& (mesh.BoneMatrices == null) && (mesh.OverrideCount == 0);
 	}
 
 	// ---- changes ----

@@ -1014,8 +1014,8 @@ class MeshRenderer : Renderer
 
 	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
 	/// context's view (shadow casters alone when castersOnly): for each batch and level of detail
-	/// with visible members, a stand in head (the batch's mesh, materials and category, the level
-	/// forced), the members' slots and their objects.
+	/// with visible members, a stand in head (the batch's mesh and materials, the level forced) per
+	/// opaque or masked category its slots draw in, the members' slots and their objects.
 	private void GroupMeshScene(RenderRecordContext context, MeshScene scene, bool castersOnly,
 		delegate void(MeshRenderData head, GpuMesh mesh, Span<uint32> slots, Span<uint32> objects) each)
 	{
@@ -1030,7 +1030,7 @@ class MeshRenderer : Renderer
 			if (!scene.IsBatch(b))
 				continue;
 			let batch = scene.Batch(b);
-			if (batch.Mesh == null)
+			if ((batch.Mesh == null) || !MeshScene.BatchPathDraws(batch))
 				continue;
 			let uploaded = mMeshes.GetOrUpload(batch.Mesh);
 			if (uploaded case .Err)
@@ -1050,7 +1050,7 @@ class MeshRenderer : Renderer
 				let description = scene.Description(objectIndex);
 				let sphere = spheres[objectIndex];
 				let center = Float3(sphere.X, sphere.Y, sphere.Z);
-				if ((sphere.W < 0.0f) || !MeshScene.BatchPathDraws(batch, description)
+				if ((sphere.W < 0.0f)
 					|| (castersOnly && !description.CastShadows)
 					|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
 					continue;
@@ -1070,11 +1070,10 @@ class MeshRenderer : Renderer
 				let slots = mSceneLodSlots[(int)lod];
 				if (slots.IsEmpty)
 					continue;
-				// What every member shares: the batch's mesh, materials and category, the level
-				// forced; the rest as a plain mesh's.
+				// What every member shares: the batch's mesh and materials, the level forced; the
+				// category per draw below; the rest as a plain mesh's.
 				let head = mSceneHead;
 				head.RendererId = RendererId;
-				head.Category = batch.Category;
 				head.EntityId = 0;
 				head.Scene = 0;
 				head.Fade = batch.Faded ? 1.0f : 0.0f; // a faded batch draws dithered (ConfigFor)
@@ -1082,7 +1081,6 @@ class MeshRenderer : Renderer
 				head.Material = batch.Materials.IsEmpty ? null : batch.Materials[0];
 				head.SubmeshMaterials = (batch.Materials.Length > 1) ? batch.Materials.Ptr : null;
 				head.SubmeshMaterialCount = (batch.Materials.Length > 1) ? (uint32)batch.Materials.Length : 0;
-				head.CategorySlots = false;
 				head.Overrides = null;
 				head.OverrideCount = 0;
 				head.BoneMatrices = null;
@@ -1093,7 +1091,19 @@ class MeshRenderer : Renderer
 				head.ForceLod = (int32)lod;
 				head.MultiMesh = false;
 				let objects = mSceneLodObjects[(int)lod];
-				each(head, gpuMesh, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
+				// A mesh split by category draws once per opaque or masked category, each its own
+				// slots' submeshes (CategorySlots), as extraction's items of it do; its blended
+				// slots are the items'.
+				let split = MeshScene.BatchSplitsCategories(batch);
+				uint16[2] drawn = .(RenderCategories.Opaque, RenderCategories.Masked);
+				for (let category in drawn)
+				{
+					if (split ? !MeshScene.BatchDrawsIn(batch, category) : (category != batch.Category))
+						continue;
+					head.Category = category;
+					head.CategorySlots = split;
+					each(head, gpuMesh, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
+				}
 			}
 		}
 	}
