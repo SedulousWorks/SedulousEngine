@@ -588,6 +588,68 @@ class RenderFrameTests
 		Test.Assert(Render() == 0);
 	}
 
+	/// A posed caster drawn from a mesh scene redraws the cached shadow tiles under it every
+	/// frame. A character animating in place keeps its sphere, so the mesh scene reports no change
+	/// of it; its pose still changes, so the cached (static) tiles it touches are drawn again each
+	/// frame, as for every skinned caster among the items.
+	[Test]
+	public static void APosedCasterInAMeshSceneRedrawsTheCachedShadowTilesUnderItEveryFrame()
+	{
+		let fixture = scope RenderFrameFixture(128, 128);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let shadows = scope ShadowSystem(fixture.Device, 2);
+		Test.Assert(shadows.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, null, shadows);
+
+		let skinned = MakeSkinnedTriangle();
+		defer delete skinned;
+		skinned.Bounds = AABB.FromCenterExtents(.(1.0f, 0.0f, 0.0f), .(1.0f, 0.5f, 0.5f));
+		let material = MakeLitMaterial();
+		defer delete material;
+		Material[1] slots = .(material);
+		Float4x4[8] palette = .();
+		for (int b < 8)
+			palette[b] = Float4x4.Identity();
+
+		let meshes = scope MeshScene();
+		// The renderer keeps the scene's buffer by the scene: let go of it before the scene goes.
+		defer meshRenderer.ForgetMeshScene(meshes);
+		var description = MeshObjectDescription();
+		description.Mesh = skinned;
+		description.Materials = .(&slots[0], 1);
+		description.Skinned = true;
+		let walker = meshes.Add(description, Float4x4.Identity(), skinned.Bounds);
+		meshes.SetPose(walker, .(&palette[0], &palette[0], 8));
+
+		let scene = scope ExtractedScene();
+		var spot = LocalShadowCaster();
+		spot.Type = 2;
+		spot.PositionWS = .(1.0f, 4.0f, 0.0f);
+		spot.DirectionWS = .(0.0f, -1.0f, 0.0f);
+		spot.IsStatic = true; // its tile is cached: only moving casters draw it again
+		scene.AddLocalShadowCaster(spot);
+
+		let camera = RenderFrameFixture.LookingAtTheOrigin();
+		for (uint32 f < 3)
+		{
+			meshes.BeginFrame(); // last frame's changes are done with: the walker has not moved
+			frame.Begin(fixture.Encoder, f % 2);
+			let view = frame.AddView(scene, camera, .(), fixture.ColorView, .BGRA8Unorm, 128, 128);
+			Test.Assert(view != null);
+			view.SetMeshScene(meshes);
+			frame.End();
+		}
+		Test.Assert(frame.MovingShadowCasterCount(scene) == 1,
+			scope $"the posed caster moves every frame, not {frame.MovingShadowCasterCount(scene)}");
+	}
+
 	/// The shadow passes draw the scene's caster list, which the camera does not cull, so the
 	/// rings must be sized for the casters and not only the view's draws. Each view draws its own
 	/// cascades from its scene's casters: two views of one scene with three casters is six.

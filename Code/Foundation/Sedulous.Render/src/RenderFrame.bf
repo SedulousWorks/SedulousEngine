@@ -885,6 +885,20 @@ class RenderFrame
 				for (let sphere in changes)
 					context.AnimatedSpheres.Add(BoundingSphere(Float3(sphere.X, sphere.Y, sphere.Z), sphere.W));
 				context.MovingCasters += changes.Length;
+				// A posed caster deforms every frame though its sphere may stay where it was (a
+				// character animating in place): the tiles under it are drawn again each frame, as
+				// for every skinned caster among the items above.
+				let spheres = context.MeshScene.Spheres;
+				let casterFlags = context.MeshScene.Casters;
+				for (let index in context.MeshScene.Posed)
+				{
+					if ((index < casterFlags.Length) && (casterFlags[index] != 0) && (spheres[index].W >= 0.0f))
+					{
+						let sphere = spheres[index];
+						context.AnimatedSpheres.Add(BoundingSphere(Float3(sphere.X, sphere.Y, sphere.Z), sphere.W));
+						context.MovingCasters++;
+					}
+				}
 			}
 		}
 
