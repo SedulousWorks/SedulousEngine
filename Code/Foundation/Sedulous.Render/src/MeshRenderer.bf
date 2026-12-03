@@ -1043,7 +1043,10 @@ class MeshRenderer : Renderer
 			}
 		}
 
-		// Mirror the populated range into device memory, then make it readable.
+		// Mirror the populated range into device memory, then make it readable. The buffer goes
+		// to the copy state first: last frame left it readable, and a backend that tracks states
+		// (DX12) would otherwise barrier from a state the copy already left.
+		encoder.TransitionBuffer(mBoneDevice, .ShaderRead, .CopyDst);
 		encoder.CopyBufferToBuffer(mBoneRing.Buffer, block.ByteOffset, mBoneDevice,
 			block.ByteOffset, (uint64)total * sizeof(Float4x4));
 		encoder.TransitionBuffer(mBoneDevice, .CopyDst, .ShaderRead);
