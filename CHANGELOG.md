@@ -928,3 +928,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   went to whichever submit came first after the acquire, and an offscreen pass could take them.
   `IQueue.SubmitFrame` names the swapchain the frame renders; code that submits its own frames
   (the RHI samples) calls it in place of the fenced `Submit`.
+
+### Removed
+
+- The old UI framework (Sedulous.UI and its application, runtime, shell, toolkit and VFS libraries)
+  and its UISandbox, which nothing built: the engine, the editor and the games are on the GUI.
+  Commit afdabfe43 is the last with them.

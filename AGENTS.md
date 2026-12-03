@@ -20,8 +20,7 @@ inspector, the Game tab with the play-in-editor tools, every asset page and the 
 The old editor's files are deleted (the swap); the last editor on Sedulous.UI builds at e293ee1f.
 `Sedulous.Tools.Mcp` is the headless MCP host, and `Samples.GUISandbox --editor-mock` shows the design.
 The old UI framework (Sedulous.UI and its toolkit, shell, runtime, application and VFS libraries)
-and its UISandbox live under `Code/Deprecated/UI`, in the workspace but disabled in every config:
-nothing else links them, and enabling them builds the sandbox.
+and its UISandbox are deleted; commit afdabfe43 is the last with them.
 
 - Outputs land in `Code/build/<Config>_<Platform>/<Project>/`.
 - Configs: Debug, Test, Release (optimised, the profiler compiled in) and ShippingRelease

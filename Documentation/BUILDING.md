@@ -84,5 +84,5 @@ at run time is logged once, with its label:
 
 The editor is on the GUI: its shell (the dock, menus, project manager, assets browser and
 dialogs), the scene page, the Game tab, the asset pages and the Profiler page. The old editor on
-Sedulous.UI is gone; it last builds at commit e293ee1f. The old UI framework and its UISandbox stay
-under `Code/Deprecated/UI`, disabled in every build config.
+Sedulous.UI is gone; it last builds at commit e293ee1f. The old UI framework and its UISandbox are
+deleted too; commit afdabfe43 is the last with them.
