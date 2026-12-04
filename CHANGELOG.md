@@ -396,6 +396,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a GUI document's or sheet's preview clips to rounded corners and fills complex paths as the
+  game draws them; it drew without a stencil, so a rounded clip was square there.
 - GUI: a box whose overflow is not visible clips its children (and a label its text) inside its
   border, to the padding box with each corner's radius less its border, as CSS does; they painted over
   the border at a rounded corner.

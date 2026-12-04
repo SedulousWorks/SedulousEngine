@@ -648,6 +648,38 @@ class GuiSubsystemTests
 	}
 
 	[Test]
+	public static void APreviewDrawsWithAStencilAttachmentAsTheGamesOverlayDoesOnePerSizeItDrawsAt()
+	{
+		let device = scope NullDevice();
+		let engine = scope GuiTestEngine();
+		engine.Gui.EnsureRenderReady(device, 2);
+		let preview = engine.Gui.CreatePreview(
+			"<Panel width=\"200px\" height=\"100px\" overflow=\"hidden\" border-radius=\"20px\"><Panel width=\"300px\" height=\"150px\" background-color=\"#ff0000\"/></Panel>");
+		Test.Assert(preview != null);
+		defer { if (preview != null) preview.ReleaseRef(); }
+		var texture = device.CreateTexture(TextureDesc.RenderTarget(.RGBA8UnormSrgb, 320, 200)).Value;
+		defer device.DestroyTexture(ref texture);
+		var target = device.CreateTextureView(texture, .()).Value;
+		defer device.DestroyTextureView(ref target);
+		Test.Assert(device.CreateCommandPool(.Graphics) case .Ok(var pool));
+		defer device.DestroyCommandPool(ref pool);
+		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
+		defer pool.DestroyEncoder(ref encoder);
+		let recorded = encoder as NullCommandEncoder;
+		Test.Assert(recorded != null);
+
+		engine.Gui.RenderPreview(preview, encoder, target, .RGBA8UnormSrgb, 320, 200, 0);
+		let first = recorded.LastDepthStencilView;
+		Test.Assert(first.IsValid, "a rounded clip is then a stencil clip, not a square scissor");
+
+		engine.Gui.RenderPreview(preview, encoder, target, .RGBA8UnormSrgb, 320, 200, 1);
+		Test.Assert(recorded.LastDepthStencilView == first, "the same size keeps its attachment");
+		engine.Gui.RenderPreview(preview, encoder, target, .RGBA8UnormSrgb, 160, 100, 2);
+		Test.Assert(recorded.LastDepthStencilView.IsValid);
+		Test.Assert(recorded.LastDepthStencilView != first, "another size has its own");
+	}
+
+	[Test]
 	public static void AGamesTextDrawsInTheDefaultFamilyWithNoSheetNamingOneAndASheetStillChoosesItsOwn()
 	{
 		// The style applier gives text a font only where a family is declared: the GUI's own sheet

@@ -220,10 +220,14 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		let renderer = mRenderState.Renderer;
 		renderer.RecordBakes(encoder, frameIndex); // before the pass samples them, once a frame
 		StyleAndLayOut(root, .((float)width, (float)height));
+		// A stencil attachment as the game's screen overlay has, so the preview clips and fills as
+		// the game does.
+		let stencil = mRenderState.EnsurePreviewStencil(width, height);
 		var view = GuiPassView();
 		view.Width = width;
 		view.Height = height;
 		view.Format = format;
+		view.DepthStencilFormat = (stencil != null) ? mRenderState.PreviewStencilFormat : .Undefined;
 		view.FrameIndex = frameIndex;
 		let prepared = renderer.Prepare(root, view, encoder);
 		var color = ColorAttachment();
@@ -232,6 +236,19 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		color.StoreOp = .Store;
 		var pass = RenderPassDesc();
 		pass.ColorAttachments.Add(color);
+		if (stencil != null)
+		{
+			// Cleared every time, as stencil-then-cover expects, so its old contents can go.
+			encoder.TransitionTexture(stencil.Texture, .Undefined, .DepthStencilWrite);
+			var ds = DepthStencilAttachment();
+			ds.View = stencil.View;
+			ds.DepthLoadOp = .Clear;
+			ds.DepthStoreOp = .DontCare;
+			ds.StencilLoadOp = .Clear;
+			ds.StencilStoreOp = .DontCare;
+			ds.StencilClearValue = 0;
+			pass.DepthStencilAttachment = ds;
+		}
 		if (let passEncoder = encoder.BeginRenderPass(pass))
 		{
 			renderer.Draw(passEncoder, prepared);

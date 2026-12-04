@@ -31,16 +31,38 @@ class GuiRenderState
 	/// The textures canvases and world panels draw into, one per texture root.
 	public List<GuiTextureTarget> Targets = new .() ~ DeleteContainerAndItems!(_);
 
+	/// A preview's stencil attachment, for one size it draws at.
+	public class PreviewStencil
+	{
+		public uint32 Width;
+		public uint32 Height;
+		public TextureHandle Texture = .Invalid;
+		public TextureViewHandle View = .Invalid;
+		public uint64 Used;
+	}
+
+	/// The previews' stencil attachments, single-sampled as the screen overlay's is, so a preview
+	/// clips to rounded corners and fills complex paths as the game draws them. One per size a
+	/// preview draws at (two previews of different sizes may draw in one frame, and an attachment
+	/// must match its pass's size), the least recently used let go past cPreviewStencils.
+	public List<PreviewStencil> PreviewStencils = new .() ~ DeleteContainerAndItems!(_);
+	public const int cPreviewStencils = 4;
+	public TextureFormat PreviewStencilFormat = .Undefined;
+	private bool mPreviewStencilProbed = false;
+	private uint64 mPreviewUses = 0;
+
 	public ~this()
 	{
 		// The textures first (the GPU waited for: the scene may still sample them), then the
 		// renderer (it waits for the GPU and lets its renderers go), then the modules it drew
 		// with. No early return: the fields' own cleanups would be skipped.
-		if ((Device != null) && !Targets.IsEmpty)
+		if ((Device != null) && (!Targets.IsEmpty || !PreviewStencils.IsEmpty))
 		{
 			Device.WaitIdle();
 			for (let target in Targets)
 				Release(target);
+			for (let stencil in PreviewStencils)
+				Release(stencil);
 		}
 		delete Renderer;
 		delete Shaders;
@@ -57,6 +79,76 @@ class GuiRenderState
 			Device.DestroyTexture(ref target.Texture);
 		target.View = .Invalid;
 		target.Texture = .Invalid;
+	}
+
+	public void Release(PreviewStencil stencil)
+	{
+		if (stencil.View.IsValid)
+			Device.DestroyTextureView(ref stencil.View);
+		if (stencil.Texture.IsValid)
+			Device.DestroyTexture(ref stencil.Texture);
+		stencil.View = .Invalid;
+		stencil.Texture = .Invalid;
+	}
+
+	/// The stencil attachment for a preview of `width` x `height`, made at first use of that size;
+	/// null when the device takes no stencil format or makes no texture (the preview then draws the
+	/// plain pass, its clip paths as scissors).
+	public PreviewStencil EnsurePreviewStencil(uint32 width, uint32 height)
+	{
+		if (!mPreviewStencilProbed)
+		{
+			PreviewStencilFormat = StencilFormatProbe.PickStencilFormat(Device);
+			mPreviewStencilProbed = true;
+		}
+		if (PreviewStencilFormat == .Undefined)
+			return null;
+		mPreviewUses++;
+		for (let stencil in PreviewStencils)
+		{
+			if ((stencil.Width == width) && (stencil.Height == height))
+			{
+				stencil.Used = mPreviewUses;
+				return stencil;
+			}
+		}
+		if (PreviewStencils.Count >= cPreviewStencils)
+		{
+			// Frames in flight may still use the one let go: the device keeps it until they end.
+			int oldest = 0;
+			for (int i = 1; i < PreviewStencils.Count; i++)
+			{
+				if (PreviewStencils[i].Used < PreviewStencils[oldest].Used)
+					oldest = i;
+			}
+			Release(PreviewStencils[oldest]);
+			delete PreviewStencils[oldest];
+			PreviewStencils.RemoveAt(oldest);
+		}
+		var desc = TextureDesc();
+		desc.Dimension = .Texture2D;
+		desc.Format = PreviewStencilFormat;
+		desc.Width = width;
+		desc.Height = height;
+		desc.Depth = 1;
+		desc.Usage = .DepthStencil;
+		desc.Label = "GUI preview stencil";
+		if (!(Device.CreateTexture(desc) case .Ok(let texture)))
+			return null;
+		let made = new PreviewStencil();
+		made.Width = width;
+		made.Height = height;
+		made.Used = mPreviewUses;
+		made.Texture = texture;
+		if (!(Device.CreateTextureView(texture, .()) case .Ok(let view)))
+		{
+			Release(made);
+			delete made;
+			return null;
+		}
+		made.View = view;
+		PreviewStencils.Add(made);
+		return made;
 	}
 
 	/// `root`'s texture at `width` x `height`, made or made again at that size (the old one

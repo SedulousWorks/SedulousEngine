@@ -37,9 +37,14 @@ class NullCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 	/// The pool reaches this to answer its own CreateRenderBundleEncoder.
 	public NullRenderBundleEncoder BundleEncoder => mBundleEncoder;
 
+	/// The depth stencil view the last pass begun on it attached (Invalid for none), so a test
+	/// can see what a pass was given.
+	public TextureViewHandle LastDepthStencilView = .Invalid;
+
 	public IRenderPassEncoder BeginRenderPass(RenderPassDesc desc)
 	{
 		mCounters?.RenderPass();
+		LastDepthStencilView = desc.DepthStencilAttachment.HasValue ? desc.DepthStencilAttachment.Value.View : .Invalid;
 		return mRenderPass;
 	}
 	public IComputePassEncoder BeginComputePass(StringView label)
