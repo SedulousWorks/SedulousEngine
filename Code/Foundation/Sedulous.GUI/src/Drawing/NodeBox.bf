@@ -383,6 +383,31 @@ class NodeBox
 			ctx.VG.DrawBackdropBlur(.(area.X, area.Y, area.Width, area.Height), Radii, BackdropBlur * ctx.DeviceScale);
 	}
 
+	/// The padding box of `bounds`, inside its border: where CSS clips the children of a box whose
+	/// overflow is not visible, so they never paint over its border.
+	public Rect PaddingRect(Rect bounds)
+	{
+		return .(bounds.X + BorderWidths.Left, bounds.Y + BorderWidths.Top,
+			Max(0.0f, bounds.Width - BorderWidths.Left - BorderWidths.Right),
+			Max(0.0f, bounds.Height - BorderWidths.Top - BorderWidths.Bottom));
+	}
+
+	/// The padding box's corners: each outer radius less its border. CSS makes an inner corner
+	/// elliptical where its two borders differ; a corner is circular here, so it is cut by the
+	/// wider of the two, which keeps the children inside both.
+	public CornerRadii PaddingRadii
+	{
+		get
+		{
+			return CornerRadii(InnerRadius(Radii.TopLeft, BorderWidths.Top, BorderWidths.Left),
+				InnerRadius(Radii.TopRight, BorderWidths.Top, BorderWidths.Right),
+				InnerRadius(Radii.BottomRight, BorderWidths.Bottom, BorderWidths.Right),
+				InnerRadius(Radii.BottomLeft, BorderWidths.Bottom, BorderWidths.Left));
+		}
+	}
+
+	private static float InnerRadius(float radius, float a, float b) => Max(0.0f, radius - Max(a, b));
+
 	private static CornerRadii Grown(CornerRadii r, float by)
 	{
 		return CornerRadii(GrowRadius(r.TopLeft, by), GrowRadius(r.TopRight, by), GrowRadius(r.BottomRight, by),

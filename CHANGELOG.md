@@ -396,6 +396,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: a box whose overflow is not visible clips its children (and a label its text) inside its
+  border, to the padding box with each corner's radius less its border, as CSS does; they painted over
+  the border at a rounded corner.
 - GUI: a shorthand whose value holds `var()` (`border: 4px solid var(--ink)`) is no longer reported
   as a property nothing takes, by a sheet's cook, `gui_validate` or a markup attribute; it drew
   right already.

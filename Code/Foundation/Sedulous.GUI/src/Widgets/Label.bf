@@ -289,10 +289,11 @@ class Label : UIWidget
 			let shown = AreMnemonicsShown;
 			mText.SetUnderline(shown ? mMnemonicStart : 0, shown ? mMnemonicEnd : 0);
 		}
-		// Overflow other than visible clips its own text too, as CSS's does an element's content.
+		// Overflow other than visible clips its own text too, to its padding box, as CSS's does an
+		// element's content.
 		let clip = ClipsChildren;
 		if (clip)
-			ctx.PushClip(LocalBounds);
+			ctx.PushClip(Box.PaddingRect(LocalBounds));
 		mText.Draw(ctx, ContentBounds); // aligned within the padding-inset bounds
 		if (clip)
 			ctx.PopClip();

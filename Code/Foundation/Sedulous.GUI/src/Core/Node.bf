@@ -947,20 +947,22 @@ class Node : Transformable, IRefCounted, IScriptWeaklyHeld
 			OnDraw(ctx, local);
 		}
 
-		// Children clip to the box, its rounded corners included (a path clip; a host without
-		// stencil fills gets the bounds' scissor).
+		// Children clip to the padding box, inside the border, with its rounded corners (a path
+		// clip), as CSS clips overflow. A host without stencil fills gets a scissor on the padding
+		// box instead.
 		let clips = ClipsChildren;
-		let roundedClip = clips && !mBox.Radii.IsZero;
+		let clipRadii = mBox.PaddingRadii;
+		let roundedClip = clips && !clipRadii.IsZero;
 		if (roundedClip)
 		{
 			let shape = scope PathBuilder();
-			ShapeBuilder.BuildRoundedRect(local.ToRectangle(), mBox.Radii, shape);
+			ShapeBuilder.BuildRoundedRect(mBox.PaddingRect(local).ToRectangle(), clipRadii, shape);
 			let clip = shape.ToPath();
 			ctx.VG.PushClipPath(clip); // flattened as it is pushed
 			delete clip;
 		}
 		else if (clips)
-			ctx.PushClip(local);
+			ctx.PushClip(mBox.PaddingRect(local));
 		let scrolled = (mScrollOffset.X != 0.0f) || (mScrollOffset.Y != 0.0f);
 		if (scrolled)
 		{

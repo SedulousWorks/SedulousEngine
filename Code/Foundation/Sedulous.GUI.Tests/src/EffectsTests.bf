@@ -213,6 +213,46 @@ class EffectsTests
 	}
 
 	[Test]
+	public static void OverflowClipsTheChildrenInsideTheBorderToThePaddingBoxAndItsSmallerCorners()
+	{
+		let card = Box("card");
+		defer card.ReleaseRef();
+		Apply(card, "card { overflow: hidden; border: 4px solid black; border-radius: 22px; }");
+		let padding = card.Box.PaddingRect(card.LocalBounds);
+		Test.Assert(Near(padding.X, 4.0f));
+		Test.Assert(Near(padding.Y, 4.0f));
+		Test.Assert(Near(padding.Width, 92.0f));
+		Test.Assert(Near(padding.Height, 42.0f));
+		Test.Assert(Near(card.Box.PaddingRadii.TopLeft, 18.0f)); // 22, less the 4px border
+
+		// Uneven borders: a corner is cut by the wider of its two, and never below zero.
+		Apply(card, "card { overflow: hidden; border-width: 2px 6px 30px 2px; border-style: solid; border-radius: 22px; }");
+		Test.Assert(Near(card.Box.PaddingRadii.TopRight, 16.0f));
+		Test.Assert(Near(card.Box.PaddingRadii.BottomLeft, 0.0f));
+
+		// Square corners with a border: the children's scissor is the padding box, not the border box.
+		let inner = Box("inner");
+		defer inner.ReleaseRef();
+		card.AddChild(inner);
+		Apply(inner, "inner { background-color: red; }");
+		Apply(card, "card { overflow: hidden; border: 4px solid black; }");
+		let canvas = scope VGContext();
+		DrawWith(card, canvas);
+		bool sawInner = false;
+		for (let cmd in canvas.GetBatch().Commands)
+		{
+			if (cmd.ClipMode != .Scissor)
+				continue;
+			sawInner = true;
+			Test.Assert(cmd.ClipRect.X >= 4.0f - 0.01f);
+			Test.Assert(cmd.ClipRect.Y >= 4.0f - 0.01f);
+			Test.Assert(cmd.ClipRect.X + cmd.ClipRect.Width <= 96.0f + 0.01f);
+			Test.Assert(cmd.ClipRect.Y + cmd.ClipRect.Height <= 46.0f + 0.01f);
+		}
+		Test.Assert(sawInner);
+	}
+
+	[Test]
 	public static void AnImageWithRoundedCornersClipsItsPictureToThemAsCssRoundsAReplacedElement()
 	{
 		let picture = new Sedulous.GUI.Image();
