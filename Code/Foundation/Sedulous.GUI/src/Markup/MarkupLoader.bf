@@ -217,7 +217,7 @@ class MarkupLoader
 				continue;
 			if ((uinode != null) && uinode.SetMarkupAttribute(name, value))
 				continue;
-			if (!IsStyleName(uinode, name, value))
+			if (!IsStyleName(uinode, name))
 				Report(.Warning, attr.Line,
 					scope String()..AppendF("<{}> has no attribute or style property '{}'", element.TagName, name));
 			inlineStyle.Set(name, value); // an inline CSS property
@@ -270,13 +270,10 @@ class MarkupLoader
 
 	// Whether an attribute names something a style sets: a property the sheets know, a shorthand
 	// of them, a custom property, or a property the widget's type takes by its CSS name.
-	private static bool IsStyleName(UINode node, StringView name, StringView value)
+	private static bool IsStyleName(UINode node, StringView name)
 	{
-		if ((FindStyleProperty(name) != null) || ((name.Length > 2) && (name[0] == '-') && (name[1] == '-')))
-			return true;
-		let longhands = scope List<StyleLonghand>();
-		defer { ClearAndDeleteItems!(longhands); }
-		if (ExpandStyleShorthand(name, value, longhands) && !((longhands.Count == 1) && (longhands[0].Name == name)))
+		// A shorthand by its name: a value holding var() is only expanded once substituted.
+		if ((FindStyleProperty(name) != null) || IsStyleShorthand(name) || ((name.Length > 2) && (name[0] == '-') && (name[1] == '-')))
 			return true;
 		return (node != null) && (node.GuiType.FindCss(name) != null);
 	}

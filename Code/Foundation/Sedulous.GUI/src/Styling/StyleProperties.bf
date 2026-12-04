@@ -686,4 +686,23 @@ static
 		StylePropertiesDetail.Push(outLonghands, name, value);
 		return true;
 	}
+
+	/// The shorthands ExpandStyleShorthand expands, by name (the four border sides spelled out).
+	/// A value holding var() is expanded only after the cascade substitutes it, so a check made
+	/// before then (a sheet's names, a markup attribute) knows a shorthand by its name alone.
+	public static readonly String[?] StyleShorthands = .("border", "border-top", "border-right", "border-bottom",
+		"border-left", "border-width", "border-color", "border-style", "border-radius", "padding", "padding-inline",
+		"margin", "margin-inline", "inset", "inset-inline", "overflow", "gap", "flex", "flex-flow", "transition",
+		"animation", "background");
+
+	/// Whether `name` is a shorthand ExpandStyleShorthand expands, whatever its value.
+	public static bool IsStyleShorthand(StringView name)
+	{
+		for (let shorthand in StyleShorthands)
+		{
+			if (name == shorthand)
+				return true;
+		}
+		return false;
+	}
 }

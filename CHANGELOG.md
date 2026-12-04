@@ -396,6 +396,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: a shorthand whose value holds `var()` (`border: 4px solid var(--ink)`) is no longer reported
+  as a property nothing takes, by a sheet's cook, `gui_validate` or a markup attribute; it drew
+  right already.
 - An exported game's plugins have their resources: a navigation zone's navmesh, a particle effect, a
   terrain and a dialogue bound nothing in the player, which loads the project's plugins after its
   startup.

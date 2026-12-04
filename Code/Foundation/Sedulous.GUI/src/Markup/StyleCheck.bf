@@ -29,16 +29,12 @@ static
 	}
 
 	/// Whether a declaration's `name` is one a style takes (see the file's note).
-	public static bool IsKnownStyleName(StringView name, StringView value, Span<String> cssNames)
+	public static bool IsKnownStyleName(StringView name, Span<String> cssNames)
 	{
 		if ((name.Length > 2) && (name[0] == '-') && (name[1] == '-'))
 			return true; // a custom property
-		if (FindStyleProperty(name) != null)
-			return true;
-		let longhands = scope List<StyleLonghand>();
-		defer { ClearAndDeleteItems!(longhands); }
-		if (ExpandStyleShorthand(name, value, longhands) && !((longhands.Count == 1) && (longhands[0].Name == name)))
-			return true;
+		if ((FindStyleProperty(name) != null) || IsStyleShorthand(name))
+			return true; // by name: a value holding var() is only expanded once substituted
 		for (let known in cssNames)
 		{
 			if (known == name)
@@ -66,7 +62,7 @@ static
 		{
 			for (let property in rule.Properties)
 			{
-				if (!IsKnownStyleName(property.Name, property.Value, cssNames))
+				if (!IsKnownStyleName(property.Name, cssNames))
 					Say(rule.Line, scope String()..AppendF("{} sets '{}', which no style or element takes", rule.SelectorText, property.Name));
 			}
 		}
@@ -76,7 +72,7 @@ static
 			{
 				for (let property in stop.Properties)
 				{
-					if ((property.Name != "animation-timing-function") && !IsKnownStyleName(property.Name, property.Value, cssNames))
+					if ((property.Name != "animation-timing-function") && !IsKnownStyleName(property.Name, cssNames))
 						Say(0, scope String()..AppendF("@keyframes {} sets '{}', which no style takes", keyframes.Name, property.Name));
 				}
 			}

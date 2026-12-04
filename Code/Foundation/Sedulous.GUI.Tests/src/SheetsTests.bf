@@ -636,16 +636,16 @@ class SheetsTests
 	public static void StyleCheckKnowsTheTableCustomPropertiesShorthandsAndRegisteredNames()
 	{
 		let none = scope List<String>();
-		Test.Assert(IsKnownStyleName("--accent", "#fff", none));
-		Test.Assert(!IsKnownStyleName("--", "x", none)); // no name after the dashes
-		Test.Assert(IsKnownStyleName("color", "red", none));
-		Test.Assert(IsKnownStyleName("border", "1px solid red", none));
-		Test.Assert(IsKnownStyleName("margin", "4px", none));
-		Test.Assert(!IsKnownStyleName("colour", "red", none));
-		Test.Assert(!IsKnownStyleName("needle-width", "2", none));
+		Test.Assert(IsKnownStyleName("--accent", none));
+		Test.Assert(!IsKnownStyleName("--", none)); // no name after the dashes
+		Test.Assert(IsKnownStyleName("color", none));
+		Test.Assert(IsKnownStyleName("border", none));
+		Test.Assert(IsKnownStyleName("margin", none));
+		Test.Assert(!IsKnownStyleName("colour", none));
+		Test.Assert(!IsKnownStyleName("needle-width", none));
 		let names = scope List<String>();
 		names.Add("needle-width");
-		Test.Assert(IsKnownStyleName("needle-width", "2", names));
+		Test.Assert(IsKnownStyleName("needle-width", names));
 
 		Test.Assert(ElementTypes.Register(SheetGauge.StaticGuiType));
 		defer ElementTypes.Unregister(SheetGauge.StaticGuiType);

@@ -108,4 +108,61 @@ class DiagnosticTests
 		Test.Assert(MarkupFixtures.Says(said, "'opactiy'"));
 		Test.Assert(!MarkupFixtures.Says(said, "nav-up")); // an element type takes it by its CSS name
 	}
+
+	[Test]
+	public static void AShorthandWhoseValueHoldsVarIsKnownByItsNameInASheetAndInMarkup()
+	{
+		RegisterGuiElements();
+		let said = scope List<GuiDiagnostic>();
+		defer { ClearAndDeleteItems!(said); }
+		let sheet = scope StyleSheet();
+		CSSParser.Parse(":root { --ink: #2B2350; --lift: 6px; }\n" +
+			".a { border: 4px solid var(--ink); padding: var(--lift) 12px; " +
+			"transition: transform 120ms var(--curve, ease-out); boder: 1px solid var(--ink); }", sheet);
+		CheckStyleSheetNames(sheet, said);
+		Test.Assert(said.Count == 1);
+		Test.Assert(MarkupFixtures.Says(said, "'boder'")); // a typo stays a typo, var() or not
+
+		ClearAndDeleteItems!(said);
+		let elements = scope ElementSet();
+		let loader = scope MarkupLoader(elements);
+		loader.SetDiagnostics(said);
+		let made = loader.LoadFromString("<Panel border=\"4px solid var(--ink)\" padding=\"var(--lift)\"/>");
+		Test.Assert(made != null);
+		defer made.ReleaseRef();
+		Test.Assert(said.IsEmpty);
+	}
+
+	/// The check knows shorthands by name, so the table and the expansion must agree.
+	[Test]
+	public static void EveryShorthandNamedInTheTableIsOneTheExpansionExpands()
+	{
+		// A value each parses.
+		StringView Sample(StringView name)
+		{
+			if ((name == "transition") || (name == "animation"))
+				return "opacity 1s";
+			if ((name == "flex") || (name == "overflow") || (name == "gap") || (name == "padding") || (name == "margin") ||
+				(name == "inset") || (name == "border-width") || (name == "border-radius") || (name == "padding-inline") ||
+				(name == "margin-inline") || (name == "inset-inline"))
+				return "4px";
+			if (name == "flex-flow")
+				return "row wrap";
+			if ((name == "border-color") || (name == "background"))
+				return "red";
+			if (name == "border-style")
+				return "solid";
+			return "1px solid red"; // border and its sides
+		}
+		for (let shorthand in StyleShorthands)
+		{
+			let longhands = scope List<StyleLonghand>();
+			defer { ClearAndDeleteItems!(longhands); }
+			Test.Assert(ExpandStyleShorthand(shorthand, Sample(shorthand), longhands), shorthand);
+			Test.Assert(!longhands.IsEmpty, shorthand);
+			Test.Assert(!((longhands.Count == 1) && (longhands[0].Name == shorthand)), shorthand);
+		}
+		Test.Assert(!IsStyleShorthand("color"));
+		Test.Assert(!IsStyleShorthand("border-top-width"));
+	}
 }
