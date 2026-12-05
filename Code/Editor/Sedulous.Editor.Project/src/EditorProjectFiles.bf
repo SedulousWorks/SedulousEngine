@@ -36,7 +36,9 @@ extension EditorProject
 	{
 		let ledger = ImportPaths.ImportLedgerPath(CacheRoot(.. scope .()), .. scope .());
 		// Every asset's file and the folder its group asks for, across the whole project: a file
-		// moves only when every asset naming it asks for the same folder.
+		// moves only when every asset naming it asks for the same folder. Only an asset whose
+		// header names a file is read: most (a model's clips, meshes and materials) name none, and
+		// reading them all held each open and each group rename for minutes in a large project.
 		let placed = scope List<PlacedFile>();
 		defer { ClearAndDeleteItems!(placed); }
 		let all = scope List<Instance>();
@@ -219,7 +221,8 @@ extension EditorProject
 			GlobalLog(.Warning, "Project: Sources/{} is now Sources/{}: Code/ is the project's code folder", code, renamed);
 			for (let instance in instances)
 			{
-				if (instance.SourceName.IsEmpty)
+				// Only an asset whose header names a file in the folder is read: most name none.
+				if (!SourcePath.AfterFolder(instance.SourceName, code, ?))
 					continue;
 				let object = instance.ReadObject();
 				if (object == null)

@@ -36,6 +36,19 @@ class CompanionedAsset : Asset
 	}
 }
 
+/// An asset that counts its reads: each read makes one. It names no file in the test that uses it
+/// (a model's clip), so placing the files must make none.
+[Serializable]
+class CountedAsset : Asset
+{
+	public static int Made;
+
+	public this()
+	{
+		Made++;
+	}
+}
+
 /// A code language for the adoption test alone ("ad" files): its importer is the script one, which
 /// imports code; it compiles nothing.
 class AdoptedLanguageCook : IScriptLanguageCook
@@ -161,6 +174,61 @@ static class ProjectFilePlacementTests
 		defer delete project;
 		Test.Assert(FileNameOf(project.SourceDb.GetInstance(heroId), .. scope .()) == "Code/Hero.as");
 		Test.Assert(project.PlaceInGroupFolders(scope Instance[](project.SourceDb.GetInstance(heroId), project.SourceDb.GetInstance(tilesId))) == 0);
+	}
+
+	/// Placing the files reads only the assets whose header names one: a project of thousands of a
+	/// model's clips, meshes and materials, which name none, read them all at each open and each
+	/// group rename, for minutes.
+	[Test]
+	public static void PlacingFilesReadsNoAssetThatNamesNone()
+	{
+		PipelineRegistration.RegisterPipelineTypes();
+		defer PipelineRegistration.Teardown();
+		TestSerializables.RegisterAll(); // the counted asset, read back as itself
+		let dir = Scratch("scratch_editor_place_reads", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let sources = PathJoin(dir, ProjectLayout.SourcesDir, .. scope .());
+		Guid loneId;
+		{
+			let project = EditorProject.Open(dir);
+			Test.Assert(project != null);
+			defer delete project;
+			let clips = project.SourceDb.RootGroup.CreateGroup("Clips");
+			Test.Assert(clips != null);
+			for (int i < 20)
+			{
+				let clip = clips.CreateInstance(scope $"Clip {i}", "Sedulous.Editor.Core.Tests.CountedAsset");
+				Test.Assert(clip != null);
+				Test.Assert(clip.WriteObject(scope CountedAsset()) case .Ok);
+			}
+			// One asset whose file is out of its group's folder, which the next open places.
+			let art = project.SourceDb.RootGroup.CreateGroup("Art");
+			loneId = Add(art, "Lone", scope RenderQualityAsset(), "Lone.png");
+			WriteText(PathJoin(sources, "Lone.png", .. scope .()), "png");
+			// A folder Code/ would hide, so the open's rename pass runs over every asset too.
+			WriteText(PathJoin(sources, "Code/Old.txt", .. scope .()), "older");
+		}
+
+		// Opened again, as a project is: each asset's header is read by the scan, and only the one
+		// naming a file is read whole.
+		CountedAsset.Made = 0;
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		Test.Assert(FileExists(PathJoin(sources, "Art/Lone.png", .. scope .())), "the named one was placed");
+		Test.Assert(FileNameOf(project.SourceDb.GetInstance(loneId), .. scope .()) == "Art/Lone.png");
+		Test.Assert(CountedAsset.Made == 0, scope $"{CountedAsset.Made} reads of assets naming no file");
+
+		// A rename of the clips' group reads none of them either.
+		let all = scope List<Instance>();
+		let clips = project.SourceDb.RootGroup.GetGroup("Clips");
+		Test.Assert(clips != null);
+		for (let instance in clips.Instances)
+			all.Add(instance);
+		Test.Assert(all.Count == 20);
+		Test.Assert(project.PlaceInGroupFolders(all) == 0);
+		Test.Assert(CountedAsset.Made == 0);
 	}
 
 	/// Files follow their groups: a move into another group moves the file into that group's

@@ -405,6 +405,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   in a project of thousands of assets (a creature pack's models, clips and materials) waited half a
   minute for the cook it set off; a builder keeps its dependency scan with the asset's file while that
   file is unchanged, and the first cook after updating plans everything once.
+- Editor: opening a large project no longer reads assets that name no file just to see if they
+  belong in the renamed `Sources/Code` folder. Placing files already read only the assets whose
+  header names a file; the folder's rename now reads only those whose file is in it.
 - Editor, games: drawing GUI and VG with many images (an asset browser's thumbnails) no longer slows
   every frame. The renderer looked up each image's GPU texture by scanning every image it had drawn,
   twice per texture switch.
