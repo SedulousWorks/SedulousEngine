@@ -178,4 +178,96 @@ class ModelFanOutTests
 		Test.Assert(material.Name == "Gem.2");
 		Test.Assert(material.TypeName == "Sedulous.Materials.Pipeline.MaterialAsset");
 	}
+
+	/// The database holds names case aside ("Skeleton" and "skeleton" are one file on some file
+	/// systems), so a part named like the model in another case takes a suffix as one named alike
+	/// does: a file named Skeleton with an unnamed skin gave its skeleton "skeleton", and the
+	/// manifest's "Skeleton" was then refused, failing the import. Imported again, each part keeps
+	/// its instance.
+	[Test]
+	public static void APartNamedLikeTheModelInAnotherCaseLeavesTheManifestItsOwnName()
+	{
+		let fixture = scope ImportFixture("scratch_gltf_casename");
+		let importer = scope ModelFileImporter();
+
+		// A skinned model whose file is named like its unnamed skin's skeleton, in another case.
+		let dropped = scope String();
+		fixture.WriteDroppedFile("Skeleton.glb", "not read: the model arrives prepared", dropped);
+		let first = scope LoadedModel();
+		ModelFixture.Character(first.Model);
+		first.Model.Skins[0].Name.Clear();
+		let imported = importer.Import(dropped, fixture.Context, fixture.RootGroup, null, first, null);
+		Test.Assert(imported case .Ok);
+		let model = imported.Value;
+		Test.Assert(model.Name == "Skeleton");
+		let manifest = ImportFixture.ReadManifest(model);
+		Test.Assert(manifest != null);
+		defer delete manifest;
+		let skeleton = fixture.Db.GetInstance(manifest.Manifest.SkeletonGuid);
+		Test.Assert(skeleton != null);
+		Test.Assert(skeleton.Name == "skeleton.2");
+
+		// A material named like the model in another case takes a suffix the same way, and so does
+		// a mesh whose name the model's folder already holds in another case, from before (a mesh
+		// too: one held in another case is another entry's, whatever its type).
+		let stray = fixture.RootGroup.CreateGroup("Gem").CreateInstance("SHARD", "Sedulous.Geometry.Pipeline.StaticMeshAsset");
+		Test.Assert(stray != null);
+		let gemFile = scope String();
+		fixture.WriteDroppedFile("Gem.gltf", """
+			{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+			"nodes":[{"name":"Gem","mesh":0}],
+			"meshes":[{"name":"Shard","primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+			"materials":[{"name":"gem","pbrMetallicRoughness":{"baseColorFactor":[0.1,0.5,0.7,1]}}],
+			"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+			"bufferViews":[{"buffer":0,"byteLength":36}],
+			"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+			""", gemFile);
+		let gemImported = importer.Import(gemFile, fixture.Context, fixture.RootGroup, null, null, null);
+		Test.Assert(gemImported case .Ok);
+		let gem = gemImported.Value;
+		Test.Assert(gem.Name == "Gem");
+		let gemManifest = ImportFixture.ReadManifest(gem);
+		Test.Assert(gemManifest != null);
+		defer delete gemManifest;
+		Test.Assert(gemManifest.Manifest.MaterialGuid.Count == 1);
+		let material = fixture.Db.GetInstance(gemManifest.Manifest.MaterialGuid[0]);
+		Test.Assert(material != null);
+		Test.Assert(material.Name == "gem.2");
+		Test.Assert(gemManifest.Manifest.MeshGuid.Count == 1);
+		let mesh = fixture.Db.GetInstance(gemManifest.Manifest.MeshGuid[0]);
+		Test.Assert(mesh != null);
+		Test.Assert(mesh.Name == "Shard.2");
+		Test.Assert(mesh !== stray);
+
+		// A model whose own name its folder holds in another case, a manifest left from before:
+		// the new manifest takes the next free name and leaves that one as it was.
+		let held = fixture.RootGroup.CreateGroup("Lamp").CreateInstance("LAMP", "Sedulous.ModelImporter.ModelManifestAsset");
+		Test.Assert(held != null);
+		let lampFile = scope String();
+		fixture.WriteDroppedFile("Lamp.gltf", """
+			{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+			"nodes":[{"name":"Lamp","mesh":0}],
+			"meshes":[{"name":"Shade","primitives":[{"attributes":{"POSITION":0}}]}],
+			"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+			"bufferViews":[{"buffer":0,"byteLength":36}],
+			"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+			""", lampFile);
+		let lampImported = importer.Import(lampFile, fixture.Context, fixture.RootGroup, null, null, null);
+		Test.Assert(lampImported case .Ok);
+		Test.Assert(lampImported.Value !== held);
+		Test.Assert(lampImported.Value.Name == "Lamp.2");
+		Test.Assert(held.Name == "LAMP");
+
+		// Imported again, each part keeps its instance.
+		let second = scope LoadedModel();
+		ModelFixture.Character(second.Model);
+		second.Model.Skins[0].Name.Clear();
+		let again = importer.Import(dropped, fixture.Context, fixture.RootGroup, null, second, null);
+		Test.Assert(again case .Ok);
+		Test.Assert(again.Value.Id == model.Id);
+		let againManifest = ImportFixture.ReadManifest(again.Value);
+		Test.Assert(againManifest != null);
+		defer delete againManifest;
+		Test.Assert(againManifest.Manifest.SkeletonGuid == manifest.Manifest.SkeletonGuid);
+	}
 }

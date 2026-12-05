@@ -401,6 +401,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - GUI: on a scaled screen, what lies against a border's inside (a progress bar's fill, a child at the
   padding edge) meets it at any position; a box between pixels showed a pixel-wide strip of itself
   between its border and a fill.
+- Import: a model whose parts are named like it in another case imports. A file named `Skeleton` with
+  an unnamed skin gave the skeleton `skeleton`, and the project then refused the model's own
+  `Skeleton` (one name, case aside, so it moves between file systems), failing with nothing in the
+  log; the parts now take a suffix (`skeleton.2`), and a model that cannot be named says so.
 - GUI: a box whose overflow is not visible clips its children (and a label its text) inside its
   border, to the padding box with each corner's radius less its border, as CSS does; they painted over
   the border at a rounded corner.

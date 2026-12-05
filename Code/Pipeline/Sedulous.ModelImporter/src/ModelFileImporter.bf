@@ -624,20 +624,25 @@ class ModelFileImporter : IFileImporter
 
 		// A previous import's manifest is reused (its guid survives a re-import); a different type
 		// squatting the name (an import from before the name was reserved) keeps its instance,
-		// and the manifest takes the next free name.
-		var instance = modelGroup.GetInstance(stem);
+		// and the manifest takes the next free name, as does a part holding it in another case.
+		var instance = modelGroup.GetInstanceIgnoringCase(stem);
 		if (instance == null)
 		{
 			instance = modelGroup.CreateInstance(stem, cManifestType);
 		}
-		else if (instance.TypeName != cManifestType)
+		else if ((instance.Name != stem) || (instance.TypeName != cManifestType))
 		{
 			let name = scope String();
 			modelGroup.UniqueInstanceName(stem, name);
 			instance = modelGroup.CreateInstance(name, cManifestType);
 		}
 		if (instance == null)
+		{
+			let groupPath = modelGroup.GetPath(.. scope .());
+			Sedulous.Core.Logging.GlobalLog(.Error, "Import: '{}': no free name for its manifest in '{}'",
+				fileName, groupPath);
 			return .Err(.Unknown);
+		}
 		if (instance.WriteObject(manifestAsset) case .Err(let writeError))
 			return .Err(writeError);
 		return .Ok(instance);

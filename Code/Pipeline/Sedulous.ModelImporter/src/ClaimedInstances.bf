@@ -16,7 +16,8 @@ static class ClaimedInstances
 	///
 	/// A name already claimed THIS run, which two source textures called the same thing
 	/// produce, or one squatted by a DIFFERENT type, gets a numeric suffix rather than
-	/// colliding.
+	/// colliding. Names compare as the database holds them, case aside: "Skeleton" taken,
+	/// "skeleton" is taken too.
 	public static Instance Claim(Group group, StringView @base, StringView typeName,
 		List<String> claimed)
 	{
@@ -26,7 +27,7 @@ static class ClaimedInstances
 			var taken = false;
 			for (let c in claimed)
 			{
-				if (c == name)
+				if (Group.NamesEqualIgnoringCase(c, name))
 				{
 					taken = true;
 					break;
@@ -35,8 +36,9 @@ static class ClaimedInstances
 
 			if (!taken)
 			{
-				let existing = group.GetInstance(name);
-				if ((existing == null) || (existing.TypeName == typeName))
+				// One held in another case is another entry's: the database will not make this.
+				let existing = group.GetInstanceIgnoringCase(name);
+				if ((existing == null) || ((existing.Name == name) && (existing.TypeName == typeName)))
 				{
 					let instance = (existing != null) ? existing
 						: group.CreateInstance(name, typeName);
