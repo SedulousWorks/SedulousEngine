@@ -21,6 +21,8 @@ class AudioClipAssetBuilder : IAssetBuilder
 
 	public Type AssetType => typeof(AudioClipAsset);
 	public Type ProductType => typeof(AudioClipSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

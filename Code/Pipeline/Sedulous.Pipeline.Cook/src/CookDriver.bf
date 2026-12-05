@@ -111,6 +111,7 @@ class CookDriver
 	public void Plan(CookPlan outPlan, bool force = false)
 	{
 		mRecipeMemo.Clear();
+		ClearScans();
 
 		let instances = scope List<Instance>();
 		CollectInstances(mSourceDb.RootGroup, instances);
@@ -138,6 +139,7 @@ class CookDriver
 	public void PlanFor(Span<Guid> roots, CookPlan outPlan, bool force = false)
 	{
 		mRecipeMemo.Clear();
+		ClearScans();
 
 		let queue = scope List<Guid>();
 		for (let id in roots)
@@ -200,44 +202,32 @@ class CookDriver
 		item.Source = instance.Id;
 		instance.GetPath(item.Path);
 		item.Builder = builder;
-		item.AssetObject = instance.ReadObject();
 
-		if (item.AssetObject == null)
+		let scan = ScanOf(instance, builder);
+		if (!scan.Readable)
 		{
-			// An unknown type identity, or a source written under a data version this build
-			// does not support. The STORED identity goes into the message so the failure is
-			// debuggable from the log alone.
-			GlobalLog(.Warning,
-				"Cook: '{}' failed to deserialize. Its stored type is '{}' and its identity {}, which usually means an unknown type name or a stale record. Delete and re-import if re-cooking does not recover it",
-				item.Path, instance.TypeName, instance.Id);
+			if (scan.NotAsset)
+			{
+				GlobalLog(.Warning, "Cook: '{}' has a builder but is not an asset", item.Path);
+			}
+			else
+			{
+				// An unknown type identity, or a source written under a data version this build
+				// does not support. The STORED identity goes into the message so the failure is
+				// debuggable from the log alone.
+				GlobalLog(.Warning,
+					"Cook: '{}' failed to deserialize. Its stored type is '{}' and its identity {}, which usually means an unknown type name or a stale record. Delete and re-import if re-cooking does not recover it",
+					item.Path, instance.TypeName, instance.Id);
+			}
 			plan.Unreadable++;
 			return;
 		}
-
-		let asset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(item.AssetObject)) as Asset;
-		if (asset == null)
-		{
-			GlobalLog(.Warning, "Cook: '{}' has a builder but is not an asset", item.Path);
-			plan.Unreadable++;
-			return;
-		}
-
-		let scanContext = scope AssetBuildContext();
-		scanContext.Sources = mSources;
-		scanContext.Database = mSourceDb;
-		builder.ScanDependencies(asset, scanContext, item.Deps);
-
+		CopyDeps(scan.Deps, item.Deps);
+		item.Scan.CopyFrom(scan.Memo);
 		if (outDeps != null)
-		{
-			for (let file in item.Deps.Files)
-				outDeps.AddFile(file.Value);
-			for (let stream in item.Deps.SourceStreams)
-				outDeps.AddSourceStream(stream);
-			outDeps.Reads.AddRange(item.Deps.Reads);
-			outDeps.References.AddRange(item.Deps.References);
-		}
+			CopyDeps(item.Deps, outDeps);
 
-		item.RecipeHash = ComputeRecipe(instance, asset, builder, item.Deps, 0);
+		item.RecipeHash = ComputeRecipe(instance, builder, scan, 0);
 		item.Level = ReadDepth(item.Source, item.Deps, levels, 0);
 
 		let record = mDb.Find(item.Source);
@@ -246,16 +236,25 @@ class CookDriver
 		// recipe (IAssetBuilder.Build), so it cooks once that arrives, not at every cook.
 		let clean = !force && (record != null) && !record.Failed
 			&& (record.RecipeHash == item.RecipeHash) && (productExists || record.Skipped);
-
 		if (clean)
 		{
+			// Nothing cooks, so the record keeps what this plan learnt here.
+			record.Scan.CopyFrom(item.Scan);
 			plan.UpToDate++;
+			return;
 		}
-		else
+
+		// The build needs the object, which the plan does not keep.
+		item.AssetObject = instance.ReadObject();
+		if ((item.AssetObject == null)
+			|| ((Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(item.AssetObject)) as Asset) == null))
 		{
-			plan.Dirty.Add(item);
-			keep = true;
+			GlobalLog(.Warning, "Cook: '{}' did not read for its build", item.Path);
+			plan.Unreadable++;
+			return;
 		}
+		plan.Dirty.Add(item);
+		keep = true;
 	}
 
 	private static void CollectInstances(Group group, List<Instance> outInstances)

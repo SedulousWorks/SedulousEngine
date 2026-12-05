@@ -10,6 +10,8 @@ class SkinnedMeshAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(SkinnedMeshAsset);
 	public Type ProductType => typeof(SkinnedMeshSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two, moving with the static builder: the mesh source layout is shared.
 	public int32 Version => 2;

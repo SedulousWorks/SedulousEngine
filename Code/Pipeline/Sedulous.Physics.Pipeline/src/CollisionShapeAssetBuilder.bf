@@ -16,6 +16,8 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(CollisionShapeAsset);
 	public Type ProductType => typeof(CollisionShapeSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{

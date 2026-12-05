@@ -24,6 +24,8 @@ class TextureAssetBuilder : IAssetBuilder
 
 	public Type AssetType => typeof(TextureAsset);
 	public Type ProductType => typeof(TextureResource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Seven, after a run of output changes for the same input: the payload gained a full mip
 	/// chain, then block compression, then a normal map going to the large linear format with

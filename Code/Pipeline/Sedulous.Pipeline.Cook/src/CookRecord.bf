@@ -23,4 +23,6 @@ class CookRecord
 	public List<CookFileMemo> Files = new .() ~ DeleteContainerAndItems!(_);
 	public List<Guid> Reads = new .() ~ delete _;
 	public List<Guid> References = new .() ~ delete _;
+	/// What planning last learnt from the asset's envelope.
+	public CookScanMemo Scan = new .() ~ delete _;
 }

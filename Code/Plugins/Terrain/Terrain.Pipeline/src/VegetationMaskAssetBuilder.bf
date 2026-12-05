@@ -18,6 +18,8 @@ class VegetationMaskAssetBuilder : IAssetBuilder
 	/// The SERIALIZED cooked form rather than the runtime product, the cook stamping this onto
 	/// the instance and the runtime reconstructing by that name.
 	public Type ProductType => typeof(VegetationMaskSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public int32 Version => 1;
 

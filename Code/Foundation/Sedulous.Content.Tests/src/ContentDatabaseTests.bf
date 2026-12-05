@@ -178,6 +178,41 @@ class ContentDatabaseTests
 		Test.Assert(instance.DeleteData("never-existed") case .Ok);
 	}
 
+	/// The cook keeps what it learnt from an envelope and a stream while their size and last
+	/// write hold, so an instance states them without reading either; a mount that cannot stat
+	/// says nothing.
+	[Test]
+	public static void AnInstanceStatesItsEnvelopeAndAStreamsSidecarWithoutReadingThem()
+	{
+		TestSerializables.RegisterAll();
+		let fixture = scope ContentFixture("scratch_content_stat", false);
+		let database = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset");
+		let instance = database.RootGroup.CreateInstance("thing", "Sedulous.Content.Tests.TestAsset");
+		Test.Assert(instance.WriteObject(scope TestAsset()) case .Ok);
+		uint8[3] bytes = .(7, 8, 9);
+		Test.Assert(instance.WriteData("alpha", .(&bytes[0], 3)) case .Ok);
+		Test.Assert(instance.WriteData("beta", .(&bytes[0], 2), .Text) case .Ok);
+
+		Test.Assert(instance.StatEnvelope(var envelope));
+		Test.Assert(fixture.Mount.Stat("thing.asset", var direct));
+		Test.Assert(envelope.Size == direct.Size);
+		Test.Assert(envelope.ModifiedTicks == direct.ModifiedTicks);
+
+		Test.Assert(instance.StatData("alpha", var alpha));
+		Test.Assert(alpha.Size == 3);
+		Test.Assert(instance.StatData("beta", var beta), "a text sidecar, as ReadData finds it");
+		Test.Assert(beta.Size == 2);
+		Test.Assert(!instance.StatData("never-written", var none));
+
+		// A mount that cannot stat says nothing.
+		let counting = scope CountingMount(fixture.Mount);
+		let unstated = scope ContentDatabase(counting, fixture.Factory, "asset");
+		let same = unstated.GetInstance(instance.Id);
+		Test.Assert(same != null);
+		Test.Assert(!same.StatEnvelope(var unknown));
+		Test.Assert(!same.StatData("alpha", var unknownStream));
+	}
+
 	[Test]
 	public static void DeleteInstanceRemovesEverything()
 	{

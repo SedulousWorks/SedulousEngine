@@ -19,6 +19,8 @@ class TerrainAssetBuilder : IAssetBuilder
 	/// this onto the instance and the runtime reconstructs by that name. The factory's product
 	/// type is the runtime one a bind matches, as it is for textures and heightfields.
 	public Type ProductType => typeof(TerrainSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Nine, after a long run of output changes: the top weights model, decoding palette
 	/// albedos through the SOURCE database rather than cooking every slice white, the normal

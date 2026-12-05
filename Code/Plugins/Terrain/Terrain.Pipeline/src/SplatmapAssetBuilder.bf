@@ -16,6 +16,8 @@ class SplatmapAssetBuilder : IAssetBuilder
 	/// The SERIALIZED cooked form rather than the runtime one, as the terrain and heightfield
 	/// builders also do.
 	public Type ProductType => typeof(SplatWeightsSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Three, for the top weights model with its pair of rasters.
 	public int32 Version => 3;

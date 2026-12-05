@@ -401,6 +401,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - GUI: on a scaled screen, what lies against a border's inside (a progress bar's fill, a child at the
   padding edge) meets it at any position; a box between pixels showed a pixel-wide strip of itself
   between its border and a fill.
+- Cook: a cook reads only the assets that changed to plan, not every asset in the project. One import
+  in a project of thousands of assets (a creature pack's models, clips and materials) waited half a
+  minute for the cook it set off; a builder keeps its dependency scan with the asset's file while that
+  file is unchanged, and the first cook after updating plans everything once.
 - Import: a model whose parts are named like it in another case imports. A file named `Skeleton` with
   an unnamed skin gave the skeleton `skeleton`, and the project then refused the model's own
   `Skeleton` (one name, case aside, so it moves between file systems), failing with nothing in the

@@ -19,6 +19,8 @@ class MaterialAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(MaterialAsset);
 	public Type ProductType => typeof(MaterialSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two: the property arrays carry full names now, and the reader REFUSES a product cooked
 	/// under the older record version, so the recipe hash has to change to re-cook it. Three: a

@@ -236,6 +236,7 @@ extension CookDriver
 			record.Reads.AddRange(item.Deps.Reads);
 			record.References.Clear();
 			record.References.AddRange(item.Deps.References);
+			record.Scan.CopyFrom(item.Scan);
 		}
 	}
 

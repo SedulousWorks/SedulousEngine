@@ -23,6 +23,8 @@ class ShaderAssetBuilder : IAssetBuilder
 
 	public Type AssetType => typeof(ShaderAsset);
 	public Type ProductType => typeof(ShaderSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	/// 2: the product names each stage's entry point. 3: one file, compiled at cook time; the
 	/// product carries the expanded source, the lattices and the property table. 4: the product
 	/// carries programs beside the main one (a surface shader's depth and pick). 5: a surface

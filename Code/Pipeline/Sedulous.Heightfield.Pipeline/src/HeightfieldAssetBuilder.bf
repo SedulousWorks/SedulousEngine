@@ -22,6 +22,8 @@ class HeightfieldAssetBuilder : IAssetBuilder
 	/// is the runtime grid a bind matches, and the two differ on purpose, as they do for
 	/// textures.
 	public Type ProductType => typeof(HeightfieldSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two, since the cooked form changed from the runtime grid to its source; three since
 	/// 2026-09-23, when the holes stream joined the heights, so every heightfield re-cooks.

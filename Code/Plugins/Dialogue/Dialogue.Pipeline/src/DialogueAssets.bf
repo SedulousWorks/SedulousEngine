@@ -451,6 +451,8 @@ class DialogueCastBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(DialogueCastAsset);
 	public Type ProductType => typeof(DialogueCastSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// What the cast refers to at run time: its portraits, clips and sounds must exist.
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)

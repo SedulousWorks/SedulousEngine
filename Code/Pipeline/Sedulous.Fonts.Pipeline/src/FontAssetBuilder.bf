@@ -35,6 +35,8 @@ class FontAssetBuilder : IAssetBuilder
 
 	public Type AssetType => typeof(FontAsset);
 	public Type ProductType => typeof(FontResource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Four, after a run of record changes: the oversample fields, which a baked screen quad
 	/// has to divide back out; the distance field range's key; and full names for the glyph

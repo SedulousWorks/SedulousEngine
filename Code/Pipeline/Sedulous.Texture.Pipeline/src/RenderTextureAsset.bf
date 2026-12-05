@@ -44,6 +44,8 @@ class RenderTextureAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(RenderTextureAsset);
 	public Type ProductType => typeof(RenderTextureResource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

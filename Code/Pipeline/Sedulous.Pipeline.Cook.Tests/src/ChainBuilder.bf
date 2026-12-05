@@ -11,13 +11,23 @@ class ChainBuilder : IAssetBuilder
 	public Type AssetType => typeof(ChainAsset);
 	public Type ProductType => typeof(CookWidgetProduct);
 
+	/// What ScanReadsOnlyTheAsset answers; the fixture sets it false.
+	public static bool ReadsOnlyTheAsset = false;
+	/// How many times ScanDependencies ran.
+	public static int Scans = 0;
+
+	public bool ScanReadsOnlyTheAsset => ReadsOnlyTheAsset;
+
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
+		Scans++;
 		let chain = (ChainAsset)asset;
 		if (chain.ReadDep != Guid.Empty)
 			outDeps.Reads.Add(chain.ReadDep);
 		if (chain.RefDep != Guid.Empty)
 			outDeps.References.Add(chain.RefDep);
+		if (chain.Streamed)
+			outDeps.AddSourceStream("payload");
 	}
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)

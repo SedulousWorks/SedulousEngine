@@ -16,6 +16,8 @@ class ImageAssetBuilder : IAssetBuilder
 
 	public Type AssetType => typeof(ImageAsset);
 	public Type ProductType => typeof(ImageResource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

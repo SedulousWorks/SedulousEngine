@@ -53,6 +53,8 @@ class CookFixture
 		CookWidgetBuilder.CurrentVersion = 1;
 		CookWidgetBuilder.CurrentEnvironment = 0;
 		CookWidgetBuilder.ShouldFail = false;
+		ChainBuilder.ReadsOnlyTheAsset = false;
+		ChainBuilder.Scans = 0;
 		CookTestTypes.RegisterAll();
 	}
 
@@ -140,6 +142,16 @@ class CookFixture
 		let product = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(object))
 			as CookWidgetProduct;
 		return (product != null) ? product.CookedValue : -1;
+	}
+
+	/// Waits into the next whole second: what was written before it reads as unchanged since a
+	/// hash taken now (a memo is trusted only for a file last written before the second of its
+	/// hash).
+	public static void NextSecond()
+	{
+		let second = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+		while ((DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond) == second)
+			System.Threading.Thread.Sleep(20);
 	}
 
 	/// How many items a fresh plan says are dirty.

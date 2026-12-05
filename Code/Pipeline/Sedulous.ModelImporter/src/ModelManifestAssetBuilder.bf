@@ -10,6 +10,8 @@ class ModelManifestAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(ModelManifestAsset);
 	public Type ProductType => typeof(ModelManifestSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Everything a manifest names is a runtime REFERENCE: the products have to exist, but
 	/// none of their content ever re-cooks the manifest, which holds identities only.

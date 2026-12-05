@@ -28,6 +28,13 @@ interface IAssetBuilder
 	/// Whether this builder's product varies per export target. Invariant by default.
 	BuildVariance Variance => .PlatformInvariant;
 
+	/// Whether ScanDependencies reads nothing but the asset it is given: no other instance, no
+	/// folder listing, no file. The cook then keeps a scan with the asset's envelope and takes it
+	/// again while the envelope is unchanged, without reading the asset; a project's every recook
+	/// otherwise reads every asset in it. False, the default, scans every time: a builder whose
+	/// scan looks anything up says nothing here.
+	bool ScanReadsOnlyTheAsset => false;
+
 	/// Declares what this build consumes beyond the asset's own file name. Nothing by default.
 	void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{

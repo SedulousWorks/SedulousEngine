@@ -13,6 +13,8 @@ class AnimationClipAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(AnimationClipAsset);
 	public Type ProductType => typeof(AnimationClipSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	/// Two: the root motion bake and strip, and the record's appended fields. Three: cubic
 	/// tangents in the product. Every clip re-cooks.
 	public int32 Version => 3;

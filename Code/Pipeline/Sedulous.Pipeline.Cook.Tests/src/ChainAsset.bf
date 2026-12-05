@@ -11,4 +11,6 @@ class ChainAsset : Asset
 {
 	public Guid ReadDep = .Empty;
 	public Guid RefDep = .Empty;
+	/// It declares its "payload" stream, a sidecar its envelope's hash does not cover.
+	public bool Streamed = false;
 }

@@ -12,6 +12,8 @@ class PropertyAnimationClipAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(PropertyAnimationClipAsset);
 	public Type ProductType => typeof(PropertyAnimationClipSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two, since the dead loop field went: looping is the animator component's business.
 	/// Three, since each key keeps its tangent mode (KeyTangentMode). Four, since a track's target

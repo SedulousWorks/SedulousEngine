@@ -10,6 +10,8 @@ class EnvironmentProfileAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(EnvironmentProfileAsset);
 	public Type ProductType => typeof(EnvironmentProfileSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// The sky texture is a runtime reference: its product must exist, but its edits never
 	/// re-cook the profile, whose factory binds it at load.
@@ -35,6 +37,8 @@ class PostProcessProfileAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(PostProcessProfileAsset);
 	public Type ProductType => typeof(PostProcessProfileSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	/// 2: the record has no antialiasing mode (the quality level's), so one cooked before is
 	/// cooked again.
 	public int32 Version => 2;
@@ -62,6 +66,8 @@ class RenderQualityAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(RenderQualityAsset);
 	public Type ProductType => typeof(RenderQualitySource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

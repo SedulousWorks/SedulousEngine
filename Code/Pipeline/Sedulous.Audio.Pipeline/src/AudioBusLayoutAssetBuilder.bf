@@ -13,6 +13,8 @@ class AudioBusLayoutAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(AudioBusLayoutAsset);
 	public Type ProductType => typeof(AudioBusLayoutSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two, for the custom buses.
 	public int32 Version => 2;

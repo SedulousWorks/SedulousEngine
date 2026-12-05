@@ -20,8 +20,7 @@ extension CookDriver
 	///
 	/// Guarded against a read dependency CYCLE by depth rather than by a visited set, because
 	/// the memo already collapses a diamond and only a real cycle can reach the limit.
-	private uint64 ComputeRecipe(Instance instance, Asset asset, IAssetBuilder builder,
-		AssetDependencies deps, int32 depth)
+	private uint64 ComputeRecipe(Instance instance, IAssetBuilder builder, PlannedScan scan, int32 depth)
 	{
 		if (mRecipeMemo.TryGetValue(instance.Id, let memo))
 			return memo;
@@ -36,20 +35,14 @@ extension CookDriver
 
 		// The source envelope, which carries the import settings, the identity and the
 		// directory of embedded streams.
-		{
-			let envelope = instance.OpenEnvelope();
-			let envelopeHash = (envelope != null) ? RecipeHash.HashStream(envelope) : 0;
-			if (envelope != null)
-				delete envelope;
-			h = RecipeHash.Fold(h, (uint64)'E', envelopeHash);
-		}
+		h = RecipeHash.Fold(h, (uint64)'E', scan.EnvelopeHash);
 
 		// The source files: the implicit one, then the declared extras in declaration order.
 		let previous = mDb.Find(instance.Id);
 		let memos = new List<CookFileMemo>();
-		if (!asset.FileName.IsEmpty)
-			h = RecipeHash.Fold(h, (uint64)'F', HashSourceFile(asset.FileName.Value, previous, memos));
-		for (let file in deps.Files)
+		if (!scan.FileName.IsEmpty)
+			h = RecipeHash.Fold(h, (uint64)'F', HashSourceFile(scan.FileName, previous, memos));
+		for (let file in scan.Deps.Files)
 			h = RecipeHash.Fold(h, (uint64)'F', HashSourceFile(file.Value, previous, memos));
 
 		if (mPendingMemos.GetAndRemove(instance.Id) case .Ok(let stale))
@@ -58,13 +51,8 @@ extension CookDriver
 
 		// The declared embedded streams, which are sidecar files the envelope's own hash does
 		// not cover.
-		for (let streamName in deps.SourceStreams)
-		{
-			let stream = instance.ReadData(streamName);
-			h = RecipeHash.Fold(h, (uint64)'S', (stream != null) ? RecipeHash.HashStream(stream) : 0);
-			if (stream != null)
-				delete stream;
-		}
+		for (let streamHash in scan.StreamHashes)
+			h = RecipeHash.Fold(h, (uint64)'S', streamHash);
 
 		// The builder's own version, which is how a cook logic change forces a re-cook.
 		h = RecipeHash.Fold(h, (uint64)'V', (uint64)builder.Version);
@@ -92,7 +80,7 @@ extension CookDriver
 
 		// The reads, SORTED so the fold is deterministic, each chained recursively.
 		let reads = scope List<Guid>();
-		reads.AddRange(deps.Reads);
+		reads.AddRange(scan.Deps.Reads);
 		SortGuids(reads);
 		for (var read in reads)
 		{
@@ -120,21 +108,10 @@ extension CookDriver
 		if (depBuilder == null)
 			return 0;
 
-		let depObject = dep.ReadObject();
-		if (depObject == null)
+		let depScan = ScanOf(dep, depBuilder);
+		if (!depScan.Readable)
 			return 0;
-		defer delete depObject;
-
-		let depAsset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(depObject)) as Asset;
-		if (depAsset == null)
-			return 0;
-
-		let scanContext = scope AssetBuildContext();
-		scanContext.Sources = mSources;
-		scanContext.Database = mSourceDb;
-		let depDeps = scope AssetDependencies();
-		depBuilder.ScanDependencies(depAsset, scanContext, depDeps);
-		return ComputeRecipe(dep, depAsset, depBuilder, depDeps, depth);
+		return ComputeRecipe(dep, depBuilder, depScan, depth);
 	}
 
 	/// One source file's content hash, MEMOIZED against the previous record by size and
@@ -154,17 +131,11 @@ extension CookDriver
 				// The same size and time are proof only for a file last modified before the second
 				// its hash was taken: one written in that second could have changed after the hash
 				// and kept both, on a file system whose times are in whole seconds.
-				if ((old.Path == path) && (old.Size == info.Size)
-					&& (old.ModifiedTicks == info.ModifiedTicks) && (old.ModifiedTicks < old.HashedAt))
+				if ((old.Path == path) && old.Holds(info.Size, info.ModifiedTicks))
 				{
 					// Untouched since the last cook, so its hash stands and the file is never
 					// read.
-					let memo = new CookFileMemo();
-					memo.Path.Set(old.Path);
-					memo.Size = old.Size;
-					memo.ModifiedTicks = old.ModifiedTicks;
-					memo.ContentHash = old.ContentHash;
-					memo.HashedAt = old.HashedAt;
+					let memo = new CookFileMemo()..CopyFrom(old);
 					outMemos.Add(memo);
 					return memo.ContentHash;
 				}
@@ -185,8 +156,7 @@ extension CookDriver
 		let memo = new CookFileMemo();
 		memo.Path.Set(path);
 		memo.ContentHash = hash;
-		let now = DateTime.UtcNow.Ticks;
-		memo.HashedAt = now - (now % TimeSpan.TicksPerSecond);
+		memo.HashedAt = CookFileMemo.SecondNow();
 		if (hasStat)
 		{
 			memo.Size = info.Size;
@@ -218,22 +188,11 @@ extension CookDriver
 			if (depBuilder == null)
 				continue;
 
-			let depObject = dep.ReadObject();
-			if (depObject == null)
-				continue;
-			defer delete depObject;
-
-			let depAsset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(depObject)) as Asset;
-			if (depAsset == null)
+			let depScan = ScanOf(dep, depBuilder);
+			if (!depScan.Readable)
 				continue;
 
-			let scanContext = scope AssetBuildContext();
-			scanContext.Sources = mSources;
-			scanContext.Database = mSourceDb;
-			let depDeps = scope AssetDependencies();
-			depBuilder.ScanDependencies(depAsset, scanContext, depDeps);
-
-			let depLevel = ReadDepth(read, depDeps, levels, depth + 1);
+			let depLevel = ReadDepth(read, depScan.Deps, levels, depth + 1);
 			if ((depLevel + 1) > level)
 				level = depLevel + 1;
 		}

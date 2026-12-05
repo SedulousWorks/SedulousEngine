@@ -16,6 +16,8 @@ class NativeBehaviorAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(NativeBehaviorAsset);
 	public Type ProductType => typeof(BehaviorClassSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	public int32 Version => 1;
 	/// A class rebuilt with a property more recooks its asset.
 	public uint64 EnvironmentHash => NativeBehaviorHarvest.DeclarationsHash();

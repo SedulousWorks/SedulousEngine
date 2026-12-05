@@ -13,6 +13,8 @@ class VectorImageAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(VectorImageAsset);
 	public Type ProductType => typeof(VectorImageResource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

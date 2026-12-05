@@ -10,6 +10,8 @@ class StaticMeshAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(StaticMeshAsset);
 	public Type ProductType => typeof(StaticMeshSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two: the source layout changed to a four component tangent plus a level of detail
 	/// chain, with geometry never inline. The reader REFUSES a product cooked under the older

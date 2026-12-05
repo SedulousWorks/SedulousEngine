@@ -201,6 +201,29 @@ class Instance
 	/// than the object they decode to. THE CALLER OWNS the stream.
 	public IStream OpenEnvelope() => mDatabase.Mount.Open(EnvelopePath(.. scope String()), .Read);
 
+	/// The envelope's size and last write, without reading it: the cook keeps what it learnt from
+	/// an envelope while these hold. False on a mount that cannot say (a pak) or with no envelope
+	/// written.
+	public bool StatEnvelope(out FileStatInfo info)
+	{
+		info = default;
+		let stat = mDatabase.Mount as IStatFileSystem;
+		return (stat != null) && stat.Stat(EnvelopePath(.. scope String()), out info);
+	}
+
+	/// A data stream's sidecar's size and last write, the one ReadData would open; false when the
+	/// stream is absent or the mount cannot say.
+	public bool StatData(StringView streamName, out FileStatInfo info)
+	{
+		info = default;
+		let stat = mDatabase.Mount as IStatFileSystem;
+		if ((stat == null) || !Sidecars.IsStreamName(streamName))
+			return false;
+		// The text sidecar first, as ReadData probes.
+		return stat.Stat(DataPath(streamName, .Text, .. scope String()), out info)
+			|| stat.Stat(DataPath(streamName, .Binary, .. scope String()), out info);
+	}
+
 	// ---- writing ----
 
 	/// Writes the primary object into the envelope, replacing whatever was there.

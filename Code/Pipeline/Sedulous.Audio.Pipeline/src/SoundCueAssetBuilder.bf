@@ -11,6 +11,8 @@ class SoundCueAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(SoundCueAsset);
 	public Type ProductType => typeof(SoundCueSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Two: an empty cue cooks to a valid product with no variants rather than failing, so a
 	/// draft re-cooks like anything else.

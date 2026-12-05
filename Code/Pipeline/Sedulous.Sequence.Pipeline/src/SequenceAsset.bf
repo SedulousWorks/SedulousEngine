@@ -47,6 +47,8 @@ class SequenceAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(SequenceAsset);
 	public Type ProductType => typeof(SequenceSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	/// Two, since a property track's target has a source.
 	public int32 Version => 2;
 

@@ -11,6 +11,8 @@ class AnimationGraphAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(AnimationGraphAsset);
 	public Type ProductType => typeof(AnimationGraphSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 	/// 2: transitions carry whether they may be interrupted.
 	public int32 Version => 2;
 

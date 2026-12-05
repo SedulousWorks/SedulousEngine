@@ -10,6 +10,8 @@ class PhysicalMaterialAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(PhysicalMaterialAsset);
 	public Type ProductType => typeof(PhysicalMaterialSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

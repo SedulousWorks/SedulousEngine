@@ -17,13 +17,15 @@ class CookItem
 	/// BORROWED from the registry.
 	public IAssetBuilder Builder = null;
 
-	/// OWNED: the deserialised source object, kept for the build and RELEASED as soon as it
-	/// finishes. Holding every item's object until the whole cook ended runs a large scene out
+	/// OWNED: the deserialised source object, read for the build once the plan finds the item
+	/// dirty (the plan itself keeps no objects) and RELEASED as soon as it finishes. Holding every item's object until the whole cook ended runs a large scene out
 	/// of memory, mesh blobs and texture tables and all.
 	public ISerializable AssetObject = null ~ delete _;
 
 	public uint64 RecipeHash = 0;
 	public AssetDependencies Deps = new .() ~ delete _;
+	/// What the plan learnt from the asset, kept in its record once it cooks.
+	public CookScanMemo Scan = new .() ~ delete _;
 
 	/// The dependency depth. Items cook level by level, in parallel within a level.
 	public int32 Level = 0;

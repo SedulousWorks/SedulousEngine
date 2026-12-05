@@ -9,6 +9,8 @@ class NavigationZoneAssetBuilder : IAssetBuilder
 {
 	public Type AssetType => typeof(NavigationZoneAsset);
 	public Type ProductType => typeof(NavigationZoneSource);
+	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
+	public bool ScanReadsOnlyTheAsset => true;
 
 	/// Three: the product lost the frame convention stamp, every bake being rigid frame.
 	public int32 Version => 3;
