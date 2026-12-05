@@ -116,6 +116,35 @@ class VGBoxTests
 		Test.Assert(Near(v.Borders.W, 0.0f), "none stays none");
 	}
 
+	/// A box between pixels (a lifted card on a canvas at 0.78) and a fill laid against its inside
+	/// (a bar's): the border's inner edge is snapped where it falls, so the fill, snapped on its
+	/// own, starts on the same pixel and no strip of the box shows between them.
+	[Test]
+	public static void ABordersInnerEdgeSnapsWhereABoxAgainstItSnaps()
+	{
+		let context = scope VGContext();
+		context.SetAnalyticBoxes(true);
+		context.Scale(0.78f, 0.78f);
+		let y = 8.3f / 0.78f; // the box's top at 8.3 device pixels, snapped to 8
+		context.DrawBox(.(10, y, 100, 16), .(), .Red, .(3.0f), .Blue);
+		context.DrawBox(.(13, y + 3.0f, 20, 10), .(), .Green); // the fill, at the inner edge
+
+		let batch = context.GetBatch();
+		Test.Assert(batch.BoxVertices.Count == 12);
+		Test.Assert(Near(batch.BoxVertices[0].Borders.X, 3.0f),
+			"3 x 0.78 = 2.34 alone would round to 2; the inner edge falls at 10.64, so on pixel 11");
+		// The other sides from where theirs fall: the right edge at 85.8 (snapped to 86) has its
+		// inner edge at 83.46, so on 83; the bottom at 20.78 (21), inner at 18.44 (18); the left
+		// at 7.8 (8), inner at 10.14 (10).
+		Test.Assert(Near(batch.BoxVertices[0].Borders.Y, 3.0f), "right: 86 - 83");
+		Test.Assert(Near(batch.BoxVertices[0].Borders.Z, 3.0f), "bottom: 21 - 18");
+		Test.Assert(Near(batch.BoxVertices[0].Borders.W, 2.0f), "left: 10 - 8");
+		var fillTop = 1.0e9f;
+		for (int i = 6; i < 12; i++)
+			fillTop = Math.Min(fillTop, batch.BoxVertices[i].Position.Y);
+		Test.Assert(Near(fillTop + 1.0f, 8.0f + batch.BoxVertices[0].Borders.X), "one pixel of antialiasing margin");
+	}
+
 	/// Without analytic boxes, DrawBox tessellates its fill and border, and makes no box vertices
 	/// a renderer without the box shaders could not draw.
 	[Test]
