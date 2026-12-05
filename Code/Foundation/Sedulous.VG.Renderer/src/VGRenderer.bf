@@ -121,7 +121,10 @@ class VGRenderer
 	/// Once, when a frame's uniform slots run out.
 	private bool mUniformSlotsWarned = false;
 
-	private List<CachedTexture> mTextureCache = new .() ~ DeleteContainerAndItems!(_);
+	/// By the image it uploads, as its address: an identity, never dereferenced, since an evicted
+	/// image may already be gone. Looked up for every texture a frame's draws switch to, so a map,
+	/// not a list, as an editor draws thousands of thumbnails.
+	private Dictionary<void*, CachedTexture> mTextureCache = new .() ~ DeleteDictionaryAndValues!(_);
 
 	private List<ImageData> mBatchTextures = new .() ~ delete _;
 	private List<VGCommand> mDrawCommands = new .() ~ delete _;
@@ -876,27 +879,24 @@ class VGRenderer
 		if ((key == null) || (!view.IsValid) || (mDevice == null))
 			return;
 
-		for (let cached in mTextureCache)
+		if (mTextureCache.TryGetValue(KeyOf(key), let known))
 		{
-			if (cached.Source != key)
-				continue;
-
-			for (int i = 0; i < cached.BindGroups.Count; i++)
+			for (int i = 0; i < known.BindGroups.Count; i++)
 			{
-				if (cached.BindGroups[i].IsValid)
+				if (known.BindGroups[i].IsValid)
 				{
-					var group = cached.BindGroups[i];
+					var group = known.BindGroups[i];
 					mDevice.DestroyBindGroup(ref group);
 				}
-				cached.BindGroups[i] = .Invalid;
+				known.BindGroups[i] = .Invalid;
 			}
 
-			cached.View = view;
-			cached.External = true;
-			cached.GpuTexture = .Invalid;
+			known.View = view;
+			known.External = true;
+			known.GpuTexture = .Invalid;
 			// An explicit re-register REFRESHES the identity, which is how a caller says
 			// the key now means something new.
-			cached.SourceId = key.InstanceId;
+			known.SourceId = key.InstanceId;
 			return;
 		}
 
@@ -906,7 +906,7 @@ class VGRenderer
 		cached.View = view;
 		cached.External = true;
 		cached.BindGroups.Resize(mFrameCount * cSpreadCount);
-		mTextureCache.Add(cached);
+		mTextureCache[KeyOf(key)] = cached;
 	}
 
 	/// Drops a registered external view, tearing down its bind groups but never the
@@ -916,15 +916,10 @@ class VGRenderer
 		if (key == null)
 			return;
 
-		for (int i = 0; i < mTextureCache.Count; i++)
+		if (mTextureCache.GetAndRemove(KeyOf(key)) case .Ok(let entry))
 		{
-			if (mTextureCache[i].Source != key)
-				continue;
-
-			DisposeCachedTexture(mTextureCache[i]);
-			delete mTextureCache[i];
-			mTextureCache.RemoveAt(i);
-			return;
+			DisposeCachedTexture(entry.value);
+			delete entry.value;
 		}
 	}
 
@@ -933,11 +928,8 @@ class VGRenderer
 		if (key == null)
 			return false;
 
-		for (let cached in mTextureCache)
-		{
-			if (cached.Source == key)
-				return cached.External;
-		}
+		if (mTextureCache.TryGetValue(KeyOf(key), let cached))
+			return cached.External;
 		return false;
 	}
 
@@ -950,22 +942,18 @@ class VGRenderer
 		if (key == null)
 			return;
 
-		for (int i = 0; i < mTextureCache.Count; i++)
-		{
-			if ((mTextureCache[i].Source != key) || mTextureCache[i].External)
-				continue;
-
-			// A submitted frame may still bind its groups: the device keeps them until it has run.
-			DisposeCachedTexture(mTextureCache[i]);
-			delete mTextureCache[i];
-			mTextureCache.RemoveAt(i);
+		CachedTexture cached = null;
+		if (!mTextureCache.TryGetValue(KeyOf(key), out cached) || cached.External)
 			return;
-		}
+		// A submitted frame may still bind its groups: the device keeps them until it has run.
+		DisposeCachedTexture(cached);
+		mTextureCache.Remove(KeyOf(key));
+		delete cached;
 	}
 
 	public void ClearTextureCache()
 	{
-		for (let cached in mTextureCache)
+		for (let cached in mTextureCache.Values)
 		{
 			DisposeCachedTexture(cached);
 			delete cached;
@@ -978,26 +966,22 @@ class VGRenderer
 		if (texture == null)
 			return null;
 
-		for (int i = 0; i < mTextureCache.Count; i++)
+		if (mTextureCache.TryGetValue(KeyOf(texture), let found))
 		{
-			if (mTextureCache[i].Source != texture)
-				continue;
-
-			if (mTextureCache[i].SourceId == texture.InstanceId)
-				return mTextureCache[i];
+			if (found.SourceId == texture.InstanceId)
+				return found;
 
 			// The same address with a DIFFERENT instance: the cached image was deleted and
 			// the allocator reused its address. Without the id check this would serve the
 			// dead image's texture.
-			if (mTextureCache[i].External)
+			if (found.External)
 				return null; // Its owner must re-register.
 
 			// Disposed of (the device keeps its GPU objects while frames in flight use them),
 			// and a fresh one built below.
-			DisposeCachedTexture(mTextureCache[i]);
-			delete mTextureCache[i];
-			mTextureCache.RemoveAt(i);
-			break;
+			DisposeCachedTexture(found);
+			mTextureCache.Remove(KeyOf(texture));
+			delete found;
 		}
 
 		let pixels = texture.PixelData;
@@ -1048,27 +1032,29 @@ class VGRenderer
 		cached.GpuTexture = gpuTexture;
 		cached.View = view;
 		cached.BindGroups.Resize(mFrameCount * cSpreadCount);
-		mTextureCache.Add(cached);
+		mTextureCache[KeyOf(texture)] = cached;
 		return cached;
 	}
 
-	private void UpdateTextureBindGroup(int32 textureIndex, int32 frameIndex,
+	/// The texture's cache entry with its bind group for (frame, spread) built; null when the
+	/// texture has no GPU view.
+	private CachedTexture UpdateTextureBindGroup(int32 textureIndex, int32 frameIndex,
 		VGGradientSpread spread)
 	{
 		if (textureIndex >= (int32)mBatchTextures.Count)
-			return;
+			return null;
 
 		let texture = mBatchTextures[textureIndex];
 		if (texture == null)
-			return;
+			return null;
 
 		let cached = GetOrCreateCachedTexture(texture);
 		if ((cached == null) || (!cached.View.IsValid))
-			return;
+			return null;
 
 		let slot = (frameIndex * cSpreadCount) + (int)spread;
 		if (cached.BindGroups[slot].IsValid)
-			return;
+			return cached;
 
 		let entries = scope BindGroupEntry[3](
 			BindGroupEntry.BufferEntry(mUniformBuffers[frameIndex], 0, sizeof(VGUniforms)),
@@ -1081,6 +1067,7 @@ class VGRenderer
 
 		if (mDevice.CreateBindGroup(desc) case .Ok(let group))
 			cached.BindGroups[slot] = group;
+		return cached;
 	}
 
 	private BindGroupHandle GetBindGroupForTexture(int32 textureIndex, int32 frameIndex,
@@ -1100,16 +1087,14 @@ class VGRenderer
 
 		// The padded groups were built during Prepare; the rarer repeat and mirror ones
 		// build on first use, which is a device call and legal while the pass records.
-		UpdateTextureBindGroup(effectiveIndex, frameIndex, spread);
-
-		let slot = (frameIndex * cSpreadCount) + (int)spread;
-		for (let cached in mTextureCache)
-		{
-			if (cached.Source == texture)
-				return cached.BindGroups[slot];
-		}
-		return .Invalid;
+		let cached = UpdateTextureBindGroup(effectiveIndex, frameIndex, spread);
+		if (cached == null)
+			return .Invalid;
+		return cached.BindGroups[(frameIndex * cSpreadCount) + (int)spread];
 	}
+
+	/// The cache's key for an image: its address, taken without touching the object.
+	private static void* KeyOf(ImageData image) => Internal.UnsafeCastToPtr(image);
 
 	private void DisposeCachedTexture(CachedTexture cached)
 	{

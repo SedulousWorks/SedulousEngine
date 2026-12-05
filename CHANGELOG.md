@@ -405,6 +405,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   in a project of thousands of assets (a creature pack's models, clips and materials) waited half a
   minute for the cook it set off; a builder keeps its dependency scan with the asset's file while that
   file is unchanged, and the first cook after updating plans everything once.
+- Editor, games: drawing GUI and VG with many images (an asset browser's thumbnails) no longer slows
+  every frame. The renderer looked up each image's GPU texture by scanning every image it had drawn,
+  twice per texture switch.
 - Import: a model whose parts are named like it in another case imports. A file named `Skeleton` with
   an unnamed skin gave the skeleton `skeleton`, and the project then refused the model's own
   `Skeleton` (one name, case aside, so it moves between file systems), failing with nothing in the

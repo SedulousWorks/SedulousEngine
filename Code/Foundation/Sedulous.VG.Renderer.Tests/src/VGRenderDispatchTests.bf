@@ -304,7 +304,8 @@ class VGRenderDispatchTests
 		}
 	}
 
-	/// Every gradient spread resolves to its own sampler and therefore its own bind group.
+	/// Every gradient spread resolves to its own sampler and therefore its own bind group, which
+	/// the draw binds.
 	[Test]
 	public static void EverySpreadResolvesToABindGroup()
 	{
@@ -320,7 +321,9 @@ class VGRenderDispatchTests
 
 			let batch = scope VGBatch();
 			FillBatch(batch, white, command);
+			let binds = fixture.Device.Counters().BindGroupBinds;
 			Dispatch(fixture, batch);
+			Test.Assert(fixture.Device.Counters().BindGroupBinds > binds, "the texture's group is bound");
 		}
 	}
 
@@ -402,6 +405,87 @@ class VGRenderDispatchTests
 		// silently sampling the dead one's texture.
 		Test.Assert(fixture.Renderer.CachedTextureCount == 1);
 		Test.Assert(fixture.LiveTextures == texturesBefore, "the stale texture went, a fresh one came");
+	}
+
+	/// The same address reused on purpose: an image scoped to one pass of a loop is gone by the
+	/// next, whose image takes its stack slot. The second is another image with another id, so it
+	/// gets a fresh entry (the first's texture goes) rather than the dead image's texture.
+	[Test]
+	public static void AnImageAtADeadImagesAddressGetsItsOwnTexture()
+	{
+		let fixture = scope RendererFixture();
+		uint8[4] pixel = .(255, 255, 255, 255);
+		void* firstAddress = null;
+		uint64 firstId = 0;
+		var texturesAfterFirst = 0U;
+		uint64 firstUpload = 0;
+		for (int32 pass < 2)
+		{
+			let image = scope OwnedImageData(1, 1, .RGBA8, .(&pixel[0], 4), .Linear);
+			let batch = scope VGBatch();
+			FillBatch(batch, image, .());
+			let transferred = fixture.Device.Counters().TransferBytes;
+			fixture.Renderer.BeginFrame(pass);
+			fixture.Renderer.Prepare(batch, pass, 800, 600);
+			let upload = fixture.Device.Counters().TransferBytes - transferred;
+			if (pass == 0)
+			{
+				firstAddress = Internal.UnsafeCastToPtr(image);
+				firstId = image.InstanceId;
+				texturesAfterFirst = fixture.LiveTextures;
+				firstUpload = upload;
+				continue;
+			}
+			Test.Assert(Internal.UnsafeCastToPtr(image) == firstAddress, "the loop's scope reuses its slot");
+			Test.Assert(image.InstanceId != firstId);
+			Test.Assert(fixture.Renderer.CachedTextureCount == 1, "one entry for the address");
+			Test.Assert(fixture.LiveTextures == texturesAfterFirst, "the dead image's texture went, a fresh one came");
+			Test.Assert(upload == firstUpload, "its pixels were uploaded as the first's were");
+		}
+	}
+
+	/// An asset browser's worth of thumbnails, enough that the cache grows well past any initial
+	/// capacity: each image keeps one entry across frames, the same images next frame find theirs,
+	/// and evicting one takes exactly its entry.
+	[Test]
+	public static void HundredsOfImagesKeepOneCacheEntryEachAcrossFramesAndEvictions()
+	{
+		let fixture = scope RendererFixture();
+		const int cImages = 300;
+		uint8[4 * 4 * 4] pixels = default;
+		let images = scope List<ImageData>();
+		defer { ClearAndDeleteItems!(images); }
+		for (int i < cImages)
+			images.Add(new OwnedImageData(4, 4, .RGBA8, .(&pixels[0], pixels.Count), .Linear));
+
+		// One image first: the count then holds it and the batch's own sources.
+		let context = scope VGContext();
+		context.DrawImage(images[0], Float2(0, 0));
+		fixture.Renderer.BeginFrame(0);
+		fixture.Renderer.Prepare(context.GetBatch(), 0, 100, 100);
+		let baseline = fixture.Renderer.CachedTextureCount - 1;
+
+		context.Clear();
+		for (let image in images)
+			context.DrawImage(image, Float2(0, 0));
+		fixture.Renderer.BeginFrame(0);
+		fixture.Renderer.Prepare(context.GetBatch(), 0, 100, 100);
+		Test.Assert(fixture.Renderer.CachedTextureCount == baseline + cImages);
+
+		// The same images next frame find their entries: nothing is added.
+		fixture.Renderer.BeginFrame(0);
+		fixture.Renderer.Prepare(context.GetBatch(), 0, 100, 100);
+		Test.Assert(fixture.Renderer.CachedTextureCount == baseline + cImages);
+
+		// Evicting one image takes exactly its entry; drawing them all again recreates only it.
+		let eviction = scope VGBatch();
+		eviction.EvictedTextures.Add(images[cImages / 2]);
+		fixture.Renderer.BeginFrame(0);
+		fixture.Renderer.Prepare(eviction, 0, 100, 100);
+		Test.Assert(fixture.Renderer.CachedTextureCount == baseline + cImages - 1);
+		fixture.Renderer.BeginFrame(0);
+		fixture.Renderer.Prepare(context.GetBatch(), 0, 100, 100);
+		Test.Assert(fixture.Renderer.CachedTextureCount == baseline + cImages);
 	}
 
 	/// A command under an empty clip (a collapsed panel) or one wholly off the target is not
