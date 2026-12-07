@@ -223,6 +223,21 @@ class GuiComponentSyncTests
 		Test.Assert(Near(plate.Position.Y, 30.0f), "its bottom on 50");
 		Test.Assert(plate.Visible);
 
+		// A canvas over the whole view (its content passing the pointer through, as a HUD's frame
+		// does) leaves the billboard under it reachable: the canvas's host and the billboards' layer
+		// take no pointer themselves.
+		let canvases = level.GetSystem<GuiCanvasComponentManager>();
+		let hud = level.CreateEntity("hud");
+		let hudDocument = GuiTestEngine.MakeDocument("<Panel pointer-events=\"none\"><Label text=\"title\"/></Panel>");
+		defer delete hudDocument;
+		canvases.Add(hud).Document.SetDirect(hudDocument);
+		engine.Frame();
+		engine.Gui.Render(pass, view);
+		Test.Assert(root.EventDispatcher.NodeAt(.(100.0f, 40.0f)) === plate);
+		Test.Assert(!root.EventDispatcher.IsPointerOver(.(10.0f, 90.0f)), "nothing that takes it there");
+		let under = root.EventDispatcher.NodeAt(.(10.0f, 90.0f));
+		Test.Assert((under !== layer) && !(under is GuiCanvasHost), "the layer and the host are passed through");
+
 		level.SetLocalPosition(guard, .(0.0f, 0.0f, -1.0f)); // behind the camera
 		level.UpdateTransforms();
 		engine.Gui.Render(pass, view);

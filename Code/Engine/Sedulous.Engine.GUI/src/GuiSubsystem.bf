@@ -859,9 +859,11 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 		{
 			tier.Root.EditLayoutStyle(scope (s) => { s.Kind = .Stack; }); // each canvas fills it
 		}
-		// The billboards' layer, under every canvas; it paints nothing, so it takes no pointer.
+		// The billboards' layer, under every canvas. It paints nothing and fills the view, so it takes
+		// no pointer itself; only its billboards do.
 		tier.Billboards = new UIWidget();
 		tier.Billboards.Tag = "billboards";
+		tier.Billboards.HitTestVisible = false;
 		tier.Root.AddChild(tier.Billboards);
 		tier.Bridge = MakeBridge(tier.Root);
 		mSceneTiers.Add(tier);

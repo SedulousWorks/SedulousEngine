@@ -6,8 +6,9 @@ namespace Sedulous.Engine.GUI;
 
 /// A canvas's place in its scene's root, filling it (the `canvas` element to a sheet): its
 /// document laid out at the root's size, or at the reference resolution and scaled uniformly to
-/// fit, centred on a whole pixel. Paints nothing, so it never takes the pointer from the game:
-/// only what its document paints does.
+/// fit, centred on a whole pixel. Paints nothing and fills the view, so it takes no pointer itself:
+/// only its document's content does, and what lies under the canvas (the billboards) is reached
+/// past it.
 class GuiCanvasHost : UIWidget
 {
 	/// Among the scene's canvases: higher on top.
@@ -19,6 +20,7 @@ class GuiCanvasHost : UIWidget
 	public this()
 	{
 		Tag = "canvas";
+		HitTestVisible = false;
 	}
 
 	/// The component's order and scaler; a changed scaler lays the document out again.
