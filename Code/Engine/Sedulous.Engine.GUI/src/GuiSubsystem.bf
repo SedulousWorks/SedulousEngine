@@ -155,6 +155,8 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	private bool mPointerTaken = false;
 	/// Where a held press on a panel last was, in its pixels.
 	private Float2 mPanelPoint = .(0.0f, 0.0f);
+	/// The frame's mouse steps in a mapped target's pixels.
+	private List<Sedulous.Shell.MouseStep> mMappedSteps = new .() ~ delete _;
 
 	/// The data mount is BORROWED for the subsystem's life: the VG shaders and the built-in font
 	/// come from it.

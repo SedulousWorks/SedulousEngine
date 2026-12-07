@@ -91,6 +91,20 @@ class DrivenMouse : Sedulous.Shell.IMouse
 	public bool IsButtonDown(Sedulous.Shell.MouseButton button) => (button == .Left) && Down;
 	public bool IsButtonPressed(Sedulous.Shell.MouseButton button) => (button == .Left) && Pressed;
 	public bool IsButtonReleased(Sedulous.Shell.MouseButton button) => (button == .Left) && Released;
+	/// The frame's steps from the fields: a move to the place, then the edge, in `Window`.
+	public uint32 Window = 0;
+	private List<Sedulous.Shell.MouseStep> mSteps = new .() ~ delete _;
+	public Span<Sedulous.Shell.MouseStep> Steps
+	{
+		get
+		{
+			mSteps.Clear();
+			mSteps.Add(.(.Move, .Left, .(PointerX, PointerY), .None, Window));
+			if (Pressed || Released)
+				mSteps.Add(.(Pressed ? .Down : .Up, .Left, .(PointerX, PointerY), .None, Window));
+			return mSteps;
+		}
+	}
 	public bool RelativeMode => false;
 	public void SetRelativeMode(bool enabled) {}
 	public bool CursorVisible => true;
@@ -604,6 +618,7 @@ class GuiHostTests
 			void Frame(uint32 hover, float x, float y, bool down, bool edge)
 			{
 				shell.DrivenDevices.Hover = hover;
+				mouse.Window = hover;
 				mouse.PointerX = x;
 				mouse.PointerY = y;
 				mouse.Pressed = edge && down;
@@ -692,6 +707,7 @@ class GuiHostTests
 			void Frame(float x, float y, bool down, bool edge)
 			{
 				shell.DrivenDevices.Hover = id;
+				mouse.Window = id;
 				mouse.PointerX = x;
 				mouse.PointerY = y;
 				mouse.Pressed = edge && down;
@@ -758,6 +774,7 @@ class GuiHostTests
 			void Frame(float x, float y, bool down, bool edge)
 			{
 				shell.DrivenDevices.Hover = id;
+				mouse.Window = id;
 				mouse.PointerX = x;
 				mouse.PointerY = y;
 				mouse.Pressed = edge && down;

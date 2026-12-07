@@ -250,7 +250,7 @@ class BridgeTests
 	}
 
 	[Test]
-	public static void PumpFromSurfaceCarriesKeyboardModifiersIntoAClick()
+	public static void PumpFromSurfaceCarriesAClicksModifiers()
 	{
 		let root = BridgeFixtures.NewScene(200.0f, 200.0f);
 		defer root.ReleaseRef();
@@ -263,15 +263,18 @@ class BridgeTests
 		child.AddEventListener(.MouseDown, new [&] (e) => { seenMods = ((MouseEvent)e).Modifiers; });
 
 		let manager = scope MockInputManager();
-		manager.KeyboardMock.Mods = .LeftShift;
+		manager.MouseMock.Mods = .LeftShift; // held as the button went down
+		manager.MouseMock.Window = 1;
+		manager.MouseMock.At = .(10.0f, 10.0f);
 		manager.MouseMock.LeftPressed = true;
 
-		let surface = scope Sedulous.Shell.InputSurface(manager, 1, ContentFit());
+		let surface = scope Sedulous.Shell.InputSurface(manager, 1,
+			ContentFit(.(0.0f, 0.0f, 200.0f, 200.0f), .(200.0f, 200.0f), .Stretch));
 		// Gate the surface active (hovered + focused) with the content cursor over the child.
 		surface.ApplyGate(true, true, false, .(10.0f, 10.0f), .(0.0f, 0.0f));
 
 		bridge.PumpFromSurface(surface);
-		Test.Assert((seenMods & KeyModShift) != 0); // Shift reached the widget via the poll path
+		Test.Assert((seenMods & KeyModShift) != 0); // Shift reached the widget with the click
 	}
 
 	[Test]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Core;
 using Sedulous.Shell;
 using Sedulous.Input;
@@ -56,6 +57,8 @@ class FittedMouse : IMouse
 {
 	/// BORROWED: the source it belongs to.
 	private FittedInputSource mSource;
+	/// The last Steps.
+	private List<MouseStep> mSteps = new .() ~ delete _;
 
 	public this(FittedInputSource source)
 	{
@@ -78,6 +81,22 @@ class FittedMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => Raw.IsButtonDown(button);
 	public bool IsButtonPressed(MouseButton button) => Raw.IsButtonPressed(button);
 	public bool IsButtonReleased(MouseButton button) => Raw.IsButtonReleased(button);
+
+	/// The inner mouse's steps, each in the fitted content space.
+	public Span<MouseStep> Steps
+	{
+		get
+		{
+			mSteps.Clear();
+			for (var step in Raw.Steps)
+			{
+				step.At = mSource.ToContent(step.At);
+				mSteps.Add(step);
+			}
+			return mSteps;
+		}
+	}
+
 	public bool RelativeMode => Raw.RelativeMode;
 	public void SetRelativeMode(bool enabled) => Raw.SetRelativeMode(enabled);
 	public bool CursorVisible => Raw.CursorVisible;

@@ -98,6 +98,34 @@ extension GuiSubsystem
 		return null;
 	}
 
+	/// The mouse's steps in a mapped target's pixels (mMappedSteps): a fitted tier's by its fit, a
+	/// panel's by the ray through each step's place. A move or a press off the panel is not the
+	/// panel's and is left out; a release is kept, at the last place on it, since the press it ends
+	/// was.
+	private void MapSteps(IMouse mouse, GuiInputTarget target, bool centreAim)
+	{
+		mMappedSteps.Clear();
+		let tier = target.Panel ? null : TierOfRoot(target.Root);
+		var last = target.Point;
+		for (var step in mouse.Steps)
+		{
+			if (tier != null)
+				step.At = ScreenPointerPoint(tier, step.At);
+			else
+			{
+				let hit = PanelUnderPointer(step.At, centreAim);
+				if (hit.Root === target.Root)
+					step.At = hit.Point;
+				else if (step.Kind == .Up)
+					step.At = last;
+				else
+					continue;
+			}
+			last = step.At;
+			mMappedSteps.Add(step);
+		}
+	}
+
 	/// The nearest interactive world panel the pointer's ray crosses, through each reachable
 	/// scene's camera at the shape its GUI last drew (through the view's centre when the mouse is
 	/// captured: the crosshair is the pointer), and the point in its pixels; none: no root.
@@ -279,9 +307,11 @@ extension GuiSubsystem
 		{
 			// A panel's pointer is where the ray crosses it, a fitted screen tier's where the
 			// render-space pointer falls in its pixels (fingers come as the mouse SDL copies them to).
+			// The frame's steps are mapped the same way, each from its own place.
 			if (mouse != null)
 			{
-				let mapped = scope GuiPanelMouse(mouse, target.Point);
+				MapSteps(mouse, target, centreAim);
+				let mapped = scope GuiPanelMouse(mouse, target.Point, mMappedSteps);
 				bridge.PumpDevices(mapped, null, devices.Keyboard);
 			}
 			else

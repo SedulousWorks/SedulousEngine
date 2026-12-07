@@ -13,6 +13,8 @@ class SDL3Mouse : IMouse
 	private SDL_Window* mWindow;
 	private float mX, mY, mDeltaX, mDeltaY, mScrollX, mScrollY;
 	private ButtonLatch[(int)MouseButton.Count] mButtons;
+	/// This frame's.
+	private MouseStepLog mSteps = new .() ~ delete _;
 	private bool mRelative;
 	/// Where relative mode began (the window the pointer was in, by id since the window may
 	/// close while locked, and its place there), to put the cursor back when it ends: SDL
@@ -59,6 +61,7 @@ class SDL3Mouse : IMouse
 	public bool IsButtonDown(MouseButton button) => mButtons[Index(button)].Down;
 	public bool IsButtonPressed(MouseButton button) => mButtons[Index(button)].Pressed;
 	public bool IsButtonReleased(MouseButton button) => mButtons[Index(button)].Released;
+	public Span<MouseStep> Steps => mSteps.View;
 
 	public bool RelativeMode => mRelative;
 
@@ -145,20 +148,25 @@ class SDL3Mouse : IMouse
 	}
 
 	/// Deltas ACCUMULATE within a frame: several motion events can arrive between pumps and
-	/// the frame wants their sum, not the last one.
-	public void OnMotion(float x, float y, float relativeX, float relativeY)
+	/// the frame wants their sum, not the last one. Each event's place and window, and the
+	/// modifiers held, go to the frame's steps too.
+	public void OnMotion(float x, float y, float relativeX, float relativeY, uint32 window, KeyModifiers modifiers)
 	{
 		mX = x;
 		mY = y;
 		mDeltaX += relativeX;
 		mDeltaY += relativeY;
+		mSteps.Move(.(x, y), window, modifiers);
 	}
 
-	public void OnButton(uint32 sdlButton, bool down)
+	public void OnButton(uint32 sdlButton, bool down, float x, float y, uint32 window, KeyModifiers modifiers)
 	{
 		let button = SDL3KeyMap.Mouse(sdlButton);
 		if (button != .Count)
+		{
 			mButtons[Index(button)].Set(down);
+			mSteps.Button(button, down, .(x, y), window, modifiers);
+		}
 	}
 
 	public void OnWheel(float x, float y)
@@ -171,6 +179,7 @@ class SDL3Mouse : IMouse
 	{
 		for (var button in ref mButtons)
 			button.BeginFrame();
+		mSteps.Clear();
 		mDeltaX = 0; mDeltaY = 0;
 		mScrollX = 0; mScrollY = 0;
 	}

@@ -189,17 +189,18 @@ class ScriptedInputSource : IInputSourceProvider
 			event.Key = input.Key;
 			event.Modifiers = mKeyboard.Modifiers;
 		case .MouseButton:
-			if (!mMouse.SetButton(input.Button, input.Down))
+			if (!mMouse.SetButton(input.Button, input.Down, mKeyboard.Modifiers))
 				return;
 			event.Kind = input.Down ? .MouseButtonDown : .MouseButtonUp;
 			event.Button = input.Button;
 			event.X = mMouse.X;
 			event.Y = mMouse.Y;
+			event.Modifiers = mKeyboard.Modifiers;
 		case .MouseMove:
 			event.Kind = .MouseMove;
 			event.DX = input.X - mMouse.X;
 			event.DY = input.Y - mMouse.Y;
-			mMouse.MoveTo(input.X, input.Y);
+			mMouse.MoveTo(input.X, input.Y, mKeyboard.Modifiers);
 			event.X = input.X;
 			event.Y = input.Y;
 		case .MouseWheel:
@@ -302,6 +303,8 @@ class ScriptedMouse : IMouse
 	public bool[(int)MouseButton.Count] Down;
 	private bool[(int)MouseButton.Count] mPressed;
 	private bool[(int)MouseButton.Count] mReleased;
+	/// This frame's.
+	private MouseStepLog mSteps = new .() ~ delete _;
 	private float mX = 0;
 	private float mY = 0;
 	private float mDeltaX = 0;
@@ -315,13 +318,15 @@ class ScriptedMouse : IMouse
 	{
 		mPressed = default;
 		mReleased = default;
+		mSteps.Clear();
 		mDeltaX = 0;
 		mDeltaY = 0;
 		mScrollX = 0;
 		mScrollY = 0;
 	}
 
-	public bool SetButton(MouseButton button, bool down)
+	/// Each goes to the frame's steps too, with the keyboard's modifiers at the time.
+	public bool SetButton(MouseButton button, bool down, KeyModifiers modifiers)
 	{
 		let b = (int)button;
 		if ((b >= (int)MouseButton.Count) || (Down[b] == down))
@@ -331,15 +336,17 @@ class ScriptedMouse : IMouse
 			mPressed[b] = true;
 		else
 			mReleased[b] = true;
+		mSteps.Button(button, down, .(mX, mY), 0, modifiers);
 		return true;
 	}
 
-	public void MoveTo(float x, float y)
+	public void MoveTo(float x, float y, KeyModifiers modifiers)
 	{
 		mDeltaX += x - mX;
 		mDeltaY += y - mY;
 		mX = x;
 		mY = y;
+		mSteps.Move(.(x, y), 0, modifiers);
 	}
 
 	public void Wheel(float x, float y)
@@ -359,6 +366,7 @@ class ScriptedMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => ((int)button < (int)MouseButton.Count) && Down[(int)button];
 	public bool IsButtonPressed(MouseButton button) => ((int)button < (int)MouseButton.Count) && mPressed[(int)button];
 	public bool IsButtonReleased(MouseButton button) => ((int)button < (int)MouseButton.Count) && mReleased[(int)button];
+	public Span<MouseStep> Steps => mSteps.View;
 	public bool RelativeMode => mRelative;
 	public void SetRelativeMode(bool enabled) { mRelative = enabled; }
 	public bool CursorVisible => mCursorVisible;

@@ -63,5 +63,6 @@ class GuiFakeDevices : IInputSourceProvider
 	{
 		Queue.Clear();
 		FakeMouse.WasDown = FakeMouse.Down;
+		FakeMouse.Written.Clear();
 	}
 }

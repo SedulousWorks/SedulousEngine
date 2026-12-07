@@ -30,6 +30,7 @@ class NullMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => false;
 	public bool IsButtonPressed(MouseButton button) => false;
 	public bool IsButtonReleased(MouseButton button) => false;
+	public Span<MouseStep> Steps => .();
 
 	public bool RelativeMode => false;
 	public void SetRelativeMode(bool enabled) {}

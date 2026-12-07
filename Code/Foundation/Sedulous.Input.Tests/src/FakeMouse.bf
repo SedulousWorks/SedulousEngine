@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Shell;
 
 namespace Sedulous.Input.Tests;
@@ -22,6 +23,9 @@ class FakeMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => mDown[(uint32)button & 7];
 	public bool IsButtonPressed(MouseButton button) => mPressed[(uint32)button & 7];
 	public bool IsButtonReleased(MouseButton button) => false;
+	/// This frame's, as the test writes them.
+	public List<MouseStep> StepList = new .() ~ delete _;
+	public Span<MouseStep> Steps => StepList;
 
 	public void SetDown(MouseButton button, bool value = true) => mDown[(uint32)button & 7] = value;
 	public void SetPressed(MouseButton button, bool value = true) => mPressed[(uint32)button & 7] = value;

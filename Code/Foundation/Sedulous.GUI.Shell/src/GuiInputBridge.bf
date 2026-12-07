@@ -310,19 +310,19 @@ class GuiInputBridge
 		return routed;
 	}
 
-	/// Poll a gated InputSurface (its mouse is already content-space) and drive the dispatcher:
-	/// hover from the cursor, click from press/release edges, plus wheel. The recommended path for
-	/// a viewport-hosted GUI - the surface handles transform + gating, and a fresh InjectMouseMove
-	/// each frame keeps hover current. (Keyboard/text still come through the event-based
-	/// Dispatch() path.)
+	/// Read a gated InputSurface (its mouse is already content-space) and drive the dispatcher: the
+	/// frame's mouse steps in order, each where it happened, then hover where the pointer is, and
+	/// the wheel. The recommended path for a viewport-hosted GUI - the surface handles transform +
+	/// gating, and a fresh InjectMouseMove each frame keeps hover current. (Keyboard/text still
+	/// come through the event-based Dispatch() path.)
 	public void PumpFromSurface(Sedulous.Shell.InputSurface surface)
 	{
 		PumpDevices(surface.Mouse, surface.Touch, surface.Keyboard);
 	}
 
-	/// PumpFromSurface's poll from devices however they come (an engine's active input source,
-	/// already in content space): the fingers, the mouse, its buttons' edges and its wheel;
-	/// `keyboard` gives the modifiers. Any may be null.
+	/// PumpFromSurface's read from devices however they come (an engine's active input source,
+	/// already in content space): the fingers, the mouse's steps, its place and its wheel;
+	/// `keyboard` gives the wheel's modifiers. Any may be null.
 	public void PumpDevices(Sedulous.Shell.IMouse mouse, Sedulous.Shell.ITouch touch, Sedulous.Shell.IKeyboard keyboard)
 	{
 		if (mDispatcher == null)
@@ -363,19 +363,28 @@ class GuiInputBridge
 			mPointerLocked = false;
 			mLastPointer = position;
 		}
-		// Current keyboard modifiers, so a modified click or drag (Shift+click to extend a text
-		// selection, a Shift drag scrubbing finer) carries them even on the poll-based path.
 		let modifiers = (keyboard != null) ? MapModifiers(keyboard.Modifiers) : 0;
-		mDispatcher.InjectMouseMove(position, modifiers);
-
-		Sedulous.Shell.MouseButton[3] buttons = .(.Left, .Middle, .Right);
-		for (let button in buttons)
+		// The frame's moves and button changes in order, each where it happened and with the
+		// modifiers held then (a Shift+click extending a text selection). Polled, a click would land
+		// where the pointer ended the frame, two clicks in one frame would be one, and a release then
+		// a press would arrive as a press then a release. While the pointer is locked they happen
+		// where the lock began.
+		for (let step in mouse.Steps)
 		{
-			if (mouse.IsButtonPressed(button))
-				mDispatcher.InjectMouseDown(position, MapButton(button), modifiers);
-			if (mouse.IsButtonReleased(button))
-				mDispatcher.InjectMouseUp(position, MapButton(button), modifiers);
+			let at = mPointerLocked ? mLockedAt : step.At;
+			if (IsTouchCopy(at))
+				continue;
+			let held = MapModifiers(step.Modifiers);
+			switch (step.Kind)
+			{
+			case .Move: mDispatcher.InjectMouseMove(at, held);
+			case .Down: mDispatcher.InjectMouseDown(at, MapButton(step.Button), held);
+			case .Up: mDispatcher.InjectMouseUp(at, MapButton(step.Button), held);
+			}
 		}
+		// Hover where the pointer is now, also on a frame it did not move: what lies under it may
+		// have moved.
+		mDispatcher.InjectMouseMove(position, modifiers);
 
 		let scrollX = mouse.ScrollX;
 		let scrollY = mouse.ScrollY;

@@ -44,6 +44,26 @@ class MockMouse : Sedulous.Shell.IMouse
 	public bool IsButtonPressed(Sedulous.Shell.MouseButton button) => ((button == .Left) && LeftPressed) || ((button == .Right) && RightPressed);
 	public bool IsButtonReleased(Sedulous.Shell.MouseButton button) => (button == .Right) && RightReleased;
 
+	/// The frame's steps from the flags: a move to `At`, then the presses, then the release.
+	public Sedulous.Shell.KeyModifiers Mods = .None;
+	public uint32 Window = 0;
+	private List<Sedulous.Shell.MouseStep> mSteps = new .() ~ delete _;
+	public Span<Sedulous.Shell.MouseStep> Steps
+	{
+		get
+		{
+			mSteps.Clear();
+			mSteps.Add(.(.Move, .Left, At, Mods, Window));
+			if (LeftPressed)
+				mSteps.Add(.(.Down, .Left, At, Mods, Window));
+			if (RightPressed)
+				mSteps.Add(.(.Down, .Right, At, Mods, Window));
+			if (RightReleased)
+				mSteps.Add(.(.Up, .Right, At, Mods, Window));
+			return mSteps;
+		}
+	}
+
 	public bool RelativeMode => Relative;
 	public void SetRelativeMode(bool enabled) { }
 	public bool CursorVisible => Visible;

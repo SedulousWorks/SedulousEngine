@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Shell;
 
 namespace Sedulous.Engine.GUI.Tests;
@@ -22,6 +23,24 @@ class GuiFakeMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => (button == .Left) && Down;
 	public bool IsButtonPressed(MouseButton button) => (button == .Left) && Down && !WasDown;
 	public bool IsButtonReleased(MouseButton button) => (button == .Left) && !Down && WasDown;
+
+	/// The frame's steps: those the test wrote out (a slow frame's), else a move to the place and
+	/// the edge there.
+	public List<MouseStep> Written = new .() ~ delete _;
+	private List<MouseStep> mDerived = new .() ~ delete _;
+	public Span<MouseStep> Steps
+	{
+		get
+		{
+			if (!Written.IsEmpty)
+				return Written;
+			mDerived.Clear();
+			mDerived.Add(.(.Move, .Left, .(X, Y)));
+			if (Down != WasDown)
+				mDerived.Add(.(Down ? .Down : .Up, .Left, .(X, Y)));
+			return mDerived;
+		}
+	}
 
 	public bool RelativeMode => false;
 	public void SetRelativeMode(bool enabled) {}

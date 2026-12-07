@@ -16,6 +16,8 @@ class WebMouse : IMouse
 	/// Each button's state and the frame's edges: a click whose press and release share a frame
 	/// reads as both.
 	private ButtonLatch[cCount] mButtons;
+	/// This frame's.
+	private MouseStepLog mSteps = new .() ~ delete _;
 	private float mX;
 	private float mY;
 	private float mDeltaX;
@@ -43,6 +45,7 @@ class WebMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => mButtons[Index(button)].Down;
 	public bool IsButtonPressed(MouseButton button) => mButtons[Index(button)].Pressed;
 	public bool IsButtonReleased(MouseButton button) => mButtons[Index(button)].Released;
+	public Span<MouseStep> Steps => mSteps.View;
 
 	/// Relative mode is the browser's pointer lock. A page may lock the pointer only from a user
 	/// action, so a lock asked outside one waits: the next press on the canvas asks the browser
@@ -68,15 +71,21 @@ class WebMouse : IMouse
 	/// There is nothing outside the page to capture.
 	public void SetGlobalCapture(bool enabled) {}
 
-	public void OnMotion(float x, float y, float deltaX, float deltaY)
+	/// Each event goes to the frame's steps too; a button's at the pointer's place.
+	public void OnMotion(float x, float y, float deltaX, float deltaY, uint32 window, KeyModifiers modifiers)
 	{
 		mX = x;
 		mY = y;
 		mDeltaX += deltaX;
 		mDeltaY += deltaY;
+		mSteps.Move(.(x, y), window, modifiers);
 	}
 
-	public void OnButton(MouseButton button, bool down) => mButtons[Index(button)].Set(down);
+	public void OnButton(MouseButton button, bool down, uint32 window, KeyModifiers modifiers)
+	{
+		mButtons[Index(button)].Set(down);
+		mSteps.Button(button, down, .(mX, mY), window, modifiers);
+	}
 
 	/// The canvas a lock is asked for (its selector, kept by the manager).
 	public void SetCanvas(char8* selector) => mCanvas = selector;
@@ -103,6 +112,7 @@ class WebMouse : IMouse
 	{
 		for (var button in ref mButtons)
 			button.BeginFrame();
+		mSteps.Clear();
 		mDeltaX = 0.0f;
 		mDeltaY = 0.0f;
 		mScrollX = 0.0f;

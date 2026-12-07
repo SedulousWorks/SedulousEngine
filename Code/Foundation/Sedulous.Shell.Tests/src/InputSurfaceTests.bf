@@ -311,4 +311,36 @@ class InputSurfaceTests
 		Test.Assert(Near(mapped.PointerX, 10.0f, 0.1f) && Near(mapped.PointerY, 10.0f, 0.1f), scope $"got ({mapped.PointerX}, {mapped.PointerY})");
 		Test.Assert(Near(mapped.X, 10.0f / 800.0f, 0.001f) && Near(mapped.Y, 10.0f / 600.0f, 0.001f));
 	}
+
+	/// A surface's mouse steps are the raw mouse's in its content space, and only its own: a move
+	/// or a press outside it, or in another window, is left out; a release is kept, at the last
+	/// place inside, since the press it ends was the surface's.
+	[Test]
+	public static void ASurfacesMouseStepsAreItsOwnInItsContentSpace()
+	{
+		let raw = scope FakeInputManager();
+		let surface = scope InputSurface(raw, 1, ContentFit(.(100, 100, 800, 600), .(800, 600), .Stretch));
+		let steps = raw.MouseDevice.StepList;
+
+		// Not over the surface: nothing of the frame is its.
+		steps.Add(.(.Down, .Left, .(500, 400), .None, 1));
+		surface.ApplyGate(false, false, false, .(0, 0), .(0, 0));
+		Test.Assert(surface.Mouse.Steps.Length == 0);
+
+		steps.Clear();
+		steps.Add(.(.Down, .Left, .(40, 40), .None, 1)); // outside: not its press
+		steps.Add(.(.Move, .Left, .(150, 120), .None, 1)); // in: content (50, 20)
+		steps.Add(.(.Down, .Left, .(150, 120), .None, 1));
+		steps.Add(.(.Move, .Left, .(40, 40), .None, 1)); // out again: left out
+		steps.Add(.(.Up, .Left, .(40, 40), .None, 1)); // its release, at the last place in
+		steps.Add(.(.Down, .Left, .(150, 120), .None, 2)); // another window's press
+		surface.ApplyGate(true, false, false, .(50, 20), .(0, 0));
+		let mapped = surface.Mouse.Steps;
+		Test.Assert(mapped.Length == 3);
+		Test.Assert(mapped[0].Kind == .Move);
+		Test.Assert(mapped[1].Kind == .Down);
+		Test.Assert(mapped[2].Kind == .Up);
+		for (let step in mapped)
+			Test.Assert(Near(step.At.X, 50.0f) && Near(step.At.Y, 20.0f));
+	}
 }

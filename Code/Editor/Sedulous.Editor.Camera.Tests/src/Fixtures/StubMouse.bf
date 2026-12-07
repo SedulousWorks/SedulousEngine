@@ -1,3 +1,4 @@
+using System;
 using Sedulous.Shell;
 
 namespace Sedulous.Editor.Camera.Tests;
@@ -22,6 +23,7 @@ class StubMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => (button == .Right) && Rmb;
 	public bool IsButtonPressed(MouseButton button) => false;
 	public bool IsButtonReleased(MouseButton button) => false;
+	public Span<MouseStep> Steps => .();
 	public bool RelativeMode => false;
 	public void SetRelativeMode(bool enabled) => RelativeCalls++;
 	public bool CursorVisible => true;

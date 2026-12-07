@@ -51,7 +51,7 @@ class ShellFixture
 	}
 
 	/// SDL numbers its buttons from one.
-	public void PushMouseButton(uint8 sdlButton, bool down)
+	public void PushMouseButton(uint8 sdlButton, bool down, float x = 0.0f, float y = 0.0f)
 	{
 		SDL_Event e = default;
 		e.type = (uint32)(down ? SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN
@@ -59,6 +59,8 @@ class ShellFixture
 		e.button.windowID = WindowId;
 		e.button.button = sdlButton;
 		e.button.down = down;
+		e.button.x = x;
+		e.button.y = y;
 		SDL3.SDL_PushEvent(&e);
 	}
 

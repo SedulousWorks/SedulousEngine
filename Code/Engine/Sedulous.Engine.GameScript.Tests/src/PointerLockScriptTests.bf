@@ -24,6 +24,7 @@ class LockMouseSource : IInputSourceProvider
 		public bool IsButtonDown(MouseButton button) => false;
 		public bool IsButtonPressed(MouseButton button) => false;
 		public bool IsButtonReleased(MouseButton button) => false;
+		public Span<MouseStep> Steps => .();
 		public bool RelativeMode => Relative;
 		public void SetRelativeMode(bool enabled) => Relative = enabled;
 		public bool CursorVisible => Visible;

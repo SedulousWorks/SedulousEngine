@@ -194,7 +194,7 @@ class WebInputManager : IInputManager
 			let y = raw.Y * mPointerScaleY;
 			let dx = raw.DX * mPointerScaleX;
 			let dy = raw.DY * mPointerScaleY;
-			mMouse.OnMotion(x, y, dx, dy);
+			mMouse.OnMotion(x, y, dx, dy, mMainWindow, raw.Modifiers);
 
 			InputEvent move = .();
 			move.Kind = .MouseMove;
@@ -211,7 +211,7 @@ class WebInputManager : IInputManager
 			// page around it, nothing of the game's.
 			if (!raw.Down && !mMouse.IsButtonDown(raw.Button))
 				break;
-			mMouse.OnButton(raw.Button, raw.Down);
+			mMouse.OnButton(raw.Button, raw.Down, mMainWindow, raw.Modifiers);
 
 			InputEvent button = .();
 			button.Kind = raw.Down ? .MouseButtonDown : .MouseButtonUp;
@@ -311,7 +311,7 @@ class WebInputManager : IInputManager
 		}
 		let dx = x - mMouse.X;
 		let dy = y - mMouse.Y;
-		mMouse.OnMotion(x, y, dx, dy);
+		mMouse.OnMotion(x, y, dx, dy, mMainWindow, .None);
 		InputEvent move = .();
 		move.Kind = .MouseMove;
 		move.Window = mMainWindow;
@@ -325,7 +325,7 @@ class WebInputManager : IInputManager
 		let down = phase == .Start;
 		if (!down)
 			mMouseFingerDown = false;
-		mMouse.OnButton(.Left, down);
+		mMouse.OnButton(.Left, down, mMainWindow, .None);
 		InputEvent button = .();
 		button.Kind = down ? .MouseButtonDown : .MouseButtonUp;
 		button.Window = mMainWindow;

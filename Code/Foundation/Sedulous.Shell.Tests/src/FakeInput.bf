@@ -40,6 +40,9 @@ class FakeMouse : IMouse
 	public bool IsButtonDown(MouseButton button) => Down[(int)button];
 	public bool IsButtonPressed(MouseButton button) => Pressed[(int)button];
 	public bool IsButtonReleased(MouseButton button) => Released[(int)button];
+	/// This frame's, as the test writes them.
+	public List<MouseStep> StepList = new .() ~ delete _;
+	public Span<MouseStep> Steps => StepList;
 
 	public bool RelativeMode => Relative;
 	public void SetRelativeMode(bool enabled)

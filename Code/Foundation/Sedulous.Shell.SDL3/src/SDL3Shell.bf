@@ -372,7 +372,7 @@ class SDL3Shell : IShell
 				e.Modifiers = SDL3KeyMap.Modifiers(SDL3.SDL_GetModState()); // a Shift drag: SDL's mouse events carry none
 				mInput.EmitEvent(e);
 				mInput.MouseDevice.OnMotion(event.motion.x, event.motion.y,
-					event.motion.xrel, event.motion.yrel);
+					event.motion.xrel, event.motion.yrel, e.Window, e.Modifiers);
 
 			case .SDL_EVENT_MOUSE_BUTTON_DOWN, .SDL_EVENT_MOUSE_BUTTON_UP:
 				let down = ((SDL_EventType)event.type == .SDL_EVENT_MOUSE_BUTTON_DOWN);
@@ -384,7 +384,7 @@ class SDL3Shell : IShell
 				e.Y = event.button.y;
 				e.Modifiers = SDL3KeyMap.Modifiers(SDL3.SDL_GetModState()); // a Shift+click
 				mInput.EmitEvent(e);
-				mInput.MouseDevice.OnButton((uint32)event.button.button, down);
+				mInput.MouseDevice.OnButton((uint32)event.button.button, down, e.X, e.Y, e.Window, e.Modifiers);
 
 			case .SDL_EVENT_MOUSE_WHEEL:
 				var e = InputEvent();

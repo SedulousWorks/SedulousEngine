@@ -433,6 +433,48 @@ class GuiSubsystemTests
 		Test.Assert(Near(root.DisplayScale, 1.0f));
 	}
 
+	/// A slow frame on a screen drawn at its own resolution: the press and release were over Play,
+	/// and the pointer had moved off it by the frame's end. Each is mapped into the tier's pixels
+	/// from where it happened, so the click lands on Play.
+	[Test]
+	public static void AtARenderResolutionAClickLandsOnTheButtonItWasMadeOverWhereverThePointerEndedTheFrame()
+	{
+		let device = scope NullDevice();
+		let engine = scope GuiTestEngine();
+		engine.Gui.EnsureRenderReady(device, 2);
+		engine.Gui.SetScreenResolution(400, 300, .Letterbox);
+		let menu = new UIWidget();
+		let play = GuiTestEngine.MakeButton("play", .(20.0f, 20.0f));
+		menu.AddChild(play);
+		play.ReleaseRef(); // the menu holds it
+		Test.Assert(engine.Gui.Screens.Push(menu) != null);
+		menu.ReleaseRef(); // its screen holds it
+		int clicks = 0;
+		play.SetOnClick(new [&clicks] () => { clicks++; });
+
+		var view = ScreenOverlayView();
+		view.Width = 800;
+		view.Height = 600;
+		view.TargetFormat = .RGBA8UnormSrgb;
+		Test.Assert(device.CreateCommandPool(.Graphics) case .Ok(var pool));
+		defer device.DestroyCommandPool(ref pool);
+		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
+		defer pool.DestroyEncoder(ref encoder);
+		engine.Gui.PrepareOverlay(encoder, view); // the tier is placed: twice its pixels on the target
+		engine.Frame();
+
+		let mouse = engine.Devices.FakeMouse;
+		mouse.X = 350.0f; // where the frame ended: off Play
+		mouse.Y = 250.0f;
+		mouse.Written.Add(.(.Down, .Left, .(40.0f, 25.0f)));
+		mouse.Written.Add(.(.Up, .Left, .(44.0f, 25.0f)));
+		mouse.Written.Add(.(.Move, .Left, .(350.0f, 250.0f)));
+		engine.Frame();
+		Test.Assert(engine.Gui.ActiveInputRoot === engine.Gui.ScreenRoot);
+		Test.Assert(clicks == 1);
+		engine.Gui.SetScreenResolution(0, 0, .Letterbox);
+	}
+
 	[Test]
 	public static void WithRunScreensOnEachRunHasItsOwnScreenTierDrawnForItsTabAndGoneWithItsRun()
 	{

@@ -43,6 +43,9 @@ class FittedTouchTests
 		public bool IsButtonDown(MouseButton button) => false;
 		public bool IsButtonPressed(MouseButton button) => false;
 		public bool IsButtonReleased(MouseButton button) => false;
+		/// This frame's, as the test writes them.
+		public List<MouseStep> StepList = new .() ~ delete _;
+		public Span<MouseStep> Steps => StepList;
 		public bool RelativeMode => false;
 		public void SetRelativeMode(bool enabled) {}
 		public bool CursorVisible => true;
@@ -92,6 +95,26 @@ class FittedTouchTests
 		// A source without touch has none to fit.
 		let none = scope FittedInputSource(scope StubSource());
 		Test.Assert(none.Touch == null);
+	}
+
+	/// A letterboxed 320x180 game in a 1280x1080 window: the frame's steps are mapped each from its
+	/// own place, a bar's outside the image.
+	[Test]
+	public static void AFittedSourceMapsTheMousesStepsEachFromItsOwnPlace()
+	{
+		let inner = scope PointSource();
+		let fitted = scope FittedInputSource(inner);
+		fitted.Fit = .(.(0, 0, 1280, 1080), .(320, 180), .Letterbox);
+		inner.FakeMouse.X = 1280.0f; // where the frame ended: not where the steps were
+		inner.FakeMouse.Y = 1080.0f;
+		inner.FakeMouse.StepList.Add(.(.Down, .Left, .(640.0f, 540.0f)));
+		inner.FakeMouse.StepList.Add(.(.Move, .Left, .(0.0f, 180.0f)));
+		let steps = fitted.Mouse.Steps;
+		Test.Assert(steps.Length == 2);
+		Test.Assert(steps[0].Kind == .Down);
+		Test.Assert(Near(steps[0].At.X, 160.0f) && Near(steps[0].At.Y, 90.0f));
+		Test.Assert(steps[1].Kind == .Move);
+		Test.Assert(Near(steps[1].At.X, 0.0f) && Near(steps[1].At.Y, 0.0f));
 	}
 
 	[Test]

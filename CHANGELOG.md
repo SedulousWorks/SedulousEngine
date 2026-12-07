@@ -396,6 +396,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a
+  frame, so on a slow frame a click landed where the pointer had moved to by the frame's end, two
+  clicks counted as one, a release then a press arrived as a press then a release (a drag never
+  started), and a drag lost the points in between. It now takes the frame's mouse events in order,
+  each at its own place.
 - Editor: a GUI document's or sheet's preview clips to rounded corners and fills complex paths as the
   game draws them; it drew without a stencil, so a rounded clip was square there.
 - GUI: on a scaled screen, what lies against a border's inside (a progress bar's fill, a child at the

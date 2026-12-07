@@ -214,6 +214,47 @@ class SDL3ShellTests
 		Test.Assert(!keyboard.IsKeyReleased(.A));
 	}
 
+	/// One slow frame's mouse, kept in order and each where it happened: a drag keeps every move,
+	/// moves with no button held are kept as the last.
+	[Test]
+	public static void TheMouseKeepsTheFramesMovesAndButtonChangesInOrderEachWhereItHappened()
+	{
+		let fixture = scope ShellFixture();
+		if (!fixture.Usable)
+			return;
+		let mouse = fixture.Shell.Input.Mouse;
+
+		// A drag from 20 to 50, then a second click at 60, then the pointer moves on.
+		fixture.PushMouseMotion(10.0f, 10.0f, 0.0f, 0.0f);
+		fixture.PushMouseButton(1, true, 20.0f, 20.0f);
+		fixture.PushMouseMotion(30.0f, 30.0f, 0.0f, 0.0f);
+		fixture.PushMouseMotion(40.0f, 40.0f, 0.0f, 0.0f);
+		fixture.PushMouseButton(1, false, 50.0f, 50.0f);
+		fixture.PushMouseButton(1, true, 60.0f, 60.0f);
+		fixture.PushMouseButton(1, false, 60.0f, 60.0f);
+		fixture.PushMouseMotion(70.0f, 70.0f, 0.0f, 0.0f);
+		fixture.PushMouseMotion(80.0f, 80.0f, 0.0f, 0.0f);
+		fixture.Shell.ProcessEvents();
+
+		MouseStepKind[8] kinds = .(.Move, .Down, .Move, .Move, .Up, .Down, .Up, .Move);
+		float[8] places = .(10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 60.0f, 80.0f);
+		let steps = mouse.Steps;
+		Test.Assert(steps.Length == kinds.Count, scope $"got {steps.Length} steps");
+		for (int i < steps.Length)
+		{
+			Test.Assert(steps[i].Kind == kinds[i], scope $"step {i}");
+			Test.Assert((steps[i].At.X == places[i]) && (steps[i].At.Y == places[i]), scope $"step {i}");
+			Test.Assert(steps[i].Window == (uint32)fixture.WindowId);
+			if (steps[i].Kind != .Move)
+				Test.Assert(steps[i].Button == .Left);
+		}
+		Test.Assert(mouse.X == 80.0f, "the polled place is where the frame ended");
+
+		// The next frame starts with none.
+		fixture.Shell.ProcessEvents();
+		Test.Assert(mouse.Steps.Length == 0);
+	}
+
 	/// Several motions between pumps are the frame's total movement, not the last one.
 	[Test]
 	public static void MotionWithinAFrameAccumulates()
