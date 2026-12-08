@@ -203,15 +203,16 @@ class PhysicsWorldTests
 		let positions = scope Float3[4](.(-1, 0, -1), .(1, 0, -1), .(1, 0, 1), .(-1, 0, 1));
 		let indices = scope uint32[6](0, 2, 1, 0, 3, 2);
 		let slots = scope uint32[2](0, 0);
-		let blob = scope List<uint8>();
-		Test.Assert(ShapeCooking.CookTriangleMesh(positions, indices, slots, blob));
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked));
 
 		let meshBody = scope BodyDesc();
 		meshBody.Motion = .Dynamic;
 		meshBody.Position = .(0.0f, 5.0f, 0.0f);
 		var meshShape = ShapeDesc();
 		meshShape.Kind = .Cooked;
-		meshShape.Cooked = blob;
+		meshShape.Geometry = cooked.Geometry.View;
+		meshShape.Cache = cooked.Cache;
 		meshBody.Shapes.Add(meshShape);
 		let mesh = world.CreateBody(meshBody);
 		Test.Assert(mesh.IsValid);
@@ -274,8 +275,8 @@ class PhysicsWorldTests
 		world.CreateBody(FloorDesc!());
 
 		let quad = scope Float3[4](.(-1, 0, -1), .(1, 0, -1), .(1, 0, 1), .(-1, 0, 1));
-		let blob = scope List<uint8>();
-		if (!ShapeCooking.CookConvexHull(quad, blob))
+		let cooked = scope CookedShape();
+		if (!ShapeCooking.CookConvexHull(quad, cooked))
 		{
 			Console.WriteLine("SKIP: this backend refuses a coplanar hull, so the degenerate path is unreachable here");
 			return;
@@ -286,7 +287,8 @@ class PhysicsWorldTests
 		flat.Position = .(0.0f, 5.0f, 0.0f);
 		var shape = ShapeDesc();
 		shape.Kind = .Cooked;
-		shape.Cooked = blob;
+		shape.Geometry = cooked.Geometry.View;
+		shape.Cache = cooked.Cache;
 		flat.Shapes.Add(shape);
 		let body = world.CreateBody(flat);
 		Test.Assert(body.IsValid);

@@ -138,9 +138,10 @@ class PhysicsSceneTests
 			for (let y in ends)
 				for (let z in ends)
 					corners.Add(.(x, y, z));
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookConvexHull(corners, cooked));
 		let hull = scope CollisionShape();
-		Test.Assert(ShapeCooking.CookConvexHull(corners, hull.Blob));
-		hull.Convex = true;
+		hull.Assign(cooked);
 
 		// A static body scaled 0.5, with a child 4 m out along x carrying the cube scaled 2: in
 		// the world the child sits 2 m out and is 1 m across, its top at 0.5.

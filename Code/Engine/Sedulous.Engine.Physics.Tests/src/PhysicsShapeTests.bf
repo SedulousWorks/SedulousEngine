@@ -30,9 +30,10 @@ class PhysicsShapeTests
 				for (let z in ends)
 					corners.Add(.(x, y, z));
 
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookConvexHull(corners, cooked));
 		let shape = scope CollisionShape();
-		Test.Assert(ShapeCooking.CookConvexHull(corners, shape.Blob));
-		shape.Convex = true; // what the cook records for a hull
+		shape.Assign(cooked);
 
 		let play = scope PhysicsPlayScene();
 		play.AddFloor();

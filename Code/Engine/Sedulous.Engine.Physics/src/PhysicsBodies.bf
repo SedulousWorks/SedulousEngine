@@ -10,17 +10,19 @@ using Sedulous.Scene;
 
 namespace Sedulous.Engine.Physics;
 
-/// What a described body points into: heightfield samples and the cooked rim of a holed
-/// heightfield. It must outlive the description, until the body is made.
+/// What a described body points into: heightfield samples and the rim of a holed heightfield.
+/// It must outlive the description, until the body is made.
 class BodyBuffers
 {
 	public List<List<float>> Heights = new .() ~ DeleteContainerAndItems!(_);
-	public List<List<uint8>> Blobs = new .() ~ DeleteContainerAndItems!(_);
+	public List<List<Float3>> RimPoints = new .() ~ DeleteContainerAndItems!(_);
+	public List<List<uint32>> RimIndices = new .() ~ DeleteContainerAndItems!(_);
 
 	public void Clear()
 	{
 		ClearAndDeleteItems!(Heights);
-		ClearAndDeleteItems!(Blobs);
+		ClearAndDeleteItems!(RimPoints);
+		ClearAndDeleteItems!(RimIndices);
 	}
 }
 
@@ -72,7 +74,8 @@ static class PhysicsBodies
 					scene.GetEntityName(entity));
 				return false;
 			}
-			own.Cooked = cooked.Blob;
+			own.Geometry = cooked.Geometry.View;
+			own.Cache = cooked.CacheFor(PhysicsBackend.Id);
 			// Cooked geometry is authored at unit scale, so the entity's scale applies here.
 			own.Scale = scale;
 		}
@@ -189,7 +192,8 @@ static class PhysicsBodies
 					let cooked = extra.CollisionShape.Get;
 					if (cooked == null)
 						return;
-					shape.Cooked = cooked.Blob;
+					shape.Geometry = cooked.Geometry.View;
+					shape.Cache = cooked.CacheFor(PhysicsBackend.Id);
 					shape.Scale = worldScale;
 				}
 				else if (extra.Shape != .Heightfield)
@@ -241,24 +245,23 @@ static class PhysicsBodies
 		return true;
 	}
 
-	/// A holed heightfield's drawn rim as a cooked mesh at the field's place and scale, added to
+	/// A holed heightfield's drawn rim as mesh geometry at the field's place and scale, added to
 	/// `rims`; nothing for a heightfield with no partly cut cell.
 	private static void AddRim(List<ShapeDesc> rims, ShapeDesc field, Heightfield heightfield,
 		BodyBuffers buffers)
 	{
 		if (heightfield == null)
 			return;
-		let positions = scope List<Float3>();
-		let indices = scope List<uint32>();
+		let positions = new List<Float3>();
+		buffers.RimPoints.Add(positions);
+		let indices = new List<uint32>();
+		buffers.RimIndices.Add(indices);
 		if (!TraceHoleRim(heightfield, positions, indices))
-			return;
-		let blob = new List<uint8>();
-		buffers.Blobs.Add(blob);
-		if (!ShapeCooking.CookTriangleMesh(positions, indices, .(), blob))
 			return;
 		var rim = ShapeDesc();
 		rim.Kind = .Cooked;
-		rim.Cooked = blob;
+		rim.Geometry.Points = positions;
+		rim.Geometry.Indices = indices;
 		rim.Scale = field.Scale;
 		rim.LocalPosition = field.LocalPosition;
 		rim.LocalRotation = field.LocalRotation;

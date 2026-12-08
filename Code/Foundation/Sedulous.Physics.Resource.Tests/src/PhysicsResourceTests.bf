@@ -26,13 +26,16 @@ class PhysicsResourceTests
 		Test.Assert(shape.State == .Ready);
 
 		Test.Assert(shape.Get.Convex);
-		Test.Assert(!shape.Get.Blob.IsEmpty);
-		Test.Assert(!shape.Get.Outline.IsEmpty);
-		Test.Assert((shape.Get.Outline.Count % 3) == 0, "whole triangles");
+		Test.Assert(shape.Get.Geometry.Points.Count == 8, "the cube's corners");
+		Test.Assert(shape.Get.Geometry.Indices.Count == 36);
+		Test.Assert(shape.Get.CacheBackend == PhysicsBackend.Id);
+		Test.Assert(!shape.Get.CacheFor(PhysicsBackend.Id).IsEmpty);
+		Test.Assert(shape.Get.CacheFor("another").IsEmpty, "another backend's world builds from the geometry");
+		Test.Assert(shape.Get.Outline.Count == 36, "the geometry's triangles, whole");
 	}
 
-	/// The point of the blob: a body built from it simulates like the shape it was cooked
-	/// from, which is the whole path from the cooker to the world.
+	/// A body built from the cooked shape simulates like the shape it was cooked from, which is
+	/// the whole path from the cooker to the world.
 	[Test]
 	public static void ACookedShapeCarriesStraightIntoAWorld()
 	{
@@ -56,7 +59,8 @@ class PhysicsResourceTests
 		drop.Position = .(0.0f, 5.0f, 0.0f);
 		var cooked = ShapeDesc();
 		cooked.Kind = .Cooked;
-		cooked.Cooked = shape.Get.Bytes;
+		cooked.Geometry = shape.Get.Geometry.View;
+		cooked.Cache = shape.Get.CacheFor(PhysicsBackend.Id);
 		drop.Shapes.Add(cooked);
 
 		let body = world.CreateBody(drop);

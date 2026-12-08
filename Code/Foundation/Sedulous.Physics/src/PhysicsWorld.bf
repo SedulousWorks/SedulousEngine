@@ -264,7 +264,7 @@ class PhysicsWorld
 		case .Capsule:
 			shape = (JPH_Shape*)JPH_CapsuleShape_Create(desc.HalfHeight, desc.Radius);
 		case .Cooked:
-			shape = ShapeCooking.Restore(desc.Cooked);
+			shape = ShapeCooking.Build(desc.Geometry, desc.Cache);
 		case .Plane:
 			let normal = Normalized(desc.PlaneNormal);
 			var plane = JPH_Plane() { normal = ToJolt(normal), distance = desc.PlaneDistance };

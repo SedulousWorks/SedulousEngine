@@ -18,6 +18,8 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 	public Type ProductType => typeof(CollisionShapeSource);
 	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
 	public bool ScanReadsOnlyTheAsset => true;
+	/// 2: the cooked shape holds its geometry with the backend's shape as a cache.
+	public int32 Version => 2;
 
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
@@ -118,11 +120,11 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 			positions.Add(position);
 		}
 
-		let blob = scope List<uint8>();
+		let cooked = scope CookedShape();
 		var ok = false;
 		if (settings.Cook == .ConvexHull)
 		{
-			ok = ShapeCooking.CookConvexHull(positions, blob, settings.HullTolerance);
+			ok = ShapeCooking.CookConvexHull(positions, cooked, settings.HullTolerance);
 		}
 		else
 		{
@@ -148,7 +150,7 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 					slots.Add(slot);
 				}
 			}
-			ok = ShapeCooking.CookTriangleMesh(positions, indices, slots, blob);
+			ok = ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked);
 		}
 
 		if (!ok)
@@ -157,24 +159,7 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 			return .Err(.InvalidArgument);
 		}
 
-		outSource.Convex = settings.Cook == .ConvexHull;
-		outSource.ShapeBlob.Clear();
-		outSource.ShapeBlob.AddRange(blob);
-
-		// The outline is what a debug view draws, pulled back out of the cooked blob so it
-		// describes what the physics engine actually has rather than what went in.
-		let triangles = scope List<Float3>();
-		outSource.Outline.Clear();
-		if (ShapeCooking.ExtractShapeTriangles(blob, triangles))
-		{
-			outSource.Outline.Reserve(triangles.Count * 3);
-			for (let vertex in triangles)
-			{
-				outSource.Outline.Add(vertex.X);
-				outSource.Outline.Add(vertex.Y);
-				outSource.Outline.Add(vertex.Z);
-			}
-		}
+		outSource.Assign(cooked);
 		return .Ok;
 	}
 }

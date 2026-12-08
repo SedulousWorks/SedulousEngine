@@ -25,10 +25,10 @@ static class CookedShapes
 			3, 2, 4, 3, 4, 5);                            // the flat panel
 		let slots = scope uint32[](1, 1, 2, 2);
 
-		let blob = scope List<uint8>();
-		if (!ShapeCooking.CookTriangleMesh(positions, indices, slots, blob))
+		let cooked = scope CookedShape();
+		if (!ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked))
 			return null;
-		return Wrap(blob, false);
+		return Wrap(cooked);
 	}
 
 	/// A lumpy hull dropped onto the ramp.
@@ -44,20 +44,18 @@ static class CookedShapes
 		points.Add(.(0.5f, 0.5f, 0.5f));
 		points.Add(.(-0.5f, 0.5f, -0.5f));
 
-		let blob = scope List<uint8>();
-		if (!ShapeCooking.CookConvexHull(points, blob))
+		let cooked = scope CookedShape();
+		if (!ShapeCooking.CookConvexHull(points, cooked))
 			return null;
-		return Wrap(blob, true);
+		return Wrap(cooked);
 	}
 
-	/// The blob plus its OUTLINE, because a cooked shape has no primitive the debug drawer
-	/// could fall back to: without the triangles it is invisible.
-	private static CollisionShape Wrap(List<uint8> blob, bool convex)
+	/// The cooked shape with its OUTLINE, because a cooked shape has no primitive the debug
+	/// drawer could fall back to: without the triangles it is invisible.
+	private static CollisionShape Wrap(CookedShape cooked)
 	{
 		let shape = new CollisionShape();
-		shape.Convex = convex;
-		shape.Blob.AddRange(blob);
-		ShapeCooking.ExtractShapeTriangles(blob, shape.Outline);
+		shape.Assign(cooked);
 		return shape;
 	}
 }

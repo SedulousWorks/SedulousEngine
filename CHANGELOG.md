@@ -216,6 +216,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   model's manifest is saved at data version 4, its collision shapes among its contributors' records
   (one written before still reads); the settings keep their names, so an import's recorded settings
   still apply.
+- Physics: a cooked collision shape holds its geometry (a hull's corners and faces, or a mesh's
+  triangles and material slots) with Jolt's saved shape beside it as a cache, so a shape is no longer
+  tied to one physics library. Collision shapes recook once; a mesh's triangles with no area are left
+  out.
 - Rendering: instanced meshes read each instance's offsets from a storage buffer rather than a
   per-instance vertex stream, which makes the depth prepass and shadows cheaper for many small
   meshes. A shader of a project's own that includes the engine's `forward_vs.hlsli` follows

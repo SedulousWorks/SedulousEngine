@@ -107,9 +107,10 @@ class CollisionShapeCookTests
 			let shape = bound.Get;
 			Test.Assert(shape != null);
 			Test.Assert(shape.Convex == (kind == .ConvexHull));
-			Test.Assert(!shape.Blob.IsEmpty);
+			Test.Assert(!shape.Geometry.Indices.IsEmpty);
+			Test.Assert(!shape.CacheFor(PhysicsBackend.Id).IsEmpty);
 			Test.Assert(!shape.Outline.IsEmpty);
-			Test.Assert((shape.Outline.Count % 3) == 0);
+			Test.Assert(shape.Outline.Count == shape.Geometry.Indices.Count, "the outline is the geometry's triangles");
 
 			let world = scope PhysicsWorld();
 			let desc = scope BodyDesc();
@@ -117,7 +118,8 @@ class CollisionShapeCookTests
 			desc.Layer = (desc.Motion == .Static) ? PhysicsLayer.Static : PhysicsLayer.Dynamic;
 			var shapeDesc = ShapeDesc();
 			shapeDesc.Kind = .Cooked;
-			shapeDesc.Cooked = shape.Bytes;
+			shapeDesc.Geometry = shape.Geometry.View;
+			shapeDesc.Cache = shape.CacheFor(PhysicsBackend.Id);
 			desc.Shapes.Add(shapeDesc);
 			Test.Assert(world.CreateBody(desc).IsValid);
 		}
@@ -173,7 +175,7 @@ class CollisionShapeCookTests
 		let shape = bound.Get;
 		Test.Assert(shape != null);
 		Test.Assert(shape.Convex);
-		Test.Assert(!shape.Blob.IsEmpty);
+		Test.Assert(!shape.Cache.IsEmpty);
 	}
 
 	[Test]

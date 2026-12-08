@@ -60,25 +60,17 @@ class PhysicsResourceFixture
 					outPoints.Add(.(x, y, z));
 	}
 
-	/// Cooks a hull the way the builder would: the blob, and the outline cached beside it.
+	/// Cooks a hull the way the builder would: its geometry, and the backend's shape as the cache.
 	public Guid CookHull(StringView name, float half = 0.5f)
 	{
 		let corners = scope List<Float3>();
 		CubeCorners(half, corners);
 
-		let record = scope CollisionShapeSource();
-		record.Convex = true;
-		if (!ShapeCooking.CookConvexHull(corners, record.ShapeBlob))
+		let cooked = scope CookedShape();
+		if (!ShapeCooking.CookConvexHull(corners, cooked))
 			return .();
-
-		let triangles = scope List<Float3>();
-		ShapeCooking.ExtractShapeTriangles(record.ShapeBlob, triangles);
-		for (let vertex in triangles)
-		{
-			record.Outline.Add(vertex.X);
-			record.Outline.Add(vertex.Y);
-			record.Outline.Add(vertex.Z);
-		}
+		let record = scope CollisionShapeSource();
+		record.Assign(cooked);
 
 		let instance = Database.RootGroup.CreateInstance(name, ShapeTypeName);
 		instance.WriteObject(record).IgnoreError();

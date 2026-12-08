@@ -21,32 +21,51 @@ class PhysicsCookedShapeTests
 					outPoints.Add(.(x, y, z));
 	}
 
+	/// A cooked shape as a body carries it: the geometry, and the cache unless `withCache` is
+	/// false.
+	private static ShapeDesc CookedDesc(CookedShape cooked, bool withCache = true)
+	{
+		var shape = ShapeDesc();
+		shape.Kind = .Cooked;
+		shape.Geometry = cooked.Geometry.View;
+		if (withCache)
+			shape.Cache = cooked.Cache;
+		return shape;
+	}
+
+	/// A hull cooks to its corners and its faces as triangles, with the backend's shape as the
+	/// cache, and simulates as the box it was made from whether the world loads the cache or
+	/// builds from the geometry.
 	[Test]
-	public static void ACookedHullSimulatesLikeTheBoxItWasMadeFrom()
+	public static void ACookedHullSimulatesLikeTheBoxItWasMadeFromItsCacheOrItsGeometry()
 	{
 		let corners = scope List<Float3>();
 		CubeCorners(0.5f, corners);
 
-		let blob = scope List<uint8>();
-		Test.Assert(ShapeCooking.CookConvexHull(corners, blob));
-		Test.Assert(!blob.IsEmpty);
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookConvexHull(corners, cooked));
+		Test.Assert(cooked.Geometry.Convex);
+		Test.Assert(cooked.Geometry.Points.Count == 8, "the cube's corners");
+		Test.Assert(cooked.Geometry.Indices.Count == 36, "six square faces, two triangles each");
+		Test.Assert(cooked.Geometry.TriangleSlots.IsEmpty);
+		Test.Assert(cooked.CacheBackend == PhysicsBackend.Id);
+		Test.Assert(!cooked.Cache.IsEmpty);
 
-		let world = FlatWorld!();
+		for (let withCache in bool[2](true, false))
+		{
+			let world = FlatWorld!();
+			let drop = scope BodyDesc();
+			drop.Position = .(0.0f, 5.0f, 0.0f);
+			drop.Shapes.Add(CookedDesc(cooked, withCache));
+			let body = world.CreateBody(drop);
+			Test.Assert(body.IsValid);
+			Test.Assert(Near(world.BodyMass(body), 1000.0f, 20.0f), "a 1 m cube of 1000 kg per cubic metre");
 
-		let drop = scope BodyDesc();
-		drop.Position = .(0.0f, 5.0f, 0.0f);
-		var shape = ShapeDesc();
-		shape.Kind = .Cooked;
-		shape.Cooked = blob;
-		drop.Shapes.Add(shape);
-
-		let body = world.CreateBody(drop);
-		Test.Assert(body.IsValid);
-
-		Simulate(world, 300);
-		world.GetBodyTransform(body, let position, ?);
-		// Its half extent above the floor, give or take the convex radius.
-		Test.Assert(Near(position.Y, 0.5f, 0.05f));
+			Simulate(world, 300);
+			world.GetBodyTransform(body, let position, ?);
+			// Its half extent above the floor, give or take the convex radius.
+			Test.Assert(Near(position.Y, 0.5f, 0.05f));
+		}
 	}
 
 	/// The material slot each triangle was cooked with reaches a ray hit as its surface,
@@ -63,17 +82,14 @@ class PhysicsCookedShapeTests
 		let indices = scope uint32[6](0, 1, 3, 1, 2, 3);
 		let slots = scope uint32[2](7, 3);
 
-		let blob = scope List<uint8>();
-		Test.Assert(ShapeCooking.CookTriangleMesh(positions, indices, slots, blob));
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked));
 
 		let world = scope PhysicsWorld();
 		let ground = scope BodyDesc();
 		ground.Motion = .Static;
 		ground.Layer = .Static;
-		var shape = ShapeDesc();
-		shape.Kind = .Cooked;
-		shape.Cooked = blob;
-		ground.Shapes.Add(shape);
+		ground.Shapes.Add(CookedDesc(cooked));
 		Test.Assert(world.CreateBody(ground).IsValid);
 
 		Test.Assert(world.RayCast(.(-1.5f, 1.0f, -1.5f), .(0.0f, -1.0f, 0.0f), 5.0f, let first));
@@ -88,25 +104,58 @@ class PhysicsCookedShapeTests
 		Simulate(world, 300);
 		world.GetBodyTransform(body, let position, ?);
 		Test.Assert(Near(position.Y, 0.5f, 0.05f));
+
+		// Built from the geometry alone, the mesh gives the same slots.
+		let bare = scope PhysicsWorld();
+		ground.Shapes.Clear();
+		ground.Shapes.Add(CookedDesc(cooked, false));
+		Test.Assert(bare.CreateBody(ground).IsValid);
+		Test.Assert(bare.RayCast(.(-1.5f, 1.0f, -1.5f), .(0.0f, -1.0f, 0.0f), 5.0f, let farHit));
+		Test.Assert(farHit.Surface == 7);
+		Test.Assert(bare.RayCast(.(1.5f, 1.0f, 1.5f), .(0.0f, -1.0f, 0.0f), 5.0f, let nearHit));
+		Test.Assert(nearHit.Surface == 3);
 	}
 
-	/// A cooked shape takes a scale, bytes that are not a shape make no body rather than a
-	/// crash, and a good blob gives up its outline geometry.
+	/// A mesh cook leaves out triangles with no area, keeping each kept one's slot; nothing with
+	/// area, or an index past the points, is no shape.
 	[Test]
-	public static void ACookedShapeScalesAndGarbageFailsGracefully()
+	public static void AMeshCookLeavesOutTrianglesWithNoAreaKeepingEachKeptOnesSlot()
+	{
+		let positions = scope Float3[4](.(0, 0, 0), .(0, 0, 1), .(1, 0, 0), .(2, 0, 0));
+		// A real triangle (slot 4), one with a repeated corner (slot 5), three corners in a line
+		// (slot 6), and another real one (slot 8).
+		let indices = scope uint32[12](0, 1, 2, 0, 0, 1, 0, 2, 3, 2, 1, 3);
+		let slots = scope uint32[4](4, 5, 6, 8);
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked));
+		Test.Assert(!cooked.Geometry.Convex);
+		Test.Assert(cooked.Geometry.Points.Count == 4);
+		Test.Assert(cooked.Geometry.Indices.Count == 6);
+		Test.Assert(cooked.Geometry.TriangleSlots.Count == 2);
+		Test.Assert(cooked.Geometry.TriangleSlots[0] == 4);
+		Test.Assert(cooked.Geometry.TriangleSlots[1] == 8);
+		Test.Assert(cooked.Geometry.Indices[3] == 2);
+
+		Test.Assert(!ShapeCooking.CookTriangleMesh(positions, scope uint32[3](0, 2, 3), .(), cooked));
+		Test.Assert(!ShapeCooking.CookTriangleMesh(positions, scope uint32[3](0, 1, 9), .(), cooked));
+	}
+
+	/// A cooked shape takes a scale; a cache that does not load is built from the geometry beside
+	/// it, and with no geometry there is no body rather than a crash; the outline is the
+	/// geometry's triangles.
+	[Test]
+	public static void ACookedShapeScalesAndACacheThatDoesNotLoadIsBuiltFromTheGeometry()
 	{
 		let corners = scope List<Float3>();
 		CubeCorners(0.5f, corners);
-		let blob = scope List<uint8>();
-		Test.Assert(ShapeCooking.CookConvexHull(corners, blob));
+		let cooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookConvexHull(corners, cooked));
 
 		let world = FlatWorld!();
 
 		let drop = scope BodyDesc();
 		drop.Position = .(0.0f, 5.0f, 0.0f);
-		var shape = ShapeDesc();
-		shape.Kind = .Cooked;
-		shape.Cooked = blob;
+		var shape = CookedDesc(cooked);
 		shape.Scale = .(2.0f, 2.0f, 2.0f);
 		drop.Shapes.Add(shape);
 
@@ -118,19 +167,16 @@ class PhysicsCookedShapeTests
 
 		let garbage = scope uint8[4](0xDE, 0xAD, 0xBE, 0xEF);
 		let bad = scope BodyDesc();
-		var badShape = ShapeDesc();
-		badShape.Kind = .Cooked;
-		badShape.Cooked = garbage;
+		var badShape = CookedDesc(cooked, false);
+		badShape.Cache = garbage;
 		bad.Shapes.Add(badShape);
+		Test.Assert(world.CreateBody(bad).IsValid, "built from the geometry");
+		bad.Shapes[0].Geometry = .();
 		Test.Assert(!world.CreateBody(bad).IsValid);
 
 		let triangles = scope List<Float3>();
-		Test.Assert(ShapeCooking.ExtractShapeTriangles(blob, triangles));
-		Test.Assert((triangles.Count % 3) == 0);
-		Test.Assert(!triangles.IsEmpty);
-
-		let none = scope List<Float3>();
-		Test.Assert(!ShapeCooking.ExtractShapeTriangles(garbage, none));
+		cooked.Geometry.Triangles(triangles);
+		Test.Assert(triangles.Count == 36);
 	}
 
 	/// A plane is collidable anywhere within its half extent, which is what makes it the
@@ -182,8 +228,8 @@ class PhysicsCookedShapeTests
 					while (!Volatile.Read(ref go)) {} // all at once: the bring up is where they collide
 					for (int i < 25)
 					{
-						let blob = scope List<uint8>();
-						if (ShapeCooking.CookTriangleMesh(positions, indices, .(), blob) && !blob.IsEmpty)
+						let shape = scope CookedShape();
+						if (ShapeCooking.CookTriangleMesh(positions, indices, .(), shape) && !shape.Cache.IsEmpty)
 							Interlocked.Increment(ref cooked);
 					}
 				});
@@ -278,14 +324,16 @@ class PhysicsCookedShapeTests
 
 		// A cooked hull whose centre of mass is off its origin (a cube from nought to two): Jolt
 		// gives its triangles about that centre, and they come back where the hull is.
-		let hullBlob = scope List<uint8>();
-		Test.Assert(ShapeCooking.CookConvexHull(scope Float3[](.(0, 0, 0), .(2, 0, 0), .(0, 2, 0), .(0, 0, 2), .(2, 2, 0), .(2, 0, 2), .(0, 2, 2), .(2, 2, 2)), hullBlob));
+		let hullCooked = scope CookedShape();
+		Test.Assert(ShapeCooking.CookConvexHull(scope Float3[](.(0, 0, 0), .(2, 0, 0), .(0, 2, 0), .(0, 0, 2), .(2, 2, 0), .(2, 0, 2), .(0, 2, 2), .(2, 2, 2)), hullCooked));
+		// Its geometry is in the points' own space too, not about that centre.
+		var corners = AABB.Empty();
+		for (let p in hullCooked.Geometry.Points)
+			corners.Expand(p);
+		Test.Assert((Math.Abs(corners.Min.X) < 0.001f) && (Math.Abs(corners.Max.Y - 2.0f) < 0.001f), scope $"{corners.Min} {corners.Max}");
 		let hull = scope BodyDesc();
 		hull.Motion = .Static;
-		var hullShape = ShapeDesc();
-		hullShape.Kind = .Cooked;
-		hullShape.Cooked = hullBlob;
-		hull.Shapes.Add(hullShape);
+		hull.Shapes.Add(CookedDesc(hullCooked));
 		triangles.Clear();
 		Test.Assert(PhysicsWorld.AppendBodyTriangles(scope BodyDesc[](hull), everywhere, triangles) == 0);
 		Test.Assert(!triangles.IsEmpty);
