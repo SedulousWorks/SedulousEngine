@@ -24,19 +24,15 @@ class ModelImportOptionTests
 		Test.Assert(options.GeneratePrefab);
 		Test.Assert(options.GenerateLods);
 		Test.Assert(!options.GenerateScene);
-		Test.Assert(!options.GenerateCollision);
-		Test.Assert(!options.CollisionConvex);
 		Test.Assert(!options.RootMotion);
 
 		let settings = options.GetSettings(.. scope .());
-		Test.Assert(settings.Count == 11); // Scale and Up axis first, then Root motion and Generate LODs among the rest
+		Test.Assert(settings.Count == 9); // Scale and Up axis first, then Root motion and Generate LODs among the rest
 		Test.Assert(ImportOptions.SettingLabel(settings[0].Field, .. scope .()) == "Scale");
 		Test.Assert(ImportOptions.SettingLabel(settings[2].Field, .. scope .()) == "Textures");
 		Test.Assert(options.Scale == 1.0f);
 		Test.Assert(options.UpAxis == .Y);
-		Test.Assert(options.FindSetting("Generate collision", ?));
-		Test.Assert(options.FindSetting("convex collision", let convex));
-		Test.Assert(convex.Field.GetCustomAttribute<VisibleWhenAttribute>() case .Ok, "shown only while Generate collision is on");
+		Test.Assert(!options.FindSetting("Generate collision", ?), "physics' setting, and physics is not here");
 	}
 
 	/// The settings as text, a line each, read back into fresh options; a line naming nothing, or a

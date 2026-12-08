@@ -210,6 +210,12 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Model import: what physics adds to a model's import (the "Generate collision" and "Convex collision"
+  settings, the Collision parts and the prefab's colliders) is physics' own part, added through a
+  contributor the model import asks, so a plugin can add its own part of a model the same way. A
+  model's manifest is saved at data version 4, its collision shapes among its contributors' records
+  (one written before still reads); the settings keep their names, so an import's recorded settings
+  still apply.
 - Rendering: instanced meshes read each instance's offsets from a storage buffer rather than a
   per-instance vertex stream, which makes the depth prepass and shadows cheaper for many small
   meshes. A shader of a project's own that includes the engine's `forward_vs.hlsli` follows

@@ -14,7 +14,8 @@ enum ImportResourceKind : uint8
 	case Mesh = 2;
 	case Skeleton = 3;
 	case AnimationClip = 4;
-	case Collision = 5;
+	// 5 was a model's collision shapes, a kind physics registers now
+	// (ImportResourceKinds.cFormerCollisionKindId); a stored plan's 5 reads as that.
 	/// A single asset importer's one product, being a texture, an image, audio, a font, and so
 	/// on: the whole file is the resource.
 	case Asset = 6;
@@ -36,7 +37,6 @@ extension ImportResourceKind
 			case .Mesh: return "Meshes";
 			case .Skeleton: return "Skeleton";
 			case .AnimationClip: return "Animation Clips";
-			case .Collision: return "Collision";
 			case .Asset: return "Asset";
 			default:
 			}
@@ -58,7 +58,6 @@ extension ImportResourceKind
 			case .Mesh: return "Mesh";
 			case .Skeleton: return "Skeleton";
 			case .AnimationClip: return "Animation clip";
-			case .Collision: return "Collision shape";
 			case .Asset: return "Asset";
 			default:
 			}
@@ -84,6 +83,9 @@ class ImportResourceKindInfo
 /// The kinds registered beside the built-in ones.
 static class ImportResourceKinds
 {
+	/// The id a stored plan's kind 5 (from before the collision shapes were registered) reads as.
+	public const String cFormerCollisionKindId = "physics.collision";
+
 	/// Every kind registered this run, in the order first registered.
 	private static List<ImportResourceKindInfo> sKinds = new .() ~ DeleteContainerAndItems!(_);
 
@@ -169,7 +171,6 @@ static class ImportResourceKinds
 		outKinds.Add(.Texture);
 		outKinds.Add(.Skeleton);
 		outKinds.Add(.AnimationClip);
-		outKinds.Add(.Collision);
 		Registered(outKinds);
 		outKinds.Add(.Asset);
 	}

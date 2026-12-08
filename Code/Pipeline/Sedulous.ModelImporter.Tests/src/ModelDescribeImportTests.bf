@@ -45,7 +45,8 @@ class ModelDescribeImportTests
 		Test.Assert(CountOf(plan, .Material) == 1);
 		Test.Assert(CountOf(plan, .Skeleton) == 1);
 		Test.Assert(CountOf(plan, .AnimationClip) == 1);
-		Test.Assert(CountOf(plan, .Collision) == 0); // opt in, and the options say no
+		for (let entry in plan.Entries)
+			Test.Assert((uint8)entry.Kind < (uint8)ImportResourceKind.FirstRegistered, "no contributor here");
 
 		let imported = importer.Import(dropped, fixture.Context, fixture.RootGroup, null,
 			prepared, null);

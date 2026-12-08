@@ -137,4 +137,26 @@ class AddedSettingsTests
 		Test.Assert(ImportResourceKinds.Register("test.kind", "Widgets", "Widget") == kind);
 		ImportResourceKinds.Unregister("test.kind");
 	}
+
+	/// Kind 5 was a model's collision shapes before they were a registered kind: a stored plan's 5
+	/// reads as the kind registered under their id, and is left out while none is.
+	[Test]
+	public static void AStoredPlansFormerCollisionKindReadsAsTheKindRegisteredForIt()
+	{
+		let plan = scope ImportPlan();
+		let old = new ImportPlanEntry((ImportResourceKind)5, "Crate.collision", "Crate.collision");
+		old.Enabled = false;
+		plan.Add(old);
+		let text = WritePlan(plan, .. scope .());
+
+		let without = ReadPlan(text, .. scope .());
+		Test.Assert(without.Entries.IsEmpty, "nothing registered for it");
+
+		let kind = ImportResourceKinds.Register(ImportResourceKinds.cFormerCollisionKindId, "Collision", "Collision shape");
+		defer ImportResourceKinds.Unregister(ImportResourceKinds.cFormerCollisionKindId);
+		let back = ReadPlan(text, .. scope .());
+		Test.Assert(back.Entries.Count == 1);
+		Test.Assert(back.Entries[0].Kind == kind);
+		Test.Assert(!back.Entries[0].Enabled);
+	}
 }

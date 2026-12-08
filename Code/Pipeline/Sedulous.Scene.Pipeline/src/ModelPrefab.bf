@@ -14,13 +14,12 @@ using Sedulous.Animation.Pipeline;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Animation;
-using Sedulous.Engine.Physics;
 
 namespace Sedulous.Scene.Pipeline;
 
 /// A model manifest as a prefab or a scene: its node tree under one root, a mesh component
-/// per meshed node with the manifest's materials, a cooked collider where the import made
-/// one, and, when the model brought a skeleton, one skeletal animator on the root feeding every
+/// per meshed node with the manifest's materials, what its contributors add (physics' colliders
+/// and the root's static body where the import made collision shapes), and, when the model brought a skeleton, one skeletal animator on the root feeding every
 /// skinned mesh: its resting clip when the model has clips, else none, the rig's rest pose (a
 /// skinned mesh fed nothing draws its raw vertices). An unskinned mesh under a bone (a weapon in a
 /// hand) gets a bone attachment on the nearest bone node above it (ModelPlacement.RigidMeshBone),
@@ -81,9 +80,6 @@ static class ModelPrefab
 
 		let meshes = scene.AddSystem<MeshComponentManager>();
 		let anims = scene.AddSystem<SkeletalAnimationComponentManager>();
-		let hasCollision = !manifest.CollisionGuid.IsEmpty;
-		let rigidBodies = hasCollision ? scene.AddSystem<RigidBodyComponentManager>() : null;
-		let colliders = hasCollision ? scene.AddSystem<ColliderComponentManager>() : null;
 
 		let root = scene.CreateEntity(manifestInstance.Name);
 		let entities = scope List<EntityHandle>();
@@ -110,14 +106,6 @@ static class ModelPrefab
 			let mc = meshes.Add(entities[i]);
 			mc.Mesh.SetId(manifest.MeshGuid[meshIndex]);
 			BindMeshMaterials(manifest, meshIndex, mc.Materials);
-
-			if ((colliders != null) && (meshIndex < manifest.CollisionGuid.Count)
-				&& !manifest.CollisionGuid[meshIndex].IsNil)
-			{
-				let cc = colliders.Add(entities[i]);
-				cc.Shape = .Cooked;
-				cc.CollisionShape.SetId(manifest.CollisionGuid[meshIndex]);
-			}
 
 			let skinned = (meshIndex < manifest.MeshSkinned.Count) && manifest.MeshSkinned[meshIndex];
 			if (skinned && rigged)
@@ -165,20 +153,12 @@ static class ModelPrefab
 				ac.MeshEntities.Add(EntityRef(scene.GetEntityId(e)));
 		}
 
-		if (rigidBodies != null)
-		{
-			var anyCollider = false;
-			for (let g in manifest.CollisionGuid)
-				anyCollider = anyCollider || !g.IsNil;
-			if (anyCollider)
-			{
-				// A static body on the root, so the child colliders have something to hang off.
-				let body = rigidBodies.Add(root);
-				body.Motion = .Static;
-				body.Layer = .Static;
-				body.HalfExtents = .(0.01f, 0.01f, 0.01f);
-			}
-		}
+		let build = scope ModelSceneBuild();
+		build.Scene = scene;
+		build.Manifest = manifest;
+		build.Nodes = entities;
+		build.Root = root;
+		ModelSceneContributors.BuildAll(build);
 
 		outRoot = root;
 		return true;

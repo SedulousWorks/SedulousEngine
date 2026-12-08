@@ -238,5 +238,7 @@ static class PipelineRegistration
 		registry.Register(new FontAssetImporter());
 		registry.Register(new ImageFileImporter());
 		registry.Register(new HeightfieldFileImporter());
+		// What physics adds to a model's import: its collision shapes and their colliders.
+		PhysicsModelContributors.Register();
 	}
 }

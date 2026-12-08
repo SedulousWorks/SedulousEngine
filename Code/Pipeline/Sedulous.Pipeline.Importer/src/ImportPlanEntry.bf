@@ -67,6 +67,8 @@ class ImportPlanEntry : ISerializable
 			Sedulous.Core.Serialization.Serialize(ar, "kindId", kindId);
 		if (ar.Mode != .Read)
 			return;
+		if (((uint8)Kind == 5) && kindId.IsEmpty)
+			kindId.Set(ImportResourceKinds.cFormerCollisionKindId);
 		if (kindId.IsEmpty)
 			Known = (uint8)Kind < (uint8)ImportResourceKind.FirstRegistered;
 		else

@@ -18,17 +18,25 @@ namespace Sedulous.Model.Resource;
 /// Data version 2 records the per mesh material slots: a manifest written before it is refused
 /// rather than guessed at, and the remedy is a re-import, which rewrites the manifest beside
 /// freshly cooked meshes. Version 3 appends the skeleton's parent node; a version 2 manifest
-/// still reads, knowing no parent, and its prefab keeps the file's placement.
-[Serializable(3, false, 2)]
+/// still reads, knowing no parent, and its prefab keeps the file's placement. Version 4 records
+/// what contributors made per mesh (the Extra lists); the collision shapes of a manifest before
+/// it read as the collision contributor's records.
+[Serializable(4, true, 2)]
 class ModelManifestSource
 {
+	/// The contributor a manifest from before version 4 had its collision shapes from (they were
+	/// the model importer's own then, in CollisionGuid).
+	public const String cFormerCollisionContributor = "physics.collision";
+
 	// Per mesh.
 	public List<Guid> MeshGuid = new .() ~ delete _;
 	/// Whether the mesh at the same index is skinned, which decides what it binds as.
 	public List<bool> MeshSkinned = new .() ~ delete _;
 	/// The material index per mesh, minus one for none.
 	public List<int32> MeshMaterial = new .() ~ delete _;
-	/// The cooked collision shape per mesh, nil for none.
+	/// Before version 4: the cooked collision shape per mesh, nil for none; read as the collision
+	/// contributor's records (AfterRead), and empty after.
+	[Retired(4)]
 	public List<Guid> CollisionGuid = new .() ~ delete _;
 	/// The material slots every mesh uses, concatenated; MeshSlotStart and MeshSlotCount cut
 	/// it up per mesh. Each entry is an index into MaterialGuid, and a cooked submesh's
@@ -67,6 +75,51 @@ class ModelManifestSource
 	/// identity (glTF ignores a skinned mesh node's own transform).
 	[Appended(3)]
 	public int32 SkeletonParentNode = -2;
+
+	// What something other than the model importer made for one of the meshes (a collision
+	// shape), a record across the three lists: which contributor made it (its id,
+	// "physics.collision"), for which mesh (an index into MeshGuid), and its id. The contributor
+	// builds what uses it into the model's prefab; a model whose contributor is not there keeps
+	// the record, so it is used again when it is.
+	[Appended(4)]
+	public List<String> ExtraContributor = new .() ~ DeleteContainerAndItems!(_);
+	[Appended(4)]
+	public List<int32> ExtraMesh = new .() ~ delete _;
+	[Appended(4)]
+	public List<Guid> ExtraGuid = new .() ~ delete _;
+
+	/// The contributors' records.
+	public int ExtraCount => Math.Min(ExtraContributor.Count, Math.Min(ExtraMesh.Count, ExtraGuid.Count));
+
+	/// Records what `contributor` made for mesh `mesh`.
+	public void AddExtra(StringView contributor, int32 mesh, Guid id)
+	{
+		ExtraContributor.Add(new String(contributor));
+		ExtraMesh.Add(mesh);
+		ExtraGuid.Add(id);
+	}
+
+	/// Drops every contributor's record.
+	public void ClearExtras()
+	{
+		ClearAndDeleteItems!(ExtraContributor);
+		ExtraMesh.Clear();
+		ExtraGuid.Clear();
+	}
+
+	/// A manifest from before version 4: its collision shapes become the collision contributor's
+	/// records.
+	public void AfterRead(uint32 readVersion)
+	{
+		if (readVersion >= 4)
+			return;
+		for (int i < CollisionGuid.Count)
+		{
+			if (!CollisionGuid[i].IsNil)
+				AddExtra(cFormerCollisionContributor, (int32)i, CollisionGuid[i]);
+		}
+		CollisionGuid.Clear();
+	}
 
 	/// Appends one mesh's material slots, keeping the three arrays in step. Called once per
 	/// mesh, in the same order the mesh ids are added.

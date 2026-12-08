@@ -35,7 +35,20 @@ class ModelFileImporter : IFileImporter
 		}
 	}
 
-	public ImportOptions CreateOptions() => new ModelImportOptions();
+	/// The model's own settings, and beside them each contributor's (physics' collision).
+	public ImportOptions CreateOptions()
+	{
+		let options = new ModelImportOptions();
+		for (let contributor in ModelImportContributors.All)
+		{
+			if (let settings = contributor.CreateSettings())
+			{
+				options.AddSettings(contributor.Id, settings);
+				settings.ReleaseRef(); // the options' reference holds it
+			}
+		}
+		return options;
+	}
 
 	/// A clip's root motion: as its asset has it from an earlier import into `group`, else the
 	/// file's Root motion default (travel and turn).
@@ -101,7 +114,8 @@ class ModelFileImporter : IFileImporter
 	/// What a part holds, read from the model the worker read: a mesh's triangles and its parts by
 	/// material; a material's shading, colour, metallic, roughness, textures and the parts that draw
 	/// with it; a texture's size and the materials using it; the skeleton's bones; a clip's length; a
-	/// collision shape's mesh and kind. A part is matched to the model by the name the plan gives it.
+	/// contributor's part, as it describes it. A part is matched to the model by the name the plan
+	/// gives it.
 	/// Nothing without that read.
 	public void DescribePart(StringView sourcePath, ImportOptions options, Object prepared, ImportPlanEntry part,
 		List<ImportPartFact> outFacts)
@@ -113,26 +127,15 @@ class ModelFileImporter : IFileImporter
 		let name = scope String();
 		switch (part.Kind)
 		{
-		case .Mesh, .Collision:
-			let collision = part.Kind == .Collision;
+		case .Mesh:
 			let meshes = model.Meshes;
 			for (int i < meshes.Length)
 			{
 				let mesh = meshes[i];
-				let meshName = ImportedNames.ForAsset(mesh.Name, "mesh", i, .. scope .());
-				name.Set(meshName);
-				if (collision)
-					name.Append(".collision");
+				name.Clear();
+				ImportedNames.ForAsset(mesh.Name, "mesh", i, name);
 				if (name != part.SourceName)
 					continue;
-				if (collision)
-				{
-					let modelOptions = options as ModelImportOptions;
-					Fact(outFacts, "From the mesh", meshName);
-					Fact(outFacts, "Shape", ((modelOptions != null) && modelOptions.CollisionConvex) ? "Convex hull" : "Triangle mesh");
-					Fact(outFacts, "Triangles", Grouped(MeshTriangles(mesh), .. scope .()));
-					break;
-				}
 				Fact(outFacts, "Triangles", Grouped(MeshTriangles(mesh), .. scope .()));
 				Fact(outFacts, "Skinned", ModelCook.IsSkinned(mesh) ? "Yes" : "No");
 				let parts = mesh.Parts;
@@ -257,6 +260,30 @@ class ModelFileImporter : IFileImporter
 				break;
 			}
 		default:
+			// A contributor's part: the mesh it is made from, described by the contributor.
+			let contributor = ModelImportContributors.ForKind(part.Kind);
+			if (contributor == null)
+				break;
+			let settings = (options != null) ? options.Added(contributor.Id) : null;
+			let hasSkin = !model.Skins.IsEmpty;
+			let meshes = model.Meshes;
+			let parts = scope List<String>();
+			defer { ClearAndDeleteItems!(parts); }
+			for (int i < meshes.Length)
+			{
+				name.Clear();
+				ImportedNames.ForAsset(meshes[i].Name, "mesh", i, name);
+				ClearAndDeleteItems!(parts);
+				contributor.PlanMesh(meshes[i], name, ModelCook.IsSkinned(meshes[i]) && hasSkin, settings, parts);
+				for (let made in parts)
+				{
+					if (made == part.SourceName)
+					{
+						contributor.DescribePart(meshes[i], name, settings, made, outFacts);
+						return;
+					}
+				}
+			}
 		}
 	}
 
@@ -276,7 +303,7 @@ class ModelFileImporter : IFileImporter
 
 	/// A mesh's triangles: its corners, three at a time (a mesh with no index buffer draws its
 	/// vertices so).
-	private static uint64 MeshTriangles(ModelMesh mesh)
+	public static uint64 MeshTriangles(ModelMesh mesh)
 	{
 		let corners = (mesh.IndexCount > 0) ? mesh.IndexCount : mesh.VertexCount;
 		return (uint64)Math.Max(corners, 0) / 3;
@@ -409,8 +436,15 @@ class ModelFileImporter : IFileImporter
 			ImportedNames.ForAsset(meshes[i].Name, "mesh", i, name);
 			Add(.Mesh, name);
 
-			if (opt.GenerateCollision && !(ModelCook.IsSkinned(meshes[i]) && hasSkin))
-				Add(.Collision, scope $"{name}.collision");
+			let skinned = ModelCook.IsSkinned(meshes[i]) && hasSkin;
+			for (let contributor in ModelImportContributors.All)
+			{
+				let parts = scope List<String>();
+				defer { ClearAndDeleteItems!(parts); }
+				contributor.PlanMesh(meshes[i], name, skinned, opt.Added(contributor.Id), parts);
+				for (let made in parts)
+					Add(contributor.Kind, made);
+			}
 		}
 	}
 
@@ -605,7 +639,7 @@ class ModelFileImporter : IFileImporter
 		if (opt.ImportAnimations)
 			ModelImportSkeleton.Import(model, modelGroup, manifest, claimed, opt);
 
-		// Per manifest mesh slot, which is what the collision pass keys its decisions on.
+		// Per manifest mesh slot, which is what contributors key their parts on.
 		let meshSourceNames = scope List<String>();
 		defer { ClearAndDeleteItems!(meshSourceNames); }
 		if (ModelImportMeshes.Import(model, modelGroup, manifest, claimed, deferredWrites,
@@ -615,11 +649,8 @@ class ModelFileImporter : IFileImporter
 			return .Err(meshError);
 		}
 
-		if (opt.GenerateCollision)
-		{
-			ModelImportCollision.Import(modelGroup, manifest, opt.CollisionConvex, claimed, opt,
-				meshSourceNames);
-		}
+		ModelImportContributions.Import(modelGroup, manifest, claimed, opt, meshSourceNames);
+		ModelImportContributions.KeepAbsent(modelGroup, stem, manifest);
 		ModelImportNodes.Import(model, manifest);
 
 		// A previous import's manifest is reused (its guid survives a re-import); a different type
