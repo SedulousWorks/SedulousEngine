@@ -18,7 +18,7 @@ namespace Sedulous.Engine.Physics;
 /// steps on the FIXED clock, and hands the render frame interpolated poses.
 ///
 /// SIMULATION ONLY: an editor's edit mode runs nothing.
-class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
+class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, ISharedCookedShapes
 {
 	/// BORROWED: the scene outlives its systems.
 	private Scene mScene = null;
@@ -43,7 +43,96 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 	private List<CharacterId> mReleasedCharacters = new .() ~ delete _;
 	private List<JointId> mReleasedJoints = new .() ~ delete _;
 
+	/// One world shape per collision shape resource, which every collider naming it uses. An
+	/// entry keeps the resource's handle (a retained weak reference, which also keeps the resource
+	/// loaded) beside the product it was made from, so a reloaded product is a new entry; one no
+	/// body or collider in the scene names any more, or whose product was replaced, is let go at
+	/// the next reconcile.
+	private class SharedShape
+	{
+		public Object Product;
+		public WeakRef<ResourceHandle> Handle;
+		public ShapeHandle Shape;
+	}
+	private List<SharedShape> mSharedShapes = new .() ~ DeleteContainerAndItems!(_);
+
+	public ~this()
+	{
+		// The entries' retained handles are given back; the world goes after with its shapes.
+		ReleaseSharedShapes(true);
+	}
+
 	public override bool IsSimulationOnly => true;
+
+	// ISharedCookedShapes.
+	public ShapeHandle ShapeFor(CollisionShape shape, ResourceHandle handle)
+	{
+		if ((shape == null) || (handle == null) || (mWorld == null))
+			return .();
+		for (let entry in mSharedShapes)
+		{
+			if ((entry.Product === shape) && (entry.Handle.Get === handle))
+				return entry.Shape;
+		}
+		var data = ShapeDesc();
+		data.Kind = .Cooked;
+		data.Geometry = shape.Geometry.View;
+		data.Cache = shape.CacheFor(PhysicsBackend.Id);
+		let id = mWorld.CreateShape(data);
+		if (!id.IsValid)
+			return .();
+		let entry = new SharedShape();
+		entry.Product = shape;
+		entry.Handle = .(handle);
+		entry.Handle.Retain();
+		entry.Shape = id;
+		mSharedShapes.Add(entry);
+		return id;
+	}
+
+	/// The world shapes shared now, one per collision shape resource in use.
+	public int SharedShapeCount => mSharedShapes.Count;
+
+	/// Lets go of shared shapes whose resource no body or collider in the scene names any more
+	/// (taken off, or pointed elsewhere) or whose product was replaced by a reload: the bodies made
+	/// with them keep theirs. With `all`, every one (the world is going).
+	private void ReleaseSharedShapes(bool all)
+	{
+		if (mSharedShapes.IsEmpty)
+			return;
+		let named = scope HashSet<ResourceHandle>();
+		if (!all && (mScene != null))
+		{
+			if (let bodies = mScene.GetSystem<RigidBodyComponentManager>())
+			{
+				bodies.ForEach(scope [&] (component, entity) =>
+					{
+						if ((component.Shape == .Cooked) && (component.CollisionShape.Handle != null))
+							named.Add(component.CollisionShape.Handle);
+					});
+			}
+			if (let colliders = mScene.GetSystem<ColliderComponentManager>())
+			{
+				colliders.ForEach(scope [&] (component, entity) =>
+					{
+						if ((component.Shape == .Cooked) && (component.CollisionShape.Handle != null))
+							named.Add(component.CollisionShape.Handle);
+					});
+			}
+		}
+		for (int i = mSharedShapes.Count - 1; i >= 0; i--)
+		{
+			let entry = mSharedShapes[i];
+			let handle = entry.Handle.Get;
+			if (!all && (handle != null) && (handle.Product === entry.Product) && named.Contains(handle))
+				continue;
+			if (mWorld != null)
+				mWorld.DestroyShape(entry.Shape);
+			entry.Handle.Forget();
+			delete entry;
+			mSharedShapes.RemoveAt(i);
+		}
+	}
 
 	// IPhysicsReleaser: what a removed component held, queued for the next reconcile rather than
 	// dropped now, because a joint still holding a released body has to go first.
@@ -363,6 +452,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		mPendingCapsuleSources.Clear();
 		mCapsuleWait = 0.0f;
 		mWarnedCapsules = false;
+		ReleaseSharedShapes(true); // the world's shapes go with it
 		DeleteAndNullify!(mWorld);
 	}
 
@@ -775,7 +865,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		// copies them.
 		mBodyBuffers.Clear();
 		let desc = scope BodyDesc();
-		if (!PhysicsBodies.Describe(mScene, component, entity, desc, mBodyBuffers))
+		if (!PhysicsBodies.Describe(mScene, component, entity, desc, mBodyBuffers, this))
 			return;
 		let position = desc.Position;
 		let rotation = desc.Rotation;
@@ -1095,6 +1185,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser
 		for (let character in mReleasedCharacters)
 			mWorld.DestroyCharacter(character);
 		mReleasedCharacters.Clear();
+		ReleaseSharedShapes(false);
 
 		if (let bodies = mScene.GetSystem<RigidBodyComponentManager>())
 		{

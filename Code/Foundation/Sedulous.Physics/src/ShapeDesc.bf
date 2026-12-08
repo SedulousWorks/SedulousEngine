@@ -30,6 +30,10 @@ struct ShapeDesc
 	/// BORROWED, and only read while the body is created.
 	public ShapeGeometryView Geometry = .();
 	public Span<uint8> Cache = default;
+	/// Cooked: a shape the world prepared from this data before (PhysicsWorld.CreateShape), used
+	/// in place of building it again; the world then reads neither Geometry nor Cache. The scale
+	/// and placement are still this description's.
+	public ShapeHandle Shape = .();
 
 	/// The shape's own scale, for cooked geometry authored at unit scale. One is none. A
 	/// triangle mesh takes any scale; a hull takes a roughly uniform one.

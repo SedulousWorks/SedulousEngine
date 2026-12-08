@@ -55,6 +55,9 @@ class PhysicsWorld
 	}
 
 	private HandlePool<JointTag, JointSlot> mJoints = new .() ~ delete _;
+	/// The shapes it prepared for bodies to share (CreateShape), a reference each.
+	private HandlePool<ShapeTag, JPH_Shape*> mShapes = new .() ~ delete _;
+	private int mShapeCount = 0;
 	/// Characters block each other: each is checked against the rest as it moves.
 	private JPH_CharacterVsCharacterCollision* mCharacterCollision = null;
 	private HandlePool<CharacterTag, CharacterSlot> mCharacters = new .() ~ delete _;
@@ -113,6 +116,7 @@ class PhysicsWorld
 				JPH_Constraint_Destroy(slot.Joint);
 			});
 		mCharacters.ForEach(scope (id, slot) => DestroyCharacterSlot(slot));
+		mShapes.ForEach(scope (id, shape) => JPH_Shape_Destroy(shape));
 		if (mCharacterCollision != null)
 			JPH_CharacterVsCharacterCollision_Destroy(mCharacterCollision);
 
@@ -240,12 +244,24 @@ class PhysicsWorld
 
 	// ==================== shapes ====================
 
-	/// Builds one shape. Null when it cannot be built, which a caller reads as a body that
-	/// does not exist rather than one that exists and collides with nothing.
-	///
-	/// THE CALLER OWNS what comes back.
-	private static JPH_Shape* BuildOne(ShapeDesc desc, float density)
+	/// A convex shape is built at unit density, so a shape several bodies share is never changed
+	/// for one of them: CreateBody scales the mass to the body's own density.
+	private static void MakeUnitDensity(JPH_Shape* shape)
 	{
+		if ((shape != null) && (JPH_Shape_GetType(shape) == .JPH_ShapeType_Convex))
+			JPH_ConvexShape_SetDensity((JPH_ConvexShape*)shape, 1.0f);
+	}
+
+	/// Builds one shape. Null when it cannot be built, which a caller reads as a body that
+	/// does not exist rather than one that exists and collides with nothing. `shapes` resolves
+	/// a shared cooked shape (null where there is no world: the shape is then built from its
+	/// data).
+	///
+	/// THE CALLER OWNS what comes back when `outOwned` is true; otherwise it is a shared shape
+	/// the pool keeps, which whatever takes it adds its own reference to.
+	private static JPH_Shape* BuildOne(ShapeDesc desc, HandlePool<ShapeTag, JPH_Shape*> shapes, out bool outOwned)
+	{
+		outOwned = true;
 		JPH_Shape* shape = null;
 		switch (desc.Kind)
 		{
@@ -264,7 +280,14 @@ class PhysicsWorld
 		case .Capsule:
 			shape = (JPH_Shape*)JPH_CapsuleShape_Create(desc.HalfHeight, desc.Radius);
 		case .Cooked:
-			shape = ShapeCooking.Build(desc.Geometry, desc.Cache);
+			if (desc.Shape.IsValid && (shapes != null))
+			{
+				let shared = shapes.Get(desc.Shape);
+				shape = (shared != null) ? *shared : null;
+				outOwned = false;
+			}
+			else
+				shape = ShapeCooking.Build(desc.Geometry, desc.Cache);
 		case .Plane:
 			let normal = Normalized(desc.PlaneNormal);
 			var plane = JPH_Plane() { normal = ToJolt(normal), distance = desc.PlaneDistance };
@@ -275,19 +298,18 @@ class PhysicsWorld
 
 		if (shape == null)
 			return null;
-
-		// The density drives the mass and inertia the backend calculates, and only a convex
-		// shape carries one: a mesh or a heightfield has no volume to weigh.
-		if ((density > 0.0f) && (JPH_Shape_GetType(shape) == .JPH_ShapeType_Convex))
-			JPH_ConvexShape_SetDensity((JPH_ConvexShape*)shape, density);
+		if (outOwned)
+			MakeUnitDensity(shape);
 
 		if ((desc.Scale.X != 1.0f) || (desc.Scale.Y != 1.0f) || (desc.Scale.Z != 1.0f))
 		{
 			var scale = ToJolt(desc.Scale);
 			let scaled = (JPH_Shape*)JPH_ScaledShape_Create(shape, &scale);
 			// The wrapper took its own reference, so ours goes back.
-			JPH_Shape_Destroy(shape);
+			if (outOwned)
+				JPH_Shape_Destroy(shape);
 			shape = scaled;
+			outOwned = true;
 		}
 		return shape;
 	}
@@ -335,14 +357,15 @@ class PhysicsWorld
 	/// used bare would drop it silently, and a bar authored on its side would collide
 	/// upright.
 	///
-	/// THE CALLER OWNS what comes back.
-	private static JPH_Shape* BuildShape(BodyDesc desc)
+	/// THE CALLER OWNS what comes back when `outOwned` is true (BuildOne).
+	private static JPH_Shape* BuildShape(BodyDesc desc, HandlePool<ShapeTag, JPH_Shape*> shapes, out bool outOwned)
 	{
+		outOwned = true;
 		if (desc.Shapes.IsEmpty)
 			return null;
 
 		if ((desc.Shapes.Count == 1) && IsUnplaced(desc.Shapes[0]))
-			return BuildOne(desc.Shapes[0], desc.Density);
+			return BuildOne(desc.Shapes[0], shapes, out outOwned);
 
 		let compound = JPH_StaticCompoundShapeSettings_Create();
 		if (compound == null)
@@ -353,7 +376,7 @@ class PhysicsWorld
 		// limb collides wrongly rather than visibly.
 		for (let child in desc.Shapes)
 		{
-			let shape = BuildOne(child, desc.Density);
+			let shape = BuildOne(child, shapes, let owned);
 			if (shape == null)
 				return null;
 
@@ -362,7 +385,8 @@ class PhysicsWorld
 			JPH_CompoundShapeSettings_AddShape2((JPH_CompoundShapeSettings*)compound, &position,
 				&rotation, shape, 0);
 			// The compound took its own reference.
-			JPH_Shape_Destroy(shape);
+			if (owned)
+				JPH_Shape_Destroy(shape);
 		}
 
 		return (JPH_Shape*)JPH_StaticCompoundShape_Create(compound);
@@ -390,6 +414,42 @@ class PhysicsWorld
 		return properties;
 	}
 
+	// ==================== shapes shared by bodies ====================
+
+	/// Prepares a Cooked `desc`'s data (its geometry, from the cache when it loads) once, for
+	/// bodies to share through ShapeDesc.Shape; its scale and placement are each body's own. The
+	/// data is only read during the call. Invalid for another kind, or data that builds nothing.
+	public ShapeHandle CreateShape(ShapeDesc desc)
+	{
+		if (desc.Kind != .Cooked)
+			return .();
+		let shape = ShapeCooking.Build(desc.Geometry, desc.Cache);
+		if (shape == null)
+			return .();
+		MakeUnitDensity(shape); // before any body shares it
+		let id = mShapes.Allocate(shape);
+		if (!id.IsValid)
+		{
+			JPH_Shape_Destroy(shape);
+			return .();
+		}
+		mShapeCount++;
+		return id;
+	}
+
+	/// Lets the shape go: a body made with it keeps it until the body is destroyed (it holds its
+	/// own reference), and no new body may name it.
+	public void DestroyShape(ShapeHandle id)
+	{
+		if (mShapes.Free(id, let shape))
+		{
+			JPH_Shape_Destroy(shape);
+			mShapeCount--;
+		}
+	}
+
+	public int ShapeCount => mShapeCount;
+
 	// ==================== bodies ====================
 
 	public BodyId CreateBody(BodyDesc desc)
@@ -397,10 +457,10 @@ class PhysicsWorld
 		if (desc == null)
 			return .();
 
-		let shape = BuildShape(desc);
+		let shape = BuildShape(desc, mShapes, let ownsShape);
 		if (shape == null)
 			return .();
-		defer JPH_Shape_Destroy(shape);
+		defer { if (ownsShape) JPH_Shape_Destroy(shape); }
 
 		// A trigger IS the Trigger layer, whatever the desc's layer says: a sensor on the
 		// Dynamic layer would take part in the solve.
@@ -447,14 +507,27 @@ class PhysicsWorld
 			// points at the data.
 			var derived = JPH_MassProperties();
 			JPH_Shape_GetMassProperties(shape, &derived);
-			if (!(derived.mass > 0.0f) || derived.mass.IsInfinity)
+			let density = (desc.Density > 0.0f) ? desc.Density : 1000.0f;
+			let shapeDerivesMass = (derived.mass > 0.0f) && !derived.mass.IsInfinity;
+			if (shapeDerivesMass)
+			{
+				// Its convex leaves are at unit density, so the derived mass is the volume: scaling
+				// to volume times density scales the inertia with it, as a shape at that density
+				// would give.
+				var scaled = derived;
+				JPH_MassProperties_ScaleToMass(&scaled, derived.mass * density);
+				JPH_BodyCreationSettings_SetOverrideMassProperties(settings,
+					.JPH_OverrideMassProperties_MassAndInertiaProvided);
+				JPH_BodyCreationSettings_SetMassPropertiesOverride(settings, &scaled);
+			}
+			if (!shapeDerivesMass)
 			{
 				var bounds = JPH_AABox();
 				JPH_Shape_GetLocalBounds(shape, &bounds);
 				let size = Float3(Math.Max(bounds.max.x - bounds.min.x, 0.01f),
 					Math.Max(bounds.max.y - bounds.min.y, 0.01f),
 					Math.Max(bounds.max.z - bounds.min.z, 0.01f));
-				var solid = SolidBoxMassProperties(size, (desc.Density > 0.0f) ? desc.Density : 1000.0f);
+				var solid = SolidBoxMassProperties(size, density);
 				if (desc.MassOverride > 0.0f)
 					JPH_MassProperties_ScaleToMass(&solid, desc.MassOverride);
 				JPH_BodyCreationSettings_SetOverrideMassProperties(settings,

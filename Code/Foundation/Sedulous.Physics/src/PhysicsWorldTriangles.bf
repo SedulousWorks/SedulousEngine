@@ -26,7 +26,7 @@ extension PhysicsWorld
 		int failed = 0;
 		for (let body in bodies)
 		{
-			let shape = BuildShape(body);
+			let shape = BuildShape(body, null, ?); // no world: a shared shape is built from its data
 			if (shape == null)
 			{
 				failed++;
