@@ -23,7 +23,8 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 	/// BORROWED: the scene outlives its systems.
 	private Scene mScene = null;
 	private PhysicsSceneSettings mSettings = new .() ~ delete _;
-	private PhysicsWorld mWorld = null ~ delete _;
+	/// From the active backend (PhysicsScene.ActiveBackend).
+	private IPhysicsWorld mWorld = null ~ delete (Object)_;
 	private List<ContactEvent> mEvents = new .() ~ delete _;
 
 	/// Sample buffers held alive across ONE body build, because the backend copies them when
@@ -77,7 +78,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 		var data = ShapeDesc();
 		data.Kind = .Cooked;
 		data.Geometry = shape.Geometry.View;
-		data.Cache = shape.CacheFor(PhysicsBackend.Id);
+		data.Cache = shape.CacheFor(mWorld.BackendId);
 		let id = mWorld.CreateShape(data);
 		if (!id.IsValid)
 			return .();
@@ -158,7 +159,7 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 	}
 
 	public PhysicsSceneSettings Settings => mSettings;
-	public PhysicsWorld World => mWorld;
+	public IPhysicsWorld World => mWorld;
 	public Scene OwningScene => mScene;
 	public Span<ContactEvent> Events => .(mEvents.Ptr, mEvents.Count);
 
@@ -394,7 +395,18 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 		for (int i < rows)
 			settings.GroupCollides[i] = mSettings.GroupCollides[i];
 
-		mWorld = new PhysicsWorld(settings);
+		let backend = PhysicsScene.ActiveBackend();
+		if (backend == null)
+		{
+			GlobalLog(.Error, "Physics: no physics backend is registered: the scene runs without physics");
+			return;
+		}
+		mWorld = backend.CreateWorld(settings);
+		if (mWorld == null)
+		{
+			GlobalLog(.Error, "Physics: the '{}' physics backend made no world: the scene runs without physics", backend.Id);
+			return;
+		}
 		// A component removed while the world runs gives back what it held.
 		SetReleasers(this);
 
@@ -453,7 +465,8 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 		mCapsuleWait = 0.0f;
 		mWarnedCapsules = false;
 		ReleaseSharedShapes(true); // the world's shapes go with it
-		DeleteAndNullify!(mWorld);
+		delete (Object)mWorld;
+		mWorld = null;
 	}
 
 	// ---- the fixed step ----

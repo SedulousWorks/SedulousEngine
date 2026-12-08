@@ -48,7 +48,7 @@ class PhysicsCookedShapeTests
 		Test.Assert(cooked.Geometry.Points.Count == 8, "the cube's corners");
 		Test.Assert(cooked.Geometry.Indices.Count == 36, "six square faces, two triangles each");
 		Test.Assert(cooked.Geometry.TriangleSlots.IsEmpty);
-		Test.Assert(cooked.CacheBackend == PhysicsBackend.Id);
+		Test.Assert(cooked.CacheBackend == JoltPhysics.BackendId);
 		Test.Assert(!cooked.Cache.IsEmpty);
 
 		for (let withCache in bool[2](true, false))

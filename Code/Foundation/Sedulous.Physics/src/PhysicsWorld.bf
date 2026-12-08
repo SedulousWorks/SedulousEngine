@@ -7,16 +7,15 @@ using joltc_Beef;
 
 namespace Sedulous.Physics;
 
-/// The rigid body world.
-///
-/// The backend is COMMITTED rather than abstracted: there is no layer to swap it out, and
-/// none of its types appear in this surface. A body is a handle, and the shapes, queries and
-/// events all speak our own vocabulary. The per body user word carries the scene entity's
-/// reverse map.
+/// The Jolt world: the `jolt` backend's IPhysicsWorld (see IPhysicsWorld for each call). None of
+/// Jolt's types appear in this surface: a body is a handle, and the shapes, queries and events all
+/// speak our own vocabulary. The per body user word carries the scene entity's reverse map.
 ///
 /// ONE WORLD PER SCENE, stepped from the fixed update lane.
-class PhysicsWorld
+class PhysicsWorld : IPhysicsWorld
 {
+	public StringView BackendId => JoltPhysics.BackendId;
+
 	private PhysicsWorldSettings mSettings = new .() ~ delete _;
 
 	private JPH_BroadPhaseLayerInterface* mBroadPhaseLayers = null;

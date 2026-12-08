@@ -61,7 +61,7 @@ static class ShapeCooking
 				geometry.Indices.Add(face[v + 1]);
 			}
 		}
-		outShape.CacheBackend.Set(PhysicsBackend.Id);
+		outShape.CacheBackend.Set(JoltPhysics.BackendId);
 		if (!Save(shape, outShape.Cache))
 		{
 			outShape.Clear();
@@ -123,7 +123,7 @@ static class ShapeCooking
 			return false;
 		}
 		defer JPH_Shape_Destroy(shape);
-		outShape.CacheBackend.Set(PhysicsBackend.Id);
+		outShape.CacheBackend.Set(JoltPhysics.BackendId);
 		if (!Save(shape, outShape.Cache))
 		{
 			outShape.Clear();

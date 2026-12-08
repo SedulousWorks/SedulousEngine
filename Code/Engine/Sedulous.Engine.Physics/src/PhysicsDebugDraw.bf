@@ -60,7 +60,7 @@ static class PhysicsDebugDraw
 		}
 	}
 
-	private static void DrawBody(Scene scene, PhysicsWorld world, DebugDraw draw,
+	private static void DrawBody(Scene scene, IPhysicsWorld world, DebugDraw draw,
 		RigidBodyComponent* component, EntityHandle entity)
 	{
 		if (!component.Body.IsValid)

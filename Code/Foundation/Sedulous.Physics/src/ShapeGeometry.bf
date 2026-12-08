@@ -89,10 +89,3 @@ class CookedShape
 		Cache.Clear();
 	}
 }
-
-/// The backend this library builds its worlds on.
-static class PhysicsBackend
-{
-	/// Its id ("jolt"), as a cooked shape's CacheBackend names it.
-	public const String Id = "jolt";
-}

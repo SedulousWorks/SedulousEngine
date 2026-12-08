@@ -45,8 +45,9 @@ static class PhysicsBodies
 	/// samples and a holed heightfield's rim are kept in `buffers` (OWNED by the caller), which
 	/// the description points into and which must outlive it. False, logged, when the
 	/// transform does not decompose or a shape's resource is missing. With `sharedShapes`, a cooked
-	/// shape also names the world's shared shape for its resource (a body uses that); its
-	/// geometry is described either way (the navigation bake reads it).
+	/// shape also names the world's shared shape for its resource (a body uses that, so the
+	/// description carries no cache); its geometry is described either way (the navigation bake
+	/// builds from it).
 	public static bool Describe(Scene scene, RigidBodyComponent* component, EntityHandle entity,
 		BodyDesc outDesc, BodyBuffers buffers, ISharedCookedShapes sharedShapes = null)
 	{
@@ -86,7 +87,6 @@ static class PhysicsBodies
 				return false;
 			}
 			own.Geometry = cooked.Geometry.View;
-			own.Cache = cooked.CacheFor(PhysicsBackend.Id);
 			own.Shape = (sharedShapes != null) ? sharedShapes.ShapeFor(cooked, component.CollisionShape.Handle) : .();
 			// Cooked geometry is authored at unit scale, so the entity's scale applies here.
 			own.Scale = scale;
@@ -205,7 +205,6 @@ static class PhysicsBodies
 					if (cooked == null)
 						return;
 					shape.Geometry = cooked.Geometry.View;
-					shape.Cache = cooked.CacheFor(PhysicsBackend.Id);
 					shape.Shape = (sharedShapes != null) ? sharedShapes.ShapeFor(cooked, extra.CollisionShape.Handle) : .();
 					shape.Scale = worldScale;
 				}

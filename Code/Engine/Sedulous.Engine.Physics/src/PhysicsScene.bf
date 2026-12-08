@@ -1,3 +1,4 @@
+using Sedulous.Physics;
 using Sedulous.Scene;
 
 namespace Sedulous.Engine.Physics;
@@ -16,5 +17,14 @@ static class PhysicsScene
 		scene.AddSystem<CharacterComponentManager>();
 		// Carries the per scene settings block.
 		scene.AddSystem<PhysicsSceneSystem>();
+	}
+
+	/// The backend a scene's world comes from: the active one. Physics is part of the engine, so
+	/// with none registered the engine's own, Jolt, is registered and used.
+	public static IPhysicsBackend ActiveBackend()
+	{
+		if (PhysicsBackends.Active == null)
+			JoltPhysics.Register();
+		return PhysicsBackends.Active;
 	}
 }

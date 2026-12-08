@@ -28,8 +28,8 @@ class PhysicsResourceTests
 		Test.Assert(shape.Get.Convex);
 		Test.Assert(shape.Get.Geometry.Points.Count == 8, "the cube's corners");
 		Test.Assert(shape.Get.Geometry.Indices.Count == 36);
-		Test.Assert(shape.Get.CacheBackend == PhysicsBackend.Id);
-		Test.Assert(!shape.Get.CacheFor(PhysicsBackend.Id).IsEmpty);
+		Test.Assert(shape.Get.CacheBackend == JoltPhysics.BackendId);
+		Test.Assert(!shape.Get.CacheFor(JoltPhysics.BackendId).IsEmpty);
 		Test.Assert(shape.Get.CacheFor("another").IsEmpty, "another backend's world builds from the geometry");
 		Test.Assert(shape.Get.Outline.Count == 36, "the geometry's triangles, whole");
 	}
@@ -60,7 +60,7 @@ class PhysicsResourceTests
 		var cooked = ShapeDesc();
 		cooked.Kind = .Cooked;
 		cooked.Geometry = shape.Get.Geometry.View;
-		cooked.Cache = shape.Get.CacheFor(PhysicsBackend.Id);
+		cooked.Cache = shape.Get.CacheFor(JoltPhysics.BackendId);
 		drop.Shapes.Add(cooked);
 
 		let body = world.CreateBody(drop);
