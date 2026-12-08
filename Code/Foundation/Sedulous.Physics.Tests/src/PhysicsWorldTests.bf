@@ -10,6 +10,27 @@ namespace Sedulous.Physics.Tests;
 /// continuous collision and mass.
 class PhysicsWorldTests
 {
+	/// A body id holds a backend's 64-bit handle, and the invalid id names no body: asking about it
+	/// answers nothing and destroying it destroys nothing.
+	[Test]
+	public static void ABodyIdIs64BitsWideAndTheInvalidIdNamesNoBody()
+	{
+		Test.Assert(sizeof(BodyId) == 8);
+		let world = scope PhysicsWorld();
+		let first = world.CreateBody(BoxAt!(1.0f));
+		let second = world.CreateBody(BoxAt!(3.0f));
+		Test.Assert(first.IsValid && second.IsValid);
+		Test.Assert(first != second);
+		Test.Assert(!BodyId().IsValid);
+		Test.Assert(world.MotionOf(BodyId()) == .Static);
+		Test.Assert(!world.IsBodyActive(BodyId()));
+		world.DestroyBody(BodyId()); // nothing to destroy
+		Test.Assert(world.BodyCount == 2);
+		world.DestroyBody(first);
+		Test.Assert(world.BodyCount == 1);
+		Test.Assert(world.MotionOf(second) == .Dynamic);
+	}
+
 	/// A box thinner than the backend's default convex radius (0.05) builds with a smaller
 	/// one instead of tripping the backend's assert: an imported model's prefab gives its body a
 	/// 0.01 placeholder box beside the real collider, so a level of such models stopped a debug

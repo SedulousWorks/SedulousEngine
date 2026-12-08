@@ -216,7 +216,7 @@ class PhysicsWorld
 
 	/// Whether the body is simulating: false once it has come to rest and fallen asleep (and for
 	/// a static body or one that does not exist).
-	public bool IsBodyActive(BodyId id) => JPH_BodyInterface_IsActive(Bodies, id.Value);
+	public bool IsBodyActive(BodyId id) => JPH_BodyInterface_IsActive(Bodies, ToJolt(id));
 
 	/// A cache that ran out drops contacts for the step, and bodies pass through each other:
 	/// each is said once per world, naming the setting to raise.
@@ -478,14 +478,14 @@ class PhysicsWorld
 		let activation = (kind == .Static) ? JPH_Activation.JPH_Activation_DontActivate
 			: JPH_Activation.JPH_Activation_Activate;
 		let id = JPH_BodyInterface_CreateAndAddBody(Bodies, settings, activation);
-		if ((id == BodyId.Invalid) && !mSaidBodyLimit
+		if ((id == cJoltInvalidBody) && !mSaidBodyLimit
 			&& (JPH_PhysicsSystem_GetNumBodies(mSystem) >= mSettings.MaxBodies))
 		{
 			GlobalLog(.Error, "Physics: the world holds its most bodies ({}, PhysicsWorldSettings.MaxBodies): no more are made",
 				mSettings.MaxBodies);
 			mSaidBodyLimit = true;
 		}
-		return (id == BodyId.Invalid) ? BodyId() : BodyId(id);
+		return FromJolt(id);
 	}
 
 	public void DestroyBody(BodyId id)
@@ -494,8 +494,8 @@ class PhysicsWorld
 			return;
 
 		let bodies = Bodies;
-		JPH_BodyInterface_RemoveBody(bodies, id.Value);
-		JPH_BodyInterface_DestroyBody(bodies, id.Value);
+		JPH_BodyInterface_RemoveBody(bodies, ToJolt(id));
+		JPH_BodyInterface_DestroyBody(bodies, ToJolt(id));
 	}
 
 	/// The body's real mass in kilograms: the density derived value, or the override when one
@@ -506,7 +506,7 @@ class PhysicsWorld
 			return 0.0f;
 
 		var lock = JPH_BodyLockRead();
-		JPH_BodyLockInterface_LockRead(JPH_PhysicsSystem_GetBodyLockInterface(mSystem), id.Value,
+		JPH_BodyLockInterface_LockRead(JPH_PhysicsSystem_GetBodyLockInterface(mSystem), ToJolt(id),
 			&lock);
 		defer JPH_BodyLockInterface_UnlockRead(JPH_PhysicsSystem_GetBodyLockInterface(mSystem),
 			&lock);
@@ -526,7 +526,7 @@ class PhysicsWorld
 	{
 		var position = JPH_Vec3();
 		var rotation = JPH_Quat();
-		JPH_BodyInterface_GetPositionAndRotation(Bodies, id.Value, &position, &rotation);
+		JPH_BodyInterface_GetPositionAndRotation(Bodies, ToJolt(id), &position, &rotation);
 		outPosition = FromJolt(position);
 		outRotation = FromJolt(rotation);
 	}
@@ -538,7 +538,7 @@ class PhysicsWorld
 	{
 		var p = ToJolt(position);
 		var r = ToJolt(rotation);
-		JPH_BodyInterface_SetPositionAndRotation(Bodies, id.Value, &p, &r,
+		JPH_BodyInterface_SetPositionAndRotation(Bodies, ToJolt(id), &p, &r,
 			.JPH_Activation_Activate);
 	}
 
@@ -553,44 +553,44 @@ class PhysicsWorld
 			return;
 		var p = ToJolt(position);
 		var r = ToJolt(rotation);
-		JPH_BodyInterface_MoveKinematic(Bodies, id.Value, &p, &r, deltaTime);
+		JPH_BodyInterface_MoveKinematic(Bodies, ToJolt(id), &p, &r, deltaTime);
 	}
 
 	public void SetLinearVelocity(BodyId id, Float3 velocity)
 	{
 		var value = ToJolt(velocity);
-		JPH_BodyInterface_SetLinearVelocity(Bodies, id.Value, &value);
+		JPH_BodyInterface_SetLinearVelocity(Bodies, ToJolt(id), &value);
 	}
 
 	public Float3 LinearVelocity(BodyId id)
 	{
 		var value = JPH_Vec3();
-		JPH_BodyInterface_GetLinearVelocity(Bodies, id.Value, &value);
+		JPH_BodyInterface_GetLinearVelocity(Bodies, ToJolt(id), &value);
 		return FromJolt(value);
 	}
 
 	public void AddImpulse(BodyId id, Float3 impulse)
 	{
 		var value = ToJolt(impulse);
-		JPH_BodyInterface_AddImpulse(Bodies, id.Value, &value);
+		JPH_BodyInterface_AddImpulse(Bodies, ToJolt(id), &value);
 	}
 
 	public void AddForce(BodyId id, Float3 force)
 	{
 		var value = ToJolt(force);
-		JPH_BodyInterface_AddForce(Bodies, id.Value, &value);
+		JPH_BodyInterface_AddForce(Bodies, ToJolt(id), &value);
 	}
 
-	public bool IsActive(BodyId id) => JPH_BodyInterface_IsActive(Bodies, id.Value);
+	public bool IsActive(BodyId id) => JPH_BodyInterface_IsActive(Bodies, ToJolt(id));
 
 	/// How the body moves as it was made, which can differ from what was asked: a moving body
 	/// over a mesh, plane or heightfield shape is static (CreateBody). Static for an invalid id.
 	public MotionKind MotionOf(BodyId id)
 	{
 		let bodies = Bodies;
-		if (!id.IsValid || !JPH_BodyInterface_IsAdded(bodies, id.Value))
+		if (!id.IsValid || !JPH_BodyInterface_IsAdded(bodies, ToJolt(id)))
 			return .Static;
-		switch (JPH_BodyInterface_GetMotionType(bodies, id.Value))
+		switch (JPH_BodyInterface_GetMotionType(bodies, ToJolt(id)))
 		{
 		case .JPH_MotionType_Kinematic: return .Kinematic;
 		case .JPH_MotionType_Dynamic: return .Dynamic;
@@ -598,7 +598,7 @@ class PhysicsWorld
 		}
 	}
 
-	public uint64 UserData(BodyId id) => JPH_BodyInterface_GetUserData(Bodies, id.Value);
+	public uint64 UserData(BodyId id) => JPH_BodyInterface_GetUserData(Bodies, ToJolt(id));
 
 	// ==================== queries ====================
 
@@ -777,7 +777,7 @@ class PhysicsWorld
 		if (!found)
 			return false;
 
-		outHit.Body = BodyId(hit.bodyID);
+		outHit.Body = FromJolt(hit.bodyID);
 		outHit.Fraction = hit.fraction;
 		outHit.Position = from + direction * (maxDistance * hit.fraction);
 		outHit.UserData = UserData(outHit.Body);
@@ -831,7 +831,7 @@ class PhysicsWorld
 	private static void CollectPoint(void* user, JPH_CollidePointResult* result)
 	{
 		let bodies = (List<BodyId>)Internal.UnsafeCastToObject(user);
-		bodies.Add(BodyId(result.bodyID));
+		bodies.Add(FromJolt(result.bodyID));
 	}
 
 	/// The bodies overlapping the shape where it is placed, triggers included.
@@ -869,7 +869,7 @@ class PhysicsWorld
 	private static void CollectOverlap(void* user, JPH_CollideShapeResult* result)
 	{
 		let bodies = (List<BodyId>)Internal.UnsafeCastToObject(user);
-		let id = BodyId(result.bodyID2);
+		let id = FromJolt(result.bodyID2);
 		for (let existing in bodies)
 		{
 			if (existing == id)
@@ -919,7 +919,7 @@ class PhysicsWorld
 				query.HasIgnore = ignoreUserData.HasValue;
 				query.IgnoreUserData = ignoreUserData.GetValueOrDefault();
 				for (let body in starting)
-					query.StartsInside.Add(body.Value);
+					query.StartsInside.Add(ToJolt(body));
 				let bodies = JPH_BodyFilter_Create(Internal.UnsafeCastToPtr(query));
 				defer JPH_BodyFilter_Destroy(bodies);
 
@@ -931,7 +931,7 @@ class PhysicsWorld
 				if (!found)
 					return;
 
-				hit.Body = BodyId(closest.bodyID2);
+				hit.Body = FromJolt(closest.bodyID2);
 				hit.Fraction = closest.fraction;
 				hit.Position = FromJolt(closest.contactPointOn2);
 				// The penetration axis points from the query shape INTO the body it hit, so
@@ -998,6 +998,14 @@ class PhysicsWorld
 		public bool Asleep;
 	}
 
+	/// Jolt's invalid body id.
+	private const JPH_BodyID cJoltInvalidBody = 0xFFFFFFFF;
+
+	/// A body id carries Jolt's index and sequence number in its low 32 bits; Jolt's invalid id
+	/// is the engine's invalid id.
+	private static JPH_BodyID ToJolt(BodyId id) => id.IsValid ? (JPH_BodyID)id.Value : cJoltInvalidBody;
+	private static BodyId FromJolt(JPH_BodyID id) => (id == cJoltInvalidBody) ? BodyId() : BodyId(id);
+
 	private static uint64 PairKey(JPH_BodyID a, JPH_BodyID b) => ((uint64)a << 32) | (uint64)b;
 
 	/// The pair's record in place, or null; under the contact lock.
@@ -1019,8 +1027,8 @@ class PhysicsWorld
 		event.Kind = (JPH_Body_IsSensor(bodyA) || JPH_Body_IsSensor(bodyB))
 			? ContactKind.TriggerEnter
 			: ContactKind.Begin;
-		event.BodyA = BodyId(JPH_Body_GetID(bodyA));
-		event.BodyB = BodyId(JPH_Body_GetID(bodyB));
+		event.BodyA = FromJolt(JPH_Body_GetID(bodyA));
+		event.BodyB = FromJolt(JPH_Body_GetID(bodyB));
 		event.UserA = JPH_Body_GetUserData(bodyA);
 		event.UserB = JPH_Body_GetUserData(bodyB);
 
@@ -1044,7 +1052,7 @@ class PhysicsWorld
 		JPH_Body_GetLinearVelocity(bodyB, &velocityB);
 		event.Speed = Abs(Dot(FromJolt(velocityA) - FromJolt(velocityB), event.Normal));
 
-		let key = PairKey(event.BodyA.Value, event.BodyB.Value);
+		let key = PairKey(ToJolt(event.BodyA), ToJolt(event.BodyB));
 		using (world.mContactLock.Enter())
 		{
 			if (!world.mContactPairs.ContainsKey(key))
@@ -1095,7 +1103,7 @@ class PhysicsWorld
 	{
 		let bodies = JPH_PhysicsSystem_GetBodyLockInterface(mSystem);
 		var lock = JPH_BodyLockRead();
-		JPH_BodyLockInterface_LockRead(bodies, id.Value, &lock);
+		JPH_BodyLockInterface_LockRead(bodies, ToJolt(id), &lock);
 		defer JPH_BodyLockInterface_UnlockRead(bodies, &lock);
 		if (lock.body == null)
 			return .Gone;
@@ -1359,7 +1367,7 @@ class PhysicsWorld
 		var event = ContactEvent();
 		event.Kind = kind;
 		event.BodyA = sensor;
-		event.UserA = JPH_BodyInterface_GetUserData(Bodies, sensor.Value);
+		event.UserA = JPH_BodyInterface_GetUserData(Bodies, ToJolt(sensor));
 		event.UserB = characterUser;
 		event.Point = at;
 		Buffer(event);
@@ -1432,12 +1440,12 @@ class PhysicsWorld
 		let bodies = JPH_PhysicsSystem_GetBodyLockInterfaceNoLock(mSystem);
 
 		var lockA = JPH_BodyLockRead();
-		JPH_BodyLockInterface_LockRead(bodies, desc.BodyA.Value, &lockA);
+		JPH_BodyLockInterface_LockRead(bodies, ToJolt(desc.BodyA), &lockA);
 		defer JPH_BodyLockInterface_UnlockRead(bodies, &lockA);
 
 		var lockB = JPH_BodyLockRead();
 		if (desc.BodyB.IsValid)
-			JPH_BodyLockInterface_LockRead(bodies, desc.BodyB.Value, &lockB);
+			JPH_BodyLockInterface_LockRead(bodies, ToJolt(desc.BodyB), &lockB);
 		defer { if (desc.BodyB.IsValid) JPH_BodyLockInterface_UnlockRead(bodies, &lockB); }
 
 		let bodyA = lockA.body;
@@ -1552,8 +1560,8 @@ class PhysicsWorld
 		let slot = JointSlot()
 			{
 				Joint = joint,
-				BodyA = desc.BodyA.Value,
-				BodyB = desc.BodyB.IsValid ? desc.BodyB.Value : BodyId.Invalid
+				BodyA = ToJolt(desc.BodyA),
+				BodyB = ToJolt(desc.BodyB)
 			};
 		let id = mJoints.Allocate(slot);
 		if (!id.IsValid)
@@ -1583,7 +1591,7 @@ class PhysicsWorld
 		let slot = mJoints.Get(id);
 		if ((slot == null) || !body.IsValid)
 			return false;
-		return (slot.BodyA == body.Value) || (slot.BodyB == body.Value);
+		return (slot.BodyA == ToJolt(body)) || (slot.BodyB == ToJolt(body));
 	}
 
 	/// Drives the velocity motor on a hinge or a slider, and does nothing on any other kind.
@@ -1629,7 +1637,7 @@ class PhysicsWorld
 		let bodies = Bodies;
 		for (let bodyId in scope JPH_BodyID[](slot.BodyA, slot.BodyB))
 		{
-			if ((bodyId != BodyId.Invalid) && JPH_BodyInterface_IsAdded(bodies, bodyId)
+			if ((bodyId != cJoltInvalidBody) && JPH_BodyInterface_IsAdded(bodies, bodyId)
 				&& (JPH_BodyInterface_GetMotionType(bodies, bodyId) != .JPH_MotionType_Static))
 				JPH_BodyInterface_ActivateBody(bodies, bodyId);
 		}
