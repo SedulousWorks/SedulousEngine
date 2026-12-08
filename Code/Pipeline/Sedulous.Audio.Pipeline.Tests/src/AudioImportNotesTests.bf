@@ -15,7 +15,7 @@ class AudioImportNotesTests
 		String outEffect, String outReason)
 	{
 		Test.Assert(options.FindSetting(label, let setting));
-		importer.DescribeSetting(path, options, prepared, setting, outEffect, outReason);
+		importer.DescribeSetting(path, options, prepared, setting.Field, outEffect, outReason);
 	}
 
 	[Test]

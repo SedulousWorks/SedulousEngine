@@ -47,6 +47,17 @@ class ImportPlan : ISerializable
 	{
 		ar.Key("entries");
 		SerializeList(ar, Entries);
+		if (ar.Mode != .Read)
+			return;
+		// An entry of a kind not registered this run is left out.
+		for (int i = Entries.Count - 1; i >= 0; i--)
+		{
+			if (!Entries[i].Known)
+			{
+				delete Entries[i];
+				Entries.RemoveAt(i);
+			}
+		}
 	}
 
 	/// Re-import memory: overlays a PREVIOUS import's stored decisions onto a freshly described

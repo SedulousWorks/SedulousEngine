@@ -6,6 +6,24 @@ using Sedulous.Core.Serialization;
 
 namespace Sedulous.Pipeline.Importer;
 
+/// One setting of an import's options: its field, and the object holding it (the options
+/// themselves, or settings something else added to them, ImportOptions.AddSettings). Default: none.
+struct ImportSetting
+{
+	public Object Owner;
+	public FieldInfo Field;
+
+	public this(Object owner, FieldInfo field)
+	{
+		Owner = owner;
+		Field = field;
+	}
+
+	public bool IsValid => Owner != null;
+	public void* Address => (uint8*)Internal.UnsafeCastToPtr(Owner) + Field.MemberOffset;
+	public StringView Name => Field.Name;
+}
+
 /// Importer specific options, shown by the import window before the import runs.
 ///
 /// A subclass declares its settings as reflected fields ([Reflect(.NonStaticFields)]), each
@@ -13,9 +31,23 @@ namespace Sedulous.Pipeline.Importer;
 /// are: the import window draws them with the inspector's property editors ([VisibleWhen] showing
 /// one only while another holds), and an agent sets them by label (asset_import's `options`). The
 /// base declares none: no settings and no plan means no window, and the import runs on the drop.
+/// Others may add settings of their own beside the importer's (AddSettings: a plugin's part of a
+/// model import), each a reflected object under an id; a setting's name is unique across them all.
 [Reflect(.NonStaticFields)]
 class ImportOptions : ISerializable
 {
+	/// Settings added beside the importer's, under the id of what added them.
+	public class AddedSettings
+	{
+		public String Id = new .() ~ delete _;
+		/// A reference of ours.
+		public RefCounted Settings ~ _?.ReleaseRef();
+	}
+
+	private List<AddedSettings> mAdded = new .() ~ DeleteContainerAndItems!(_);
+	/// Lines ReadSettingsText found no setting for, written back by SettingsText.
+	private String mUnread = new .() ~ delete _;
+
 	/// The review dialog's per resource decisions, being an edited copy of what DescribeImport
 	/// returned.
 	///
@@ -25,20 +57,65 @@ class ImportOptions : ISerializable
 	[Hidden]
 	public ImportPlan Selection = new .() ~ delete _;
 
-	/// The settings these options declare, appended: the shown fields (public, instance, not
-	/// [Hidden]) of their type and its bases, a base's before its subclass's, each in declaration
-	/// order.
-	public void GetSettings(List<FieldInfo> outSettings)
+	/// Adds `settings` (a reflected object, shared) under `id`, replacing any added under it
+	/// before.
+	public void AddSettings(StringView id, RefCounted settings)
+	{
+		settings?.AddRef();
+		for (let added in mAdded)
+		{
+			if (added.Id == id)
+			{
+				added.Settings?.ReleaseRef();
+				added.Settings = settings;
+				return;
+			}
+		}
+		let added = new AddedSettings();
+		added.Id.Set(id);
+		added.Settings = settings;
+		mAdded.Add(added);
+	}
+
+	/// The settings added under `id`, or null.
+	public RefCounted Added(StringView id)
+	{
+		for (let added in mAdded)
+		{
+			if (added.Id == id)
+				return added.Settings;
+		}
+		return null;
+	}
+
+	/// Every set of added settings, in the order they were added.
+	public Span<AddedSettings> AllAdded => mAdded;
+
+	/// The settings these options declare, then those added to them, appended: the shown fields
+	/// (public, instance, not [Hidden]) of each object's type and its bases, a base's before its
+	/// subclass's, each in declaration order.
+	public void GetSettings(List<ImportSetting> outSettings)
+	{
+		AppendSettings(this, outSettings);
+		for (let added in mAdded)
+		{
+			if (added.Settings != null)
+				AppendSettings(added.Settings, outSettings);
+		}
+	}
+
+	// The settings of `object`'s type and its bases, base first, appended.
+	private static void AppendSettings(Object object, List<ImportSetting> outSettings)
 	{
 		let chain = scope List<Type>();
-		for (Type t = GetType(); (t != null) && (t != typeof(Object)); t = t.BaseType)
+		for (Type t = object.GetType(); (t != null) && (t != typeof(Object)) && (t != typeof(RefCounted)); t = t.BaseType)
 			chain.Insert(0, t);
 		for (let t in chain)
 		{
 			for (let field in t.GetFields())
 			{
 				if (field.IsPublic && !field.IsStatic && !field.HasCustomAttribute<HiddenAttribute>())
-					outSettings.Add(field);
+					outSettings.Add(.(object, field));
 			}
 		}
 	}
@@ -57,7 +134,7 @@ class ImportOptions : ISerializable
 
 	/// The setting labelled `label`, case and spaces ignored ("generate collision" finds "Generate
 	/// collision"); false when there is none.
-	public bool FindSetting(StringView label, out FieldInfo outSetting)
+	public bool FindSetting(StringView label, out ImportSetting outSetting)
 	{
 		outSetting = default;
 		let wanted = Squeeze(label, .. scope .());
@@ -66,8 +143,24 @@ class ImportOptions : ISerializable
 		for (let setting in settings)
 		{
 			name.Clear();
-			SettingLabel(setting, name);
+			SettingLabel(setting.Field, name);
 			if (Squeeze(name, .. scope .()) == wanted)
+			{
+				outSetting = setting;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// The setting named `name` (its field's name, as SettingsText writes it); false when there is
+	/// none.
+	public bool FindSettingNamed(StringView name, out ImportSetting outSetting)
+	{
+		outSetting = default;
+		for (let setting in GetSettings(.. scope .()))
+		{
+			if (setting.Name == name)
 			{
 				outSetting = setting;
 				return true;
@@ -80,25 +173,23 @@ class ImportOptions : ISerializable
 	/// import window's kind rows); null when the options have no bool setting of that name.
 	public bool* FindBoolSetting(StringView name)
 	{
-		for (let setting in GetSettings(.. scope .()))
-		{
-			if ((setting.Name == name) && (setting.FieldType == typeof(bool)))
-				return (bool*)((uint8*)Internal.UnsafeCastToPtr(this) + setting.MemberOffset);
-		}
-		return null;
+		if (!FindSettingNamed(name, let setting) || (setting.Field.FieldType != typeof(bool)))
+			return null;
+		return (bool*)setting.Address;
 	}
 
 	/// The settings as text, a line each, "Name=value", appended: a flag true or false, a number, a
 	/// choice by its case's name. An import records them beside what it made
-	/// (ImportPaths.RecordImportSettings), so a reimport starts from them.
+	/// (ImportPaths.RecordImportSettings), so a reimport starts from them. Lines read that named no
+	/// setting here (one added by a plugin the project has turned off) are written back as they
+	/// were, so they apply again when it is on.
 	public void SettingsText(String outText)
 	{
-		let self = (uint8*)Internal.UnsafeCastToPtr(this);
 		let value = scope String();
 		for (let setting in GetSettings(.. scope .()))
 		{
-			let address = self + setting.MemberOffset;
-			let type = setting.FieldType;
+			let address = setting.Address;
+			let type = setting.Field.FieldType;
 			value.Clear();
 			if (type == typeof(bool))
 				value.Append(*(bool*)address ? "true" : "false");
@@ -122,13 +213,15 @@ class ImportOptions : ISerializable
 				continue; // not a kind a setting is yet
 			outText.AppendF("{}={}\n", setting.Name, value);
 		}
+		outText.Append(mUnread);
 	}
 
-	/// Takes settings from SettingsText's text. A line naming no setting, or a value that does not
-	/// read, is skipped: what an older import recorded still applies as far as it goes.
+	/// Takes settings from SettingsText's text. A value that does not read is skipped: what an
+	/// older import recorded still applies as far as it goes. A line naming no setting is kept for
+	/// SettingsText to write back.
 	public void ReadSettingsText(StringView text)
 	{
-		let self = (uint8*)Internal.UnsafeCastToPtr(this);
+		mUnread.Clear();
 		let settings = GetSettings(.. scope .());
 		for (let line in text.Split('\n'))
 		{
@@ -137,21 +230,23 @@ class ImportOptions : ISerializable
 				continue;
 			let name = line.Substring(0, eq);
 			let value = line.Substring(eq + 1);
-			FieldInfo setting = default;
-			bool found = false;
+			ImportSetting setting = default;
 			for (let candidate in settings)
 			{
 				if (candidate.Name == name)
 				{
 					setting = candidate;
-					found = true;
 					break;
 				}
 			}
-			if (!found)
+			if (!setting.IsValid)
+			{
+				mUnread.Append(line);
+				mUnread.Append('\n');
 				continue;
-			let address = self + setting.MemberOffset;
-			let type = setting.FieldType;
+			}
+			let address = setting.Address;
+			let type = setting.Field.FieldType;
 			if (type == typeof(bool))
 			{
 				if ((value == "true") || (value == "false"))
@@ -200,23 +295,39 @@ class ImportOptions : ISerializable
 	}
 
 	/// Takes `other`'s settings when it is the same type of options (the import window's "Use these
-	/// for every ..."); false, changing nothing, when it is not. The plan's choices stay. A setting is
-	/// a value (a bool, a number, a choice) copied as it is; one held by reference is left alone.
+	/// for every ..."), with those added to both under one id; false, changing nothing, when it is
+	/// not. The plan's choices stay. A setting is a value (a bool, a number, a choice) copied as it
+	/// is; one held by reference is left alone.
 	public bool CopySettingsFrom(ImportOptions other)
 	{
 		if (other === this)
 			return true;
 		if ((other == null) || (other.GetType() != GetType()))
 			return false;
-		let from = (uint8*)Internal.UnsafeCastToPtr(other);
-		let to = (uint8*)Internal.UnsafeCastToPtr(this);
-		for (let setting in GetSettings(.. scope .()))
+		CopyValues(other, this);
+		for (let added in mAdded)
 		{
-			let type = setting.FieldType;
-			if (!type.IsObject)
-				Internal.MemCpy(to + setting.MemberOffset, from + setting.MemberOffset, type.Size);
+			let from = other.Added(added.Id);
+			if ((from != null) && (added.Settings != null) && (from.GetType() == added.Settings.GetType()))
+				CopyValues(from, added.Settings);
 		}
+		mUnread.Set(other.mUnread);
 		return true;
+	}
+
+	// Every setting of `from` that is a value into `to`, an object of the same type.
+	private static void CopyValues(Object from, Object to)
+	{
+		let read = (uint8*)Internal.UnsafeCastToPtr(from);
+		let write = (uint8*)Internal.UnsafeCastToPtr(to);
+		let settings = scope List<ImportSetting>();
+		AppendSettings(to, settings);
+		for (let setting in settings)
+		{
+			let type = setting.Field.FieldType;
+			if (!type.IsObject)
+				Internal.MemCpy(write + setting.Field.MemberOffset, read + setting.Field.MemberOffset, type.Size);
+		}
 	}
 
 	/// `text` lower cased without its spaces, appended.

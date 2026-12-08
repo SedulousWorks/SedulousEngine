@@ -43,13 +43,33 @@ class ImportPlanEntry : ISerializable
 		TargetName.Set(targetName);
 	}
 
+	/// Read from a stored plan: false when its kind is a registered one not registered this run
+	/// (its plugin off), the plan then leaving it out.
+	public bool Known = true;
+
+	/// A built-in kind is stored by its value, a registered one by its id too ("kindId", empty for
+	/// a built-in one), since a registered kind's value differs between runs.
 	public void Serialize(ISerializer ar)
 	{
+		let kindId = scope String();
+		if (ar.Mode != .Read)
+		{
+			if (let info = ImportResourceKinds.Info(Kind))
+				kindId.Set(info.Id);
+		}
 		ar.Key("kind");
 		SerializeEnum(ar, ref Kind);
 		// QUALIFIED: the member method of the same name shadows the whole free overload set.
 		Sedulous.Core.Serialization.Serialize(ar, "sourceName", SourceName);
 		Sedulous.Core.Serialization.Serialize(ar, "targetName", TargetName);
 		SerializeValue(ar, "enabled", ref Enabled);
+		if ((ar.Mode != .Read) || ar.HasKey("kindId")) // before it: built-in kinds only
+			Sedulous.Core.Serialization.Serialize(ar, "kindId", kindId);
+		if (ar.Mode != .Read)
+			return;
+		if (kindId.IsEmpty)
+			Known = (uint8)Kind < (uint8)ImportResourceKind.FirstRegistered;
+		else
+			Known = ImportResourceKinds.Find(kindId, out Kind);
 	}
 }
