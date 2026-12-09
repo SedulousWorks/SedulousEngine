@@ -3,8 +3,9 @@ using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Engine.Physics;
 using static Sedulous.Editor.Scene.GizmoDrawHelpers;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// A joint's anchor, the link to its target, and the axis a hinge or slider works along.
 /// Gated by Show Colliders.

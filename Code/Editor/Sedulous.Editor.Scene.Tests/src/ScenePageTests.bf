@@ -15,6 +15,7 @@ using Sedulous.Engine.Scene;
 using Sedulous.Engine.Render; // LightComponent, InstanceMemberComponent
 using Sedulous.Engine.Composition; // the full scene composition
 using Sedulous.Engine.Physics;
+using Sedulous.Editor.Physics; // PhysicsSceneEditor
 using Sedulous.Engine.Behavior;
 using Sedulous.Script.Resource;
 using Sedulous.GUI;
@@ -1484,6 +1485,7 @@ class ScenePageTests
 	public static void InspectorAFrameWhereNothingMovedCostsTheGridNoLayoutAValueMovedFromOutsideReachesIt()
 	{
 		BuiltinInspectorExtras.Register(); // the extras look every frame too
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1989,6 +1991,7 @@ class ScenePageTests
 	public static void InspectorAComponentsExtrasUnderItsHeaderARigidBodysNoticeWhileItHasNoCollider()
 	{
 		BuiltinInspectorExtras.Register();
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2004,7 +2007,7 @@ class ScenePageTests
 		Test.Assert(bodies != null);
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).Shape = .Cooked;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
-		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()) == BuiltinInspectorExtras.cNoColliderText);
+		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()) == PhysicsSceneEditor.cNoColliderText);
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).Shape = .Box;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()).IsEmpty);
@@ -2037,6 +2040,7 @@ class ScenePageTests
 	public static void InspectorAPhysicsComponentTheActiveBackendCannotRunAsAuthoredHasANoteSayingSo()
 	{
 		BuiltinInspectorExtras.Register();
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2050,16 +2054,16 @@ class ScenePageTests
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(PhysicsScene.ActiveBackend() != null);
 		let before = scope String(Sedulous.Physics.PhysicsBackends.Active.Id);
-		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String()).IsEmpty, "Jolt has it");
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String()).IsEmpty, "Jolt has it");
 
 		Sedulous.Physics.PhysicsBackends.Register(new NoContinuousBackend());
 		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive("no-ccd"));
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
-		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String())
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String())
 			== "The 'no-ccd' physics backend has no continuous collision: this body runs without it.");
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).ContinuousCollision = false;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
-		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String()).IsEmpty);
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String()).IsEmpty);
 
 		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive(before));
 		Test.Assert(Sedulous.Physics.PhysicsBackends.Unregister("no-ccd"));
@@ -2170,6 +2174,7 @@ class ScenePageTests
 	public static void InspectorThePhysicsBlocksCollisionGroupsDefaultFirstANewGroupCollidesWithAllAPairBothWaysOnlyTheLastRemoved()
 	{
 		BuiltinInspectorExtras.Register(); // the groups block is an extra; run alone, nothing else registered it
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;

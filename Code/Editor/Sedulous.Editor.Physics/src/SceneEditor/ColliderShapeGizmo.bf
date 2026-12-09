@@ -1,8 +1,9 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Render;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// Wireframes for the physics shapes: what every collider bearing component draws.
 static class ColliderShapeGizmo

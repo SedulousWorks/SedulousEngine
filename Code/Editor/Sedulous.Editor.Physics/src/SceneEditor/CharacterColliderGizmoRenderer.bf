@@ -3,8 +3,9 @@ using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Engine.Physics;
 using static Sedulous.Editor.Scene.GizmoDrawHelpers;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// A character's upright capsule, gated by Show Colliders.
 class CharacterColliderGizmoRenderer : IGizmoRenderer

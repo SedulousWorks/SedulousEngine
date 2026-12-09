@@ -65,6 +65,7 @@ static class EditorRegistration
 		// The scene editor: its pages, its actions, its MCP live tools, and its services (the
 		// document types, the export's scene seams, a model import's prefab and scene).
 		SceneEditor.Register(context, host, app);
+		PhysicsSceneEditor.Register(); // the collider gizmos, the collision groups, physics' notes
 		// Play in editor: the Game tabs (Play, Play New Instance), the game-audio preference, the
 		// PIE tools.
 		PlayInEditor.Register(context, host, app);

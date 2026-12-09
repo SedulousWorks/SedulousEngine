@@ -2,8 +2,9 @@ using Sedulous.Core;
 using Sedulous.Physics;
 using Sedulous.Physics.Resource;
 using Sedulous.Heightfield;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// A collider's shape parameters, gathered from whichever component carries them.
 struct ColliderShapeDraw

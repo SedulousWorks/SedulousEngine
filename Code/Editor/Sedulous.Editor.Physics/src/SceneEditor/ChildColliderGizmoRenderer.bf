@@ -2,8 +2,9 @@ using System;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Engine.Physics;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// A child collider's shape, gated by Show Colliders.
 class ChildColliderGizmoRenderer : IGizmoRenderer

@@ -2,8 +2,9 @@ using System;
 using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Engine.Physics;
+using Sedulous.Editor.Scene;
 
-namespace Sedulous.Editor.Scene;
+namespace Sedulous.Editor.Physics;
 
 /// A rigid body's collider, gated by Show Colliders: green for dynamic, blue for the rest,
 /// yellow for a trigger, grey when the entity is inactive.
