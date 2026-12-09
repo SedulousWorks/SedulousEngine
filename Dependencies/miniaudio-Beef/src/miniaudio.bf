@@ -91,6 +91,11 @@ struct mab_vfs_callbacks
 	public this() { this = default; }
 }
 
+/// A byte source a decoder pulls from: read up to `bytes`, returning how many.
+typealias mab_decoder_read_proc = function uint(void* user, void* outBytes, uint bytes);
+/// Seeks the byte source (`origin` a mab_seek_origin); nonzero on success.
+typealias mab_decoder_seek_proc = function int32(void* user, int64 offset, int32 origin);
+
 /// One block of the custom node's processing, on the AUDIO THREAD.
 ///
 /// The frames are interleaved at the engine's own channel count. It must neither allocate
@@ -242,6 +247,11 @@ static
 	/// Channels and a rate of nought keep the source's own.
 	[CLink] public static extern mab_decoder* mab_decoder_create_memory(void* data,
 		uint sizeInBytes, uint32 format, uint32 channels, uint32 sampleRate);
+	/// Over `read` and `seek`, which reach `user`; it and what it reads stay alive until destroyed.
+	[CLink] public static extern mab_decoder* mab_decoder_create_callbacks(mab_decoder_read_proc read,
+		mab_decoder_seek_proc seek, void* user, uint32 format, uint32 channels, uint32 sampleRate);
+	/// Moves to frame `frame`; miniaudio's result, nought on success.
+	[CLink] public static extern int32 mab_decoder_seek_to_frame(mab_decoder* decoder, uint64 frame);
 	[CLink] public static extern void mab_decoder_destroy(mab_decoder* decoder);
 	[CLink] public static extern uint32 mab_decoder_get_channels(mab_decoder* decoder);
 	[CLink] public static extern uint32 mab_decoder_get_sample_rate(mab_decoder* decoder);

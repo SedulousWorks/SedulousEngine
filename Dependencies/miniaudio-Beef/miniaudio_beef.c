@@ -765,6 +765,63 @@ mab_decoder* mab_decoder_create_memory(const void* data, size_t sizeInBytes, uin
     return (mab_decoder*)decoder;
 }
 
+/* A decoder over callbacks: the decoder first, so a mab_decoder* is its ma_decoder* as for one over
+ * memory, and the callbacks beside it, which miniaudio reaches through pUserData. */
+typedef struct mab_callback_decoder
+{
+    ma_decoder decoder;
+    mab_decoder_read_proc read;
+    mab_decoder_seek_proc seek;
+    void* user;
+} mab_callback_decoder;
+
+static ma_result mab_callback_decoder_read(ma_decoder* decoder, void* out, size_t bytes, size_t* read)
+{
+    mab_callback_decoder* self = (mab_callback_decoder*)decoder->pUserData;
+    size_t got = self->read(self->user, out, bytes);
+    if (read != NULL) {
+        *read = got;
+    }
+    return (got == 0 && bytes > 0) ? MA_AT_END : MA_SUCCESS;
+}
+
+static ma_result mab_callback_decoder_seek(ma_decoder* decoder, ma_int64 offset, ma_seek_origin origin)
+{
+    mab_callback_decoder* self = (mab_callback_decoder*)decoder->pUserData;
+    int32_t mapped = (origin == ma_seek_origin_start) ? MAB_SEEK_START
+                   : (origin == ma_seek_origin_current) ? MAB_SEEK_CURRENT : MAB_SEEK_END;
+    return self->seek(self->user, offset, mapped) ? MA_SUCCESS : MA_ERROR;
+}
+
+mab_decoder* mab_decoder_create_callbacks(mab_decoder_read_proc read, mab_decoder_seek_proc seek, void* user,
+                                          uint32_t format, uint32_t channels, uint32_t sampleRate)
+{
+    mab_callback_decoder* self;
+    ma_decoder_config config = ma_decoder_config_init((ma_format)format, channels, sampleRate);
+
+    if (read == NULL || seek == NULL) {
+        return NULL;
+    }
+    self = (mab_callback_decoder*)calloc(1, sizeof(mab_callback_decoder));
+    if (self == NULL) {
+        return NULL;
+    }
+    self->read = read;
+    self->seek = seek;
+    self->user = user;
+    if (ma_decoder_init(&mab_callback_decoder_read, &mab_callback_decoder_seek, self, &config,
+                        &self->decoder) != MA_SUCCESS) {
+        free(self);
+        return NULL;
+    }
+    return (mab_decoder*)self;
+}
+
+int32_t mab_decoder_seek_to_frame(mab_decoder* decoder, uint64_t frame)
+{
+    return (int32_t)ma_decoder_seek_to_pcm_frame((ma_decoder*)decoder, frame);
+}
+
 void mab_decoder_destroy(mab_decoder* decoder)
 {
     if (decoder == NULL) {

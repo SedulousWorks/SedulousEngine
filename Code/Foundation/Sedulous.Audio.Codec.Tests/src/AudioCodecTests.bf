@@ -221,4 +221,81 @@ class AudioCodecTests
 		// No buckets to fill.
 		Test.Assert(!AudioCodec.BuildWaveformPeaks(wav, 0, peaks));
 	}
+
+	/// A streamed clip decodes a piece at a time: the pieces are the whole decode, from memory or
+	/// from a stream, and a seek lands on the frame asked for.
+	[Test]
+	public static void AStreamDecoderReadsTheClipInPiecesAndSeeksToAFrame()
+	{
+		for (let name in String[]("tone.wav", "tone.flac", "tone.ogg"))
+		{
+			let bytes = Fixture(name, .. scope .());
+			let whole = scope List<float>();
+			Test.Assert(AudioCodec.DecodeToFloat(bytes, 0, whole, ?, ?), name);
+
+			let decoder = scope AudioStreamDecoder();
+			Test.Assert(decoder.OpenMemory(bytes), name);
+			Test.Assert((decoder.Channels == 1) && (decoder.SampleRate == 22050), name);
+			// Its length when the container tells it over a byte source; an ogg's does not (0).
+			let expected = (name == "tone.ogg") ? 0 : (uint64)whole.Count;
+			Test.Assert(decoder.FrameCount == expected, scope $"{name}: {decoder.FrameCount} of {whole.Count}");
+			let pieces = scope List<float>();
+			float[333] chunk = ?;
+			for (;;)
+			{
+				let read = decoder.Read(&chunk[0], 333);
+				for (uint64 i < read)
+					pieces.Add(chunk[(int)i]);
+				if (read < 333)
+					break;
+			}
+			Test.Assert(pieces.Count == whole.Count, scope $"{name}: {pieces.Count} of {whole.Count}");
+			Test.Assert((pieces[1234] == whole[1234]) && (pieces.Back == whole.Back), name);
+
+			Test.Assert(decoder.SeekToFrame(1000), name);
+			float[64] after = ?;
+			Test.Assert(decoder.Read(&after[0], 64) == 64, name);
+			Test.Assert((Math.Abs(after[0] - whole[1000]) < 0.001f) && (Math.Abs(after[63] - whole[1063]) < 0.001f), name);
+
+			// From a stream, the same samples.
+			let memory = new MemoryStream();
+			memory.Write(bytes);
+			memory.Seek(0, .Begin);
+			let streamed = scope AudioStreamDecoder();
+			Test.Assert(streamed.OpenStream(memory), name);
+			float[16] first = ?;
+			Test.Assert(streamed.Read(&first[0], 16) == 16, name);
+			Test.Assert(first[7] == whole[7], name);
+			Test.Assert(streamed.SeekToFrame(1000) && (streamed.Read(&after[0], 64) == 64), name);
+			Test.Assert(Math.Abs(after[63] - whole[1063]) < 0.001f, name);
+		}
+
+		// An mp3 in pieces is its whole decode too.
+		{
+			let bytes = Fixture("tone.mp3", .. scope .());
+			let whole = scope List<float>();
+			Test.Assert(AudioCodec.DecodeToFloat(bytes, 0, whole, ?, ?));
+			let decoder = scope AudioStreamDecoder();
+			Test.Assert(decoder.OpenMemory(bytes));
+			let pieces = scope List<float>();
+			float[333] chunk = ?;
+			for (;;)
+			{
+				let read = decoder.Read(&chunk[0], 333);
+				for (uint64 i < read)
+					pieces.Add(chunk[(int)i]);
+				if (read < 333)
+					break;
+			}
+			Test.Assert((pieces.Count == whole.Count) && (pieces[1234] == whole[1234]), scope $"mp3: {pieces.Count} of {whole.Count}");
+		}
+
+		let refused = scope AudioStreamDecoder();
+		uint8[64] garbage = default;
+		Test.Assert(!refused.OpenMemory(garbage));
+		Test.Assert(!refused.IsOpen);
+		Test.Assert(!refused.OpenStream(new MemoryStream())); // refused, and the stream deleted with it
+		float[4] none = ?;
+		Test.Assert(refused.Read(&none[0], 4) == 0);
+	}
 }

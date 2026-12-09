@@ -210,6 +210,15 @@ void      mab_custom_node_destroy(mab_node* node);
 /* `channels` and `sampleRate` of nought keep the source's own. */
 mab_decoder* mab_decoder_create_memory(const void* data, size_t sizeInBytes, uint32_t format,
                                        uint32_t channels, uint32_t sampleRate);
+/* A byte source a decoder pulls from: read up to `bytes` (returns how many) and seek (`origin` a
+ * MAB_SEEK_*; nonzero on success). */
+typedef size_t  (*mab_decoder_read_proc)(void* user, void* out, size_t bytes);
+typedef int32_t (*mab_decoder_seek_proc)(void* user, int64_t offset, int32_t origin);
+/* Over `read` and `seek`, which reach `user`; it and what it reads stay alive until destroyed. */
+mab_decoder* mab_decoder_create_callbacks(mab_decoder_read_proc read, mab_decoder_seek_proc seek, void* user,
+                                          uint32_t format, uint32_t channels, uint32_t sampleRate);
+/* Moves to frame `frame`; miniaudio's result. */
+int32_t      mab_decoder_seek_to_frame(mab_decoder* decoder, uint64_t frame);
 void         mab_decoder_destroy(mab_decoder* decoder);
 uint32_t     mab_decoder_get_channels(mab_decoder* decoder);
 uint32_t     mab_decoder_get_sample_rate(mab_decoder* decoder);
