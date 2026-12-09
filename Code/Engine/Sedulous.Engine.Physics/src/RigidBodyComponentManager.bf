@@ -66,7 +66,7 @@ class RigidBodyComponentManager : ResourceBindingComponentManager<RigidBodyCompo
 			else
 				delete desc;
 		}
-		let failed = PhysicsWorld.AppendBodyTriangles(bodies, bounds, outTriangles);
+		let failed = PhysicsTriangles.AppendBodyTriangles(bodies, bounds, outTriangles);
 		if (failed > 0)
 			GlobalLog(.Warning, "Physics: {} static bodies have a shape that does not build; they are left out of the static geometry", failed);
 	}
