@@ -30,7 +30,7 @@ struct ShapeDesc
 	/// BORROWED, and only read while the body is created.
 	public ShapeGeometryView Geometry = .();
 	public Span<uint8> Cache = default;
-	/// Cooked: a shape the world prepared from this data before (PhysicsWorld.CreateShape), used
+	/// Cooked: a shape the world prepared from this data before (IPhysicsWorld.CreateShape), used
 	/// in place of building it again; the world then reads neither Geometry nor Cache. The scale
 	/// and placement are still this description's.
 	public ShapeHandle Shape = .();

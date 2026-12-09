@@ -8,6 +8,7 @@ StartupObject = "Sedulous.Pipeline.Registration.Program"
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
+"Sedulous.Physics.Jolt" = "*"
 "Sedulous.Script" = "*"
 "Sedulous.Animation.Resource" = "*"
 "Sedulous.Audio.Resource" = "*"
