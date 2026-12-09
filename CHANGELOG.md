@@ -420,6 +420,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Sequences: a sequence holding a track of a plugin the project does not enable loads, plays its
+  other tracks and keeps that track as it was, writing it back on save. It failed to load at all.
+  Its cook leaves the track out and cooks again when the plugin is enabled.
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a

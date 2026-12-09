@@ -231,6 +231,8 @@ class XmlSerializer : Serializer
 			Fail(.Internal);
 	}
 
+	public override bool IsText => true;
+
 	/// Unknown-section passthrough.
 	///
 	/// XML delimits itself, so the framed region brackets are the inherited no-ops and
