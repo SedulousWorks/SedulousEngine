@@ -239,20 +239,10 @@ extension GameEditorPage
 		}
 	}
 
-	/// The sound, BORROWED: the hear-all preference (the run's stop, pause and focus reach it through
-	/// the run). Null with no audio.
-	private AudioSubsystem Audio => mHost?.Subsystems?.GetSubsystem<AudioSubsystem>();
-
-	/// The run follows the tab: the host's pause and the focus, and the sound the hear-all preference.
-	private void SyncRunAudio()
+	/// The run follows the tab: the host's pause and the focus (its sound follows the run).
+	private void SyncRunState()
 	{
-		let audio = Audio;
-		if ((audio == null) || (mApplicationRun == null))
-			return;
-		let hearAll = GameAudioEditorSettings.HearAllRunsPreference(mContext);
-		if (audio.HearAllRuns != hearAll)
-			audio.SetHearAllRuns(hearAll);
-		if (!mRunning)
+		if ((mApplicationRun == null) || !mRunning)
 			return;
 		// The toolbar's pause and a debugger break freeze the run's sound with the game (a
 		// game's own pause menu is time scale nought, the game's business: its music plays on).
