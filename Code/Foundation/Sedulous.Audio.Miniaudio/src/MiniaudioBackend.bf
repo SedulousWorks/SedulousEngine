@@ -11,7 +11,7 @@ namespace Sedulous.Audio;
 /// its own. Every piece of the mixer's miniaudio contact is here.
 class MiniaudioBackend : IAudioBackend
 {
-	public override StringView Id => "miniaudio";
+	public override StringView Id => MiniaudioAudioBackend.Id;
 
 	public override AudioFeatures Features
 	{
@@ -33,9 +33,23 @@ class MiniaudioBackend : IAudioBackend
 		}
 		return output;
 	}
+}
 
-	/// The backend built into the engine, which an engine opens while no backend is registered.
-	internal static MiniaudioBackend Builtin = new .() ~ delete _;
+/// The miniaudio backend's registration, by whoever plays through it (the default application when
+/// nothing else registered one, its plugin's part as a host loads it, or a test suite).
+static class MiniaudioAudioBackend
+{
+	public const String Id = "miniaudio";
+
+	/// Registers the miniaudio backend (replacing one of its id) and makes it the active one.
+	public static void Register()
+	{
+		AudioBackends.Register(new MiniaudioBackend());
+		AudioBackends.SetActive(Id);
+	}
+
+	/// Takes it out of the registry; false when it was not there.
+	public static bool Unregister() => AudioBackends.Unregister(Id);
 }
 
 class MiniaudioOutput : IAudioOutput

@@ -8,6 +8,7 @@ StartupObject = "Sedulous.Engine.DefaultApp.Program"
 [Dependencies]
 corlib = "*"
 "Sedulous.Audio" = "*"
+"Sedulous.Audio.Miniaudio" = "*"
 "Sedulous.Content" = "*"
 "Sedulous.Core" = "*"
 "Sedulous.Run" = "*"

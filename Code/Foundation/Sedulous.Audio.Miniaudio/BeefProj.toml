@@ -1,0 +1,12 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Audio.Miniaudio"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Audio.Miniaudio.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Audio.Backend" = "*"
+"miniaudio-Beef" = "*"

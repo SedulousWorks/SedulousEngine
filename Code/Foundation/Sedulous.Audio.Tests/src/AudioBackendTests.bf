@@ -185,7 +185,11 @@ class AudioBackendTests
 	[Test]
 	public static void TheFirstRegisteredIsActiveUntilAnotherIsChosenAndLeavingHandsItOn()
 	{
-		Test.Assert(AudioBackends.Active == null); // nothing registers one in this suite
+		// The suite's backend, out of the way while the registry starts empty.
+		Test.Assert(AudioBackends.Active.Id == MiniaudioAudioBackend.Id);
+		Test.Assert(MiniaudioAudioBackend.Unregister());
+		defer MiniaudioAudioBackend.Register();
+		Test.Assert(AudioBackends.Active == null);
 		AudioBackends.Register(new PlainBackend());
 		Test.Assert(AudioBackends.Active != null);
 		Test.Assert(AudioBackends.Active.Id == "plain");
@@ -215,6 +219,7 @@ class AudioBackendTests
 	{
 		AudioBackends.Register(new PlainBackend());
 		defer AudioBackends.Unregister("plain");
+		Test.Assert(AudioBackends.SetActive("plain"));
 		SilentOutput.DspStages = 0;
 		SilentOutput.Splitters = 0;
 		let clip = AudioEngineFixture.MakeToneClip(0.5f);
@@ -249,6 +254,36 @@ class AudioBackendTests
 		}
 		Test.Assert(SilentOutput.DspStages == 0);
 		Test.Assert(SilentOutput.Splitters == 0);
+	}
+
+	/// Registering miniaudio makes it the active backend, though another was registered first.
+	[Test]
+	public static void RegisteringMiniaudioMakesItActiveOverOneRegisteredBefore()
+	{
+		AudioBackends.Register(new PlainBackend());
+		defer AudioBackends.Unregister("plain");
+		Test.Assert(MiniaudioAudioBackend.Unregister());
+		Test.Assert(AudioBackends.Active.Id == "plain"); // handed on
+		MiniaudioAudioBackend.Register();
+		Test.Assert(AudioBackends.Active.Id == MiniaudioAudioBackend.Id);
+	}
+
+	/// With no backend registered there is no audio: a play is no voice, and the engine stays safe
+	/// to call.
+	[Test]
+	public static void WithNoBackendRegisteredThereIsNoAudio()
+	{
+		Test.Assert(MiniaudioAudioBackend.Unregister());
+		defer MiniaudioAudioBackend.Register();
+		Test.Assert(AudioBackends.Active == null);
+		let clip = AudioEngineFixture.MakeToneClip(0.5f);
+		defer delete clip;
+		{
+			let engine = scope AudioEngine(AudioEngineFixture.HeadlessSettings!());
+			let voice = engine.Play(clip, AudioPlayParams());
+			Test.Assert(!voice.IsValid);
+			engine.Update(0.1f);
+		}
 	}
 
 	/// With workers, a stream is filled by jobs: it plays, seeks and ends as it does filled inline,
@@ -290,6 +325,7 @@ class AudioBackendTests
 	{
 		AudioBackends.Register(new NoSplitterBackend());
 		defer AudioBackends.Unregister("nosplit");
+		Test.Assert(AudioBackends.SetActive("nosplit"));
 		SilentOutput.DspStages = 0;
 		SilentOutput.Splitters = 0;
 		let clip = AudioEngineFixture.MakeToneClip(0.5f);

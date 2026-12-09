@@ -14,8 +14,8 @@ namespace Sedulous.Audio;
 /// groups, the voice pool, music, the distance low-pass and the reverb, built from the output's
 /// graph of nodes. Clips are decoded by the engine (AudioCodec): in full before they play, or ahead
 /// of the voice for a streamed clip and one kept compressed (AudioPcmStream), so every backend is
-/// handed the same samples. The backend is the active one of AudioBackends, else the miniaudio
-/// backend built in.
+/// handed the same samples. The backend is the active one of AudioBackends; with none registered
+/// there is no audio.
 ///
 /// A FIXED voice pool with generation checked handles, priority stealing and a recent play
 /// merge, rather than unbounded voices: a game that can spawn a thousand sounds in a frame
@@ -337,9 +337,12 @@ class AudioEngine
 		if (settings != null)
 			mSettings.CopyFrom(settings);
 
-		var backend = AudioBackends.Active;
+		let backend = AudioBackends.Active;
 		if (backend == null)
-			backend = MiniaudioBackend.Builtin;
+		{
+			Console.Error.WriteLine("Audio: no audio backend is registered, so audio is off");
+			return;
+		}
 		mFeatures = backend.Features;
 		mHeadless = mSettings.Headless;
 		if (!InitializeEngine(backend, mHeadless) && !mHeadless)

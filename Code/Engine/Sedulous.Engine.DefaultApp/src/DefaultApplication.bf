@@ -59,6 +59,8 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	private SceneSubsystem mScenes = null;
 	private RenderSubsystem mRender = null ~ delete _;
 	private AudioSubsystem mAudio = null ~ delete _;
+	/// This app registered the miniaudio backend (until OnShutdown).
+	private bool mRegisteredAudioBackend = false;
 	private InputSubsystem mInput = null ~ delete _;
 	/// None without graphics.
 	private AnimationSubsystem mAnimation = null;
@@ -432,6 +434,12 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		// endpoints (it finds the runs on the subsystem manager).
 		host.Subsystems.AddSubsystem<NetworkSubsystem>();
 
+		// The audio engine plays through the active backend; miniaudio, when nothing registered one.
+		if (AudioBackends.Active == null)
+		{
+			MiniaudioAudioBackend.Register();
+			mRegisteredAudioBackend = true;
+		}
 		mAudio = new AudioSubsystem(mAudioEngineSettings);
 		host.Subsystems.RegisterSubsystem<AudioSubsystem>(mAudio);
 		// What a script's audio ids resolve through: read per call, since the manager may be handed
@@ -1028,6 +1036,12 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 	public virtual void OnShutdown(IApplicationHost host)
 	{
+		// The audio subsystem has shut down, its engine with it.
+		if (mRegisteredAudioBackend)
+		{
+			MiniaudioAudioBackend.Unregister();
+			mRegisteredAudioBackend = false;
+		}
 		// The plugins first, after the subsystems have stopped and before anything they added to
 		// goes: the reverse of their load, which came between Configure and the start.
 		DestroyPluginHost();
