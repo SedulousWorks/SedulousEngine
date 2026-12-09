@@ -46,6 +46,37 @@ namespace Sedulous.Settings.Tests
 			Test.Assert(text.Contains(current));
 			Test.Assert(!text.Contains(former));
 		}
+
+		[Test]
+		public static void ASectionKeptUnderAFormerNameIsAdoptedWhenItsTypeAndRenameRegisterLate()
+		{
+			let factory = XmlSerializerFactory();
+			defer delete factory;
+
+			let stored = scope MemoryStream();
+			{
+				let source = scope Settings();
+				source.Section<Sedulous.Settings.Tests.BeforeLate.Prefs>().Count = 7;
+				Test.Assert(source.Save(stored, factory) case .Ok);
+			}
+
+			// Read before the library that now holds the type registers it: the section is kept.
+			let registry = scope SerializableRegistry();
+			let loaded = scope Settings();
+			Test.Assert(stored.Seek(0, .Begin) == 0);
+			Test.Assert(loaded.Load(stored, factory, registry) case .Ok);
+			Test.Assert(loaded.UnknownSectionCount == 1);
+			Test.Assert(loaded.Find<Sedulous.Settings.Tests.AfterLate.Prefs>() == null);
+
+			// The library registers its type and the rename: the kept section is read as it.
+			registry.Register(Sedulous.Settings.Tests.AfterLate.Prefs.TypeId, () => new Sedulous.Settings.Tests.AfterLate.Prefs());
+			SerializableRenames.Register(typeof(Sedulous.Settings.Tests.BeforeLate.Prefs).GetFullName(.. scope .()),
+				typeof(Sedulous.Settings.Tests.AfterLate.Prefs).GetFullName(.. scope .()));
+			let adopted = loaded.Find<Sedulous.Settings.Tests.AfterLate.Prefs>();
+			Test.Assert(adopted != null);
+			Test.Assert(adopted.Count == 7);
+			Test.Assert(loaded.UnknownSectionCount == 0);
+		}
 	}
 }
 
@@ -62,6 +93,24 @@ namespace Sedulous.Settings.Tests.After
 {
 	[Serializable(1)]
 	class Recents
+	{
+		public int32 Count;
+	}
+}
+
+namespace Sedulous.Settings.Tests.BeforeLate
+{
+	[Serializable(1)]
+	class Prefs
+	{
+		public int32 Count;
+	}
+}
+
+namespace Sedulous.Settings.Tests.AfterLate
+{
+	[Serializable(1)]
+	class Prefs
 	{
 		public int32 Count;
 	}

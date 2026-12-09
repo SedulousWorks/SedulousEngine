@@ -423,6 +423,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a page's preferences saved before the page moved to its own editor library (the mesh,
+  material, render and animation pages' previews) load again; they were kept but never read.
 - Sequences: a sequence holding a track of a plugin the project does not enable loads, plays its
   other tracks and keeps that track as it was, writing it back on save. It failed to load at all.
   Its cook leaves the track out and cooks again when the plugin is enabled.
