@@ -214,10 +214,14 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Export: a native export's player links only the official plugins the project enables on its
+  platform, so a game ships no code of a plugin it leaves off (a game without physics carries no
+  Jolt). It linked every official plugin. A template export still ships the template's player,
+  which carries them all.
 - Physics is two official plugins: `physics` (the components, the scene's world, `scene.Physics`,
   the collision assets, physics' part of a model import and its editor pages, gizmos and notes) and
   `physics_jolt`, the Jolt backend, which provides the `physics.backend` slot physics depends on.
-  A project that enables neither carries no physics and no Jolt. New Project enables both, and a
+  A project that enables neither runs no physics, and its native export carries no Jolt. New Project enables both, and a
   project written before (project data version 17) enables them as it is read; the samples enable
   them. Terrain depends on physics. The physics interface a backend implements stays in the engine.
 - Model import: what physics adds to a model's import (the "Generate collision" and "Convex collision"

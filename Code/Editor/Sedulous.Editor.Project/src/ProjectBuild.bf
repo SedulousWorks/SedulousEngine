@@ -26,7 +26,8 @@ class ProjectPackage
 /// package's parts are compiled in. The stock editor and player link the engine's plugins; a
 /// project with packages of its own builds <Game>Editor and <Game>Player, each a one-line Main
 /// over the stock startup (EditorMain, DesktopPlayerMain) with the parts its role loads as
-/// dependencies (named without a dot, so no part's project, always <Package>.<Kind>, can take
+/// dependencies (the player links only the engine's plugins the project enables, so a game
+/// carries no code of a plugin it leaves off: no Jolt without physics) (named without a dot, so no part's project, always <Package>.<Kind>, can take
 /// the name, a package named for the game included), in a workspace generated under <project>/.cache/build that names the engine's
 /// projects by absolute path into the checkout. So it needs an engine checkout: an editor run
 /// from a distribution has no sources to build against, and the build is refused there.
@@ -143,6 +144,42 @@ static class ProjectBuild
 		}
 	}
 
+	/// The Engine parts' projects of the engine's own plugins (the checkout's Code/Plugins) that
+	/// `settings` enables on this host's platform, sorted, appended: what the project's player links
+	/// beside the stock startup. A project's own package is not one of them.
+	public static void EnginePluginParts(StringView checkout, ProjectSettings settings, List<String> outParts)
+	{
+		let plugins = PathJoin(checkout, "Code/Plugins", .. scope .());
+		if (!DirectoryExists(plugins))
+			return;
+		let folder = scope String();
+		for (let found in System.IO.Directory.Enumerate(plugins))
+		{
+			folder.Clear();
+			found.GetFileName(folder);
+			if ((folder == ".") || (folder == ".."))
+				continue;
+			let manifest = scope PluginManifest();
+			if (PluginManifest.Load(PathJoin(plugins, folder, .. scope .()), manifest) case .Err)
+				continue;
+			let entry = settings.FindPlugin(manifest.Id);
+			if ((entry == null) || !entry.Path.IsEmpty || !manifest.HasPart(.Engine))
+				continue;
+			if (!entry.Platforms.IsEmpty)
+			{
+				bool here = false;
+				for (let platform in entry.Platforms)
+					here = here || (platform == PluginHost.HostPlatform);
+				if (!here)
+					continue;
+			}
+			if (manifest.FindPlatform(PluginHost.HostPlatform) == null)
+				continue;
+			outParts.Add(new $"{folder}.Engine");
+		}
+		outParts.Sort(scope (a, b) => a <=> b);
+	}
+
 	/// Writes the project's build workspace under `projectDir`: its BeefSpace.toml (the engine's
 	/// projects by absolute path into `checkout`, the packages' parts, the two executables, the
 	/// engine's configs) and <Game>Editor and <Game>Player. A file whose content is unchanged is
@@ -184,8 +221,11 @@ static class ProjectBuild
 		}
 		let editor = scope String();
 		ExecutableProject(game, true, packages, StockEditorConfigs(stockEditor, checkout, .. scope .()), editor);
+		let engineParts = scope List<String>();
+		defer { ClearAndDeleteItems!(engineParts); }
+		EnginePluginParts(checkout, settings, engineParts);
 		let player = scope String();
-		ExecutableProject(game, false, packages, "", player);
+		ExecutableProject(game, false, packages, "", player, engineParts);
 
 		let editorDir = PathJoin(workspace, scope $"{game}{cEditorSuffix}", .. scope .());
 		let playerDir = PathJoin(workspace, scope $"{game}{cPlayerSuffix}", .. scope .());
@@ -289,13 +329,21 @@ static class ProjectBuild
 		return false;
 	}
 
-	/// An executable's project: the stock startup and every part its role loads.
-	public static void ExecutableProject(StringView game, bool editor, List<ProjectPackage> packages, StringView configs, String outText)
+	/// An executable's project: the stock startup, the engine's plugin parts it links
+	/// (`engineParts`: the player's, those the project enables; the stock editor startup links them
+	/// all) and every part of the project's packages its role loads.
+	public static void ExecutableProject(StringView game, bool editor, List<ProjectPackage> packages, StringView configs, String outText,
+		List<String> engineParts = null)
 	{
 		let name = scope $"{game}{editor ? cEditorSuffix : cPlayerSuffix}";
 		outText.AppendF("FileVersion = 1\n\n[Project]\nName = \"{}\"\nTargetType = \"BeefGUIApplication\"\n", name);
 		outText.AppendF("StartupObject = \"{}.Program\"\n\n[Dependencies]\ncorlib = \"*\"\n", name);
 		outText.AppendF("\"{}\" = \"*\"\n", editor ? cEditorStartup : cPlayerStartup);
+		if (engineParts != null)
+		{
+			for (let part in engineParts)
+				outText.AppendF("\"{}\" = \"*\"\n", part);
+		}
 		let role = editor ? HostRole.Editor : HostRole.Player;
 		for (let package in packages)
 		{
