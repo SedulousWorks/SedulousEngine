@@ -2011,6 +2011,59 @@ class ScenePageTests
 		page.OnClose();
 	}
 
+	/// A backend that runs Jolt's worlds but has no continuous collision.
+	class NoContinuousBackend : Sedulous.Physics.IPhysicsBackend
+	{
+		public StringView Id => "no-ccd";
+		public Sedulous.Physics.PhysicsFeatures Features
+		{
+			get
+			{
+				var features = Sedulous.Physics.PhysicsFeatures();
+				features.CharacterController = true;
+				features.JointKinds = Sedulous.Physics.PhysicsFeatures.AllJoints;
+				features.Heightfields = true;
+				features.Planes = true;
+				return features;
+			}
+		}
+		public Sedulous.Physics.IPhysicsWorld CreateWorld(Sedulous.Physics.PhysicsWorldSettings settings) => new Sedulous.Physics.PhysicsWorld(settings);
+	}
+
+	/// A physics component the active backend cannot run as authored has a note saying so.
+	[Test]
+	public static void InspectorAPhysicsComponentTheActiveBackendCannotRunAsAuthoredHasANoteSayingSo()
+	{
+		BuiltinInspectorExtras.Register();
+		let bed = scope Bed();
+		let page = bed.Open(bed.Level);
+		defer delete page;
+		let inspector = page.Inspector;
+		page.EditContext.EntitySelection.Set(bed.Crate);
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.AddComponent("RigidBodyComponent"));
+		let bodies = page.ScenePtr.GetSystem<RigidBodyComponentManager>();
+		Test.Assert(bodies != null);
+		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).ContinuousCollision = true;
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(PhysicsScene.ActiveBackend() != null);
+		let before = scope String(Sedulous.Physics.PhysicsBackends.Active.Id);
+		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String()).IsEmpty, "Jolt has it");
+
+		Sedulous.Physics.PhysicsBackends.Register(new NoContinuousBackend());
+		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive("no-ccd"));
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String())
+			== "The 'no-ccd' physics backend has no continuous collision: this body runs without it.");
+		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).ContinuousCollision = false;
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.ExtraText("Rigid Body", BuiltinInspectorExtras.cBackendNoticeName, .. scope String()).IsEmpty);
+
+		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive(before));
+		Test.Assert(Sedulous.Physics.PhysicsBackends.Unregister("no-ccd"));
+		page.OnClose();
+	}
+
 	[Test]
 	public static void ScriptBehaviorsAListOfBehavioursEachItsScriptEnabledAndIntervalEveryEditOneUndoStepARevertItsDefault()
 	{

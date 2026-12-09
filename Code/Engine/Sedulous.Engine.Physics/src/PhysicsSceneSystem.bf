@@ -25,6 +25,10 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 	private PhysicsSceneSettings mSettings = new .() ~ delete _;
 	/// From the active backend (PhysicsScene.ActiveBackend).
 	private IPhysicsWorld mWorld = null ~ delete (Object)_;
+	/// The backend the world came from, and what it supports: what it lacks is said and left out
+	/// (PhysicsUnsupported), never half made.
+	private String mBackendId = new .() ~ delete _;
+	private PhysicsFeatures mFeatures = .();
 	private List<ContactEvent> mEvents = new .() ~ delete _;
 
 	/// Sample buffers held alive across ONE body build, because the backend copies them when
@@ -402,6 +406,8 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 			return;
 		}
 		mWorld = backend.CreateWorld(settings);
+		mBackendId.Set(backend.Id);
+		mFeatures = backend.Features;
 		if (mWorld == null)
 		{
 			GlobalLog(.Error, "Physics: the '{}' physics backend made no world: the scene runs without physics", backend.Id);
@@ -877,9 +883,18 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 		// The sample buffers live until the body is created, which is where the backend
 		// copies them.
 		mBodyBuffers.Clear();
+		let unsupported = PhysicsUnsupported.RigidBody(mBackendId, mFeatures, component, .. scope .());
+		if (!unsupported.IsEmpty)
+		{
+			GlobalLog(.Warning, "Physics: '{}': {}", mScene.GetEntityName(entity), unsupported);
+			if (PhysicsUnsupported.LacksShape(mFeatures, component.Shape))
+				return; // its own shape is one the backend lacks
+		}
 		let desc = scope BodyDesc();
-		if (!PhysicsBodies.Describe(mScene, component, entity, desc, mBodyBuffers, this))
+		if (!PhysicsBodies.Describe(mScene, component, entity, desc, mBodyBuffers, this, &mFeatures))
 			return;
+		if (!mFeatures.ContinuousCollision)
+			desc.ContinuousCollision = false;
 		let position = desc.Position;
 		let rotation = desc.Rotation;
 
@@ -940,6 +955,12 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 	/// toggle behaviour a body has.
 	private void CreateCharacterForEntity(CharacterComponent* component, EntityHandle entity)
 	{
+		let unsupported = PhysicsUnsupported.Character(mBackendId, mFeatures, .. scope .());
+		if (!unsupported.IsEmpty)
+		{
+			GlobalLog(.Warning, "Physics: '{}': {}", mScene.GetEntityName(entity), unsupported);
+			return;
+		}
 		if (!Decompose(mScene.GetWorldMatrix(entity), let position, ?, ?))
 			return;
 
@@ -992,6 +1013,14 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 	private void CreateJointForEntity(JointComponent* component, EntityHandle entity,
 		bool logFailures)
 	{
+		let unsupported = PhysicsUnsupported.Joint(mBackendId, mFeatures, component, .. scope .());
+		if (!unsupported.IsEmpty)
+		{
+			if (logFailures)
+				GlobalLog(.Warning, "Physics: '{}': {}", mScene.GetEntityName(entity), unsupported);
+			return;
+		}
+
 		let bodies = mScene.GetSystem<RigidBodyComponentManager>();
 		if (bodies == null)
 			return;
@@ -1174,8 +1203,9 @@ class PhysicsSceneSystem : SceneSystem, ISceneRayQuery, IPhysicsReleaser, IShare
 					let effective = mScene.IsEffectivelyActive(entity);
 					component.SimActive = effective;
 
-					let want = effective && JointBodyReady(entity) && JointTargetReady(component)
-						&& !JointHoldsReleasedBody(component.Joint);
+					// A joint kind the backend lacks is never made (said once, at start).
+					let want = effective && mFeatures.HasJoint(component.Kind) && JointBodyReady(entity)
+						&& JointTargetReady(component) && !JointHoldsReleasedBody(component.Joint);
 					let have = component.Joint.IsValid;
 					if (want == have)
 						return;

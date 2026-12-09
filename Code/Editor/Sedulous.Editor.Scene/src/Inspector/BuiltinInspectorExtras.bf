@@ -2,6 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Editor.Core;
 using Sedulous.Engine.Physics;
+using Sedulous.Physics;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Animation; // PropertyAnimatorComponent (its Edit Clip)
 using Sedulous.Engine.Sequence; // SequenceComponent (its Edit Sequence)
@@ -13,6 +14,9 @@ namespace Sedulous.Editor.Scene;
 // SceneEditor.Register:
 //   - a rigid body whose shape is Cooked with no collision shape set has no collider: said under
 //     its header while it is so (it follows an edit, not only a rebuild);
+//   - a physics component the active backend cannot run as authored (a character with no
+//     character controller, a joint kind, a plane or heightfield shape, continuous collision) has
+//     a note saying what happens to it instead;
 //   - a behavior component's behaviours, a source of their own (BehaviorsSource);
 //   - a navigation zone's Bake: the in-zone static geometry baked and written into the zone's
 //     asset, the outcome said. It runs at once on the main thread, as the bake's interface is one
@@ -33,6 +37,26 @@ static class BuiltinInspectorExtras
 			return;
 		sRegistered = true;
 		InspectorExtrasRegistry.Register(typeof(RigidBodyComponent), new (extras) => { AddNoCollider(extras); });
+		InspectorExtrasRegistry.Register(typeof(RigidBodyComponent), new (extras) => { AddUnsupported(extras, new (scene, e, backend, features, outWhy) =>
+			{
+				if (let c = scene.GetSystem<RigidBodyComponentManager>()?.Get(e))
+					PhysicsUnsupported.RigidBody(backend, features, c, outWhy);
+			}); });
+		InspectorExtrasRegistry.Register(typeof(ColliderComponent), new (extras) => { AddUnsupported(extras, new (scene, e, backend, features, outWhy) =>
+			{
+				if (let c = scene.GetSystem<ColliderComponentManager>()?.Get(e))
+					PhysicsUnsupported.Collider(backend, features, c, outWhy);
+			}); });
+		InspectorExtrasRegistry.Register(typeof(JointComponent), new (extras) => { AddUnsupported(extras, new (scene, e, backend, features, outWhy) =>
+			{
+				if (let c = scene.GetSystem<JointComponentManager>()?.Get(e))
+					PhysicsUnsupported.Joint(backend, features, c, outWhy);
+			}); });
+		InspectorExtrasRegistry.Register(typeof(CharacterComponent), new (extras) => { AddUnsupported(extras, new (scene, e, backend, features, outWhy) =>
+			{
+				if (scene.GetSystem<CharacterComponentManager>()?.Get(e) != null)
+					PhysicsUnsupported.Character(backend, features, outWhy);
+			}); });
 		InspectorExtrasRegistry.Register(typeof(BehaviorComponent), new (extras) => { AddBehaviors(extras); });
 		InspectorExtrasRegistry.Register(typeof(PhysicsSceneSettings), new (extras) => { AddCollisionGroups(extras); });
 		InspectorExtrasRegistry.Register(typeof(SceneBehaviorSettings), new (extras) => { AddLevelProperties(extras); });
@@ -118,5 +142,34 @@ static class BuiltinInspectorExtras
 					}
 				}
 			});
+	}
+
+	/// The note's name.
+	public const String cBackendNoticeName = "Physics backend";
+
+	/// What one entity's component of a kind is that the backend cannot run, appended.
+	public delegate void UnsupportedCheck(Sedulous.Scene.Scene scene, Sedulous.Scene.EntityHandle e, StringView backend,
+		PhysicsFeatures features, String outWhy);
+
+	// What the active physics backend cannot run of the component, while that holds. TAKES `check`.
+	private static void AddUnsupported(InspectorExtras extras, UnsupportedCheck check)
+	{
+		extras.AddNotice(cBackendNoticeName, new [=extras, =check] (outMessage) =>
+			{
+				let backend = PhysicsScene.ActiveBackend();
+				if (backend == null)
+					return;
+				let features = backend.Features;
+				let edit = extras.Edit;
+				for (let id in extras.Entities)
+				{
+					let e = edit.Resolve(id);
+					if (!e.IsAssigned)
+						continue;
+					check(edit.Scene, e, backend.Id, features, outMessage);
+					if (!outMessage.IsEmpty)
+						return;
+				}
+			} ~ delete check);
 	}
 }
