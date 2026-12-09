@@ -7,6 +7,8 @@ TargetType = "BeefTest"
 [Dependencies]
 corlib = "*"
 "Terrain.Engine" = "*"
+"Physics.Engine" = "*"
+"PhysicsJolt.Engine" = "*"
 "Sedulous.Core" = "*"
 "Sedulous.Heightfield" = "*"
 "Sedulous.Render" = "*"

@@ -79,7 +79,7 @@ class GamePackageTests
 		Test.Assert(CreateDirectory(cRoot));
 		defer RemoveDirectoryRecursive(cRoot);
 		let dir = PathJoin(GetCurrentDirectory(.. scope .()), scope $"{cRoot}/Game", .. scope .());
-		Test.Assert(EditorProject.Create(dir, "Game", Span<StringView>()) case .Ok); // a native game: no script language
+		Test.Assert(EditorProject.Create(dir, "Game", Span<StringView>(), Span<StringView>()) case .Ok); // a native game: no script language, and no plugin to count
 		let project = EditorProject.Open(dir);
 		defer delete project;
 		Test.Assert(GamePackage.Scaffold(project, scope PluginPartKind[](.Engine)) case .Ok);
@@ -129,7 +129,7 @@ class GamePackageTests
 		Test.Assert(CreateDirectory(cRoot));
 		defer RemoveDirectoryRecursive(cRoot);
 		let dir = PathJoin(GetCurrentDirectory(.. scope .()), scope $"{cRoot}/Game", .. scope .());
-		Test.Assert(EditorProject.Create(dir, "Game", Span<StringView>()) case .Ok); // a native game: no script language
+		Test.Assert(EditorProject.Create(dir, "Game", Span<StringView>(), Span<StringView>()) case .Ok); // a native game: no script language, and no plugin to count
 		let project = EditorProject.Open(dir);
 		defer delete project;
 		let info = scope GamePackageInfo();

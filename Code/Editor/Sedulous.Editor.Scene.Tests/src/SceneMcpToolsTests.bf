@@ -166,6 +166,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void PageAddressingTheSelectionRoundTripItsRefusalsAndTheSimulateControl()
 	{
+		PhysicsAsLoaded.Enable();
 		var rng = Sedulous.Core.Random(7);
 		let sceneA = Guid.Generate(ref rng);
 		let sceneB = Guid.Generate(ref rng);
@@ -309,6 +310,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void EntityInspectReadsARunningGamesSceneThroughItsGameScenePage()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let primary = (HeadlessGameScenePage)context.AdoptPage(new HeadlessGameScenePage(GameScenePages.cPrimaryPieId));
 		primary.Level.CreateEntity("Player");
@@ -339,6 +341,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void EntityInspectReadsAnEntityAndItsComponentsThroughReflection()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -430,6 +433,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ComponentSetWritesOneFieldThroughTheUndoPath()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -545,6 +549,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ComponentSetWritesEveryValueShapeAndRefusesAReadOnlyField()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -640,6 +645,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ComponentSetWritesAListAsOneUndoStep()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -744,6 +750,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ComponentSetWritesAListOfObjectsWhole()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -832,6 +839,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ViewportFrameFramesNamedEntitiesOrTheSelectionAtOnce()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", Guid.Create()));
 		let server = scope McpServer();
@@ -890,6 +898,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void TheViewportCameraAndScreenshotTools()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Bistro", sceneId));
@@ -1034,6 +1043,7 @@ class SceneMcpToolsTests
 	[Test]
 	public static void ViewportRunPlaysATimelineIntoAPagesViewport()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let sceneId = Guid.Create();
 		let page = (HeadlessScenePage)context.AdoptPage(new HeadlessScenePage("Meadow", sceneId));

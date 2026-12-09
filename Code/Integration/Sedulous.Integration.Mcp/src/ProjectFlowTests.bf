@@ -326,19 +326,20 @@ static class ProjectFlowTests
 		let reported = api.Get("languages").At(0);
 		Test.Assert(reported.Get("language").AsString() == "angelscript");
 		let types = reported.Get("types");
-		for (let name in scope String[]("Scene", "PhysicsFacade", "AudioFacade", "InputFacade", "ApplicationRun", "GuiFacade", "Float3", "FontBakeMode"))
+		for (let name in scope String[]("Scene", "AudioFacade", "InputFacade", "ApplicationRun", "GuiFacade", "Float3", "FontBakeMode"))
 			Test.Assert(TypeEndingIn(types, name) != null, name);
 		Test.Assert(Named(types, "scriptName", "Entity") != null, "the entity, as a script spells it");
 		// The runtime surface and the pipeline's own types: the facades, and the components a
 		// script takes from an entity.
 		Test.Assert(reported.Get("typeCount").AsInt() > 40);
-		Test.Assert(TypeEndingIn(types, "RigidBodyComponent") != null, "components are script types");
-		Test.Assert(TypeEndingIn(types, "CharacterComponent") != null);
+		Test.Assert(TypeEndingIn(types, "SkeletalAnimationComponent") != null, "components are script types");
+		// Physics is its plugin's, with no project loading it.
+		Test.Assert((TypeEndingIn(types, "PhysicsFacade") == null) && (TypeEndingIn(types, "RigidBodyComponent") == null));
 		// The domain rides along: a pipeline type exists for tools, the facade for the player.
 		let bakeMode = TypeEndingIn(types, "FontBakeMode");
 		Test.Assert(!bakeMode.Get("inPlayer").AsBool() && (bakeMode.Get("domain").AsString() == "Pipeline"));
-		let physics = TypeEndingIn(types, "PhysicsFacade");
-		Test.Assert(physics.Get("inPlayer").AsBool() && (physics.Get("scriptName").AsString() == "PhysicsFacade"));
+		let audio = TypeEndingIn(types, "AudioFacade");
+		Test.Assert(audio.Get("inPlayer").AsBool() && (audio.Get("scriptName").AsString() == "AudioFacade"));
 		let run = TypeEndingIn(types, "ApplicationRun");
 		Test.Assert(run.Get("scriptName").AsString() == "ApplicationRun", "the class; its members spell Run");
 	}

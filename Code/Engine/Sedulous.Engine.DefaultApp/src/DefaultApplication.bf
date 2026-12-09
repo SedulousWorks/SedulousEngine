@@ -12,7 +12,6 @@ using Sedulous.Engine.Run;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
 using Sedulous.Engine.Net;
-using Sedulous.Engine.Physics;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Scene;
 using Sedulous.Engine.Composition;
@@ -61,7 +60,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	private RenderSubsystem mRender = null ~ delete _;
 	private AudioSubsystem mAudio = null ~ delete _;
 	private InputSubsystem mInput = null ~ delete _;
-	private PhysicsSubsystem mPhysics = null;
 	/// None without graphics.
 	private AnimationSubsystem mAnimation = null;
 	/// OWNED, like the other REGISTERED subsystems: the context drives one it did not create
@@ -407,8 +405,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 			// Drives skeletal animation off the scene tick, and needs the render managers.
 			mAnimation = host.Subsystems.AddSubsystem<AnimationSubsystem>();
 		}
-
-		mPhysics = host.Subsystems.AddSubsystem<PhysicsSubsystem>();
 
 		// Scripting: the run's surface. The COMPLETE runtime surface, from the composition root,
 		// never a hand picked subset: a list kept here would drift. A script language is a plugin,

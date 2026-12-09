@@ -63,11 +63,13 @@ static class ExportFlowTests
 		let noProject = scope String();
 		CallErr(server, "project_export", Obj(), noProject);
 		Test.Assert(noProject.Contains("project_open"));
-		// No script language: the staged template's player links none.
+		// No script language and no physics: the staged template's player links neither.
 		let create = With(With(Obj(), "directory", dir), "name", "Exportable");
 		create.Set("languages", JsonValue.MakeArray());
 		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+		ClearAndDeleteItems!(session.Project.Settings.Plugins);
+		Test.Assert(session.Project.SaveSettings() case .Ok);
 		{
 			let authored = scope Scene("main");
 			EngineSceneComposition.AddAllSceneManagers(authored);

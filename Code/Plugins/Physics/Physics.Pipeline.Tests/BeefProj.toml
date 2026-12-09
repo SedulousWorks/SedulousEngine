@@ -1,0 +1,26 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Pipeline.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Physics.Pipeline.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Geometry.Pipeline" = "*"
+"Sedulous.Geometry.Resource" = "*"
+"Sedulous.Physics" = "*"
+"PhysicsJolt.Foundation" = "*"
+"Physics.Pipeline" = "*"
+"Physics.Engine" = "*"
+"PhysicsJolt.Engine" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.ModelImporter" = "*"
+"Physics.Foundation" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"

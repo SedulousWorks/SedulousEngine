@@ -69,6 +69,10 @@ class EditorProject
 	/// language a script with none recorded is written in.
 	public static StringView[1] NewProjectLanguages = .("angelscript");
 
+	/// The plugins every new project enables beside its languages: physics and its Jolt backend, so
+	/// a new game has rigid bodies and colliders as it had when physics was the engine's.
+	public static StringView[2] NewProjectPlugins = .("physics_jolt", "physics");
+
 	/// The script languages among the `linked` plugin parts (the official language plugins, by the
 	/// ids their manifests give), one each, ordered by name and appended to `outLanguages`, which
 	/// owns them: what New Project offers. None in a build with no language.
@@ -95,14 +99,21 @@ class EditorProject
 	}
 
 	/// Scaffolds a new project at `directory`, created when absent, its PARENT existing:
-	/// the manifest, enabling the script `languages` (their plugin ids; default
-	/// NewProjectLanguages), and the fixed subdirectories. AlreadyExists when a manifest is there.
+	/// the manifest, enabling `plugins` (default NewProjectPlugins: physics and its backend) and
+	/// the script `languages` (their plugin ids; default NewProjectLanguages), and the fixed
+	/// subdirectories. AlreadyExists when a manifest is there.
 	public static Result<void, ErrorCode> Create(StringView directory, StringView name)
 	{
 		return Create(directory, name, NewProjectLanguages);
 	}
 
 	public static Result<void, ErrorCode> Create(StringView directory, StringView name, Span<StringView> languages)
+	{
+		return Create(directory, name, languages, NewProjectPlugins);
+	}
+
+	public static Result<void, ErrorCode> Create(StringView directory, StringView name, Span<StringView> languages,
+		Span<StringView> plugins)
 	{
 		if (!DirectoryExists(directory) && !CreateDirectory(directory))
 			return .Err(.NotFound);
@@ -113,6 +124,12 @@ class EditorProject
 			return .Err(.Internal);
 		let settings = scope ProjectSettings();
 		settings.Name.Set(name);
+		for (let plugin in plugins)
+		{
+			let entry = new EnabledPlugin();
+			entry.Id.Set(plugin);
+			settings.Plugins.Add(entry);
+		}
 		for (let language in languages)
 		{
 			let entry = new EnabledPlugin();

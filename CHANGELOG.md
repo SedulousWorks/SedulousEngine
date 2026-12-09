@@ -214,6 +214,12 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Physics is two official plugins: `physics` (the components, the scene's world, `scene.Physics`,
+  the collision assets, physics' part of a model import and its editor pages, gizmos and notes) and
+  `physics_jolt`, the Jolt backend, which provides the `physics.backend` slot physics depends on.
+  A project that enables neither carries no physics and no Jolt. New Project enables both, and a
+  project written before (project data version 17) enables them as it is read; the samples enable
+  them. Terrain depends on physics. The physics interface a backend implements stays in the engine.
 - Model import: what physics adds to a model's import (the "Generate collision" and "Convex collision"
   settings, the Collision parts and the prefab's colliders) is physics' own part, added through a
   contributor the model import asks, so a plugin can add its own part of a model the same way. A

@@ -38,8 +38,10 @@ namespace Sedulous.Engine.Project;
 /// with the terrain plugin enabled the same way. Version 15 is navigation's: a manifest of 9 to 14
 /// reads with the navigation plugin enabled. Version 16 is AngelScript's: a project of 9 to 15 had
 /// it in the engine, and enables it as the editor opens it when its scripts use it, and no other
-/// (that takes its assets: EditorProject.EnableLanguagesInUse).
-[Serializable(16, true, 9)]
+/// (that takes its assets: EditorProject.EnableLanguagesInUse). Version 17 is physics': a manifest
+/// of 9 to 16 had physics, with Jolt, in the engine, and reads with the physics and physics_jolt
+/// plugins enabled.
+[Serializable(17, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -176,7 +178,8 @@ class ProjectSettings
 		}
 	}
 
-	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15));
+	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15),
+		.("physics_jolt", 17), .("physics", 17));
 
 	/// The script languages that became official plugins, each by its language id (its plugin's id)
 	/// and the data version it left at. A project read at an older version enables the ones its

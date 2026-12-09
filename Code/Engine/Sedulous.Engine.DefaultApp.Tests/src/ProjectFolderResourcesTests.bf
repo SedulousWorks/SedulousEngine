@@ -30,6 +30,10 @@ class ProjectFolderResourcesTests
 		CreateDirectory(cookedDir);
 		SceneResources.RegisterAll();
 		PhysicsResources.RegisterAll();
+		// The physical material is the physics plugin's: its domain, as the plugin adds it.
+		let physics = Sedulous.Engine.Composition.EngineComposition.AddPluginDomain(Sedulous.Engine.Physics.PhysicsDomain.Module);
+		Test.Assert(physics != 0);
+		defer Sedulous.Engine.Composition.EngineComposition.RemovePluginDomain(physics);
 
 		// The player's two databases, as it opens a project folder.
 		let contentMount = scope NativeFileSystem(contentDir);

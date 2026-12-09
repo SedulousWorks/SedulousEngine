@@ -1206,7 +1206,7 @@ static class ExportDriverTests
 		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_scene_streams", .. scope .());
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "Streams", Span<StringView>()) case .Ok);
+		Test.Assert(EditorProject.Create(dir, "Streams", Span<StringView>(), Span<StringView>()) case .Ok); // no language and no plugin: the fake template has none
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;

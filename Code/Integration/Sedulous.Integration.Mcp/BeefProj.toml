@@ -44,7 +44,10 @@ corlib = "*"
 
 # A Web export's WGSL cook needs naga and tint beside the executable.
 "Navigation.Engine" = "*"
+"Physics.Engine" = "*"
+"PhysicsJolt.Engine" = "*"
 "Navigation.Pipeline" = "*"
+"Physics.Pipeline" = "*"
 "AngelScript.Engine" = "*"
 "AngelScript.Pipeline" = "*"
 "AngelScript.Foundation" = "*"

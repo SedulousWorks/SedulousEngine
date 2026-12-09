@@ -24,8 +24,6 @@ static class PipelineRegistrationTests
 		Test.Assert(registry.Count == 0);
 		PipelineRegistration.RegisterAllBuilders(registry, FindDataRoot(.. scope .()));
 		Test.Assert(registry.Count == PipelineRegistration.cBuilderCount, scope $"{registry.Count} builders");
-		// The collision cook asks the project's physics backend: the engine's own is there.
-		Test.Assert(Sedulous.Physics.PhysicsBackends.Find(Sedulous.Physics.JoltPhysics.BackendId) != null);
 
 		// Each handles its own asset type: no two builders claim one.
 		let seen = scope List<Type>();

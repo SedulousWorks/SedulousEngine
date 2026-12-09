@@ -15,9 +15,10 @@ static class PipelineScriptSurfaceTests
 		let s = scope ScriptSurface();
 		PipelineScriptSurface.Populate(s);
 		Test.Assert(s.Types.Count == PipelineScriptSurface.TypeCount);
-		// Bump deliberately when a type is marked or unmarked: the runtime's 165 and the three
-		// Pipeline domain enums (FontBakeMode, CollisionCookKind, RenderTextureFormat).
-		Test.Assert(PipelineScriptSurface.TypeCount == 168, scope $"the pipeline surface has {PipelineScriptSurface.TypeCount} types");
+		// Bump deliberately when a type is marked or unmarked: the runtime's 155 and the two
+		// Pipeline domain enums (FontBakeMode, RenderTextureFormat); CollisionCookKind is the
+		// physics plugin's.
+		Test.Assert(PipelineScriptSurface.TypeCount == 157, scope $"the pipeline surface has {PipelineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -34,7 +35,7 @@ static class PipelineScriptSurfaceTests
 
 	/// Nothing beyond the runtime surface but the Pipeline domain's own types, so a script cook
 	/// or an MCP check passes exactly the code the running game compiles. The components are on
-	/// both: `CharacterComponent::of(self)` validates and runs.
+	/// both: `SkeletalAnimationComponent::of(self)` validates and runs.
 	[Test]
 	public static void OnlyTheToolingIsAddedToTheRuntime()
 	{
@@ -48,8 +49,8 @@ static class PipelineScriptSurfaceTests
 				continue;
 			Test.Assert(t.Domain == ScriptDomains.Pipeline, scope $"{t.FullName} is on the pipeline surface, not the runtime's, and is {t.Domain}");
 		}
-		Test.Assert(pipeline.Find("Sedulous.Engine.Physics.CharacterComponent").Role == .Component);
-		Test.Assert(runtime.Find("Sedulous.Engine.Physics.CharacterComponent") != null);
+		Test.Assert(pipeline.Find("Sedulous.Engine.Animation.SkeletalAnimationComponent").Role == .Component);
+		Test.Assert(runtime.Find("Sedulous.Engine.Animation.SkeletalAnimationComponent") != null);
 	}
 
 	/// A type in a pipeline module is the Pipeline domain, never Editor and never left to

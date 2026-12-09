@@ -19,6 +19,7 @@ class InspectorHelperTests
 	[Test]
 	public static void ParsePropertyConditionGrammar()
 	{
+		PhysicsAsLoaded.Enable();
 		let c = scope PropertyCondition();
 
 		Test.Assert(PropertyCondition.Parse("castsShadows", c));
@@ -50,6 +51,7 @@ class InspectorHelperTests
 	[Test]
 	public static void RenderComponentsCarryTheInspectorAnnotations()
 	{
+		PhysicsAsLoaded.Enable();
 		let light = typeof(LightComponent);
 		Test.Assert(light.GetField("InnerAngle") case .Ok(let inner));
 		Test.Assert(inner.GetCustomAttribute<VisibleWhenAttribute>() case .Ok(let vis));
@@ -119,6 +121,7 @@ class InspectorHelperTests
 	[Test]
 	public static void TheFieldSourceShowsAndHidesTheRenderComponentsRowsByTheirConditions()
 	{
+		PhysicsAsLoaded.Enable();
 		var lamp = LightComponent();
 		lamp.Type = .Directional;
 		lamp.CastsShadows = false;
@@ -171,6 +174,7 @@ class InspectorHelperTests
 	[Test]
 	public static void EverySettingsFieldIsReflectedAtRuntimeNotJustTheAnnotatedOnes()
 	{
+		PhysicsAsLoaded.Enable();
 		for (let type in scope Type[](typeof(EnvironmentSettings), typeof(PostProcessSettings),
 			typeof(PhysicsSceneSettings), typeof(SceneBehaviorSettings)))
 		{
@@ -194,6 +198,7 @@ class InspectorHelperTests
 	[Test]
 	public static void TheSkyModeEditReachesTheEnvironmentAndUndoes()
 	{
+		PhysicsAsLoaded.Enable();
 		let scene = scope Sedulous.Scene.Scene("s");
 		let env = scene.AddSystem<EnvironmentSystem>();
 		let commands = scope EditorCommandStack();
@@ -211,6 +216,7 @@ class InspectorHelperTests
 	[Test]
 	public static void TheEnvironmentsProfileReferenceSetsAndUndoes()
 	{
+		PhysicsAsLoaded.Enable();
 		let scene = scope Sedulous.Scene.Scene("s");
 		let env = scene.AddSystem<EnvironmentSystem>();
 		let commands = scope EditorCommandStack();

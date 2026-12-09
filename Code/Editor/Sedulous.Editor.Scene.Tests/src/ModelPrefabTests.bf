@@ -67,6 +67,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AManifestBecomesASpawnablePrefabAndRegenerationReusesTheInstance()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_test_db");
 		let meshStatic = G(0x51, 1);
 		let meshSkinned = G(0x52, 2);
@@ -165,6 +166,7 @@ class ModelPrefabTests
 	[Test]
 	public static void TheAnimatorStartsOnTheModelsIdle()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_resting_clip_db");
 		let group = fx.Database.RootGroup.CreateGroup("Hero");
 		let manifest = group.CreateInstance("Hero", typeof(ModelManifestAsset).GetFullName(.. scope .()));
@@ -193,6 +195,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ARiggedModelWithoutClipsGetsAnAnimatorWithNoClip()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_rest_pose_db");
 		let meshSkinned = G(0x52, 1);
 		let skeleton = G(0x71, 3);
@@ -246,6 +249,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AnUnskinnedMeshUnderABoneGetsAnAttachmentOnThatBonesNode()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_bone_attachment_db");
 		AnimationPipeline.RegisterAll(fx.Serializables);
 		let group = fx.Database.RootGroup.CreateGroup("Knight");
@@ -310,6 +314,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ASkinnedMeshSitsAtIdentityUnderTheSkeletonsParentNode()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_skeleton_space_db");
 		var generation = 0;
 		// Generates and spawns the model with `skeletonParentNode`; answers the skinned mesh.
@@ -404,6 +409,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ASlottedMeshBindsOnlyItsOwnMaterials()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_slot_db");
 		let meshNarrow = G(0x53, 1);
 		let meshWhole = G(0x54, 2);
@@ -465,6 +471,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AManifestBecomesAStandaloneSceneAndRegenerationReusesTheInstance()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_scene_test_db");
 		let meshStatic = G(0x51, 1);
 		let matA = G(0x61, 1);
@@ -526,6 +533,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AMeshBindsItsOwnMaterialSlotsTheWholeListOnlyWhenTheManifestRecordsNone()
 	{
+		PhysicsAsLoaded.Enable();
 		let manifest = scope ModelManifestSource();
 		let a = Guid(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 		let b = Guid(2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -608,6 +616,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AContributorsRecordsBecomeWhatItBuildsOneNotRegisteredIsLeftOutAndKept()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_contributors_db");
 		let group = fx.Database.RootGroup.CreateGroup("Crate");
 		Test.Assert(group != null);

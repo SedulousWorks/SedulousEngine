@@ -26,8 +26,33 @@ static class SceneReferenceTests
 {
 	/// The builders (cooked form to asset type); the factory descriptions come from the engine
 	/// composition, so nothing else is composed here. OWNED by the caller.
+	private static void InstallPhysicsScene(Sedulous.Scene.Scene scene) => scene.AddSystem<Sedulous.Engine.Physics.PhysicsSceneSystem>();
+
+	/// The physics block is the physics plugin's: its scene system arrives as the plugin's load
+	/// contributes it. The contribution's system type, for its removal; nought when it was there.
+	private static uint64 ContributePhysics()
+	{
+		let type = TypeIdOf(typeof(Sedulous.Engine.Physics.PhysicsSceneSystem).GetFullName(.. scope .()));
+		if (SceneModuleContributions.Global.Contains(type))
+			return 0;
+		var physics = SceneModuleContribution();
+		physics.Id = "physics.scene";
+		physics.Install = => InstallPhysicsScene;
+		physics.SystemType = type;
+		SceneModuleContributions.Global.Add(physics);
+		return type;
+	}
+
+	private static void Withdraw(uint64 contributed)
+	{
+		if (contributed != 0)
+			SceneModuleContributions.Global.Remove(contributed);
+	}
+
 	private static SceneReference Generate()
 	{
+		let contributed = ContributePhysics();
+		defer Withdraw(contributed);
 		PipelineRegistration.RegisterPipelineTypes();
 		defer PipelineRegistration.Teardown();
 		let builders = scope BuilderRegistry();
@@ -279,6 +304,9 @@ static class SceneReferenceTests
 	[Test]
 	public static void TheExampleLoadsThroughTheRealReaderAndSceneValidateFindsItValid()
 	{
+		// Physics enabled for the whole check: the example names its block.
+		let contributed = ContributePhysics();
+		defer Withdraw(contributed);
 		let reference = Generate();
 		defer delete reference;
 		Test.Assert(!reference.ExampleXml.IsEmpty);

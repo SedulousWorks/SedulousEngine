@@ -52,7 +52,7 @@ static class EditorProjectLanguageTests
 		let bytes = scope List<uint8>();
 		Test.Assert(ReadFile(path, bytes) case .Ok);
 		let text = scope String(StringView((char8*)bytes.Ptr, bytes.Count));
-		let current = "<u32 name=\"version\">16</u32>";
+		let current = "<u32 name=\"version\">17</u32>";
 		Test.Assert(text.Contains(current), text);
 		text.Replace(current, scope $"<u32 name=\"version\">{version}</u32>");
 		Test.Assert(WriteFile(path, .((uint8*)text.Ptr, text.Length)) case .Ok);
@@ -90,7 +90,9 @@ static class EditorProjectLanguageTests
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);
 			defer delete project;
-			Test.Assert((project.Settings.Plugins.Count == 1) && (Count(project.Settings, "angelscript") == 1));
+			// Physics and its Jolt backend beside the language, as every new project has them.
+			Test.Assert((project.Settings.Plugins.Count == 3) && (Count(project.Settings, "angelscript") == 1));
+			Test.Assert((Count(project.Settings, "physics") == 1) && (Count(project.Settings, "physics_jolt") == 1));
 		}
 		let none = Scratch("scratch_project_languages_none", .. scope .());
 		defer RemoveDirectoryRecursive(none);
@@ -98,7 +100,7 @@ static class EditorProjectLanguageTests
 		let project = EditorProject.Open(none);
 		Test.Assert(project != null);
 		defer delete project;
-		Test.Assert(project.Settings.Plugins.IsEmpty, "none asked for, none enabled");
+		Test.Assert((project.Settings.Plugins.Count == 2) && (Count(project.Settings, "angelscript") == 0), "none asked for, none enabled; physics as ever");
 	}
 
 	/// A project written before AngelScript was a plugin (version 15) enables it as it opens when a

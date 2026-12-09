@@ -6,11 +6,11 @@ using Sedulous.Engine.Domain;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
 using Sedulous.Engine.Net;
-using Sedulous.Engine.Physics;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Sequence;
 using Sedulous.Engine.Spline;
+using Sedulous.Heightfield.Resource;
 using Sedulous.Resource;
 using Sedulous.Scene.Resource;
 
@@ -36,6 +36,7 @@ static class EngineComposition
 	/// The prefabs module: Foundation's spawn system and the scene document types, which no
 	/// engine library owns, so the root declares it.
 	private static DomainModule sPrefabs ~ delete _;
+	private static DomainModule sHeightfield ~ delete _;
 	/// The engine's domains, then the plugins'.
 	private static List<DomainModule> sModules ~ delete _;
 	/// The engine's own count, at the front of sModules.
@@ -54,13 +55,17 @@ static class EngineComposition
 			if (sModules == null)
 			{
 				sPrefabs = new .("prefabs", => PrefabSpawnScene.AddPrefabSpawnSceneManagers, new .(SceneResources.Module));
+				// The heightfield: a resource with no system of its own, which terrain draws,
+				// navigation bakes and physics collides with, so it loads whichever of them a
+				// project enables.
+				sHeightfield = new .("heightfield", null, new .(HeightfieldResources.Module));
 				sModules = new .()
 					{
 						sPrefabs,
+						sHeightfield,
 						BehaviorDomain.Module,
 						RenderDomain.Module,
 						AnimationDomain.Module,
-						PhysicsDomain.Module,
 						AudioDomain.Module,
 						NetDomain.Module,
 						SplineDomain.Module,

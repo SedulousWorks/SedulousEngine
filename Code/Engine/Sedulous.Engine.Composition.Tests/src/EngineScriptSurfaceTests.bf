@@ -56,8 +56,9 @@ static class EngineScriptSurfaceTests
 		// (DisplayFacade), the present modes a run offers. 169 = less `Particles` (ParticlesFacade)
 		// and ParticleEffectComponent, which the particles plugin adds while it is enabled. 168 =
 		// less TerrainComponent, the terrain plugin's. 165 = less NavAgentComponent and the two states
-		// it reports, the navigation plugin's.
-		Test.Assert(EngineScriptSurface.TypeCount == 165, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// it reports, the navigation plugin's. 155 = less `Physics` (PhysicsFacade), the physics
+		// components and the values they speak, the physics plugin's.
+		Test.Assert(EngineScriptSurface.TypeCount == 155, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -95,12 +96,7 @@ static class EngineScriptSurfaceTests
 		EngineScriptSurface.Populate(s);
 
 		// The facades, by role and name, with their verbs in script shape.
-		let physics = s.Find("Sedulous.Engine.Script.Facades.PhysicsFacade");
-		Test.Assert((physics != null) && (physics.Role == .SceneFacade) && (physics.DisplayName == "Physics"));
-		let rayCast = Method(physics, "RayCast");
-		Test.Assert((rayCast != null) && (rayCast.ReturnTypeName == "Sedulous.Engine.Physics.PhysicsHit"));
-		let applyImpulse = Method(physics, "ApplyImpulse");
-		Test.Assert((applyImpulse != null) && applyImpulse.OnEntity, "on the entity by request");
+		Test.Assert(s.Find("Sedulous.Engine.Physics.PhysicsFacade") == null, "physics is its plugin's surface");
 		for (let name in scope String[]("Animation", "Audio", "Render", "Debug", "Splines", "Behaviors", "Prefabs", "Sequences"))
 		{
 			bool found = false;
@@ -129,8 +125,6 @@ static class EngineScriptSurfaceTests
 		Test.Assert(s.Find("Sedulous.GUI.ScreenStack").Role == .Weak, "the gamekit's stack");
 
 		// What the facades reach: the values they pass.
-		let hit = s.Find("Sedulous.Engine.Physics.PhysicsHit");
-		Test.Assert((hit != null) && hit.AllPublic && (hit.Fields.Count == 7));
 		let float3 = s.Find("Sedulous.Core.Float3");
 		Test.Assert((float3 != null) && (float3.Kind == .Struct) && float3.AllPublic);
 		let core = s.Find("Sedulous.Core");
@@ -138,10 +132,7 @@ static class EngineScriptSurfaceTests
 		Test.Assert(s.Find("Sedulous.Scene.Scene") != null, "the scene, the facades' home");
 
 		// The components, as data with their few verbs: a script takes one from an entity,
-		// `CharacterComponent::of(self)`, and reaches its fields through the manager.
-		let character = s.Find("Sedulous.Engine.Physics.CharacterComponent");
-		Test.Assert((character != null) && (character.Role == .Component));
-		Test.Assert(Method(character, "Move") != null);
+		// `SkeletalAnimationComponent::of(self)`, and reaches its fields through the manager.
 		Test.Assert(s.Find("Sedulous.Engine.Animation.SkeletalAnimationComponent").Role == .Component);
 		// The GUI's components reach their trees as nodes: `GuiCanvasComponent::of(hud).Root()`.
 		for (let name in StringView[?]("Sedulous.Engine.GUI.GuiCanvasComponent", "Sedulous.Engine.GUI.GuiBillboardComponent",
@@ -168,10 +159,12 @@ static class EngineScriptSurfaceTests
 		Test.Assert(Field(network, "Prefab") == null);
 		// The navigation agent is the navigation plugin's, on its own surface.
 		Test.Assert(s.Find("Navigation.NavAgentComponent") == null);
+		// Physics' components and the values its facade passes are the physics plugin's.
+		Test.Assert(s.Find("Sedulous.Engine.Physics.CharacterComponent") == null);
+		Test.Assert(s.Find("Sedulous.Engine.Physics.PhysicsHit") == null);
 
 		// And what the engine keeps to itself: no subsystem or manager is a script contract by
 		// being linked, and neither is a component with nothing for gameplay code.
-		Test.Assert(s.Find("Sedulous.Engine.Physics.PhysicsSceneSystem") == null);
 		Test.Assert(s.Find("Sedulous.Engine.Animation.SkeletalAnimationComponentManager") == null);
 		Test.Assert(s.Find("Sedulous.Engine.Audio.AudioSubsystem") == null);
 		Test.Assert(s.Find("Sedulous.Engine.Render.RenderSubsystem") == null);

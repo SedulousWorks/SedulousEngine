@@ -57,6 +57,7 @@ class ContactWorld
 				ClearAndDeleteItems!(runtime.Problems);
 			};
 		mScriptModule = .("behavior", => BehaviorScene.AddBehaviorSceneManagers, null);
+		Sedulous.Physics.JoltPhysics.Register(); // the backend a host's physics_jolt plugin registers
 		mPhysicsModule = .("physics", => PhysicsScene.AddPhysicsSceneManagers, null);
 		var modules = SceneModule*[2](&mScriptModule, &mPhysicsModule);
 		Scenes.SetComposition(SceneComposition.Build(modules));
