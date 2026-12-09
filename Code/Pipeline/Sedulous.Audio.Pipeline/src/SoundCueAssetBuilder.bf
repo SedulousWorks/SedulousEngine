@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Audio.Resource;
 using Sedulous.Core;
 using Sedulous.Core.Logging;
@@ -17,6 +18,18 @@ class SoundCueAssetBuilder : IAssetBuilder
 	/// Two: an empty cue cooks to a valid product with no variants rather than failing, so a
 	/// draft re-cooks like anything else.
 	public int32 Version => 2;
+
+	/// A cue with no clip in any slot cooks to a silent product, but is almost always a clip
+	/// someone forgot to assign.
+	public void Warnings(Asset asset, List<String> outWarnings)
+	{
+		for (let slot in ((SoundCueAsset)asset).Slots)
+		{
+			if (slot.ClipId.IsSet)
+				return;
+		}
+		outWarnings.Add(new String("sound cue has no clip in any slot"));
+	}
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

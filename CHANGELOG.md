@@ -214,6 +214,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: `project_health` reports `warnings`, each an asset and a message, in place of `emptyCues`.
+  An asset's cook builder says what in it is likely a mistake though it cooks (a sound cue with no
+  clip is one), so a plugin's asset types can warn too.
 - Export: a native export's player links only the official plugins the project enables on its
   platform, so a game ships no code of a plugin it leaves off (a game without physics carries no
   Jolt). It linked every official plugin. A template export still ships the template's player,

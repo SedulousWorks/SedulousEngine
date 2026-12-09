@@ -92,4 +92,24 @@ class SoundCueCookTests
 		Test.Assert(Near(cue.PitchMin, 0.8f));
 		Test.Assert(Near(cue.PitchMax, 1.2f));
 	}
+
+	[Test]
+	public static void ACueWithNoClipInAnySlotIsWarnedOfAndOneWithAClipIsNot()
+	{
+		let builder = scope SoundCueAssetBuilder();
+		let warnings = scope List<String>();
+		defer { ClearAndDeleteItems!(warnings); }
+
+		let empty = scope SoundCueAsset();
+		builder.Warnings(empty, warnings);
+		Test.Assert(warnings.Count == 1);
+		Test.Assert(warnings[0].Contains("no clip"));
+		ClearAndDeleteItems!(warnings);
+
+		// A clip in the last slot is enough.
+		let filled = scope SoundCueAsset();
+		filled.Slots[SoundCueAsset.cSlotCount - 1].ClipId = Guid.Create();
+		builder.Warnings(filled, warnings);
+		Test.Assert(warnings.IsEmpty);
+	}
 }
