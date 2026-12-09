@@ -109,7 +109,7 @@ class PluginHostTests
 		/// A plugin of `id` whose manifest lists `kinds`, compiled in with `parts`.
 		public void Add(StringView id, Span<PluginPartKind> kinds, Span<PluginPart> parts, StringView dependsOn = "",
 			StringView dependsOnVersion = "0.1", StringView provides = "", StringView version = "0.1.0", StringView engineVersion = "0.1",
-			Span<StringView> platforms = default)
+			Span<StringView> platforms = default, StringView dependsOnSlot = "")
 		{
 			let manifest = scope PluginManifest();
 			manifest.Id.Set(id);
@@ -121,6 +121,12 @@ class PluginHostTests
 				let dependency = new PluginDependency();
 				dependency.Id.Set(dependsOn);
 				dependency.Version.Set(dependsOnVersion);
+				manifest.DependsOn.Add(dependency);
+			}
+			if (!dependsOnSlot.IsEmpty)
+			{
+				let dependency = new PluginDependency();
+				dependency.Slot.Set(dependsOnSlot);
 				manifest.DependsOn.Add(dependency);
 			}
 			if (!provides.IsEmpty)
@@ -309,6 +315,76 @@ class PluginHostTests
 		Test.Assert(Same(report.Loaded, "online_steam"));
 		Test.Assert(RefusedWith(report, "online_local", "provides 'online.backend', which 'online_steam' already provides"));
 		host.Unload();
+		ClearLog();
+	}
+
+	/// lobby needs whichever plugin provides online.backend; matchmaking needs lobby; online_old
+	/// is an online.backend for an older engine.
+	private static void AddSlotDependents(Linked linked)
+	{
+		PluginPartKind[1] engine = .(.Engine);
+		linked.Add("lobby", engine, scope PluginPart[](linked.Logged("lobby", .Engine)), "", "0.1", "", "0.1.0", "0.1", default, "online.backend");
+		linked.Add("matchmaking", engine, scope PluginPart[](linked.Logged("matchmaking", .Engine)), "lobby");
+		linked.Add("online_old", engine, scope PluginPart[](linked.Logged("online_old", .Engine)), "", "0.1", "online.backend", "0.1.0", "0.0");
+	}
+
+	[Test]
+	public static void ASlotDependencyLoadsAfterTheSlotsProviderWhicheverItIsAndUnloadsBeforeIt()
+	{
+		let linked = scope Linked();
+		AddStandardPlugins(linked);
+		AddSlotDependents(linked);
+		for (let provider in StringView[2]("online_steam", "online_local"))
+		{
+			ClearLog();
+			let subsystems = scope SubsystemManager();
+			let host = scope PluginHost(subsystems, .Player, "0.1.0");
+			linked.AddTo(host);
+			let report = scope PluginLoadReport();
+			host.Load(scope StringView[]("matchmaking", "lobby", provider), report); // listed dependents first
+			Test.Assert(report.Refused.IsEmpty);
+			Test.Assert(Same(report.Loaded, provider, "lobby", "matchmaking"));
+			host.Unload();
+			Test.Assert(sLog.Count == 6);
+			Test.Assert(sLog[3] == "unload:matchmaking:Engine");
+			Test.Assert(sLog[4] == "unload:lobby:Engine");
+			Test.Assert(sLog[5] == scope $"unload:{provider}:Engine");
+		}
+		ClearLog();
+	}
+
+	[Test]
+	public static void ASlotDependentWithNoProviderOrARefusedOneIsRefusedAndSoAreItsDependents()
+	{
+		let linked = scope Linked();
+		AddStandardPlugins(linked);
+		AddSlotDependents(linked);
+		{
+			ClearLog();
+			let subsystems = scope SubsystemManager();
+			let host = scope PluginHost(subsystems, .Player, "0.1.0");
+			linked.AddTo(host);
+			let report = scope PluginLoadReport();
+			host.Load(scope StringView[]("lobby", "matchmaking", "alpha"), report);
+			Test.Assert(Same(report.Loaded, "alpha"));
+			Test.Assert(RefusedWith(report, "lobby", "needs a provider of 'online.backend', and none is enabled"));
+			Test.Assert(RefusedWith(report, "matchmaking", "needs 'lobby', which was refused"));
+			Test.Assert(Same(sLog, "load:alpha:Engine"));
+			host.Unload();
+		}
+		{
+			ClearLog();
+			let subsystems = scope SubsystemManager();
+			let host = scope PluginHost(subsystems, .Player, "0.1.0");
+			linked.AddTo(host);
+			let report = scope PluginLoadReport();
+			host.Load(scope StringView[]("online_old", "lobby"), report);
+			Test.Assert(report.Loaded.IsEmpty);
+			Test.Assert(RefusedWith(report, "online_old", "needs engine 0.0"));
+			Test.Assert(RefusedWith(report, "lobby", "needs a provider of 'online.backend'; 'online_old' provides it and was refused"));
+			Test.Assert(sLog.IsEmpty);
+			host.Unload();
+		}
 		ClearLog();
 	}
 

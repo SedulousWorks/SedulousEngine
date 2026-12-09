@@ -58,8 +58,9 @@ class PluginLoadReport
 /// the entries a project enables:
 ///
 ///   1. resolves each id, and keeps those enabled on the host's platform;
-///   2. checks each manifest, the dependencies (enabled, loadable, recent enough) and the
-///      `provides` slots (one provider each), refusing with a message, never faulting;
+///   2. checks each manifest, the dependencies (enabled, loadable, recent enough; a dependency on a
+///      slot is met by the slot's one provider, whichever it is) and the `provides` slots (one
+///      provider each), refusing with a message, never faulting;
 ///   3. loads the parts the host's role takes, in dependency order, through the PluginLoader's
 ///      recording, and unloads in reverse.
 ///
@@ -403,7 +404,8 @@ class PluginHost
 			PluginDependency failed = null;
 			for (let dependency in manifest.DependsOn)
 			{
-				if (!IsLoaded(dependency.Id))
+				let provider = ProviderOf(dependency, accepted);
+				if ((provider == null) || !IsLoaded(provider.Id))
 				{
 					failed = dependency;
 					break;
@@ -411,7 +413,7 @@ class PluginHost
 			}
 			if (failed != null)
 			{
-				Refuse(report, manifest.Id, scope $"plugin '{manifest.Id}' needs '{failed.Id}', which did not load");
+				Refuse(report, manifest.Id, scope $"plugin '{manifest.Id}' needs {failed.Named(.. scope .())}, which did not load");
 				continue;
 			}
 			let why = LoadParts(candidate, acceptedEntries[accepted.IndexOf(candidate)], .. scope .());
@@ -496,12 +498,41 @@ class PluginHost
 		}
 	}
 
+	/// What a dependency is met by among `accepted`: the plugin of its id, or the provider of its
+	/// slot (at most one: a slot has one provider). Null when none is.
+	private static Candidate ProviderOf(PluginDependency dependency, List<Candidate> accepted)
+	{
+		if (!dependency.IsSlot)
+			return FindIn(accepted, dependency.Id);
+		for (let candidate in accepted)
+		{
+			if (Contains(candidate.Manifest.Provides, dependency.Slot))
+				return candidate;
+		}
+		return null;
+	}
+
 	/// Appends why a dependency of `manifest` is not met among `accepted`; nothing when all are.
-	private static void UnmetDependency(PluginManifest manifest, List<Candidate> accepted, PluginLoadReport report, String outWhy)
+	private void UnmetDependency(PluginManifest manifest, List<Candidate> accepted, PluginLoadReport report, String outWhy)
 	{
 		for (let dependency in manifest.DependsOn)
 		{
-			let found = FindIn(accepted, dependency.Id);
+			let found = ProviderOf(dependency, accepted);
+			if ((found == null) && dependency.IsSlot)
+			{
+				// A refused provider names why; otherwise none was enabled.
+				for (let refusal in report.Refused)
+				{
+					let refused = Find(refusal.Id);
+					if ((refused != null) && Contains(refused.Manifest.Provides, dependency.Slot))
+					{
+						outWhy.AppendF("plugin '{}' needs a provider of '{}'; '{}' provides it and was refused", manifest.Id, dependency.Slot, refusal.Id);
+						return;
+					}
+				}
+				outWhy.AppendF("plugin '{}' needs a provider of '{}', and none is enabled", manifest.Id, dependency.Slot);
+				return;
+			}
 			if (found == null)
 			{
 				if (report.FindRefusal(dependency.Id) != null)
@@ -510,6 +541,8 @@ class PluginHost
 					outWhy.AppendF("plugin '{}' needs '{}', which is not enabled", manifest.Id, dependency.Id);
 				return;
 			}
+			if (dependency.IsSlot)
+				continue; // any provider, any version
 			let have = PluginVersion.Parse(found.Manifest.Version);
 			let want = PluginVersion.Parse(dependency.Version);
 			if ((have case .Err) || (want case .Err) || !PluginVersion.AtLeast(have.Value, want.Value))
@@ -539,7 +572,7 @@ class PluginHost
 		visiting.Add(candidate);
 		for (let dependency in candidate.Manifest.DependsOn)
 		{
-			let next = FindIn(accepted, dependency.Id);
+			let next = ProviderOf(dependency, accepted);
 			if (next != null)
 				Visit(next, accepted, order, visiting, cyclic);
 		}

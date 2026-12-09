@@ -9,6 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
+  `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
+  the dependent is refused, saying a provider is needed. Manifests are written at data version 2;
+  version 1 manifests still read.
 - Projects: a Present mode setting (Display: Vsync, the default, Mailbox or Immediate, which do not
   wait for the display) says how the player's window presents, and an export preset's own window
   carries its own. The player presents in it (it always waited for the display before), and
