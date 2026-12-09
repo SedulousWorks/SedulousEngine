@@ -28,7 +28,6 @@ typedef struct mab_sound mab_sound;
 typedef struct mab_sound_group mab_sound_group;
 typedef struct mab_decoder mab_decoder;
 typedef struct mab_node mab_node;
-typedef struct mab_vfs mab_vfs;
 
 /* miniaudio's ma_format, spelled out so the binding does not have to guess. */
 #define MAB_FORMAT_UNKNOWN 0
@@ -49,35 +48,9 @@ typedef struct mab_vfs mab_vfs;
 #define MAB_SEEK_CURRENT 1
 #define MAB_SEEK_END     2
 
-/* ma_sound flags the engine passes when creating a voice. */
-#define MAB_SOUND_FLAG_STREAM             0x00000001
-#define MAB_SOUND_FLAG_DECODE             0x00000002
-#define MAB_SOUND_FLAG_ASYNC              0x00000004
+/* ma_sound flags a sound may be created with. */
 #define MAB_SOUND_FLAG_NO_PITCH           0x00000010
 #define MAB_SOUND_FLAG_NO_SPATIALIZATION  0x00004000
-
-/* -------------------------------------------------------------------------------------- */
-/* The virtual file system bridge.                                                         */
-/*                                                                                          */
-/* miniaudio pages a streamed voice in on its own job threads, so these are called from     */
-/* threads the caller does not own. A handle is whatever the implementer returns from open. */
-/* -------------------------------------------------------------------------------------- */
-typedef struct mab_vfs_callbacks
-{
-    void*   (*onOpen) (void* user, const char* path);
-    void    (*onClose)(void* user, void* file);
-    /* Answers how many bytes were actually read; short means the end. */
-    size_t  (*onRead) (void* user, void* file, void* destination, size_t bytes);
-    /* Nought on success. */
-    int32_t (*onSeek) (void* user, void* file, int64_t offset, int32_t origin);
-    /* The cursor, or negative on failure. */
-    int64_t (*onTell) (void* user, void* file);
-    /* The size in bytes, or negative when it is not known. */
-    int64_t (*onSize) (void* user, void* file);
-} mab_vfs_callbacks;
-
-mab_vfs* mab_vfs_create(const mab_vfs_callbacks* callbacks, void* user);
-void     mab_vfs_destroy(mab_vfs* vfs);
 
 /* -------------------------------------------------------------------------------------- */
 /* The engine.                                                                              */
@@ -85,8 +58,8 @@ void     mab_vfs_destroy(mab_vfs* vfs);
 
 /* `noDevice` opens the engine HEADLESS: nothing is played, and the caller pumps it by hand
  * through mab_engine_read_pcm_frames. That is what makes the mixer testable. */
-mab_engine* mab_engine_create(mab_vfs* vfs, uint32_t listenerCount, int32_t noDevice,
-                              uint32_t channels, uint32_t sampleRate);
+mab_engine* mab_engine_create(uint32_t listenerCount, int32_t noDevice, uint32_t channels,
+                              uint32_t sampleRate);
 void        mab_engine_destroy(mab_engine* engine);
 
 uint32_t mab_engine_get_channels(mab_engine* engine);
@@ -110,20 +83,22 @@ void mab_engine_listener_set_world_up(mab_engine* engine, uint32_t index, float 
 void mab_engine_listener_set_velocity(mab_engine* engine, uint32_t index, float x, float y, float z);
 void mab_engine_listener_set_enabled(mab_engine* engine, uint32_t index, int32_t enabled);
 
-/* The resource manager holds these by REFERENCE, so the bytes must outlive every voice
- * playing them. */
-int32_t mab_register_encoded_data(mab_engine* engine, const char* name, const void* data,
-                                  size_t sizeInBytes);
-int32_t mab_register_decoded_data(mab_engine* engine, const char* name, const void* frames,
-                                  uint64_t frameCount, uint32_t format, uint32_t channels,
-                                  uint32_t sampleRate);
-
 /* -------------------------------------------------------------------------------------- */
 /* Sounds and groups. A group IS a sound to miniaudio, and both are valid nodes.            */
 /* -------------------------------------------------------------------------------------- */
 
-mab_sound* mab_sound_create_from_file(mab_engine* engine, const char* name, uint32_t flags,
-                                      mab_sound_group* group);
+/* A sound over decoded interleaved float frames the caller holds: not copied, so they outlive the
+ * sound. It plays into the endpoint until attached elsewhere. */
+mab_sound* mab_sound_create_from_pcm(mab_engine* engine, const float* frames, uint64_t frameCount,
+                                     uint32_t channels, uint32_t sampleRate, uint32_t flags);
+/* Reads up to `frames` interleaved float frames into `out`, on the AUDIO THREAD; returns how
+ * many. Nought is the end. It must neither allocate nor block. */
+typedef uint64_t (*mab_pcm_read_proc)(void* user, float* out, uint64_t frames);
+/* A sound pulling from `read`, which reaches `user` until the sound is destroyed. */
+mab_sound* mab_sound_create_from_callback(mab_engine* engine, mab_pcm_read_proc read, void* user,
+                                          uint32_t channels, uint32_t sampleRate, uint32_t flags);
+/* Stops at once, where it is. */
+int32_t    mab_sound_stop(mab_sound* sound);
 void       mab_sound_destroy(mab_sound* sound);
 mab_node*  mab_sound_get_node(mab_sound* sound);
 
@@ -182,6 +157,8 @@ int32_t   mab_lpf_node_set_cutoff(mab_node* node, mab_engine* engine, double cut
 void      mab_lpf_node_destroy(mab_node* node);
 
 mab_node* mab_hpf_node_create(mab_engine* engine, double cutoff, uint32_t order);
+int32_t   mab_hpf_node_set_cutoff(mab_node* node, mab_engine* engine, double cutoff,
+                                  uint32_t order);
 void      mab_hpf_node_destroy(mab_node* node);
 
 mab_node* mab_delay_node_create(mab_engine* engine, uint32_t delayFrames, float decay);

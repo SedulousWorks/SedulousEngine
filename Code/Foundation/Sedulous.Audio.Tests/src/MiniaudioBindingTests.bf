@@ -27,7 +27,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void AHeadlessEngineComesUpAtTheRateItWasAsked()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 
@@ -42,7 +42,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void AnEmptyGraphProducesNothingRatherThanSilence()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 
@@ -57,7 +57,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void AHeadlessEngineStillHasAGraphEndpoint()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 
@@ -67,7 +67,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void AGroupWiresIntoTheGraphAndBackOut()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 
@@ -85,7 +85,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void TheEffectNodesBuildAgainstTheEngine()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 
@@ -121,7 +121,7 @@ class MiniaudioBindingTests
 	[Test]
 	public static void ACustomNodeProcessesWhatTheEngineMixes()
 	{
-		let engine = mab_engine_create(null, 1, 1, 2, 48000);
+		let engine = mab_engine_create(1, 1, 2, 48000);
 		Test.Assert(engine != null);
 		defer mab_engine_destroy(engine);
 

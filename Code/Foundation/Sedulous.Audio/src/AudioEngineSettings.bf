@@ -1,5 +1,3 @@
-using Sedulous.VFS;
-
 namespace Sedulous.Audio;
 
 /// How an engine is brought up.
@@ -34,10 +32,6 @@ class AudioEngineSettings
 	/// going, rather than stacking.
 	public float DedupeWindowSeconds = 1.0f / 30.0f;
 
-	/// Optional, for streaming a clip addressed by path. A clip carrying its own source needs
-	/// none. BORROWED.
-	public IFileSystem FileSystem = null;
-
 	/// Copies the settings wholesale, which is how the engine takes its OWN copy: the caller
 	/// may keep, change or free what it passed without the running engine noticing.
 	public void CopyFrom(AudioEngineSettings other)
@@ -51,6 +45,5 @@ class AudioEngineSettings
 		StealFadeSeconds = other.StealFadeSeconds;
 		DyingVoiceCapacity = other.DyingVoiceCapacity;
 		DedupeWindowSeconds = other.DedupeWindowSeconds;
-		FileSystem = other.FileSystem;
 	}
 }

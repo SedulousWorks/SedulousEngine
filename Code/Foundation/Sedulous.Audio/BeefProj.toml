@@ -8,6 +8,5 @@ StartupObject = "Sedulous.Audio.Program"
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
-"Sedulous.VFS" = "*"
 "Sedulous.Audio.Codec" = "*"
 "miniaudio-Beef" = "*"

@@ -2,16 +2,20 @@ using System;
 using System.Collections;
 using System.Threading;
 using Sedulous.Core;
-using Sedulous.Core.IO;
-using Sedulous.VFS;
-using miniaudio_Beef;
 
 // A clip and its engines share the clip's id and its destruction hook.
 using internal Sedulous.Audio;
 
 namespace Sedulous.Audio;
 
-/// The audio engine.
+/// The audio engine: the mixer, over an audio backend's output (IAudioOutput).
+///
+/// It keeps every policy above the backend: the buses and their effects, each run's and scene's
+/// groups, the voice pool, music, the distance low-pass and the reverb, built from the output's
+/// graph of nodes. Clips are decoded by the engine (AudioCodec): in full before they play, or ahead
+/// of the voice for a streamed clip and one kept compressed (AudioPcmStream), so every backend is
+/// handed the same samples. The backend is the active one of AudioBackends, else the miniaudio
+/// backend built in.
 ///
 /// A FIXED voice pool with generation checked handles, priority stealing and a recent play
 /// merge, rather than unbounded voices: a game that can spawn a thousand sounds in a frame
@@ -25,38 +29,35 @@ namespace Sedulous.Audio;
 /// state machine runs deterministically in a test, in the cooker, and on a machine with no
 /// sound card. Asking for a device and not getting one falls back to it rather than failing.
 ///
-/// Every call belongs on ONE thread, the caller's; the backend owns the mixing thread and its
-/// own control surface is safe for that pattern.
+/// Every call belongs on ONE thread, the caller's; the backend owns the device and the mixing
+/// thread. A stream's decoding ahead runs as a job on the global job system, or in Update where
+/// there is no worker.
 class AudioEngine
 {
-	/// The filter's order. Two poles is enough to hear and cheap enough to run per voice.
-	private const uint32 cLowpassOrder = 2;
 	private const float cDegreesToRadians = 3.14159265358979323846f / 180.0f;
 
-	/// One open stream handed to the backend through the bridge.
-	private class BridgedFile
-	{
-		public IStream Stream ~ delete _;
-	}
-
-	/// A clip registered with the backend's resource manager.
-	///
-	/// The manager holds the payload BY REFERENCE and does not copy it, so this owns the
-	/// decoded frames; a compressed clip's encoded bytes are the clip's, and the clip being
-	/// destroyed takes this entry out first (ForgetClip).
+	/// A clip decoded for the output, and the buffers made over it. The output does not copy, so
+	/// this owns the frames; the clip being destroyed takes this entry out first (ForgetClip).
 	private class RegisteredClip
 	{
-		/// BORROWED.
-		public AudioClip Clip = null;
 		public List<float> DecodedFrames = new .() ~ delete _;
-		public uint64 DecodedFrameCount = 0;
-		public uint32 DecodedChannels = 0;
-		public bool Registered = false;
-
-		/// The mono variant, for a spatial play of a multi channel clip.
-		public bool MonoRegistered = false;
+		public AudioBufferId Buffer = .();
+		/// The spatial downmix.
 		public List<float> MonoFrames = new .() ~ delete _;
-		public uint64 MonoFrameCount = 0;
+		public AudioBufferId MonoBuffer = .();
+		/// Did not decode: not tried again.
+		public bool Failed = false;
+	}
+
+	/// A stream voice's decoding ahead, and the job filling it now (null or done: none).
+	private class EngineStream
+	{
+		public AudioPcmStream Stream = new .() ~ delete _;
+		public Counter Fill = null ~ delete _;
+		/// What it decodes: a clip being destroyed waits for its fill (ForgetClip). BORROWED.
+		public AudioClip Clip = null;
+
+		public bool Filling => (Fill != null) && (Fill.Value != 0);
 	}
 
 	private struct DedupeEntry
@@ -65,20 +66,30 @@ class AudioEngine
 		public VoiceHandle Handle;
 	}
 
-	/// One link of an effect chain, typed so teardown calls the right destroy.
+	/// One link of an effect chain.
 	private struct BusEffectNode
 	{
 		public AudioBusEffectKind Kind;
-		public mab_node* Node;
-		/// Set only for a reverb, whose state lives here rather than in C.
+		public AudioNodeId Node;
+		/// Set only for a reverb, whose state lives here rather than in the backend.
 		public ReverbNode Reverb;
 	}
 
-	/// A reverberator wrapped in a graph node: the maths is ours, the node is the backend's.
-	private class ReverbNode
+	/// The engine's reverb as the output's DSP stage: the maths is ours, the node is the backend's.
+	private class ReverbNode : IAudioDsp
 	{
-		public mab_node* Node = null;
+		public AudioNodeId Node = .();
 		public FreeverbState State = new .() ~ delete _;
+
+		/// One block, ON THE AUDIO THREAD. Anything but stereo passes straight through: Freeverb's
+		/// topology IS a stereo one, and a wrong-width guess is worse than no reverb.
+		public void Process(float* framesIn, float* framesOut, uint32 frames, uint32 channels)
+		{
+			if ((channels == 2) && State.IsInitialized)
+				State.ProcessStereo(framesIn, framesOut, frames);
+			else
+				Internal.MemCpy(framesOut, framesIn, (int)frames * (int)channels * sizeof(float));
+		}
 	}
 
 	/// A named custom bus, realised as one more group parented per the layout.
@@ -91,14 +102,14 @@ class AudioEngine
 		public int32 ParentCustom = -1;
 		public float Volume = 1.0f;
 		public bool Muted = false;
-		public mab_sound_group* Group = null;
+		public AudioNodeId Group = .();
 		public List<BusEffectNode> Effects = new .() ~ delete _;
 		/// Runs' and scenes' child groups under this bus, made lazily, the way the fixed buses
 		/// have a child per run and per scene: a voice on this bus routes scene child, run child,
 		/// this bus, so the run's and the scene's stop, pause, mute and gains reach it through
 		/// the graph.
-		public Dictionary<uint64, mab_sound_group*> RunChildren = new .() ~ delete _;
-		public Dictionary<uint64, mab_sound_group*> SceneChildren = new .() ~ delete _;
+		public Dictionary<uint64, AudioNodeId> RunChildren = new .() ~ delete _;
+		public Dictionary<uint64, AudioNodeId> SceneChildren = new .() ~ delete _;
 	}
 
 	/// A value eased from `From` to `To` over `Duration` seconds; inactive is settled.
@@ -139,7 +150,9 @@ class AudioEngine
 	/// One pool slot.
 	private class VoiceSlot
 	{
-		public mab_sound* Sound = null;
+		public AudioNodeId Voice = .();
+		/// A stream voice's decoding ahead (OWNED until retired).
+		public EngineStream Stream = null;
 		/// While it plays; invalid when free.
 		public VoiceHandle Handle = .();
 		public VoiceState State = .Free;
@@ -168,11 +181,11 @@ class AudioEngine
 		/// A splitter at the END of the chain: its first output is the dry path to the group,
 		/// its second feeds the scene's send reverb in parallel. Null when the voice was
 		/// played with no send.
-		public mab_node* SplitterNode = null;
+		public AudioNodeId SplitterNode = .();
 		public float ReverbSend = 0.0f;
 
-		/// The distance filter, between the sound and its group.
-		public mab_node* LowpassNode = null;
+		/// The distance filter, between the voice and its group.
+		public AudioNodeId LowpassNode = .();
 		public float LowpassFloorHz = 0.0f;
 		public float LowpassMinDistance = 1.0f;
 		public float LowpassMaxDistance = 100.0f;
@@ -182,9 +195,10 @@ class AudioEngine
 	/// A stolen voice's tail, fading out where nothing can address it.
 	private class DyingVoice
 	{
-		public mab_sound* Sound = null;
-		public mab_node* Lowpass = null;
-		public mab_node* Splitter = null;
+		public AudioNodeId Voice = .();
+		public AudioNodeId Lowpass = .();
+		public AudioNodeId Splitter = .();
+		public EngineStream Stream = null;
 		public AudioClip Clip = null;
 	}
 
@@ -193,7 +207,7 @@ class AudioEngine
 	{
 		/// The run whose groups this scene nests under; nought is the buses.
 		public uint64 RunGroup = 0;
-		public mab_sound_group*[AudioBus.Count] Groups;
+		public AudioNodeId[AudioBus.Count] Groups;
 		public bool Paused = false;
 
 		/// The zone reverb on the scene's own effects group.
@@ -220,7 +234,7 @@ class AudioEngine
 			public bool Muted = false;
 		}
 
-		public mab_sound_group*[AudioBus.Count] Groups;
+		public AudioNodeId[AudioBus.Count] Groups;
 		public float[AudioBus.Count] BusGain = .(1.0f, 1.0f, 1.0f, 1.0f);
 		public bool[AudioBus.Count] BusMuted;
 		public float Volume = 1.0f;
@@ -262,13 +276,15 @@ class AudioEngine
 	/// Suspend stopped the output.
 	private bool mSuspended = false;
 
-	private mab_engine* mEngine = null;
-	private mab_vfs* mVfs = null;
-	private mab_vfs_callbacks mVfsCallbacks = .();
+	/// The backend's output, OWNED; null when audio is off.
+	private IAudioOutput mOutput = null;
+	private AudioFeatures mFeatures = .();
+	/// The features already reported missing (Lacks).
+	private uint32 mWarnedLacks = 0;
 
 	private float mMasterVolume = 1.0f;
 
-	private mab_sound_group*[AudioBus.Count] mBusGroups;
+	private AudioNodeId[AudioBus.Count] mBusGroups;
 	private float[AudioBus.Count] mBusVolume = .(1.0f, 1.0f, 1.0f, 1.0f);
 	private bool[AudioBus.Count] mBusMuted;
 	private List<BusEffectNode>[AudioBus.Count] mBusEffects =
@@ -283,6 +299,8 @@ class AudioEngine
 	private uint64 mPlaySerial = 0;
 
 	private List<DyingVoice> mDyingVoices = new .() ~ DeleteContainerAndItems!(_);
+	/// Streams whose voice is gone while a fill job still runs on them: freed once it is done.
+	private List<EngineStream> mRetiredStreams = new .() ~ DeleteContainerAndItems!(_);
 
 	private Dictionary<uint64, SceneGroupData> mSceneGroups = new .() ~ delete _;
 	private uint64 mNextSceneGroupId = 1;
@@ -293,7 +311,6 @@ class AudioEngine
 	/// same address must not inherit what was registered for the first. A clip being destroyed
 	/// takes its entries out (ForgetClip).
 	private Dictionary<uint64, RegisteredClip> mRegisteredClips = new .() ~ delete _;
-	private Dictionary<uint64, AudioClip> mStreamClips = new .() ~ delete _;
 	private Dictionary<uint64, DedupeEntry> mRecentPlays = new .() ~ delete _;
 
 	/// Every engine alive, which a clip being destroyed tells (ForgetClip).
@@ -310,10 +327,6 @@ class AudioEngine
 	private bool mWarnedStreamStereoSpatial = false;
 	private bool mWarnedUnknownBusName = false;
 
-	/// The headless mixing scratch.
-	private List<float> mPumpScratch = new .() ~ delete _;
-	/// The clip name a play builds, reused rather than allocated per play.
-	private String mNameScratch = new .() ~ delete _;
 
 	public this(AudioEngineSettings settings = null)
 	{
@@ -324,12 +337,16 @@ class AudioEngine
 		if (settings != null)
 			mSettings.CopyFrom(settings);
 
+		var backend = AudioBackends.Active;
+		if (backend == null)
+			backend = MiniaudioBackend.Builtin;
+		mFeatures = backend.Features;
 		mHeadless = mSettings.Headless;
-		if (!InitializeEngine(mHeadless) && !mHeadless)
+		if (!InitializeEngine(backend, mHeadless) && !mHeadless)
 		{
 			Console.Error.WriteLine("Audio: no playback device available, so the engine runs headless: the voices advance silently and the handles stay valid");
 			mHeadless = true;
-			InitializeEngine(true);
+			InitializeEngine(backend, true);
 		}
 
 		if (!mInitialized)
@@ -337,6 +354,8 @@ class AudioEngine
 			Console.Error.WriteLine("Audio: the engine failed to initialise, so audio is off");
 			return;
 		}
+		if (!mFeatures.NestedGroups)
+			Console.Error.WriteLine(scope $"Audio: the audio backend '{backend.Id}' has no nested groups, so run and scene gains and pauses do not reach their voices");
 
 		InitializeBusGroups();
 
@@ -378,12 +397,24 @@ class AudioEngine
 			if (mDyingVoices[i].Clip === clip)
 				ReapDyingVoice(i);
 		}
+		// A stream retired while its fill still runs reads the clip's bytes or its source: that fill
+		// ends before they go.
+		for (int i = mRetiredStreams.Count - 1; i >= 0; i--)
+		{
+			let stream = mRetiredStreams[i];
+			if (stream.Clip !== clip)
+				continue;
+			FinishFill(stream);
+			delete stream;
+			mRetiredStreams.RemoveAt(i);
+		}
 		let key = clip.InstanceId;
-		// The backend's record of the payload stays, under a name nothing builds again; the
-		// frames it pointed at go with the entry.
+		// The buffers over the decoded frames go before the frames do.
 		if (mRegisteredClips.GetAndRemove(key) case .Ok(let registered))
+		{
+			DestroyBuffers(registered.value);
 			delete registered.value;
-		mStreamClips.Remove(key);
+		}
 		mRecentPlays.Remove(key);
 	}
 
@@ -398,8 +429,8 @@ class AudioEngine
 		if (mSuspended)
 			return;
 		mSuspended = true;
-		if (mInitialized && !mHeadless)
-			mab_engine_stop(mEngine);
+		if (mInitialized)
+			mOutput.Suspend();
 	}
 
 	/// Starts the output again, the voices going on from where they were.
@@ -408,8 +439,8 @@ class AudioEngine
 		if (!mSuspended)
 			return;
 		mSuspended = false;
-		if (mInitialized && !mHeadless)
-			mab_engine_start(mEngine);
+		if (mInitialized)
+			mOutput.Resume();
 	}
 
 	public bool IsSuspended => mSuspended;
@@ -447,13 +478,37 @@ class AudioEngine
 			}
 		}
 
+		// Decode ahead for every stream voice before the mix reads it.
+		for (let slot in mVoices)
+		{
+			if (slot.Stream != null)
+				ScheduleFill(slot.Stream);
+		}
+		for (let dying in mDyingVoices)
+		{
+			if (dying.Stream != null)
+				ScheduleFill(dying.Stream);
+		}
+
+		// Headless, the mixer advances in the caller's time.
 		if (mHeadless && (delta > 0.0f))
-			PumpHeadless(delta);
+			mOutput.Pull((uint64)((double)delta * mOutput.SampleRate));
+
+		// Streams whose fill outlived their voice.
+		for (int i = mRetiredStreams.Count - 1; i >= 0; i--)
+		{
+			if (!mRetiredStreams[i].Filling)
+			{
+				FinishFill(mRetiredStreams[i]);
+				delete mRetiredStreams[i];
+				mRetiredStreams.RemoveAt(i);
+			}
+		}
 
 		// The stolen tails: reaped as their fades land.
 		for (int i = mDyingVoices.Count - 1; i >= 0; i--)
 		{
-			if (mab_sound_is_playing(mDyingVoices[i].Sound) == 0)
+			if (!mOutput.IsPlaying(mDyingVoices[i].Voice))
 				ReapDyingVoice(i);
 		}
 
@@ -471,12 +526,12 @@ class AudioEngine
 				if (slot.VolumeRamp.Active)
 				{
 					slot.Volume = slot.VolumeRamp.Advance(delta);
-					mab_sound_set_volume(slot.Sound, slot.Volume * ((slot.Clip != null) ? slot.Clip.Gain : 1.0f));
+					mOutput.SetVolume(slot.Voice, slot.Volume * ((slot.Clip != null) ? slot.Clip.Gain : 1.0f));
 				}
 				if (slot.PitchRamp.Active)
 				{
 					slot.Pitch = slot.PitchRamp.Advance(delta);
-					mab_sound_set_pitch(slot.Sound, slot.Pitch);
+					mOutput.SetPitch(slot.Voice, slot.Pitch);
 				}
 			}
 
@@ -484,40 +539,23 @@ class AudioEngine
 			// the caller's own thread rather than from under the mixer.
 			if (slot.State == .Stopping)
 			{
-				if (mab_sound_is_playing(slot.Sound) == 0)
+				if (!mOutput.IsPlaying(slot.Voice))
 					ReleaseSlot(slot);
 				continue;
 			}
 
-			if ((slot.State == .Playing) && !slot.Looping
-				&& (mab_sound_at_end(slot.Sound) != 0))
+			if ((slot.State == .Playing) && !slot.Looping && mOutput.AtEnd(slot.Voice))
 				ReleaseSlot(slot);
 		}
 	}
 
-	/// Pumps the mixer by hand, in the time that has passed.
-	private void PumpHeadless(float deltaTime)
+	/// What the backend lacks, said once each: `bit` is the feature's own.
+	private void Lacks(uint32 bit, StringView what)
 	{
-		let channels = mab_engine_get_channels(mEngine);
-		let sampleRate = mab_engine_get_sample_rate(mEngine);
-		if ((channels == 0) || (sampleRate == 0))
+		if ((mWarnedLacks & bit) != 0)
 			return;
-
-		const uint64 cChunkFrames = 1024;
-		let needed = (int)(cChunkFrames * channels);
-		if (mPumpScratch.Count < needed)
-			mPumpScratch.Resize(needed);
-
-		var remaining = (uint64)((double)deltaTime * sampleRate);
-		while (remaining > 0)
-		{
-			let frames = Min(remaining, cChunkFrames);
-			uint64 read = 0;
-			if ((mab_engine_read_pcm_frames(mEngine, &mPumpScratch[0], frames, &read) != 0)
-				|| (read == 0))
-				break;
-			remaining -= read;
-		}
+		mWarnedLacks |= bit;
+		Console.Error.WriteLine(scope $"Audio: the audio backend has no {what}, so it is played without it (said once)");
 	}
 
 	// ==================== voices ====================
@@ -552,32 +590,51 @@ class AudioEngine
 			}
 		}
 
-		let wantMonoDownmix = parameters.Spatial && (clip.Channels > 1) && !clip.Stream;
-		if (parameters.Spatial && (clip.Channels > 1))
-			WarnAboutSpatialMultichannel(clip);
+		// A streamed clip, and one kept compressed, decode ahead of the voice; the rest decode whole
+		// before it plays.
+		let decodesAhead = clip.Stream || clip.KeepCompressed;
+		let spatial = parameters.Spatial && mFeatures.Spatial;
+		if (parameters.Spatial && !mFeatures.Spatial)
+			Lacks(1 << 3, "3D voices");
+		let wantMonoDownmix = spatial && (clip.Channels > 1) && !decodesAhead;
+		if (spatial && (clip.Channels > 1))
+			WarnAboutSpatialMultichannel(decodesAhead);
 
-		// The name the resource manager knows the payload by, which is the clip's own instance id
-		// under a prefix saying which form of it this is.
-		mNameScratch.Clear();
-		var useMonoVariant = false;
-
-		if (clip.Stream)
+		// What the voice plays: a buffer of the decoded clip, or a stream decoding it ahead.
+		var desc = AudioVoiceDesc();
+		desc.Spatial = spatial;
+		EngineStream stream = null;
+		if (decodesAhead)
 		{
-			mStreamClips[clipKey] = clip;
-			AppendStreamName(mNameScratch, clipKey);
+			if (!mFeatures.Streams)
+			{
+				Lacks(1 << 4, "stream voices (streamed and compressed clips)");
+				return .();
+			}
+			stream = new EngineStream();
+			stream.Clip = clip;
+			if (!stream.Stream.Open(clip))
+			{
+				delete stream;
+				Console.Error.WriteLine("Audio: a clip failed to decode, so it is not playable");
+				return .();
+			}
+			desc.Stream = stream.Stream;
 		}
 		else
 		{
 			let registered = EnsureRegistered(clip, wantMonoDownmix);
 			if (registered == null)
 				return .();
-			useMonoVariant = wantMonoDownmix && registered.MonoRegistered;
-			mNameScratch.AppendF("{}{:X}", useMonoVariant ? "dclipm:" : "dclip:", clipKey);
+			desc.Buffer = (wantMonoDownmix && registered.MonoBuffer.IsValid) ? registered.MonoBuffer : registered.Buffer;
 		}
 
 		let slotIndex = AcquireSlot(clip.Stream, parameters.Priority);
 		if (slotIndex < 0)
+		{
+			RetireStream(ref stream);
 			return .();
+		}
 		let slot = mVoices[slotIndex];
 
 		// A scene group's voice belongs to the scene's run; a scene less voice to its own.
@@ -592,7 +649,7 @@ class AudioEngine
 		if (!parameters.BusName.IsEmpty)
 		{
 			customBusIndex = FindCustomBus(parameters.BusName);
-			if ((customBusIndex >= 0) && (mCustomBuses[customBusIndex].Group != null))
+			if ((customBusIndex >= 0) && mCustomBuses[customBusIndex].Group.IsValid)
 			{
 				group = CustomGroupFor(parameters.SceneGroup, runGroup, (int32)customBusIndex);
 			}
@@ -607,18 +664,21 @@ class AudioEngine
 			}
 		}
 
-		let flags = clip.Stream ? MAB_SOUND_FLAG_STREAM : 0;
-		slot.Sound = mab_sound_create_from_file(mEngine, mNameScratch, flags, group);
-		if (slot.Sound == null)
+		slot.Voice = mOutput.CreateVoice(desc);
+		if (!slot.Voice.IsValid)
 		{
+			RetireStream(ref stream);
 			Console.Error.WriteLine("Audio: a voice failed to start for a clip");
 			return .();
 		}
+		slot.Stream = stream;
+		if (group.IsValid)
+			mOutput.Connect(slot.Voice, 0, group);
 
 		slot.State = parameters.StartPaused ? .Paused : .Playing;
 		slot.Priority = parameters.Priority;
 		slot.Started = ++mPlaySerial;
-		slot.Spatial = parameters.Spatial;
+		slot.Spatial = spatial;
 		slot.Position = parameters.Position;
 		slot.Volume = parameters.Volume;
 		slot.Pitch = parameters.Pitch;
@@ -633,16 +693,20 @@ class AudioEngine
 		slot.Clip = clip;
 		slot.Looping = parameters.Loop || clip.Loop;
 
-		SpliceDistanceLowpass(slot, parameters, group);
+		if (spatial)
+			SpliceDistanceLowpass(slot, parameters, group);
 		SpliceReverbSend(slot, parameters, group);
 		ApplyVoiceParams(slot, parameters, clip);
 		if (parameters.StartSeconds > 0.0f)
-			ma_sound_seek_to_second(slot.Sound, parameters.StartSeconds);
+			SeekSlot(slot, parameters.StartSeconds);
+		// A stream's first blocks are decoded now, so the voice has them when it starts.
+		if ((stream != null) && !stream.Filling)
+			stream.Stream.Fill();
 
 		// A paused scene's or run's group is halted, so a voice started under it stays frozen
 		// until it resumes, on a custom bus as on a fixed one.
 		if (!parameters.StartPaused)
-			mab_sound_start(slot.Sound);
+			mOutput.Start(slot.Voice, 0);
 
 		let made = mHandles.Allocate((uint32)slotIndex);
 		slot.Handle = .(made.Index, made.Generation);
@@ -655,17 +719,17 @@ class AudioEngine
 	/// A spatial play of a multi channel clip is a mistake worth naming once.
 	///
 	/// Three dimensional imaging wants ONE channel: a stereo source placed at a point is two
-	/// sources at that point, which images as nothing in particular. An in memory clip is
-	/// downmixed for real; a streamed one plays as it is, since decoding it twice to fix an
-	/// import is worse than the imaging.
-	private void WarnAboutSpatialMultichannel(AudioClip clip)
+	/// sources at that point, which images as nothing in particular. A clip decoded whole is
+	/// downmixed for real; one decoded ahead (streamed, or kept compressed) plays as it is, since
+	/// decoding it twice to fix an import is worse than the imaging.
+	private void WarnAboutSpatialMultichannel(bool decodesAhead)
 	{
-		if (clip.Stream)
+		if (decodesAhead)
 		{
 			if (!mWarnedStreamStereoSpatial)
 			{
 				mWarnedStreamStereoSpatial = true;
-				Console.Error.WriteLine("Audio: a STREAMED multi channel clip is being spatialised; reimport it forced to mono for correct imaging; further such warnings are suppressed");
+				Console.Error.WriteLine("Audio: a STREAMED or compressed multi channel clip is being spatialised; reimport it forced to mono for correct imaging; further such warnings are suppressed");
 			}
 		}
 		else if (!mWarnedMonoDownmix)
@@ -675,21 +739,23 @@ class AudioEngine
 		}
 	}
 
-	/// Splices the distance filter between the sound and its group. It is wholly per voice; a
+	/// Splices the distance filter between the voice and its group. It is wholly per voice; a
 	/// floor of nought puts no node in the chain at all.
-	private void SpliceDistanceLowpass(VoiceSlot slot, AudioPlayParams parameters,
-		mab_sound_group* group)
+	private void SpliceDistanceLowpass(VoiceSlot slot, AudioPlayParams parameters, AudioNodeId group)
 	{
-		if (!parameters.Spatial || (parameters.DistanceLowpassHz <= 0.0f) || (group == null))
+		if ((parameters.DistanceLowpassHz <= 0.0f) || !group.IsValid)
+			return;
+		if (!mFeatures.Filters)
+		{
+			Lacks(1 << 1, "filters (bus effects, the distance low-pass)");
+			return;
+		}
+
+		let node = mOutput.CreateFilter(.Lowpass, OpenCutoffHz);
+		if (!node.IsValid)
 			return;
 
-		let node = mab_lpf_node_create(mEngine, OpenCutoffHz, cLowpassOrder);
-		if (node == null)
-			return;
-
-		let groupNode = mab_sound_group_get_node(group);
-		if ((mab_node_attach_output_bus(node, 0, groupNode, 0) == 0)
-			&& (mab_node_attach_output_bus(mab_sound_get_node(slot.Sound), 0, node, 0) == 0))
+		if (mOutput.Connect(node, 0, group) && mOutput.Connect(slot.Voice, 0, node))
 		{
 			slot.LowpassNode = node;
 			slot.LowpassFloorHz = parameters.DistanceLowpassHz;
@@ -700,81 +766,87 @@ class AudioEngine
 		}
 		else
 		{
-			mab_lpf_node_destroy(node);
+			mOutput.DestroyNode(node);
+			mOutput.Connect(slot.Voice, 0, group);
 		}
 	}
 
 	/// Splices the send: a splitter at the end of the chain whose first output is the dry
 	/// path and whose second feeds the scene's send reverb in PARALLEL.
-	private void SpliceReverbSend(VoiceSlot slot, AudioPlayParams parameters,
-		mab_sound_group* group)
+	private void SpliceReverbSend(VoiceSlot slot, AudioPlayParams parameters, AudioNodeId group)
 	{
-		if ((parameters.ReverbSend <= 0.0f) || (parameters.SceneGroup == 0) || (group == null))
+		if ((parameters.ReverbSend <= 0.0f) || (parameters.SceneGroup == 0) || !group.IsValid)
 			return;
+		if (!mFeatures.Splitters)
+		{
+			Lacks(1 << 5, "splitters (the reverb send)");
+			return;
+		}
 
 		let sendReverb = EnsureSceneSendReverb(parameters.SceneGroup);
 		if (sendReverb == null)
 			return;
 
 		let send = Clamp(parameters.ReverbSend, 0.0f, 1.0f);
-		let splitter = mab_splitter_node_create(mEngine);
-		if (splitter == null)
+		let splitter = mOutput.CreateSplitter();
+		if (!splitter.IsValid)
 			return;
 
 		// The chain's current end feeds the splitter, and the splitter feeds both paths.
-		let tail = (slot.LowpassNode != null) ? slot.LowpassNode : mab_sound_get_node(slot.Sound);
-		let groupNode = mab_sound_group_get_node(group);
-
-		if ((mab_node_attach_output_bus(splitter, 0, groupNode, 0) == 0)
-			&& (mab_node_attach_output_bus(splitter, 1, sendReverb.Node, 0) == 0)
-			&& (mab_node_attach_output_bus(tail, 0, splitter, 0) == 0))
+		let tail = slot.LowpassNode.IsValid ? slot.LowpassNode : slot.Voice;
+		if (mOutput.Connect(splitter, 0, group) && mOutput.Connect(splitter, 1, sendReverb.Node)
+			&& mOutput.Connect(tail, 0, splitter))
 		{
-			mab_node_set_output_bus_volume(splitter, 1, send);
+			mOutput.SetOutputGain(splitter, 1, send);
 			slot.SplitterNode = splitter;
 			slot.ReverbSend = send;
 		}
 		else
 		{
-			mab_splitter_node_destroy(splitter);
+			mOutput.DestroyNode(splitter);
+			mOutput.Connect(tail, 0, group);
 		}
 	}
 
 	private void ApplyVoiceParams(VoiceSlot slot, AudioPlayParams parameters, AudioClip clip)
 	{
-		mab_sound_set_volume(slot.Sound, parameters.Volume * clip.Gain);
-		mab_sound_set_pitch(slot.Sound, parameters.Pitch);
-		mab_sound_set_looping(slot.Sound, slot.Looping ? 1 : 0);
+		mOutput.SetVolume(slot.Voice, parameters.Volume * clip.Gain);
+		mOutput.SetPitch(slot.Voice, parameters.Pitch);
 
-		if (slot.Looping && ((clip.LoopStartFrame > 0) || (clip.LoopEndFrame > 0)))
+		let loopEnd = (clip.LoopEndFrame > 0) ? clip.LoopEndFrame : 0;
+		if (slot.Stream != null)
 		{
-			let loopEnd = (clip.LoopEndFrame > 0) ? clip.LoopEndFrame : clip.FrameCount;
-			mab_sound_set_loop_point_frames(slot.Sound, clip.LoopStartFrame, loopEnd);
-		}
-
-		if (parameters.Spatial)
-		{
-			mab_sound_set_spatialization_enabled(slot.Sound, 1);
-			mab_sound_set_positioning_absolute(slot.Sound);
-			mab_sound_set_position(slot.Sound, parameters.Position.X, parameters.Position.Y,
-				parameters.Position.Z);
-			mab_sound_set_velocity(slot.Sound, parameters.Velocity.X, parameters.Velocity.Y,
-				parameters.Velocity.Z);
-			mab_sound_set_attenuation_model(slot.Sound, (uint32)parameters.AttenuationModel);
-			mab_sound_set_min_distance(slot.Sound, parameters.MinDistance);
-			mab_sound_set_max_distance(slot.Sound, parameters.MaxDistance);
-			mab_sound_set_rolloff(slot.Sound, parameters.Rolloff);
-			mab_sound_set_doppler_factor(slot.Sound, parameters.DopplerFactor);
-			if ((parameters.ConeInnerAngleDegrees < 360.0f)
-				|| (parameters.ConeOuterAngleDegrees < 360.0f))
-				mab_sound_set_cone(slot.Sound,
-					parameters.ConeInnerAngleDegrees * cDegreesToRadians,
-					parameters.ConeOuterAngleDegrees * cDegreesToRadians,
-					parameters.ConeOuterGain);
+			// A stream's loop is its writer's: it wraps the decoder.
+			slot.Stream.Stream.SetLooping(slot.Looping);
+			slot.Stream.Stream.SetLoopPoints(clip.LoopStartFrame, loopEnd);
 		}
 		else
 		{
-			mab_sound_set_spatialization_enabled(slot.Sound, 0);
-			mab_sound_set_pan(slot.Sound, parameters.Pan);
+			mOutput.SetLooping(slot.Voice, slot.Looping);
+			if (slot.Looping && ((clip.LoopStartFrame > 0) || (clip.LoopEndFrame > 0)))
+				mOutput.SetLoopPoints(slot.Voice, clip.LoopStartFrame, loopEnd);
+		}
+
+		if (slot.Spatial)
+		{
+			var spatial = AudioSpatialParams();
+			spatial.AttenuationModel = parameters.AttenuationModel;
+			spatial.MinDistance = parameters.MinDistance;
+			spatial.MaxDistance = parameters.MaxDistance;
+			spatial.Rolloff = parameters.Rolloff;
+			spatial.DopplerFactor = parameters.DopplerFactor;
+			if ((parameters.ConeInnerAngleDegrees < 360.0f) || (parameters.ConeOuterAngleDegrees < 360.0f))
+			{
+				spatial.ConeInnerRadians = parameters.ConeInnerAngleDegrees * cDegreesToRadians;
+				spatial.ConeOuterRadians = parameters.ConeOuterAngleDegrees * cDegreesToRadians;
+				spatial.ConeOuterGain = parameters.ConeOuterGain;
+			}
+			mOutput.SetSpatialParams(slot.Voice, spatial);
+			mOutput.SetPosition(slot.Voice, parameters.Position, parameters.Velocity);
+		}
+		else
+		{
+			mOutput.SetPan(slot.Voice, parameters.Pan);
 		}
 	}
 
@@ -798,7 +870,7 @@ class AudioEngine
 		if (slot.State != .Stopping)
 		{
 			let fade = Math.Max((uint64)(Math.Max(fadeSeconds, 0.0f) * 1000.0f + 0.5f), FadeMilliseconds);
-			mab_sound_stop_with_fade_ms(slot.Sound, fade);
+			mOutput.Stop(slot.Voice, fade);
 			slot.State = .Stopping;
 		}
 	}
@@ -823,7 +895,7 @@ class AudioEngine
 		{
 			if (slot.State == .Paused)
 				return;
-			mab_sound_stop_with_fade_ms(slot.Sound, FadeMilliseconds);
+			mOutput.Stop(slot.Voice, FadeMilliseconds);
 			slot.State = .Paused;
 			return;
 		}
@@ -831,22 +903,33 @@ class AudioEngine
 		if (slot.State != .Paused)
 			return;
 
-		// The scheduled stop is cleared first, or starting again would run straight back into
-		// the fade that was already in flight.
-		mab_sound_reset_stop_time_and_fade(slot.Sound);
-		mab_sound_set_fade_in_ms(slot.Sound, 0.0f, 1.0f, FadeMilliseconds);
-		mab_sound_start(slot.Sound);
+		mOutput.Start(slot.Voice, FadeMilliseconds);
 		slot.State = .Playing;
 	}
 
 	/// Moves the voice's cursor to `seconds` into its clip (a sequence keeping a sound on its
-	/// playhead). A streamed clip may land at the nearest block its codec can seek to.
+	/// playhead). A stream decodes on from there, its cursor told at once.
 	public void SeekVoice(VoiceHandle handle, float seconds)
 	{
 		let slot = Resolve(handle);
 		if (slot == null)
 			return;
-		ma_sound_seek_to_second(slot.Sound, Math.Max(0.0f, seconds));
+		SeekSlot(slot, seconds);
+	}
+
+	private void SeekSlot(VoiceSlot slot, float seconds)
+	{
+		let at = Math.Max(0.0f, seconds);
+		if (slot.Stream != null)
+		{
+			let pcm = slot.Stream.Stream;
+			pcm.Seek((uint64)((double)at * pcm.SampleRate));
+			ScheduleFill(slot.Stream);
+		}
+		else if (slot.Voice.IsValid)
+		{
+			mOutput.Seek(slot.Voice, at);
+		}
 	}
 
 	public bool IsPlaying(VoiceHandle handle)
@@ -878,9 +961,7 @@ class AudioEngine
 		outStatus.LowpassCutoffHz = slot.LowpassCutoffHz;
 		outStatus.ReverbSend = slot.ReverbSend;
 
-		float cursor = 0.0f;
-		if (mab_sound_get_cursor_seconds(slot.Sound, &cursor) == 0)
-			outStatus.CursorSeconds = cursor;
+		outStatus.CursorSeconds = (slot.Stream != null) ? slot.Stream.Stream.CursorSeconds : mOutput.CursorSeconds(slot.Voice);
 
 		return true;
 	}
@@ -900,7 +981,7 @@ class AudioEngine
 		}
 		slot.VolumeRamp = .();
 		slot.Volume = target;
-		mab_sound_set_volume(slot.Sound, target * ((slot.Clip != null) ? slot.Clip.Gain : 1.0f));
+		mOutput.SetVolume(slot.Voice, target * ((slot.Clip != null) ? slot.Clip.Gain : 1.0f));
 	}
 
 	/// The pitch, the playback rate (1.2 plays twenty percent faster and higher), at once or
@@ -918,7 +999,7 @@ class AudioEngine
 		}
 		slot.PitchRamp = .();
 		slot.Pitch = target;
-		mab_sound_set_pitch(slot.Sound, target);
+		mOutput.SetPitch(slot.Voice, target);
 	}
 
 	public void SetVoicePan(VoiceHandle handle, float pan)
@@ -926,7 +1007,7 @@ class AudioEngine
 		let slot = Resolve(handle);
 		if (slot == null)
 			return;
-		mab_sound_set_pan(slot.Sound, pan);
+		mOutput.SetPan(slot.Voice, pan);
 	}
 
 	public void SetVoiceLooping(VoiceHandle handle, bool loop)
@@ -935,7 +1016,10 @@ class AudioEngine
 		if (slot == null)
 			return;
 		slot.Looping = loop;
-		mab_sound_set_looping(slot.Sound, loop ? 1 : 0);
+		if (slot.Stream != null)
+			slot.Stream.Stream.SetLooping(loop);
+		else
+			mOutput.SetLooping(slot.Voice, loop);
 	}
 
 	/// The per frame spatial sync. The velocity is what shifts the pitch of something moving.
@@ -945,8 +1029,7 @@ class AudioEngine
 		if (slot == null)
 			return;
 		slot.Position = position;
-		mab_sound_set_position(slot.Sound, position.X, position.Y, position.Z);
-		mab_sound_set_velocity(slot.Sound, velocity.X, velocity.Y, velocity.Z);
+		mOutput.SetPosition(slot.Voice, position, velocity);
 	}
 
 	/// Scales the send live. A no op on a voice played without one: the splitter only splices
@@ -954,10 +1037,10 @@ class AudioEngine
 	public void SetVoiceReverbSend(VoiceHandle handle, float send)
 	{
 		let slot = Resolve(handle);
-		if ((slot == null) || (slot.SplitterNode == null))
+		if ((slot == null) || !slot.SplitterNode.IsValid)
 			return;
 		slot.ReverbSend = Clamp(send, 0.0f, 1.0f);
-		mab_node_set_output_bus_volume(slot.SplitterNode, 1, slot.ReverbSend);
+		mOutput.SetOutputGain(slot.SplitterNode, 1, slot.ReverbSend);
 	}
 
 	/// The addressable voices now, appended to `outVoices` (what a debugger lists, or a test that
@@ -1098,7 +1181,7 @@ class AudioEngine
 	/// nothing audible to protect.
 	private void StealSlot(VoiceSlot slot)
 	{
-		if ((slot.Sound == null) || (slot.State == .Paused)
+		if (!slot.Voice.IsValid || (slot.State == .Paused)
 			|| (mSettings.DyingVoiceCapacity == 0))
 		{
 			ReleaseSlot(slot);
@@ -1108,31 +1191,32 @@ class AudioEngine
 		while (mDyingVoices.Count >= (int)mSettings.DyingVoiceCapacity)
 			ReapDyingVoice(0);
 
-		mab_sound_stop_with_fade_ms(slot.Sound, StealFadeMilliseconds);
+		mOutput.Stop(slot.Voice, StealFadeMilliseconds);
 
 		let dying = new DyingVoice();
-		dying.Sound = slot.Sound;
+		dying.Voice = slot.Voice;
 		dying.Lowpass = slot.LowpassNode;
 		dying.Splitter = slot.SplitterNode;
+		dying.Stream = slot.Stream;
 		dying.Clip = slot.Clip;
 		mDyingVoices.Add(dying);
 
 		// The chain HANDS OVER whole: the slot keeps none of it.
-		slot.Sound = null;
-		slot.LowpassNode = null;
-		slot.SplitterNode = null;
+		slot.Voice = .();
+		slot.LowpassNode = .();
+		slot.SplitterNode = .();
+		slot.Stream = null;
 		ClearSlot(slot);
 	}
 
 	private void ReapDyingVoice(int index)
 	{
 		let dying = mDyingVoices[index];
-		if (dying.Sound != null)
-			mab_sound_destroy(dying.Sound);
-		if (dying.Lowpass != null)
-			mab_lpf_node_destroy(dying.Lowpass);
-		if (dying.Splitter != null)
-			mab_splitter_node_destroy(dying.Splitter);
+		// The voice first: once it is gone nothing reads its stream or feeds its filters.
+		FreeNode(ref dying.Voice);
+		FreeNode(ref dying.Lowpass);
+		FreeNode(ref dying.Splitter);
+		RetireStream(ref dying.Stream);
 
 		delete dying;
 		mDyingVoices.RemoveAt(index);
@@ -1140,22 +1224,69 @@ class AudioEngine
 
 	private void ReleaseSlot(VoiceSlot slot)
 	{
-		if (slot.Sound != null)
-		{
-			mab_sound_destroy(slot.Sound);
-			slot.Sound = null;
-		}
-		if (slot.LowpassNode != null)
-		{
-			mab_lpf_node_destroy(slot.LowpassNode);
-			slot.LowpassNode = null;
-		}
-		if (slot.SplitterNode != null)
-		{
-			mab_splitter_node_destroy(slot.SplitterNode);
-			slot.SplitterNode = null;
-		}
+		// The voice first: once it is gone nothing reads its stream or feeds its filters.
+		FreeNode(ref slot.Voice);
+		FreeNode(ref slot.LowpassNode);
+		FreeNode(ref slot.SplitterNode);
+		RetireStream(ref slot.Stream);
 		ClearSlot(slot);
+	}
+
+	private void FreeNode(ref AudioNodeId node)
+	{
+		if (node.IsValid)
+		{
+			mOutput.DestroyNode(node);
+			node = .();
+		}
+	}
+
+	// ==================== streams: decoded ahead of the voice ====================
+
+	/// Decodes ahead for `stream` if it wants it and no fill runs on it: as a job where the global
+	/// job system has workers, else here.
+	private void ScheduleFill(EngineStream stream)
+	{
+		if (stream.Filling || !stream.Stream.WantsFill)
+			return;
+		if (HasGlobalJobSystem() && (GlobalJobs().WorkerCount > 0))
+		{
+			FinishFill(stream);
+			stream.Fill = new Counter(1);
+			let pcm = stream.Stream;
+			GlobalJobs().Submit(new () => pcm.Fill(), stream.Fill);
+			return;
+		}
+		stream.Stream.Fill();
+	}
+
+	/// Waits for the stream's fill job, if any, to be done and let go of its counter.
+	private static void FinishFill(EngineStream stream)
+	{
+		if (stream.Fill == null)
+			return;
+		// A counter reaching nought may still be in its job's hands for a moment: the wait fences
+		// that (and runs the job here while it has not started).
+		if (HasGlobalJobSystem())
+			GlobalJobs().Wait(stream.Fill);
+		DeleteAndNullify!(stream.Fill);
+	}
+
+	/// After its voice is gone (nothing reads it any more): freed now, or once its fill is done.
+	private void RetireStream(ref EngineStream stream)
+	{
+		if (stream == null)
+			return;
+		if (stream.Filling)
+		{
+			mRetiredStreams.Add(stream);
+		}
+		else
+		{
+			FinishFill(stream);
+			delete stream;
+		}
+		stream = null;
 	}
 
 	/// Frees the slot and its handle, which is what makes every copy of the handle to what was
@@ -1189,7 +1320,7 @@ class AudioEngine
 	/// and a voice moving a millimetre does not need one.
 	private void UpdateVoiceLowpass(VoiceSlot slot)
 	{
-		if (slot.LowpassNode == null)
+		if (!slot.LowpassNode.IsValid)
 			return;
 
 		let delta = slot.Position - mListenerPosition;
@@ -1203,17 +1334,16 @@ class AudioEngine
 			&& (Abs(cutoff - slot.LowpassCutoffHz) < (slot.LowpassCutoffHz * 0.01f)))
 			return;
 
-		if (mab_lpf_node_set_cutoff(slot.LowpassNode, mEngine, cutoff, cLowpassOrder) == 0)
-			slot.LowpassCutoffHz = cutoff;
+		mOutput.SetFilterCutoff(slot.LowpassNode, cutoff);
+		slot.LowpassCutoffHz = cutoff;
 	}
 
-	// ==================== registration ====================
+	// ==================== clips: decoded before they play ====================
 
-	/// Registers a clip's payload with the resource manager, decoding it once unless it was
-	/// asked to stay compressed.
+	/// Decodes a clip once for the output, and its mono downmix when a spatial play wants it.
 	///
-	/// The manager holds it BY REFERENCE, so the entry owns the frames and keeps the clip
-	/// alive for as long as anything can play it.
+	/// The output holds the frames BY REFERENCE, so the entry owns them for as long as anything
+	/// can play them.
 	private RegisteredClip EnsureRegistered(AudioClip clip, bool wantMono)
 	{
 		let key = clip.InstanceId;
@@ -1222,118 +1352,98 @@ class AudioEngine
 		if (!mRegisteredClips.TryGetValue(key, out entry))
 		{
 			entry = new RegisteredClip();
-			entry.Clip = clip;
 			mRegisteredClips[key] = entry;
 		}
+		if (entry.Failed)
+			return null;
 
-		if (!entry.Registered)
+		if (!entry.Buffer.IsValid)
 		{
-			let name = scope String();
-			name.AppendF("dclip:{:X}", key);
-
-			var result = -1;
-			if (clip.KeepCompressed)
+			if (AudioCodec.DecodeToFloat(clip.EncodedBytes, 0, entry.DecodedFrames, let channels, ?))
+				entry.Buffer = mOutput.CreateBuffer(entry.DecodedFrames, channels, clip.SampleRate);
+			if (!entry.Buffer.IsValid)
 			{
-				// Compressed in memory: decoded as it plays rather than up front.
-				result = mab_register_encoded_data(mEngine, name, clip.EncodedData.Ptr,
-					(uint)clip.EncodedData.Count);
-			}
-			else if (AudioCodec.DecodeToFloat(clip.EncodedBytes, 0, entry.DecodedFrames,
-				let channels, let frames))
-			{
-				entry.DecodedChannels = channels;
-				entry.DecodedFrameCount = frames;
-				result = mab_register_decoded_data(mEngine, name, entry.DecodedFrames.Ptr,
-					frames, (uint32)mab_format.F32, channels, clip.SampleRate);
-			}
-
-			entry.Registered = (result == 0);
-			if (!entry.Registered)
-			{
-				Console.Error.WriteLine("Audio: a clip failed to decode or register, so it is not playable");
+				entry.Failed = true;
+				Console.Error.WriteLine("Audio: a clip failed to decode, so it is not playable");
 				return null;
 			}
 		}
 
-		if (wantMono && !entry.MonoRegistered)
+		if (wantMono && !entry.MonoBuffer.IsValid)
 		{
-			let name = scope String();
-			name.AppendF("dclipm:{:X}", key);
-
-			if (AudioCodec.DecodeToFloat(clip.EncodedBytes, 1, entry.MonoFrames, let channels,
-				let frames))
-			{
-				entry.MonoFrameCount = frames;
-				entry.MonoRegistered = mab_register_decoded_data(mEngine, name,
-					entry.MonoFrames.Ptr, frames, (uint32)mab_format.F32, 1, clip.SampleRate) == 0;
-			}
+			if (AudioCodec.DecodeToFloat(clip.EncodedBytes, 1, entry.MonoFrames, ?, ?))
+				entry.MonoBuffer = mOutput.CreateBuffer(entry.MonoFrames, 1, clip.SampleRate);
 		}
 
 		return entry;
+	}
+
+	private void DestroyBuffers(RegisteredClip entry)
+	{
+		if (mOutput == null)
+			return;
+		if (entry.Buffer.IsValid)
+			mOutput.DestroyBuffer(entry.Buffer);
+		if (entry.MonoBuffer.IsValid)
+			mOutput.DestroyBuffer(entry.MonoBuffer);
+		entry.Buffer = .();
+		entry.MonoBuffer = .();
 	}
 
 	// ==================== the graph's shape ====================
 
 	/// Where the filter sits with no muffling at all: just under Nyquist, with a ceiling at
 	/// twenty kilohertz on the high rates.
-	private float OpenCutoffHz =>
-		Min(20000.0f, (float)mab_engine_get_sample_rate(mEngine) * 0.45f);
+	private float OpenCutoffHz => Min(20000.0f, (float)mOutput.SampleRate * 0.45f);
 
 	/// The node a bus's output feeds when it carries NO effects: Master for the leaves, and
 	/// the graph's endpoint for Master itself.
-	private mab_node* BusParentNode(int bus)
+	private AudioNodeId BusParentNode(int bus)
 	{
 		if (bus == (int)AudioBus.Master)
-			return mab_engine_get_endpoint(mEngine);
-		let master = mBusGroups[(int)AudioBus.Master];
-		return (master != null) ? mab_sound_group_get_node(master) : null;
+			return mOutput.Endpoint;
+		return mBusGroups[(int)AudioBus.Master];
 	}
 
 	/// The voice chain's LAST node, which is what attaches to the group: the splitter's dry
-	/// output if there is one, else the distance filter, else the sound itself.
-	private static mab_node* VoiceOutputNode(VoiceSlot slot)
+	/// output if there is one, else the distance filter, else the voice itself.
+	private static AudioNodeId VoiceOutputNode(VoiceSlot slot)
 	{
-		if (slot.SplitterNode != null)
+		if (slot.SplitterNode.IsValid)
 			return slot.SplitterNode;
-		if (slot.LowpassNode != null)
+		if (slot.LowpassNode.IsValid)
 			return slot.LowpassNode;
-		return mab_sound_get_node(slot.Sound);
+		return slot.Voice;
+	}
+
+	/// A group feeding `parent` (made started), or none.
+	private AudioNodeId MakeGroup(AudioNodeId parent)
+	{
+		let group = mOutput.CreateGroup();
+		if (group.IsValid && parent.IsValid)
+			mOutput.Connect(group, 0, parent);
+		return group;
 	}
 
 	private void InitializeBusGroups()
 	{
 		// Master first, since the leaves parent to it.
 		for (int bus = 0; bus < AudioBus.Count; bus++)
-		{
-			let parent = (bus == (int)AudioBus.Master)
-				? null
-				: mab_sound_group_get_node(mBusGroups[(int)AudioBus.Master]);
-			mBusGroups[bus] = mab_sound_group_create(mEngine, 0, parent);
-		}
+			mBusGroups[bus] = MakeGroup(BusParentNode(bus));
 	}
 
-	private bool InitializeEngine(bool withoutDevice)
+	private bool InitializeEngine(IAudioBackend backend, bool withoutDevice)
 	{
-		mVfsCallbacks.OnOpen = => VfsOpen;
-		mVfsCallbacks.OnClose = => VfsClose;
-		mVfsCallbacks.OnRead = => VfsRead;
-		mVfsCallbacks.OnSeek = => VfsSeek;
-		mVfsCallbacks.OnTell = => VfsTell;
-		mVfsCallbacks.OnSize = => VfsSize;
-		if (mVfs == null)
-			mVfs = mab_vfs_create(&mVfsCallbacks, Internal.UnsafeCastToPtr(this));
-
-		let listeners = Clamp(mSettings.ListenerCount, (uint32)1, (uint32)4);
-		let sampleRate = (mSettings.SampleRate != 0) ? mSettings.SampleRate : 48000;
-
-		mEngine = withoutDevice
-			? mab_engine_create(mVfs, listeners, 1, 2, sampleRate)
-			: mab_engine_create(mVfs, listeners, 0, 0, 0);
-
-		mInitialized = (mEngine != null);
+		var settings = AudioOutputSettings();
+		settings.Headless = withoutDevice;
+		settings.SampleRate = (mSettings.SampleRate != 0) ? mSettings.SampleRate : 48000;
+		settings.Channels = 2;
+		settings.ListenerCount = Clamp(mSettings.ListenerCount, (uint32)1, Math.Max(mFeatures.MaxListeners, (uint32)1));
+		mOutput = backend.CreateOutput(settings);
+		mInitialized = (mOutput != null);
 		// A master volume set before the engine came up still has to land.
 		if (mInitialized && (mMasterVolume != 1.0f))
-			mab_engine_set_volume(mEngine, mMasterVolume);
+			mOutput.SetMasterVolume(mMasterVolume);
 		return mInitialized;
 	}
 
@@ -1368,56 +1478,40 @@ class AudioEngine
 			for (int bus = 0; bus < AudioBus.Count; bus++)
 				ClearBusEffects(bus);
 			for (int bus = AudioBus.Count - 1; bus >= 0; bus--)
-			{
-				if (mBusGroups[bus] != null)
-				{
-					mab_sound_group_destroy(mBusGroups[bus]);
-					mBusGroups[bus] = null;
-				}
-			}
-
-			mab_engine_destroy(mEngine);
-			mEngine = null;
+				FreeNode(ref mBusGroups[bus]);
 			mInitialized = false;
 		}
 
-		if (mVfs != null)
+		// A stream a fill job still holds is freed once that job is done.
+		for (let stream in mRetiredStreams)
 		{
-			mab_vfs_destroy(mVfs);
-			mVfs = null;
+			FinishFill(stream);
+			delete stream;
 		}
+		mRetiredStreams.Clear();
 
-		// The payloads outlive the engine by exactly this much: they are freed once nothing
-		// can be reading them.
+		// The output goes before the decoded clips its buffers read.
+		DeleteAndNullify!(mOutput);
 		for (let entry in mRegisteredClips)
 			delete entry.value;
 		mRegisteredClips.Clear();
 	}
 
-	// ==================== the reverb node ====================
+	// ==================== the reverb ====================
 
-	/// One block of the reverb, ON THE AUDIO THREAD.
-	///
-	/// Anything but stereo passes straight through: Freeverb's topology IS a stereo one, and
-	/// a wrong-width guess is worse than no reverb.
-	private static void ReverbProcess(void* user, float* framesIn, float* framesOut,
-		uint32 frameCount, uint32 channels)
-	{
-		let reverb = (ReverbNode)Internal.UnsafeCastToObject(user);
-		if ((channels == 2) && reverb.State.IsInitialized)
-			reverb.State.ProcessStereo(framesIn, framesOut, frameCount);
-		else
-			Internal.MemCpy(framesOut, framesIn, (int)frameCount * (int)channels * sizeof(float));
-	}
-
+	/// The engine's reverb as a DSP stage, or null when the backend has none.
 	private ReverbNode CreateReverbNode(AudioReverbParams parameters)
 	{
+		if (!mFeatures.DspStages)
+		{
+			Lacks(1 << 0, "DSP stages (the reverb)");
+			return null;
+		}
 		let reverb = new ReverbNode();
-		reverb.State.Initialize(mab_engine_get_sample_rate(mEngine));
+		reverb.State.Initialize(mOutput.SampleRate);
 		reverb.State.SetParams(parameters);
-		reverb.Node = mab_custom_node_create(mEngine, => ReverbProcess,
-			Internal.UnsafeCastToPtr(reverb));
-		if (reverb.Node == null)
+		reverb.Node = mOutput.CreateDsp(reverb);
+		if (!reverb.Node.IsValid)
 		{
 			delete reverb;
 			return null;
@@ -1429,8 +1523,7 @@ class AudioEngine
 	{
 		if (reverb == null)
 			return;
-		if (reverb.Node != null)
-			mab_custom_node_destroy(reverb.Node);
+		FreeNode(ref reverb.Node);
 		delete reverb;
 	}
 
@@ -1440,25 +1533,20 @@ class AudioEngine
 	/// destroyed while the graph still points at it.
 	private void ClearEffectChain(List<BusEffectNode> chain)
 	{
-		for (let effect in chain)
+		for (var effect in chain)
 		{
-			switch (effect.Kind)
-			{
-			case .Lowpass: mab_lpf_node_destroy(effect.Node);
-			case .Highpass: mab_hpf_node_destroy(effect.Node);
-			case .Delay: mab_delay_node_destroy(effect.Node);
-			case .Reverb: DestroyReverbNode(effect.Reverb);
-			case .None:
-			}
+			if (effect.Kind == .Reverb)
+				DestroyReverbNode(effect.Reverb);
+			else
+				FreeNode(ref effect.Node);
 		}
 		chain.Clear();
 	}
 
 	private void ClearBusEffects(int bus)
 	{
-		if (mBusGroups[bus] != null)
-			mab_node_attach_output_bus(mab_sound_group_get_node(mBusGroups[bus]), 0,
-				BusParentNode(bus), 0);
+		if (mBusGroups[bus].IsValid)
+			mOutput.Connect(mBusGroups[bus], 0, BusParentNode(bus));
 		ClearEffectChain(mBusEffects[bus]);
 	}
 
@@ -1466,22 +1554,19 @@ class AudioEngine
 	private void BuildBusEffects(int bus, List<AudioBusEffectDesc> effects)
 	{
 		ClearBusEffects(bus);
-		if (mBusGroups[bus] == null)
+		if (!mBusGroups[bus].IsValid)
 			return;
-		BuildEffectChain(mab_sound_group_get_node(mBusGroups[bus]), mBusEffects[bus],
-			BusParentNode(bus), effects);
+		BuildEffectChain(mBusGroups[bus], mBusEffects[bus], BusParentNode(bus), effects);
 	}
 
 	/// The generic splice, shared by the fixed buses and the named ones: source, then each
 	/// effect in order, then the parent. The chain must be empty on entry.
 	///
-	/// An effect that fails to build is SKIPPED rather than breaking the chain, so a bad
-	/// parameter costs its own effect and nothing downstream of it.
-	private void BuildEffectChain(mab_node* source, List<BusEffectNode> chain, mab_node* parent,
+	/// An effect that fails to build, or that the backend lacks, is SKIPPED rather than breaking
+	/// the chain, so it costs its own effect and nothing downstream of it.
+	private void BuildEffectChain(AudioNodeId source, List<BusEffectNode> chain, AudioNodeId parent,
 		List<AudioBusEffectDesc> effects)
 	{
-		let sampleRate = mab_engine_get_sample_rate(mEngine);
-
 		var upstream = source;
 		for (let desc in effects)
 		{
@@ -1490,16 +1575,20 @@ class AudioEngine
 
 			switch (desc.Kind)
 			{
-			case .Lowpass:
-				effect.Node = mab_lpf_node_create(mEngine, Max(desc.FrequencyHz, 10.0f),
-					cLowpassOrder);
-			case .Highpass:
-				effect.Node = mab_hpf_node_create(mEngine, Max(desc.FrequencyHz, 10.0f),
-					cLowpassOrder);
+			case .Lowpass, .Highpass:
+				if (!mFeatures.Filters)
+				{
+					Lacks(1 << 1, "filters (bus effects, the distance low-pass)");
+					continue;
+				}
+				effect.Node = mOutput.CreateFilter((desc.Kind == .Lowpass) ? .Lowpass : .Highpass, desc.FrequencyHz);
 			case .Delay:
-				let delayFrames = (uint32)(Max(desc.DelaySeconds, 0.001f) * (float)sampleRate);
-				effect.Node = mab_delay_node_create(mEngine, delayFrames,
-					Clamp(desc.DelayDecay, 0.0f, 0.99f));
+				if (!mFeatures.Delay)
+				{
+					Lacks(1 << 2, "delay (a bus effect)");
+					continue;
+				}
+				effect.Node = mOutput.CreateDelay(desc.DelaySeconds, desc.DelayDecay);
 			case .Reverb:
 				var parameters = AudioReverbParams();
 				parameters.RoomSize = desc.RoomSize;
@@ -1512,15 +1601,15 @@ class AudioEngine
 				continue;
 			}
 
-			if (effect.Node == null)
+			if (!effect.Node.IsValid)
 				continue;
 
-			mab_node_attach_output_bus(upstream, 0, effect.Node, 0);
+			mOutput.Connect(upstream, 0, effect.Node);
 			upstream = effect.Node;
 			chain.Add(effect);
 		}
 
-		mab_node_attach_output_bus(upstream, 0, parent, 0);
+		mOutput.Connect(upstream, 0, parent);
 	}
 
 	// ==================== named custom buses ====================
@@ -1535,15 +1624,15 @@ class AudioEngine
 		return -1;
 	}
 
-	private mab_node* CustomBusParentNode(CustomBusData bus)
+	private AudioNodeId CustomBusParentNode(CustomBusData bus)
 	{
 		if ((bus.ParentCustom >= 0) && (bus.ParentCustom < (int32)mCustomBuses.Count)
-			&& (mCustomBuses[bus.ParentCustom].Group != null))
-			return mab_sound_group_get_node(mCustomBuses[bus.ParentCustom].Group);
+			&& mCustomBuses[bus.ParentCustom].Group.IsValid)
+			return mCustomBuses[bus.ParentCustom].Group;
 
 		let fixedIndex = (int)bus.FixedParent;
-		return (mBusGroups[fixedIndex] != null)
-			? mab_sound_group_get_node(mBusGroups[fixedIndex])
+		return mBusGroups[fixedIndex].IsValid
+			? mBusGroups[fixedIndex]
 			: BusParentNode((int)AudioBus.Master);
 	}
 
@@ -1557,9 +1646,8 @@ class AudioEngine
 				continue;
 
 			let fallback = GroupFor(slot.SceneGroup, slot.RunGroup, slot.Bus);
-			if (fallback != null)
-				mab_node_attach_output_bus(VoiceOutputNode(slot), 0,
-					mab_sound_group_get_node(fallback), 0);
+			if (fallback.IsValid)
+				mOutput.Connect(VoiceOutputNode(slot), 0, fallback);
 			slot.CustomBusName.Clear();
 		}
 	}
@@ -1569,14 +1657,14 @@ class AudioEngine
 		DetachVoicesFromCustomBus(bus);
 		// The scenes' children first, which may hang under the runs', then the runs'.
 		for (let child in bus.SceneChildren.Values)
-			mab_sound_group_destroy(child);
+			mOutput.DestroyNode(child);
 		bus.SceneChildren.Clear();
 		for (let child in bus.RunChildren.Values)
-			mab_sound_group_destroy(child);
+			mOutput.DestroyNode(child);
 		bus.RunChildren.Clear();
 		ClearEffectChain(bus.Effects);
-		if (bus.Group != null)
-			mab_sound_group_destroy(bus.Group);
+		if (bus.Group.IsValid)
+			mOutput.DestroyNode(bus.Group);
 		delete bus;
 	}
 
@@ -1643,8 +1731,7 @@ class AudioEngine
 
 			let bus = new CustomBusData();
 			bus.Name.Set(named.Name);
-			bus.Group = mab_sound_group_create(mEngine, 0,
-				mab_sound_group_get_node(mBusGroups[(int)AudioBus.Master]));
+			bus.Group = MakeGroup(mBusGroups[(int)AudioBus.Master]);
 			mCustomBuses.Add(bus);
 		}
 
@@ -1705,12 +1792,12 @@ class AudioEngine
 			let bus = mCustomBuses[index];
 			bus.Volume = (named.Settings.Volume < 0.0f) ? 0.0f : named.Settings.Volume;
 			bus.Muted = named.Settings.Muted;
-			if (bus.Group == null)
+			if (!bus.Group.IsValid)
 				continue;
 
-			mab_sound_group_set_volume(bus.Group, bus.Muted ? 0.0f : bus.Volume);
-			let groupNode = mab_sound_group_get_node(bus.Group);
-			mab_node_attach_output_bus(groupNode, 0, CustomBusParentNode(bus), 0);
+			mOutput.SetVolume(bus.Group, bus.Muted ? 0.0f : bus.Volume);
+			let groupNode = bus.Group;
+			mOutput.Connect(groupNode, 0, CustomBusParentNode(bus));
 			ClearEffectChain(bus.Effects);
 			BuildEffectChain(groupNode, bus.Effects, CustomBusParentNode(bus),
 				named.Settings.Effects);
@@ -1728,7 +1815,7 @@ class AudioEngine
 	/// The group a voice on this bus, in this scene or run, belongs to: the scene's child (under
 	/// its run's child, or the bus outside a run), else the run's child, else the bus. The child
 	/// groups are created LAZILY, so a scene or run that never plays on a bus never pays for one.
-	private mab_sound_group* GroupFor(uint64 sceneGroup, uint64 runGroup, AudioBus bus)
+	private AudioNodeId GroupFor(uint64 sceneGroup, uint64 runGroup, AudioBus bus)
 	{
 		let busIndex = BusIndex(bus);
 
@@ -1736,16 +1823,16 @@ class AudioEngine
 		{
 			if (mSceneGroups.TryGetValue(sceneGroup, let groups))
 			{
-				if (groups.Groups[busIndex] == null)
+				if (!groups.Groups[busIndex].IsValid)
 				{
 					let parent = RunParentFor(groups.RunGroup, busIndex);
-					if (parent != null)
-						groups.Groups[busIndex] = mab_sound_group_create(mEngine, 0, mab_sound_group_get_node(parent));
+					if (parent.IsValid)
+						groups.Groups[busIndex] = MakeGroup(parent);
 					// A group born into a paused scene starts halted, or it would play.
-					if ((groups.Groups[busIndex] != null) && groups.Paused)
-						mab_sound_group_stop(groups.Groups[busIndex]);
+					if (groups.Groups[busIndex].IsValid && groups.Paused)
+						mOutput.Stop(groups.Groups[busIndex], 0);
 				}
-				if (groups.Groups[busIndex] != null)
+				if (groups.Groups[busIndex].IsValid)
 					return groups.Groups[busIndex];
 			}
 		}
@@ -1781,22 +1868,22 @@ class AudioEngine
 	}
 
 	/// The run's child group under a bus, made lazily, or the bus itself outside a run.
-	private mab_sound_group* RunParentFor(uint64 runGroup, int busIndex)
+	private AudioNodeId RunParentFor(uint64 runGroup, int busIndex)
 	{
 		if (let run = FindRun(runGroup))
 		{
-			if ((run.Groups[busIndex] == null) && (mBusGroups[busIndex] != null))
+			if (!run.Groups[busIndex].IsValid && mBusGroups[busIndex].IsValid)
 			{
-				run.Groups[busIndex] = mab_sound_group_create(mEngine, 0, mab_sound_group_get_node(mBusGroups[busIndex]));
-				if (run.Groups[busIndex] != null)
+				run.Groups[busIndex] = MakeGroup(mBusGroups[busIndex]);
+				if (run.Groups[busIndex].IsValid)
 				{
-					mab_sound_group_set_volume(run.Groups[busIndex], RunGroupGain(run, busIndex));
+					mOutput.SetVolume(run.Groups[busIndex], RunGroupGain(run, busIndex));
 					// A group born into a paused run starts halted, or it would play.
 					if (run.Paused)
-						mab_sound_group_stop(run.Groups[busIndex]);
+						mOutput.Stop(run.Groups[busIndex], 0);
 				}
 			}
-			if (run.Groups[busIndex] != null)
+			if (run.Groups[busIndex].IsValid)
 				return run.Groups[busIndex];
 		}
 		return mBusGroups[busIndex];
@@ -1828,70 +1915,64 @@ class AudioEngine
 	{
 		for (int bus < AudioBus.Count)
 		{
-			if (run.Groups[bus] != null)
-				mab_sound_group_set_volume(run.Groups[bus], RunGroupGain(run, bus));
+			if (run.Groups[bus].IsValid)
+				mOutput.SetVolume(run.Groups[bus], RunGroupGain(run, bus));
 		}
 		for (int i < mCustomBuses.Count)
 		{
 			if (mCustomBuses[i].RunChildren.TryGetValue(runGroup, let child))
-				mab_sound_group_set_volume(child, RunCustomGain(run, (int32)i));
+				mOutput.SetVolume(child, RunCustomGain(run, (int32)i));
 		}
 	}
 
 	/// The run's child under custom bus `index`, made lazily; the bus itself outside a run.
-	private mab_sound_group* CustomRunChild(uint64 runGroup, int32 index)
+	private AudioNodeId CustomRunChild(uint64 runGroup, int32 index)
 	{
 		let bus = mCustomBuses[index];
 		let run = FindRun(runGroup);
-		if ((run == null) || (bus.Group == null))
+		if ((run == null) || !bus.Group.IsValid)
 			return bus.Group;
 		if (bus.RunChildren.TryGetValue(runGroup, let found))
 			return found;
-		let child = mab_sound_group_create(mEngine, 0, mab_sound_group_get_node(bus.Group));
-		if (child == null)
+		let child = MakeGroup(bus.Group);
+		if (!child.IsValid)
 			return bus.Group;
-		mab_sound_group_set_volume(child, RunCustomGain(run, index));
+		mOutput.SetVolume(child, RunCustomGain(run, index));
 		if (run.Paused)
-			mab_sound_group_stop(child);
+			mOutput.Stop(child, 0);
 		bus.RunChildren[runGroup] = child;
 		return child;
 	}
 
 	/// The group a voice on custom bus `index` attaches to: its scene's child (under its run's
 	/// child, or the bus outside a run), else its run's child, else the bus itself.
-	private mab_sound_group* CustomGroupFor(uint64 sceneGroup, uint64 runGroup, int32 index)
+	private AudioNodeId CustomGroupFor(uint64 sceneGroup, uint64 runGroup, int32 index)
 	{
 		let bus = mCustomBuses[index];
-		if (bus.Group == null)
-			return null;
+		if (!bus.Group.IsValid)
+			return .();
 		let runParent = CustomRunChild(runGroup, index);
 		SceneGroupData sceneData = null;
 		if ((sceneGroup == 0) || !mSceneGroups.TryGetValue(sceneGroup, out sceneData))
 			return runParent;
 		if (bus.SceneChildren.TryGetValue(sceneGroup, let found))
 			return found;
-		let child = mab_sound_group_create(mEngine, 0, mab_sound_group_get_node(runParent));
-		if (child == null)
+		let child = MakeGroup(runParent);
+		if (!child.IsValid)
 			return runParent;
 		if (sceneData.Paused)
-			mab_sound_group_stop(child);
+			mOutput.Stop(child, 0);
 		bus.SceneChildren[sceneGroup] = child;
 		return child;
 	}
 
 	/// Pauses or resumes a group with the declick a scene group's pause uses.
-	private void SetGroupPaused(mab_sound_group* group, bool paused)
+	private void SetGroupPaused(AudioNodeId group, bool paused)
 	{
 		if (paused)
-		{
-			mab_sound_group_stop_with_fade_ms(group, FadeMilliseconds);
-		}
+			mOutput.Stop(group, FadeMilliseconds);
 		else
-		{
-			mab_sound_group_reset_stop_time_and_fade(group);
-			mab_sound_group_set_fade_in_ms(group, 0.0f, 1.0f, FadeMilliseconds);
-			mab_sound_group_start(group);
-		}
+			mOutput.Start(group, FadeMilliseconds);
 	}
 
 	private void DestroyRunGroupData(uint64 runGroup)
@@ -1917,12 +1998,12 @@ class AudioEngine
 		for (let bus in mCustomBuses)
 		{
 			if (bus.RunChildren.GetAndRemove(runGroup) case .Ok(let child))
-				mab_sound_group_destroy(child.value);
+				mOutput.DestroyNode(child.value);
 		}
 		for (int bus < AudioBus.Count)
 		{
-			if (run.Groups[bus] != null)
-				mab_sound_group_destroy(run.Groups[bus]);
+			if (run.Groups[bus].IsValid)
+				mOutput.DestroyNode(run.Groups[bus]);
 		}
 		delete run;
 		mRunGroups.Remove(runGroup);
@@ -1941,15 +2022,15 @@ class AudioEngine
 		for (let bus in mCustomBuses)
 		{
 			if (bus.SceneChildren.GetAndRemove(sceneGroup) case .Ok(let child))
-				mab_sound_group_destroy(child.value);
+				mOutput.DestroyNode(child.value);
 		}
 
 		DestroyReverbNode(data.Reverb);
 		DestroyReverbNode(data.SendReverb);
 		for (int bus = 0; bus < AudioBus.Count; bus++)
 		{
-			if (data.Groups[bus] != null)
-				mab_sound_group_destroy(data.Groups[bus]);
+			if (data.Groups[bus].IsValid)
+				mOutput.DestroyNode(data.Groups[bus]);
 		}
 		delete data;
 		mSceneGroups.Remove(sceneGroup);
@@ -1970,102 +2051,10 @@ class AudioEngine
 			parameters.Wet = 1.0f;
 			parameters.Dry = 0.0f;
 			data.SendReverb = CreateReverbNode(parameters);
-			if ((data.SendReverb != null) && (mBusGroups[(int)AudioBus.Effects] != null))
-				mab_node_attach_output_bus(data.SendReverb.Node, 0,
-					mab_sound_group_get_node(mBusGroups[(int)AudioBus.Effects]), 0);
+			if ((data.SendReverb != null) && mBusGroups[(int)AudioBus.Effects].IsValid)
+				mOutput.Connect(data.SendReverb.Node, 0, mBusGroups[(int)AudioBus.Effects]);
 		}
 		return data.SendReverb;
-	}
-
-	// ==================== the file system bridge ====================
-	//
-	// These are called from the BACKEND'S OWN THREADS, which page a streamed voice in, so
-	// nothing here may touch anything the caller's thread mutates.
-
-	private static void* VfsOpen(void* user, char8* path)
-	{
-		let engine = (AudioEngine)Internal.UnsafeCastToObject(user);
-		let stream = engine.OpenBridgedStream(StringView(path));
-		if (stream == null)
-			return null;
-
-		let file = new BridgedFile();
-		file.Stream = stream;
-		return Internal.UnsafeCastToPtr(file);
-	}
-
-	private static void VfsClose(void* user, void* file)
-	{
-		delete (BridgedFile)Internal.UnsafeCastToObject(file);
-	}
-
-	private static uint VfsRead(void* user, void* file, void* destination, uint bytes)
-	{
-		let bridged = (BridgedFile)Internal.UnsafeCastToObject(file);
-		let read = bridged.Stream.Read(.((uint8*)destination, (int)bytes));
-		return (read > 0) ? (uint)read : 0;
-	}
-
-	private static int32 VfsSeek(void* user, void* file, int64 offset, int32 origin)
-	{
-		let bridged = (BridgedFile)Internal.UnsafeCastToObject(file);
-		SeekOrigin mapped;
-		switch ((mab_seek_origin)origin)
-		{
-		case .Start: mapped = .Begin;
-		case .Current: mapped = .Current;
-		default: mapped = .End;
-		}
-		return (bridged.Stream.Seek(offset, mapped) < 0) ? 1 : 0;
-	}
-
-	private static int64 VfsTell(void* user, void* file)
-	{
-		return ((BridgedFile)Internal.UnsafeCastToObject(file)).Stream.Tell();
-	}
-
-	private static int64 VfsSize(void* user, void* file)
-	{
-		return ((BridgedFile)Internal.UnsafeCastToObject(file)).Stream.Size();
-	}
-
-	/// The name a streamed clip's voice opens it by: its key (the clip's address) in hex.
-	internal static void AppendStreamName(String outName, uint64 key)
-	{
-		outName.AppendF("dstream:{:X}", key);
-	}
-
-	/// The key a streamed clip's name carries, read back as written.
-	internal static bool TryParseStreamName(StringView name, out uint64 key)
-	{
-		key = 0;
-		if (!name.StartsWith("dstream:"))
-			return false;
-		if (!(uint64.Parse(name.Substring(8), .Hex) case .Ok(let bits)))
-			return false;
-		key = bits;
-		return true;
-	}
-
-	/// Resolves a name the backend asked for.
-	///
-	/// A "dstream:" prefix names a registered stream clip, whose source opens a FRESH stream
-	/// per voice; anything else goes through the optional mount, so a game may stream music
-	/// straight off the virtual file system.
-	private IStream OpenBridgedStream(StringView path)
-	{
-		if (TryParseStreamName(path, let key))
-		{
-			if (!mStreamClips.TryGetValue(key, let clip))
-				return null;
-			if ((clip == null) || (clip.StreamSource == null))
-				return null;
-			return clip.StreamSource.OpenStream();
-		}
-
-		if (mSettings.FileSystem != null)
-			return mSettings.FileSystem.Open(path, .Read);
-		return null;
 	}
 
 	// ==================== the listener ====================
@@ -2080,27 +2069,24 @@ class AudioEngine
 	public void SetListenerTransformIndexed(uint32 index, Float3 position, Float3 forward,
 		Float3 up, Float3 velocity)
 	{
-		if (!mInitialized || (index >= mab_engine_get_listener_count(mEngine)))
+		if (!mInitialized || (index >= mOutput.ListenerCount))
 			return;
 
 		// The steal heuristic and the distance filter both track listener nought.
 		if (index == 0)
 			mListenerPosition = position;
 
-		mab_engine_listener_set_position(mEngine, index, position.X, position.Y, position.Z);
-		mab_engine_listener_set_direction(mEngine, index, forward.X, forward.Y, forward.Z);
-		mab_engine_listener_set_world_up(mEngine, index, up.X, up.Y, up.Z);
-		mab_engine_listener_set_velocity(mEngine, index, velocity.X, velocity.Y, velocity.Z);
+		mOutput.SetListener(index, position, forward, up, velocity);
 	}
 
 	public void SetListenerEnabled(uint32 index, bool enabled)
 	{
-		if (!mInitialized || (index >= mab_engine_get_listener_count(mEngine)))
+		if (!mInitialized || (index >= mOutput.ListenerCount))
 			return;
-		mab_engine_listener_set_enabled(mEngine, index, enabled ? 1 : 0);
+		mOutput.SetListenerEnabled(index, enabled);
 	}
 
-	public uint32 ListenerCount => mInitialized ? mab_engine_get_listener_count(mEngine) : 0;
+	public uint32 ListenerCount => mInitialized ? mOutput.ListenerCount : 0;
 
 	// ==================== master and buses ====================
 
@@ -2112,7 +2098,7 @@ class AudioEngine
 	{
 		mMasterVolume = (volume < 0.0f) ? 0.0f : volume;
 		if (mInitialized)
-			mab_engine_set_volume(mEngine, mMasterVolume);
+			mOutput.SetMasterVolume(mMasterVolume);
 	}
 
 	public float MasterVolume => mMasterVolume;
@@ -2125,8 +2111,8 @@ class AudioEngine
 
 		mBusVolume[index] = (volume < 0.0f) ? 0.0f : volume;
 		// A muted bus keeps its volume as the level it will come back to.
-		if ((mBusGroups[index] != null) && !mBusMuted[index])
-			mab_sound_group_set_volume(mBusGroups[index], mBusVolume[index]);
+		if (mBusGroups[index].IsValid && !mBusMuted[index])
+			mOutput.SetVolume(mBusGroups[index], mBusVolume[index]);
 	}
 
 	public float BusVolume(AudioBus bus)
@@ -2142,8 +2128,8 @@ class AudioEngine
 			return;
 
 		mBusMuted[index] = muted;
-		if (mBusGroups[index] != null)
-			mab_sound_group_set_volume(mBusGroups[index], muted ? 0.0f : mBusVolume[index]);
+		if (mBusGroups[index].IsValid)
+			mOutput.SetVolume(mBusGroups[index], muted ? 0.0f : mBusVolume[index]);
 	}
 
 	public bool BusMuted(AudioBus bus)
@@ -2190,8 +2176,8 @@ class AudioEngine
 
 		let bus = mCustomBuses[index];
 		bus.Volume = (volume < 0.0f) ? 0.0f : volume;
-		if ((bus.Group != null) && !bus.Muted)
-			mab_sound_group_set_volume(bus.Group, bus.Volume);
+		if (bus.Group.IsValid && !bus.Muted)
+			mOutput.SetVolume(bus.Group, bus.Volume);
 	}
 
 	/// Nought when the name is not one of ours, which is also a silent bus's answer: the
@@ -2210,8 +2196,8 @@ class AudioEngine
 
 		let bus = mCustomBuses[index];
 		bus.Muted = muted;
-		if (bus.Group != null)
-			mab_sound_group_set_volume(bus.Group, muted ? 0.0f : bus.Volume);
+		if (bus.Group.IsValid)
+			mOutput.SetVolume(bus.Group, muted ? 0.0f : bus.Volume);
 	}
 
 	public bool NamedBusMuted(StringView name)
@@ -2243,7 +2229,7 @@ class AudioEngine
 		let current = Resolve((run != null) ? run.MusicVoice : mMusicVoice);
 		if ((current != null) && (current.State != .Stopping))
 		{
-			mab_sound_stop_with_fade_ms(current.Sound, fadeMs);
+			mOutput.Stop(current.Voice, fadeMs);
 			current.State = .Stopping;
 		}
 		SetMusicVoice(run, .());
@@ -2259,7 +2245,7 @@ class AudioEngine
 		let handle = Play(clip, parameters);
 		let slot = Resolve(handle);
 		if ((slot != null) && (fadeMs > 0))
-			mab_sound_set_fade_in_ms(slot.Sound, 0.0f, 1.0f, fadeMs);
+			mOutput.FadeIn(slot.Voice, fadeMs);
 
 		SetMusicVoice(run, handle);
 		return handle;
@@ -2271,8 +2257,7 @@ class AudioEngine
 		let slot = Resolve((run != null) ? run.MusicVoice : mMusicVoice);
 		if ((slot != null) && (slot.State != .Stopping))
 		{
-			mab_sound_stop_with_fade_ms(slot.Sound,
-				(uint64)(Max(fadeSeconds, 0.0f) * 1000.0f + 0.5f));
+			mOutput.Stop(slot.Voice, (uint64)(Max(fadeSeconds, 0.0f) * 1000.0f + 0.5f));
 			slot.State = .Stopping;
 		}
 		SetMusicVoice(run, .());
@@ -2349,7 +2334,7 @@ class AudioEngine
 			}
 			else if (slot.State != .Stopping)
 			{
-				mab_sound_stop_with_fade_ms(slot.Sound, fadeMs);
+				mOutput.Stop(slot.Voice, fadeMs);
 				slot.State = .Stopping;
 			}
 		}
@@ -2371,7 +2356,7 @@ class AudioEngine
 		// included, with the same declick as a scene group's pause.
 		for (int bus < AudioBus.Count)
 		{
-			if (run.Groups[bus] != null)
+			if (run.Groups[bus].IsValid)
 				SetGroupPaused(run.Groups[bus], paused);
 		}
 		// Its children under the custom buses halt the same way.
@@ -2484,21 +2469,12 @@ class AudioEngine
 		for (int bus = 0; bus < AudioBus.Count; bus++)
 		{
 			let group = data.Groups[bus];
-			if (group == null)
+			if (!group.IsValid)
 				continue;
 
-			if (paused)
-			{
-				// A group IS a sound, so the same fade then stop declick applies: halting the
-				// group node freezes every voice routed through it in place.
-				mab_sound_group_stop_with_fade_ms(group, FadeMilliseconds);
-			}
-			else
-			{
-				mab_sound_group_reset_stop_time_and_fade(group);
-				mab_sound_group_set_fade_in_ms(group, 0.0f, 1.0f, FadeMilliseconds);
-				mab_sound_group_start(group);
-			}
+			// The same fade then stop declick as a voice's: halting the group node freezes every
+			// voice routed through it in place.
+			SetGroupPaused(group, paused);
 		}
 
 		// Its children under the custom buses halt the same way: a voice on a named bus routes
@@ -2548,16 +2524,16 @@ class AudioEngine
 
 			// The splice is on the scene's own child group: group, reverb, then the bus.
 			let group = GroupFor(sceneGroup, 0, .Effects);
-			if ((group == null) || (group == mBusGroups[(int)AudioBus.Effects]))
+			if (!group.IsValid || (group == mBusGroups[(int)AudioBus.Effects]))
 				return;
 
 			data.Reverb = CreateReverbNode(parameters);
 			if (data.Reverb == null)
 				return;
 
-			let effectsNode = mab_sound_group_get_node(mBusGroups[(int)AudioBus.Effects]);
-			mab_node_attach_output_bus(data.Reverb.Node, 0, effectsNode, 0);
-			mab_node_attach_output_bus(mab_sound_group_get_node(group), 0, data.Reverb.Node, 0);
+			let effectsNode = mBusGroups[(int)AudioBus.Effects];
+			mOutput.Connect(data.Reverb.Node, 0, effectsNode);
+			mOutput.Connect(group, 0, data.Reverb.Node);
 		}
 
 		data.ReverbWet = Clamp(parameters.Wet, 0.0f, 1.0f);

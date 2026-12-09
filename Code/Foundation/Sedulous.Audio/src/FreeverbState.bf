@@ -8,8 +8,8 @@ namespace Sedulous.Audio;
 /// per channel, with the right channel's buffers offset so the two decorrelate.
 ///
 /// PURE MATHS, with no contact with the audio backend at all, so its state machine is
-/// testable without a device. The engine wraps it in a custom node for a bus effect or a
-/// scene's own reverb.
+/// testable without a device. The engine runs it as the output's DSP stage (IAudioDsp) for a
+/// bus effect or a scene's own reverb.
 class FreeverbState
 {
 	private const int cCombCount = 8;

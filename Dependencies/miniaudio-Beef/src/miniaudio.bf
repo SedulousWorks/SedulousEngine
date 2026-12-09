@@ -13,7 +13,7 @@ namespace miniaudio_Beef;
 ///
 /// A result of nought is success, which is miniaudio's own convention.
 
-/// The engine's mixer, its device, and its resource manager.
+/// The engine's mixer and its device.
 struct mab_engine;
 /// One playing voice.
 struct mab_sound;
@@ -23,8 +23,6 @@ struct mab_sound_group;
 struct mab_decoder;
 /// Anything that can be wired into the graph.
 struct mab_node;
-/// The bridge that lets a streamed voice page out of the engine's own file system.
-struct mab_vfs;
 
 /// The sample format, as miniaudio numbers them.
 enum mab_format : uint32
@@ -46,7 +44,7 @@ enum mab_attenuation : uint32
 	case Exponential = 3;
 }
 
-/// What a seek offset is measured from, as the bridge receives it.
+/// What a seek offset is measured from, as a decoder's byte source receives it.
 enum mab_seek_origin : int32
 {
 	case Start = 0;
@@ -56,45 +54,20 @@ enum mab_seek_origin : int32
 
 static
 {
-	/// A voice DECODES AS IT PLAYS from its source rather than being held decoded.
-	public const uint32 MAB_SOUND_FLAG_STREAM = 0x00000001;
-	/// Decode the whole thing up front.
-	public const uint32 MAB_SOUND_FLAG_DECODE = 0x00000002;
-	/// Load on a worker rather than blocking the caller.
-	public const uint32 MAB_SOUND_FLAG_ASYNC = 0x00000004;
 	/// No resampler at all, which is cheaper for a voice that never changes pitch.
 	public const uint32 MAB_SOUND_FLAG_NO_PITCH = 0x00000010;
 	/// No spatialisation, for a voice that is always heard flat.
 	public const uint32 MAB_SOUND_FLAG_NO_SPATIALIZATION = 0x00004000;
 }
 
-/// What the file system bridge answers with.
-///
-/// These are called from miniaudio's OWN JOB THREADS, which page a streamed voice in, so an
-/// implementation must be safe to call from a thread it does not own. A handle is whatever
-/// the open answers.
-[CRepr]
-struct mab_vfs_callbacks
-{
-	/// Null means the path is not there.
-	public function void*(void* user, char8* path) OnOpen;
-	public function void(void* user, void* file) OnClose;
-	/// How many bytes were actually read; short means the end.
-	public function uint(void* user, void* file, void* destination, uint bytes) OnRead;
-	/// Nought on success.
-	public function int32(void* user, void* file, int64 offset, int32 origin) OnSeek;
-	/// The cursor, or negative on failure.
-	public function int64(void* user, void* file) OnTell;
-	/// The size in bytes, or negative when it is not known.
-	public function int64(void* user, void* file) OnSize;
-
-	public this() { this = default; }
-}
-
 /// A byte source a decoder pulls from: read up to `bytes`, returning how many.
 typealias mab_decoder_read_proc = function uint(void* user, void* outBytes, uint bytes);
 /// Seeks the byte source (`origin` a mab_seek_origin); nonzero on success.
 typealias mab_decoder_seek_proc = function int32(void* user, int64 offset, int32 origin);
+
+/// Reads up to `frames` interleaved float frames into `outFrames`, on the AUDIO THREAD; returns how
+/// many, nought being the end. It must neither allocate nor block.
+typealias mab_pcm_read_proc = function uint64(void* user, float* outFrames, uint64 frames);
 
 /// One block of the custom node's processing, on the AUDIO THREAD.
 ///
@@ -105,17 +78,12 @@ typealias mab_process_proc = function void(void* user, float* framesIn, float* f
 
 static
 {
-	// ---- the file system bridge ----
-
-	[CLink] public static extern mab_vfs* mab_vfs_create(mab_vfs_callbacks* callbacks, void* user);
-	[CLink] public static extern void mab_vfs_destroy(mab_vfs* vfs);
-
 	// ---- the engine ----
 
 	/// A NO DEVICE engine plays nothing and is pumped by hand through the read below, which
 	/// is what makes the mixer testable without an audio device at all.
-	[CLink] public static extern mab_engine* mab_engine_create(mab_vfs* vfs, uint32 listenerCount,
-		int32 noDevice, uint32 channels, uint32 sampleRate);
+	[CLink] public static extern mab_engine* mab_engine_create(uint32 listenerCount, int32 noDevice,
+		uint32 channels, uint32 sampleRate);
 	[CLink] public static extern void mab_engine_destroy(mab_engine* engine);
 
 	[CLink] public static extern uint32 mab_engine_get_channels(mab_engine* engine);
@@ -142,17 +110,17 @@ static
 	[CLink] public static extern void mab_engine_listener_set_enabled(mab_engine* engine,
 		uint32 index, int32 enabled);
 
-	/// The resource manager holds these BY REFERENCE, so the bytes must outlive every voice
-	/// playing them.
-	[CLink] public static extern int32 mab_register_encoded_data(mab_engine* engine, char8* name,
-		void* data, uint sizeInBytes);
-	[CLink] public static extern int32 mab_register_decoded_data(mab_engine* engine, char8* name,
-		void* frames, uint64 frameCount, uint32 format, uint32 channels, uint32 sampleRate);
-
 	// ---- sounds and groups ----
 
-	[CLink] public static extern mab_sound* mab_sound_create_from_file(mab_engine* engine,
-		char8* name, uint32 flags, mab_sound_group* group);
+	/// Over decoded interleaved float frames the caller holds: not copied, so they outlive the
+	/// sound. It plays into the endpoint until attached elsewhere.
+	[CLink] public static extern mab_sound* mab_sound_create_from_pcm(mab_engine* engine, float* frames,
+		uint64 frameCount, uint32 channels, uint32 sampleRate, uint32 flags);
+	/// Pulling from `read`, which reaches `user` until the sound is destroyed.
+	[CLink] public static extern mab_sound* mab_sound_create_from_callback(mab_engine* engine,
+		mab_pcm_read_proc read, void* user, uint32 channels, uint32 sampleRate, uint32 flags);
+	/// Stops at once, where it is.
+	[CLink] public static extern int32 mab_sound_stop(mab_sound* sound);
 	[CLink] public static extern void mab_sound_destroy(mab_sound* sound);
 	[CLink] public static extern mab_node* mab_sound_get_node(mab_sound* sound);
 
@@ -227,6 +195,8 @@ static
 
 	[CLink] public static extern mab_node* mab_hpf_node_create(mab_engine* engine, double cutoff,
 		uint32 order);
+	[CLink] public static extern int32 mab_hpf_node_set_cutoff(mab_node* node, mab_engine* engine,
+		double cutoff, uint32 order);
 	[CLink] public static extern void mab_hpf_node_destroy(mab_node* node);
 
 	[CLink] public static extern mab_node* mab_delay_node_create(mab_engine* engine,

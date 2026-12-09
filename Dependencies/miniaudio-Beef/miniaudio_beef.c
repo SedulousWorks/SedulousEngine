@@ -9,166 +9,15 @@
 #include <string.h>
 
 /* ---------------------------------------------------------------------------------------- */
-/* The virtual file system bridge.                                                            */
-/* ---------------------------------------------------------------------------------------- */
-
-/* miniaudio treats the first member as the callback table, so this IS an ma_vfs. */
-struct mab_vfs
-{
-    ma_vfs_callbacks  callbacks;
-    mab_vfs_callbacks user_callbacks;
-    void*             user;
-};
-
-static ma_result mab_vfs_on_open(ma_vfs* vfs, const char* path, ma_uint32 openMode,
-                                 ma_vfs_file* file)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    void* handle;
-
-    /* Read only: the engine never writes through the bridge. */
-    if ((openMode & MA_OPEN_MODE_WRITE) != 0) {
-        return MA_INVALID_OPERATION;
-    }
-    if (self == NULL || self->user_callbacks.onOpen == NULL) {
-        return MA_INVALID_ARGS;
-    }
-
-    handle = self->user_callbacks.onOpen(self->user, path);
-    if (handle == NULL) {
-        return MA_DOES_NOT_EXIST;
-    }
-    *file = (ma_vfs_file)handle;
-    return MA_SUCCESS;
-}
-
-static ma_result mab_vfs_on_open_w(ma_vfs* vfs, const wchar_t* path, ma_uint32 openMode,
-                                   ma_vfs_file* file)
-{
-    (void)vfs; (void)path; (void)openMode; (void)file;
-    /* The engine names everything in UTF-8, so the wide path is never taken. */
-    return MA_INVALID_OPERATION;
-}
-
-static ma_result mab_vfs_on_close(ma_vfs* vfs, ma_vfs_file file)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    if (self == NULL || self->user_callbacks.onClose == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    self->user_callbacks.onClose(self->user, (void*)file);
-    return MA_SUCCESS;
-}
-
-static ma_result mab_vfs_on_read(ma_vfs* vfs, ma_vfs_file file, void* destination,
-                                 size_t sizeInBytes, size_t* bytesRead)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    size_t read;
-
-    if (self == NULL || self->user_callbacks.onRead == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    read = self->user_callbacks.onRead(self->user, (void*)file, destination, sizeInBytes);
-    if (bytesRead != NULL) {
-        *bytesRead = read;
-    }
-    /* A short read is the end of the stream, which miniaudio wants told apart from success. */
-    return (read < sizeInBytes) ? MA_AT_END : MA_SUCCESS;
-}
-
-static ma_result mab_vfs_on_write(ma_vfs* vfs, ma_vfs_file file, const void* source,
-                                  size_t sizeInBytes, size_t* bytesWritten)
-{
-    (void)vfs; (void)file; (void)source; (void)sizeInBytes; (void)bytesWritten;
-    return MA_INVALID_OPERATION;
-}
-
-static ma_result mab_vfs_on_seek(ma_vfs* vfs, ma_vfs_file file, ma_int64 offset,
-                                 ma_seek_origin origin)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    if (self == NULL || self->user_callbacks.onSeek == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    return self->user_callbacks.onSeek(self->user, (void*)file, offset, (int32_t)origin) == 0
-               ? MA_SUCCESS
-               : MA_ERROR;
-}
-
-static ma_result mab_vfs_on_tell(ma_vfs* vfs, ma_vfs_file file, ma_int64* cursor)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    int64_t position;
-
-    if (self == NULL || self->user_callbacks.onTell == NULL || cursor == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    position = self->user_callbacks.onTell(self->user, (void*)file);
-    if (position < 0) {
-        return MA_ERROR;
-    }
-    *cursor = (ma_int64)position;
-    return MA_SUCCESS;
-}
-
-static ma_result mab_vfs_on_info(ma_vfs* vfs, ma_vfs_file file, ma_file_info* info)
-{
-    struct mab_vfs* self = (struct mab_vfs*)vfs;
-    int64_t size;
-
-    if (self == NULL || self->user_callbacks.onSize == NULL || info == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    size = self->user_callbacks.onSize(self->user, (void*)file);
-    if (size < 0) {
-        return MA_ERROR;
-    }
-    info->sizeInBytes = (ma_uint64)size;
-    return MA_SUCCESS;
-}
-
-mab_vfs* mab_vfs_create(const mab_vfs_callbacks* callbacks, void* user)
-{
-    struct mab_vfs* self;
-
-    if (callbacks == NULL) {
-        return NULL;
-    }
-    self = (struct mab_vfs*)calloc(1, sizeof(struct mab_vfs));
-    if (self == NULL) {
-        return NULL;
-    }
-
-    self->user_callbacks = *callbacks;
-    self->user = user;
-    self->callbacks.onOpen  = mab_vfs_on_open;
-    self->callbacks.onOpenW = mab_vfs_on_open_w;
-    self->callbacks.onClose = mab_vfs_on_close;
-    self->callbacks.onRead  = mab_vfs_on_read;
-    self->callbacks.onWrite = mab_vfs_on_write;
-    self->callbacks.onSeek  = mab_vfs_on_seek;
-    self->callbacks.onTell  = mab_vfs_on_tell;
-    self->callbacks.onInfo  = mab_vfs_on_info;
-    return self;
-}
-
-void mab_vfs_destroy(mab_vfs* vfs)
-{
-    free(vfs);
-}
-
-/* ---------------------------------------------------------------------------------------- */
 /* The engine.                                                                                */
 /* ---------------------------------------------------------------------------------------- */
 
-mab_engine* mab_engine_create(mab_vfs* vfs, uint32_t listenerCount, int32_t noDevice,
-                              uint32_t channels, uint32_t sampleRate)
+mab_engine* mab_engine_create(uint32_t listenerCount, int32_t noDevice, uint32_t channels,
+                              uint32_t sampleRate)
 {
     ma_engine* engine;
     ma_engine_config config = ma_engine_config_init();
 
-    config.pResourceManagerVFS = (ma_vfs*)vfs;
     if (listenerCount > 0) {
         config.listenerCount = listenerCount;
     }
@@ -279,59 +128,145 @@ void mab_engine_listener_set_enabled(mab_engine* engine, uint32_t index, int32_t
     ma_engine_listener_set_enabled((ma_engine*)engine, index, enabled ? MA_TRUE : MA_FALSE);
 }
 
-int32_t mab_register_encoded_data(mab_engine* engine, const char* name, const void* data,
-                                  size_t sizeInBytes)
-{
-    if (engine == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    return (int32_t)ma_resource_manager_register_encoded_data(
-        ma_engine_get_resource_manager((ma_engine*)engine), name, data, sizeInBytes);
-}
-
-int32_t mab_register_decoded_data(mab_engine* engine, const char* name, const void* frames,
-                                  uint64_t frameCount, uint32_t format, uint32_t channels,
-                                  uint32_t sampleRate)
-{
-    if (engine == NULL) {
-        return MA_INVALID_ARGS;
-    }
-    return (int32_t)ma_resource_manager_register_decoded_data(
-        ma_engine_get_resource_manager((ma_engine*)engine), name, frames, frameCount,
-        (ma_format)format, channels, sampleRate);
-}
-
 /* ---------------------------------------------------------------------------------------- */
 /* Sounds and groups.                                                                         */
 /* ---------------------------------------------------------------------------------------- */
 
-mab_sound* mab_sound_create_from_file(mab_engine* engine, const char* name, uint32_t flags,
-                                      mab_sound_group* group)
+/* Every sound is one of these: the sound first, so a mab_sound* is its ma_sound*, and the data
+ * source it reads beside it (decoded frames the caller holds, or the caller's read callback). */
+typedef struct mab_pcm_callback_source
 {
-    ma_sound* sound;
+    ma_data_source_base base; /* FIRST, so it is a valid ma_data_source*. */
+    mab_pcm_read_proc read;
+    void* user;
+    ma_uint32 channels;
+    ma_uint32 sampleRate;
+} mab_pcm_callback_source;
 
-    if (engine == NULL) {
+typedef struct mab_sound_ex
+{
+    ma_sound sound;
+    ma_audio_buffer_ref buffer;
+    int hasBuffer;
+    mab_pcm_callback_source callback;
+    int hasCallback;
+} mab_sound_ex;
+
+static ma_result mab_pcm_callback_read(ma_data_source* source, void* out, ma_uint64 frames, ma_uint64* read)
+{
+    mab_pcm_callback_source* self = (mab_pcm_callback_source*)source;
+    ma_uint64 got = self->read(self->user, (float*)out, frames);
+    if (read != NULL) {
+        *read = got;
+    }
+    return (got == 0 && frames > 0) ? MA_AT_END : MA_SUCCESS;
+}
+
+static ma_result mab_pcm_callback_seek(ma_data_source* source, ma_uint64 frame)
+{
+    (void)source;
+    (void)frame;
+    return MA_NOT_IMPLEMENTED; /* the caller seeks what it reads itself */
+}
+
+static ma_result mab_pcm_callback_format(ma_data_source* source, ma_format* format, ma_uint32* channels,
+                                         ma_uint32* sampleRate, ma_channel* channelMap, size_t channelMapCap)
+{
+    mab_pcm_callback_source* self = (mab_pcm_callback_source*)source;
+    *format = ma_format_f32;
+    *channels = self->channels;
+    *sampleRate = self->sampleRate;
+    ma_channel_map_init_standard(ma_standard_channel_map_default, channelMap, channelMapCap, self->channels);
+    return MA_SUCCESS;
+}
+
+static ma_data_source_vtable mab_pcm_callback_vtable = {
+    mab_pcm_callback_read, mab_pcm_callback_seek, mab_pcm_callback_format, NULL, NULL, NULL, 0
+};
+
+static mab_sound* mab_sound_create_over(mab_engine* engine, mab_sound_ex* self, ma_data_source* source,
+                                        uint32_t flags)
+{
+    if (ma_sound_init_from_data_source((ma_engine*)engine, source, flags, NULL, &self->sound) != MA_SUCCESS) {
+        if (self->hasBuffer) {
+            ma_audio_buffer_ref_uninit(&self->buffer);
+        }
+        if (self->hasCallback) {
+            ma_data_source_uninit(&self->callback.base);
+        }
+        free(self);
         return NULL;
     }
-    sound = (ma_sound*)calloc(1, sizeof(ma_sound));
-    if (sound == NULL) {
+    return (mab_sound*)self;
+}
+
+mab_sound* mab_sound_create_from_pcm(mab_engine* engine, const float* frames, uint64_t frameCount,
+                                     uint32_t channels, uint32_t sampleRate, uint32_t flags)
+{
+    mab_sound_ex* self;
+
+    if (engine == NULL || frames == NULL || frameCount == 0 || channels == 0 || sampleRate == 0) {
         return NULL;
     }
-    if (ma_sound_init_from_file((ma_engine*)engine, name, flags, (ma_sound_group*)group, NULL,
-                                sound) != MA_SUCCESS) {
-        free(sound);
+    self = (mab_sound_ex*)calloc(1, sizeof(mab_sound_ex));
+    if (self == NULL) {
         return NULL;
     }
-    return (mab_sound*)sound;
+    if (ma_audio_buffer_ref_init(ma_format_f32, channels, frames, frameCount, &self->buffer) != MA_SUCCESS) {
+        free(self);
+        return NULL;
+    }
+    self->buffer.sampleRate = sampleRate;
+    self->hasBuffer = 1;
+    return mab_sound_create_over(engine, self, &self->buffer, flags);
+}
+
+mab_sound* mab_sound_create_from_callback(mab_engine* engine, mab_pcm_read_proc read, void* user,
+                                          uint32_t channels, uint32_t sampleRate, uint32_t flags)
+{
+    mab_sound_ex* self;
+    ma_data_source_config config;
+
+    if (engine == NULL || read == NULL || channels == 0 || sampleRate == 0) {
+        return NULL;
+    }
+    self = (mab_sound_ex*)calloc(1, sizeof(mab_sound_ex));
+    if (self == NULL) {
+        return NULL;
+    }
+    self->callback.read = read;
+    self->callback.user = user;
+    self->callback.channels = channels;
+    self->callback.sampleRate = sampleRate;
+    config = ma_data_source_config_init();
+    config.vtable = &mab_pcm_callback_vtable;
+    if (ma_data_source_init(&config, &self->callback.base) != MA_SUCCESS) {
+        free(self);
+        return NULL;
+    }
+    self->hasCallback = 1;
+    return mab_sound_create_over(engine, self, &self->callback.base, flags);
+}
+
+int32_t mab_sound_stop(mab_sound* sound)
+{
+    return (sound != NULL) ? (int32_t)ma_sound_stop((ma_sound*)sound) : MA_INVALID_ARGS;
 }
 
 void mab_sound_destroy(mab_sound* sound)
 {
-    if (sound == NULL) {
+    mab_sound_ex* self = (mab_sound_ex*)sound;
+    if (self == NULL) {
         return;
     }
-    ma_sound_uninit((ma_sound*)sound);
-    free(sound);
+    ma_sound_uninit(&self->sound);
+    if (self->hasBuffer) {
+        ma_audio_buffer_ref_uninit(&self->buffer);
+    }
+    if (self->hasCallback) {
+        ma_data_source_uninit(&self->callback.base);
+    }
+    free(self);
 }
 
 mab_node* mab_sound_get_node(mab_sound* sound)
@@ -597,6 +532,18 @@ mab_node* mab_hpf_node_create(mab_engine* engine, double cutoff, uint32_t order)
         return NULL;
     }
     return (mab_node*)node;
+}
+
+int32_t mab_hpf_node_set_cutoff(mab_node* node, mab_engine* engine, double cutoff, uint32_t order)
+{
+    ma_hpf_config config;
+
+    if (node == NULL || engine == NULL) {
+        return MA_INVALID_ARGS;
+    }
+    config = ma_hpf_config_init(ma_format_f32, ma_engine_get_channels((ma_engine*)engine),
+                                ma_engine_get_sample_rate((ma_engine*)engine), cutoff, order);
+    return (int32_t)ma_hpf_node_reinit(&config, (ma_hpf_node*)node);
 }
 
 void mab_hpf_node_destroy(mab_node* node)
