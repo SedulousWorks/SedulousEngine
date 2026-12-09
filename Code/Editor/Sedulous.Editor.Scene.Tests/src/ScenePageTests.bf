@@ -2028,6 +2028,8 @@ class ScenePageTests
 			}
 		}
 		public Sedulous.Physics.IPhysicsWorld CreateWorld(Sedulous.Physics.PhysicsWorldSettings settings) => new Sedulous.Physics.PhysicsWorld(settings);
+		public bool CookConvexHull(Span<Float3> points, float tolerance, Sedulous.Physics.CookedShape outShape) => false;
+		public bool CookTriangleMesh(Span<Float3> positions, Span<uint32> indices, Span<uint32> slots, Sedulous.Physics.CookedShape outShape) => false;
 	}
 
 	/// A physics component the active backend cannot run as authored has a note saying so.

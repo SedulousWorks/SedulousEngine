@@ -20,6 +20,8 @@ class PhysicsBackendSceneTests
 			Made++;
 			return new PhysicsWorld(settings);
 		}
+		public bool CookConvexHull(Span<Float3> points, float tolerance, CookedShape outShape) => false;
+		public bool CookTriangleMesh(Span<Float3> positions, Span<uint32> indices, Span<uint32> slots, CookedShape outShape) => false;
 	}
 
 	[Test]
@@ -57,6 +59,8 @@ class PhysicsBackendSceneTests
 			}
 		}
 		public IPhysicsWorld CreateWorld(PhysicsWorldSettings settings) => new PhysicsWorld(settings);
+		public bool CookConvexHull(Span<Float3> points, float tolerance, CookedShape outShape) => false;
+		public bool CookTriangleMesh(Span<Float3> positions, Span<uint32> indices, Span<uint32> slots, CookedShape outShape) => false;
 	}
 
 	/// What a backend lacks is said, left out or made without, never half made.

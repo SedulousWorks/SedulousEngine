@@ -42,10 +42,36 @@ class CollisionShapeCookTests
 
 	private static void Register()
 	{
+		JoltPhysics.Register(); // the backend the cook asks
 		PhysicsPipeline.RegisterAll();
 		PhysicsResources.RegisterAll();
 		GeometryPipeline.RegisterAll();
 		GeometryResources.RegisterAll();
+	}
+
+	/// A backend that cooks with Jolt's cook but names its cache as its own, counting the cooks.
+	class CookingBackend : IPhysicsBackend
+	{
+		public int Cooks = 0;
+		public StringView Id => "cooking";
+		public PhysicsFeatures Features => .();
+		public IPhysicsWorld CreateWorld(PhysicsWorldSettings settings) => null;
+
+		public bool CookConvexHull(Span<Float3> points, float tolerance, CookedShape outShape)
+		{
+			Cooks++;
+			let ok = ShapeCooking.CookConvexHull(points, outShape, tolerance);
+			outShape.CacheBackend.Set(Id);
+			return ok;
+		}
+
+		public bool CookTriangleMesh(Span<Float3> positions, Span<uint32> indices, Span<uint32> slots, CookedShape outShape)
+		{
+			Cooks++;
+			let ok = ShapeCooking.CookTriangleMesh(positions, indices, slots, outShape);
+			outShape.CacheBackend.Set(Id);
+			return ok;
+		}
 	}
 
 	/// Both cook kinds produce a shape that loads and drives a real body. A triangle mesh has
@@ -176,6 +202,24 @@ class CollisionShapeCookTests
 		Test.Assert(shape != null);
 		Test.Assert(shape.Convex);
 		Test.Assert(!shape.Cache.IsEmpty);
+		Test.Assert(shape.CacheBackend == JoltPhysics.BackendId);
+
+		// The project's backend cooks, and is in the cook key: another backend's cook recooks.
+		let builder = scope CollisionShapeAssetBuilder();
+		let joltKey = builder.EnvironmentHash;
+		Test.Assert(joltKey != 0);
+		let cooking = new CookingBackend();
+		PhysicsBackends.Register(cooking);
+		Test.Assert(PhysicsBackends.SetActive("cooking"));
+		Test.Assert(builder.EnvironmentHash != joltKey);
+		Test.Assert(builder.Build(asset, context) case .Ok);
+		Test.Assert(cooking.Cooks == 1);
+		asset.Cook = .TriangleMesh;
+		Test.Assert(builder.Build(asset, context) case .Ok);
+		Test.Assert(cooking.Cooks == 2);
+		Test.Assert(PhysicsBackends.SetActive(JoltPhysics.BackendId));
+		Test.Assert(builder.EnvironmentHash == joltKey);
+		Test.Assert(PhysicsBackends.Unregister("cooking"));
 	}
 
 	[Test]

@@ -21,6 +21,17 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 	/// 2: the cooked shape holds its geometry with the backend's shape as a cache.
 	public int32 Version => 2;
 
+	/// The backend that cooks: a shape is reduced to its limits and carries its cache, so changing
+	/// the project's backend recooks every shape.
+	public uint64 EnvironmentHash
+	{
+		get
+		{
+			let backend = PhysicsBackends.Active;
+			return (backend != null) ? HashText(backend.Id) : 0;
+		}
+	}
+
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
 		let shape = (CollisionShapeAsset)asset;
@@ -120,11 +131,17 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 			positions.Add(position);
 		}
 
+		let backend = PhysicsBackends.Active;
+		if (backend == null)
+		{
+			GlobalLog(.Error, "Physics: collision cook: no physics backend is registered to cook with");
+			return .Err(.NotFound);
+		}
 		let cooked = scope CookedShape();
 		var ok = false;
 		if (settings.Cook == .ConvexHull)
 		{
-			ok = ShapeCooking.CookConvexHull(positions, cooked, settings.HullTolerance);
+			ok = backend.CookConvexHull(positions, settings.HullTolerance, cooked);
 		}
 		else
 		{
@@ -150,7 +167,7 @@ class CollisionShapeAssetBuilder : IAssetBuilder
 					slots.Add(slot);
 				}
 			}
-			ok = ShapeCooking.CookTriangleMesh(positions, indices, slots, cooked);
+			ok = backend.CookTriangleMesh(positions, indices, slots, cooked);
 		}
 
 		if (!ok)
