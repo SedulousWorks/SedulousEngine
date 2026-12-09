@@ -1,6 +1,13 @@
 using System;
 using System.Collections;
 using Sedulous.Audio;
+using Sedulous.Audio.Resource;
+using Sedulous.Content;
+using Sedulous.Core.IO;
+using Sedulous.Core.Serialization;
+using Sedulous.Resource;
+using Sedulous.Settings;
+using Sedulous.VFS;
 using Sedulous.Core;
 using Sedulous.Engine.Audio;
 using Sedulous.Run;
@@ -226,5 +233,71 @@ class RunAudioTests
 		context.EnterForeground();
 		Test.Assert(!engine.IsSuspended);
 		context.Shutdown();
+	}
+
+	/// The project's mix: when the game's run starts, the subsystem applies the project's bus
+	/// layout through the application's resources, then the user's saved volumes on top; at
+	/// shutdown it puts the volumes back into the user's settings, for the application to write.
+	[Test]
+	public static void ARunStartingAppliesTheProjectsLayoutThenTheUsersVolumesWhichShutdownKeeps()
+	{
+		let root = "scratch_run_audio_mix";
+		RemoveDirectoryRecursive(root);
+		CreateDirectory(root);
+		defer RemoveDirectoryRecursive(root);
+		let serializables = scope SerializableRegistry();
+		AudioResources.RegisterAll(serializables);
+		let mount = scope NativeFileSystem(root);
+		SerializerFactory serializers = new (stream, mode) => new BinarySerializerContext(stream, mode);
+		defer delete serializers;
+		let database = scope ContentDatabase(mount, serializers, "asset", serializables);
+		let manager = scope ResourceManager(database, null);
+		let clips = scope AudioClipFactory();
+		let layouts = scope AudioBusLayoutFactory();
+		let cues = scope SoundCueFactory();
+		AudioResources.AddFactories(manager, clips, layouts, cues);
+		let instance = database.RootGroup.CreateInstance("mixer", "Sedulous.Audio.Resource.AudioBusLayoutSource");
+		{
+			let layout = scope AudioBusLayout();
+			layout[.Music].Volume = 0.5f;
+			layout[.UI].Volume = 0.25f;
+			var lowpass = AudioBusEffectDesc();
+			lowpass.Kind = .Lowpass;
+			lowpass.FrequencyHz = 2000.0f;
+			layout[.Effects].Effects.Add(lowpass);
+			let record = scope AudioBusLayoutSource();
+			AudioBusLayoutSource.FromLayout(layout, record);
+			Test.Assert(instance.WriteObject(record) case .Ok);
+		}
+
+		let user = scope Settings();
+		AudioSettings.RegisterAll();
+		user.Section<AudioUserSettings>().Volumes[(int)AudioBus.UI] = 0.75f; // the user's slider
+
+		let runs = scope RunRegistry();
+		let run = scope TestRun();
+		runs.Add(run);
+		let context = new SubsystemManager();
+		let resources = scope ApplicationResources();
+		resources.Current = new [=manager] () => manager;
+		let userService = scope ApplicationUserSettings(user);
+		context.RegisterService<ApplicationResources>(resources);
+		context.RegisterService<ApplicationUserSettings>(userService);
+		let audio = MakeAudio(context, runs);
+		defer { delete context; delete audio; }
+		audio.SetDefaultBusLayout(instance.Id);
+		let engine = audio.Engine;
+		Test.Assert(engine.BusEffectCount(.Effects) == 0, "nothing applied yet");
+
+		run.Start();
+		Test.Assert(engine.BusEffectCount(.Effects) == 1, "the layout");
+		Test.Assert(Math.Abs(engine.BusVolume(.UI) - 0.75f) < 0.001f, "the user's slider, over the layout's 0.25");
+
+		engine.SetBusVolume(.Effects, 0.4f); // a script's options menu
+		context.Shutdown();
+		let kept = user.Find<AudioUserSettings>();
+		Test.Assert(kept != null);
+		Test.Assert(Math.Abs(kept.Volumes[(int)AudioBus.Effects] - 0.4f) < 0.001f);
+		Test.Assert(Math.Abs(kept.Volumes[(int)AudioBus.UI] - 0.75f) < 0.001f);
 	}
 }

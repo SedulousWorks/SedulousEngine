@@ -423,6 +423,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Player: the bus volumes a game sets (an options menu's sliders) are kept for the next launch;
+  they were lost at exit.
 - Editor: a page's preferences saved before the page moved to its own editor library (the mesh,
   material, render and animation pages' previews) load again; they were kept but never read.
 - Sequences: a sequence holding a track of a plugin the project does not enable loads, plays its

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Audio;
+using Sedulous.Audio.Resource;
 using Sedulous.Core;
 using Sedulous.Core.Logging;
 using Sedulous.Engine.Render;
@@ -12,6 +13,7 @@ using internal Sedulous.Audio;
 using Sedulous.Run;
 using Sedulous.Runtime;
 using Sedulous.Scene;
+using Sedulous.Settings;
 
 namespace Sedulous.Engine.Audio;
 
@@ -79,6 +81,8 @@ class AudioSubsystem : Subsystem, ISceneObserver, IRunListener
 	private IRunManager mRunManager = null;
 	/// The editor's preference, every Game tab heard rather than the focused one.
 	private bool mHearAllRuns = false;
+	/// The project's mix (ApplyProjectMix): its default bus layout, nil for the neutral buses.
+	private Guid mDefaultBusLayout;
 	/// The scene systems' way back to the run registry. OWNED.
 	private delegate uint64(IRun run) mRunGroupResolver ~ delete _;
 	/// `Audio` to scripts outside every run, on the application's services; OWNED.
@@ -326,6 +330,9 @@ class AudioSubsystem : Subsystem, ISceneObserver, IRunListener
 
 	// IRunListener: the run manager's announcements.
 	public void OnRunCreated(IRun run) => OfferRunFacade(run);
+	/// A run starting is the game starting: the project's mix is applied then (its resources are
+	/// the application's by now).
+	public void OnRunStarted(IRun run) => ApplyProjectMix();
 	public void OnRunStopping(IRun run) => EndRunGroup(run.Id, cRunFadeSeconds);
 	public void OnRunDestroyed(IRun run)
 	{
@@ -427,6 +434,45 @@ class AudioSubsystem : Subsystem, ISceneObserver, IRunListener
 	}
 
 	public bool HearAllRuns => mHearAllRuns;
+
+	/// The project's default bus layout (a cooked AudioBusLayoutResource; nil: the built-in
+	/// neutral four buses), applied when a run starts.
+	public void SetDefaultBusLayout(Guid layout) { mDefaultBusLayout = layout; }
+	public Guid DefaultBusLayout => mDefaultBusLayout;
+
+	/// The project's mix: its default bus layout through the application's resources, then the
+	/// user's saved volumes on top (the layout sets each bus's volume; the user's slider is
+	/// absolute, as an options menu expects). Each is skipped where the application offers none
+	/// (ApplicationResources, ApplicationUserSettings).
+	public void ApplyProjectMix()
+	{
+		if ((mEngine == null) || (Manager == null))
+			return;
+		if (mDefaultBusLayout.IsSet)
+		{
+			let resources = Manager.GetService<ApplicationResources>();
+			let manager = (resources != null) ? resources.Get() : null;
+			let layout = (manager != null) ? manager.Bind<AudioBusLayoutResource>(mDefaultBusLayout).Get : null;
+			if (layout != null)
+			{
+				mEngine.ApplyBusLayout(layout.Layout);
+				GlobalLog(.Information, "Audio: the project's bus layout applied");
+			}
+			else
+			{
+				GlobalLog(.Warning, "Audio: the project's bus layout did not resolve (not cooked yet?)");
+			}
+		}
+		let user = Manager.GetService<ApplicationUserSettings>();
+		if ((user != null) && (user.Settings != null))
+		{
+			if (let volumes = user.Settings.Find<AudioUserSettings>())
+			{
+				volumes.ApplyTo(mEngine);
+				GlobalLog(.Information, "Audio: the user's audio volumes applied");
+			}
+		}
+	}
 
 	/// Whether `run` is heard; scenes outside every run always are.
 	public bool IsRunAudible(IRun run) => (run == null) || IsRunAudible(run.Id);
@@ -578,6 +624,7 @@ class AudioSubsystem : Subsystem, ISceneObserver, IRunListener
 
 	protected override void OnInit()
 	{
+		AudioSettings.RegisterAll(); // the user's saved volumes are read as their section
 		mEngine = new AudioEngine(mEngineSettings);
 
 		// Scenes created before this ran are still waiting for an engine.
@@ -609,6 +656,14 @@ class AudioSubsystem : Subsystem, ISceneObserver, IRunListener
 
 	protected override void OnShutdown()
 	{
+		// The user's volumes, scripts' changes included, into their settings, which the
+		// application writes after its subsystems have shut down.
+		let user = (Manager != null) ? Manager.GetService<ApplicationUserSettings>() : null;
+		if ((mEngine != null) && (user != null) && (user.Settings != null))
+		{
+			user.Settings.Section<AudioUserSettings>().CaptureFrom(mEngine);
+			user.Settings.MarkChanged<AudioUserSettings>();
+		}
 		WithdrawRunFacades();
 		if (mRunManager != null)
 		{

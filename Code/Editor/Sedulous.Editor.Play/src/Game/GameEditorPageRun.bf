@@ -91,6 +91,7 @@ extension GameEditorPage
 		}
 
 		mRunning = true;
+		BindBusLayout(); // before the run starts: the audio subsystem applies it then
 		if (mApplicationRun != null)
 			mApplicationRun.Start(); // the run's session: whatever follows the run's lifecycle hears it
 		if (mPauseToggle != null)
@@ -99,7 +100,6 @@ extension GameEditorPage
 			mScene = mApplicationRun.GetScene();
 		mSceneTitle.Set((mScene != null) ? mScene.Name : "(no scene)");
 		BindInput();
-		BindBusLayout();
 		// The tab Play was pressed in is the one played (and heard).
 		if ((mApp != null) && (mApp.Runs != null) && (mApplicationRun != null))
 			mApp.Runs.SetFocused(mApplicationRun);
@@ -254,24 +254,13 @@ extension GameEditorPage
 			runs.SetFocused(mApplicationRun);
 	}
 
+	/// The project's mix: the audio subsystem applies it (with the application's resources) when
+	/// the run starts.
 	private void BindBusLayout()
 	{
 		let audio = mHost.Subsystems.GetSubsystem<AudioSubsystem>();
-		if ((audio == null) || (audio.Engine == null))
-			return;
-		let layoutId = mContext.Project.Settings.DefaultBusLayoutId;
-		if (layoutId.IsNil || (mContext.Resources == null))
-			return;
-		let layout = mContext.Resources.Bind<AudioBusLayoutResource>(layoutId).Get;
-		if (layout != null)
-		{
-			audio.Engine.ApplyBusLayout(layout.Layout);
-			GlobalLog(.Information, "Editor: Game: audio bus layout applied");
-		}
-		else
-		{
-			mContext.Notify(.Warning, "Game: default bus layout is not cooked yet.");
-		}
+		if (audio != null)
+			audio.SetDefaultBusLayout(mContext.Project.Settings.DefaultBusLayoutId);
 	}
 
 	private void StartGameScriptFromProject()

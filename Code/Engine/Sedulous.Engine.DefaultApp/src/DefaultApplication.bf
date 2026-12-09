@@ -61,6 +61,8 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	private AudioSubsystem mAudio = null ~ delete _;
 	/// This app registered the miniaudio backend (until OnShutdown).
 	private bool mRegisteredAudioBackend = false;
+	/// Offered to the subsystems (the audio subsystem reads the project's bus layout through it).
+	private ApplicationResources mResourcesService = new .() ~ delete _;
 	private InputSubsystem mInput = null ~ delete _;
 	/// None without graphics.
 	private AnimationSubsystem mAnimation = null;
@@ -356,6 +358,11 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		mRuns = new RunRegistry();
 		mRuns.Add(mInstance);
 		host.Subsystems.SetRunManager(mRuns);
+		// The current resource manager, for subsystems that read the project's content themselves
+		// (the audio subsystem's bus layout): a getter, as the manager changes with the project.
+		delete mResourcesService.Current;
+		mResourcesService.Current = new () => Resources;
+		host.Subsystems.RegisterService<ApplicationResources>(mResourcesService);
 
 		// The data root is resolved ONCE, here, and mounted. Nothing below the application
 		// knows where it is, only what it reads relative to it. A mount the host gave is used
@@ -1049,6 +1056,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		// the subsystem manager after this. The runs themselves go with the app.
 		host.Subsystems.SetRunManager(null);
 		host.Subsystems.UnregisterService<SavesFacade>();
+		host.Subsystems.UnregisterService<ApplicationResources>();
 		// Off the GUI's overlay layer and the profiler let go, while both are alive.
 		if (mProfilerOverlay != null)
 		{
