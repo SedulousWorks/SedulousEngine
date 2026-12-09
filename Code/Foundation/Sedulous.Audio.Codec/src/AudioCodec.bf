@@ -5,10 +5,13 @@ using miniaudio_Beef;
 
 namespace Sedulous.Audio;
 
-/// Probing, decoding and encoding an audio container.
+/// Audio containers with no device: probe, decode to PCM, write WAV and reduce to waveform peaks,
+/// over the containers a cooked clip keeps (wav, ogg, mp3, flac).
 ///
-/// The seam the editor and the importer use: they never touch the backend themselves, so
-/// there is one decoder in the build rather than one per tool.
+/// A library of its own, needing no device: the cook (force-mono, trim, normalize), the editor's
+/// previews and thumbnails, and the engine's decode of a clip before it plays all go through
+/// here, so every audio backend is handed the same samples. Pure functions: no state, safe from
+/// any thread.
 static class AudioCodec
 {
 	/// How many samples a decode reads at a time. A frame is that over the channel count.

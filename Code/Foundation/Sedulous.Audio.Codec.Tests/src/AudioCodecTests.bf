@@ -2,12 +2,61 @@ using System;
 using System.Collections;
 using Sedulous.Audio;
 using Sedulous.Core;
+using Sedulous.Core.IO;
+using Sedulous.VFS;
 
-namespace Sedulous.Audio.Tests;
+namespace Sedulous.Audio.Codec.Tests;
 
-/// The codec seam: encoding, probing and decoding a container.
+/// The codec: encoding, probing and decoding a container, and each container a cooked clip keeps
+/// (Data/Tests/Audio, from make-fixtures.sh: a quarter second of a 440 Hz tone at half amplitude,
+/// mono, 22050 Hz) probed, decoded to both sample formats, made two channels and reduced to peaks.
 class AudioCodecTests
 {
+	private static void Fixture(StringView name, List<uint8> outBytes)
+	{
+		let root = FindDataRoot(.. scope String());
+		let path = PathJoin(root, scope $"Tests/Audio/{name}", .. scope .());
+		Test.Assert(ReadFile(path, outBytes) case .Ok, scope $"{path} reads");
+	}
+
+	[Test]
+	public static void EachContainerProbesDecodesMakesTwoChannelsAndGivesPeaks()
+	{
+		for (let name in String[]("tone.wav", "tone.flac", "tone.ogg", "tone.mp3"))
+		{
+			let bytes = Fixture(name, .. scope .());
+
+			Test.Assert(AudioCodec.Probe(bytes, let probed), name);
+			Test.Assert((probed.Channels == 1) && (probed.SampleRate == 22050), name);
+
+			let floats = scope List<float>();
+			Test.Assert(AudioCodec.DecodeToFloat(bytes, 0, floats, let channels, let frames), name);
+			Test.Assert(channels == 1, name);
+			// A quarter second; lossy encoders pad a frame or two at the edges.
+			let seconds = (float)frames / 22050.0f;
+			Test.Assert(Math.Abs(seconds - 0.25f) < 0.03f, scope $"{name}: {seconds} s");
+			Test.Assert(floats.Count == (int)frames, name);
+			float peak = 0.0f;
+			for (let sample in floats)
+				peak = Math.Max(peak, Math.Abs(sample));
+			Test.Assert(Math.Abs(peak - 0.5f) < 0.05f, scope $"{name}: peak {peak}"); // the tone's amplitude, in every container
+
+			let shorts = scope List<int16>();
+			Test.Assert(AudioCodec.DecodeToPcm16(bytes, 0, shorts, let decoded16), name);
+			Test.Assert(decoded16.FrameCount == frames, name);
+
+			// Asked for two channels, a mono file comes out as two equal ones.
+			let stereo = scope List<float>();
+			Test.Assert(AudioCodec.DecodeToFloat(bytes, 2, stereo, let stereoChannels, let stereoFrames), name);
+			Test.Assert((stereoChannels == 2) && (stereo.Count == (int)stereoFrames * 2) && (stereoFrames == frames), name);
+			Test.Assert(stereo[200] == stereo[201], name);
+
+			let peaks = scope List<float>();
+			Test.Assert(AudioCodec.BuildWaveformPeaks(bytes, 8, peaks), name);
+			Test.Assert((peaks.Count == 8) && (peaks[3] > 0.4f), name);
+		}
+	}
+
 	/// A short tone, which is a real signal rather than silence: a decoder that dropped every
 	/// sample would still round trip silence perfectly.
 	private static void MakeTone(List<int16> outSamples, uint32 channels, uint32 sampleRate,
