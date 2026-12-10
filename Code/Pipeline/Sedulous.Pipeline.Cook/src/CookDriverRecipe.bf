@@ -36,6 +36,9 @@ extension CookDriver
 		// The source envelope, which carries the import settings, the identity and the
 		// directory of embedded streams.
 		h = RecipeHash.Fold(h, (uint64)'E', scan.EnvelopeHash);
+		// What the owner folds in for it (a plugin's version, for its content).
+		if (mRecipeSalt != null)
+			h = RecipeHash.Fold(h, (uint64)'P', mRecipeSalt(instance));
 
 		// The source files: the implicit one, then the declared extras in declaration order.
 		let previous = mDb.Find(instance.Id);
