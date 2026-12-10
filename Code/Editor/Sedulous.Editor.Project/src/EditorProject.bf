@@ -49,6 +49,8 @@ class EditorProject
 	private NativeFileSystem mContentMount ~ delete _;
 	private NativeFileSystem mCookedMount ~ delete _;
 	private SerializerFactory mSourceFactory ~ delete _;
+	/// The sources' scan reads each envelope's header alone, not the payload after it.
+	private SerializerFactory mSourceHeaderFactory ~ delete _;
 	private SerializerFactory mCookedFactory ~ delete _;
 	private ContentDatabase mSourceDb ~ delete _;
 	private ContentDatabase mCookedDb ~ delete _;
@@ -125,8 +127,9 @@ class EditorProject
 	/// Opens an existing project: reads the manifest, ensures the fixed subdirectories exist
 	/// and mounts and scans both databases. Null when there is no readable manifest; a
 	/// present but unreadable one is logged, since the caller's shell may only show a
-	/// status line.
-	public static EditorProject Open(StringView directory)
+	/// status line. `onScanned` (borrowed, for the call) hears how many source assets the scan has
+	/// read, as it reads them.
+	public static EditorProject Open(StringView directory, delegate void(int scanned) onScanned = null)
 	{
 		let root = scope NativeFileSystem(directory);
 		let settings = new ProjectSettings();
@@ -154,7 +157,7 @@ class EditorProject
 		// Read from the manifest here: a copy of the settings carries no count (it is never
 		// written).
 		let msaaBeforeLevels = settings.MsaaSamplesBeforeLevels;
-		let project = new EditorProject(directory, settings);
+		let project = new EditorProject(directory, settings, onScanned);
 		if ((msaaBeforeLevels != 0) && settings.QualityLevelIds.IsEmpty)
 			ProjectSeed.UpgradeToQualityLevels(project, msaaBeforeLevels);
 		// An older project's files, flat under Sources/ with its code among them, into their
@@ -222,7 +225,7 @@ class EditorProject
 	}
 
 	/// Use Create and Open. Takes the settings the manifest read produced.
-	private this(StringView directory, ProjectSettings settings)
+	private this(StringView directory, ProjectSettings settings, delegate void(int scanned) onScanned = null)
 	{
 		mDirectory.Set(directory);
 		mSettings = settings;
@@ -232,7 +235,11 @@ class EditorProject
 		mCookedMount = new NativeFileSystem(PathJoin(directory, ProjectLayout.CookedDir, .. scope .()));
 		mSourceFactory = XmlSerializerFactory();
 		mCookedFactory = new (stream, mode) => new BinarySerializerContext(stream, mode);
-		mSourceDb = new ContentDatabase(mContentMount, mSourceFactory, ProjectLayout.SourceAssetExtension);
+		mSourceHeaderFactory = XmlLeadingSerializerFactory(ContentDatabase.cHeaderKeyCount);
+		var scan = ContentScanOptions();
+		scan.HeaderFactory = mSourceHeaderFactory;
+		scan.OnScanned = onScanned;
+		mSourceDb = new ContentDatabase(mContentMount, mSourceFactory, ProjectLayout.SourceAssetExtension, scan);
 		mCookedDb = new ContentDatabase(mCookedMount, mCookedFactory, ProjectLayout.CookedAssetExtension);
 		mResourceDb = new LayeredContentDatabase(mCookedDb, mSourceDb);
 

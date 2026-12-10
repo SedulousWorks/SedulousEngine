@@ -77,6 +77,9 @@ struct EditorSessionOpenOptions
 	public Span<StringView>? ScaffoldLanguages = null;
 	/// Seed the starter content into a project this open created.
 	public bool Seed = false;
+	/// Hears how many source assets the open's scan has read, as it reads them. BORROWED: for the
+	/// call.
+	public delegate void(int scanned) OnScanned = null;
 
 	public this()
 	{
@@ -191,12 +194,12 @@ class EditorSession
 		}
 		Close();
 		bool seed = false;
-		mProject = EditorProject.Open(directory);
+		mProject = EditorProject.Open(directory, options.OnScanned);
 		if ((mProject == null) && options.Scaffold)
 		{
 			if (EditorProject.Create(directory, options.ScaffoldName, options.ScaffoldLanguages ?? EditorProject.NewProjectLanguages) case .Ok)
 			{
-				mProject = EditorProject.Open(directory);
+				mProject = EditorProject.Open(directory, options.OnScanned);
 				seed = (mProject != null) && options.Seed;
 			}
 		}
@@ -210,10 +213,10 @@ class EditorSession
 		LoadPlugins(project, context);
 		ConfigureThumbnails();
 		{
-			// What the open-time header scans cost (the parse volume decides the partial-parse work).
+			// What the open-time header scans read: how many envelopes, in files of how many bytes.
 			let source = project.SourceDb.LastScanStats;
 			let cooked = project.CookedDb.LastScanStats;
-			GlobalLog(.Information, "Editor: project open scan: sources {} envelopes / {} KB parsed, cooked {} envelopes / {} KB parsed",
+			GlobalLog(.Information, "Editor: project open scan: sources {} envelopes in {} KB of files, cooked {} envelopes in {} KB of files",
 				source.Envelopes, source.BytesOpened / 1024, cooked.Envelopes, cooked.BytesOpened / 1024);
 		}
 		OpenProjectStore();

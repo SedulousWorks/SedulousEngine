@@ -194,6 +194,49 @@ static class EditorProjectTests
 		}
 	}
 
+	/// The open's source scan reads each asset's header alone, so a payload cut off after the
+	/// header is still found, and it reports how many it has read as it reads them.
+	[Test]
+	public static void TheOpensSourceScanReadsHeadersAloneAndReportsItsCount()
+	{
+		TestSerializables.RegisterAll();
+		let dir = Scratch("scratch_editor_project_scan", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let typeName = typeof(TestMaterial).GetFullName(.. scope .());
+		Guid[2] ids = .();
+		{
+			let project = EditorProject.Open(dir);
+			Test.Assert(project != null);
+			defer delete project;
+			let group = project.SourceDb.RootGroup.CreateGroup("materials");
+			for (int i < 2)
+			{
+				let material = group.CreateInstance(scope $"m{i}", typeName);
+				ids[i] = material.Id;
+				Test.Assert(material.WriteObject(scope TestMaterial()) case .Ok);
+			}
+		}
+		// A payload cut off after the header: the scan never reaches it, so the asset is found.
+		let path = PathJoin(dir, scope $"{ProjectLayout.ContentDir}/materials/m1.{ProjectLayout.SourceAssetExtension}", .. scope .());
+		let bytes = scope List<uint8>();
+		Test.Assert(ReadFile(path, bytes) case .Ok);
+		let text = scope String(StringView((char8*)bytes.Ptr, bytes.Count));
+		let payload = text.IndexOf("<object name=\"payload\"");
+		Test.Assert(payload > 0, text);
+		let cut = scope String(text, 0, payload);
+		cut.Append("<object name=\"payload\"><cut");
+		Test.Assert(System.IO.File.WriteAllText(path, cut) case .Ok);
+
+		int told = 0;
+		let project = EditorProject.Open(dir, scope [&told] (count) => { told = count; });
+		Test.Assert(project != null);
+		defer delete project;
+		Test.Assert((told == project.SourceDb.LastScanStats.Envelopes) && (told >= 2));
+		Test.Assert(project.SourceDb.GetInstance(ids[0]) != null);
+		Test.Assert(project.SourceDb.GetInstance(ids[1]) != null);
+	}
+
 	/// A manifest written under another data version is refused: Open fails rather than
 	/// guessing a layout, and the project is re-saved by the build that wrote it.
 	[Test]

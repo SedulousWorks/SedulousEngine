@@ -311,11 +311,20 @@ class EditorSessionTests
 			Test.Assert(reopened.Settings.DefaultScene == "Seeded/Scene");
 		}
 		bench.PumpUntilCookFinished();
+		// An asset of its own, for the reopen's scan below to read.
+		AppTestSerializables.RegisterAll();
+		let kept = session.Project.SourceDb.RootGroup.CreateInstance("kept", typeof(OpsAsset).GetFullName(.. scope .()));
+		Test.Assert(kept.WriteObject(scope OpsAsset()) case .Ok);
 		session.Close();
 
-		// The project is there now: opened, not made, so not seeded.
+		// The project is there now: opened, not made, so not seeded; the open's scan tells its
+		// count of the assets as it reads them.
 		bench.Events.ClearAndDeleteItems();
+		int scanned = 0;
+		options.OnScanned = scope [&scanned] (count) => { scanned = count; };
 		Test.Assert(session.Open(seeded, options));
+		options.OnScanned = null;
+		Test.Assert((scanned > 0) && (scanned == session.Project.SourceDb.LastScanStats.Envelopes), scope $"{scanned} scanned");
 		Test.Assert(bench.EventsAre("opened"));
 		Test.Assert(bench.Cook.IsIdle);
 
