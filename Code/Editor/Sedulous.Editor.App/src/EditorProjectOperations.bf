@@ -484,7 +484,7 @@ class EditorProjectOperations : IProjectOperations
 				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
 				let seeds = scope List<ExportRoot>();
 				defer ClearAndDeleteItems(seeds);
-				ExportDriver.CollectExportRoots(project, seeds);
+				ExportDriver.CollectExportRoots(project, context.Plugins, export.Shared.Preset.Platform, seeds);
 				ExportDriver.ExpandReachableRoots(project, seeds, adapter, export.Shared.ReachableRoots);
 				export.Shared.ReachableValid = true;
 			}

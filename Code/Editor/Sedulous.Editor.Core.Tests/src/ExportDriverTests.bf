@@ -12,6 +12,7 @@ using Sedulous.Scene.Resource;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Project;
 using Sedulous.Runtime;
+using Sedulous.Settings;
 using Sedulous.VFS;
 using Sedulous.VFS.Pak;
 using Sedulous.Editor.Core;
@@ -259,7 +260,7 @@ static class ExportDriverTests
 		fx.Project.ExportRoots.SetGroup("Meshes", true);
 		let roots = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(roots); }
-		ExportDriver.CollectExportRoots(fx.Project, roots);
+		ExportDriver.CollectExportRoots(fx.Project, null, "Linux64", roots);
 		Test.Assert(roots.Count == 3, scope $"{roots.Count} roots");
 		Test.Assert((roots[0].Id == fx.SceneId) && (roots[0].Reason == .DefaultScene) && (roots[0].Name == "Scenes/Main"), "the default scene first, its flag deduped");
 		Test.Assert((roots[1].Id == fx.UnreferencedMeshId) && (roots[1].Reason == .Flag));
@@ -294,10 +295,62 @@ static class ExportDriverTests
 		fx.Project.Settings.GuiLoadingDocumentId = fx.ReferencedMeshId;
 		let roots = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(roots); }
-		ExportDriver.CollectExportRoots(fx.Project, roots);
+		ExportDriver.CollectExportRoots(fx.Project, null, "Linux64", roots);
 		Test.Assert(roots.Count == 3, scope $"{roots.Count} roots");
 		Test.Assert((roots[1].Id == fx.UnreferencedMeshId) && (roots[1].Reason == .ManifestDefault), "a sheet");
 		Test.Assert((roots[2].Id == fx.ReferencedMeshId) && (roots[2].Reason == .ManifestDefault), "the GUI's loading screen");
+	}
+
+	/// An asset only a plugin's settings name is a root when the export has the plugin loaded and
+	/// the project enables it on the export's platform, so a pruned dist carries it.
+	[Test]
+	public static void CollectExportRootsSeedsTheAssetsALoadedPluginsSettingsName()
+	{
+		let fx = scope ExportProjectFixture("scratch_export_roots_plugin");
+		let entry = new EnabledPlugin();
+		entry.Id.Set("chime");
+		entry.Platforms.Add(new .("Linux64"));
+		fx.Project.Settings.Plugins.Add(entry);
+
+		let manifest = scope PluginManifest();
+		manifest.Id.Set("chime");
+		manifest.Version.Set("0.1.0");
+		manifest.EngineVersion.Set("0.1");
+		let part = new PluginManifestPart();
+		part.Kind.Set("Engine");
+		manifest.Parts.Add(part);
+		for (let platform in StringView[?]("Linux64", "Web"))
+		{
+			let supported = new PluginPlatform();
+			supported.Platform.Set(platform);
+			manifest.Platforms.Add(supported);
+		}
+		let xml = manifest.Write(.. scope .());
+		let chime = scope ChimePart();
+		let subsystems = scope SubsystemManager();
+		let host = scope PluginHost(subsystems, .Export, "0.1.0", "Linux64");
+		Test.Assert(host.AddLinked(xml, scope PluginPart[](chime)) case .Ok);
+		host.Load((Span<EnabledPlugin>)fx.Project.Settings.Plugins, scope .());
+		Test.Assert(chime.Settings != null);
+		chime.Settings.ToneId = fx.UnreferencedMeshId;
+		defer host.Unload();
+
+		let roots = scope List<ExportRoot>();
+		defer { ClearAndDeleteItems(roots); }
+		ExportDriver.CollectExportRoots(fx.Project, host, "Linux64", roots);
+		bool seeded = false;
+		for (let root in roots)
+			seeded |= (root.Id == fx.UnreferencedMeshId) && (root.Reason == .ManifestDefault);
+		Test.Assert(seeded, "the asset the plugin's setting names");
+
+		// Not on a platform the project does not enable the plugin on, nor without a host.
+		for (let other in StringView[?]("Web", "Linux64"))
+		{
+			ClearAndDeleteItems(roots);
+			ExportDriver.CollectExportRoots(fx.Project, (other == "Web") ? host : null, other, roots);
+			for (let root in roots)
+				Test.Assert(root.Id != fx.UnreferencedMeshId, scope String(other));
+		}
 	}
 
 	/// The quality levels are the manifest's: no scene names them, so a pruned export keeps them
@@ -311,7 +364,7 @@ static class ExportDriverTests
 		fx.Project.Settings.DefaultQualityId = fx.ReferencedMeshId;
 		let roots = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(roots); }
-		ExportDriver.CollectExportRoots(fx.Project, roots);
+		ExportDriver.CollectExportRoots(fx.Project, null, "Linux64", roots);
 		Test.Assert(roots.Count == 3, scope $"{roots.Count} roots");
 		Test.Assert((roots[1].Id == fx.UnreferencedMeshId) && (roots[1].Reason == .ManifestDefault), "the first level");
 		Test.Assert((roots[2].Id == fx.ReferencedMeshId) && (roots[2].Reason == .ManifestDefault), "the second, the default not again");
@@ -715,7 +768,7 @@ static class ExportDriverTests
 		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
 		let seeds = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(seeds); }
-		ExportDriver.CollectExportRoots(fx.Project, seeds);
+		ExportDriver.CollectExportRoots(fx.Project, null, "Linux64", seeds);
 		let reachable = scope List<Guid>();
 		ExportDriver.ExpandReachableRoots(fx.Project, seeds, fx.Scanner, reachable);
 		Test.Assert(reachable.Count >= 2, "the scene and its mesh at least");
@@ -1265,4 +1318,28 @@ static class ExportDriverTests
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), true, false, stats, reachable) case .Err);
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), false, false, stats, reachable) case .Err);
 	}
+}
+
+/// A plugin's settings naming an asset, as the audio's name its bus layout.
+[Reflect(.All)]
+class ChimeSettings : ISerializable
+{
+	[Setting("Tone", "MeshAsset", "(none)", "Chime")]
+	public Guid ToneId = .();
+
+	public void Serialize(ISerializer ar)
+	{
+		SerializeValue(ar, "toneId", ref ToneId);
+	}
+}
+
+/// The chime plugin's part, which reads its settings as it loads.
+class ChimePart : PluginPart
+{
+	public ChimeSettings Settings;
+
+	public override StringView PluginId => "chime";
+	public override PluginPartKind Kind => .Engine;
+	public override void Load(PluginContext context) { Settings = context.Settings<ChimeSettings>(); }
+	public override void Unload(PluginContext context) { Settings = null; }
 }

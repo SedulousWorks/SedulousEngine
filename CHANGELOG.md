@@ -396,6 +396,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Export: a pruned export carries the assets a plugin's settings name (the dialogue's cast, asset
+  list and style sheet). Only the project's own settings were roots, so a game whose dialogue cast
+  nothing else used lost it.
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a
