@@ -1318,6 +1318,57 @@ static class ExportDriverTests
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), true, false, stats, reachable) case .Err);
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), false, false, stats, reachable) case .Err);
 	}
+
+	/// A plugin carries its shaders in its package; the export's shader pack takes those of the
+	/// plugins the project enables on the preset's platform, and none of a plugin it leaves off
+	/// there.
+	[Test]
+	public static void TheShaderPackTakesTheShadersOfThePluginsEnabledOnThePlatform()
+	{
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_export_plugin_shaders", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Lamps", Span<StringView>(), Span<StringView>()) case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+
+		// A project package, Plugins/Lamp, with a shader folder, made for the host platform alone.
+		let package = PathJoin(dir, "Plugins/Lamp", .. scope .());
+		Test.Assert(CreateDirectory(PathJoin(package, "Data/Engine/Shaders", .. scope .())));
+		let manifest = scope PluginManifest();
+		manifest.Id.Set("lamp");
+		manifest.Version.Set("1.0.0");
+		manifest.EngineVersion.Set(EngineVersion.String);
+		let part = new PluginManifestPart();
+		part.Kind.Set("Engine");
+		manifest.Parts.Add(part);
+		let platform = new PluginPlatform();
+		platform.Platform.Set(PluginHost.HostPlatform);
+		manifest.Platforms.Add(platform);
+		Test.Assert(File.WriteAllText(PathJoin(package, PluginManifest.cFileName, .. scope .()), manifest.Write(.. scope .())) case .Ok);
+
+		let entry = new EnabledPlugin();
+		entry.Id.Set("lamp");
+		entry.Path.Set("Plugins/Lamp");
+		project.Settings.Plugins.Add(entry);
+
+		let host = scope List<String>();
+		defer { ClearAndDeleteItems!(host); }
+		ExportStaging.PluginShaderFolders(project, "", PluginHost.HostPlatform, host);
+		Test.Assert(host.Count == 1);
+		Test.Assert(host[0] == PathJoin(package, "Data/Engine/Shaders", .. scope .()), host[0]);
+		let web = scope List<String>();
+		defer { ClearAndDeleteItems!(web); }
+		ExportStaging.PluginShaderFolders(project, "", "Web", web);
+		Test.Assert(web.IsEmpty, "the plugin is not made for it");
+
+		ClearAndDeleteItems!(project.Settings.Plugins);
+		let none = scope List<String>();
+		defer { ClearAndDeleteItems!(none); }
+		ExportStaging.PluginShaderFolders(project, "", PluginHost.HostPlatform, none);
+		Test.Assert(none.IsEmpty, "not enabled");
+	}
 }
 
 /// A plugin's settings naming an asset, as the audio's name its bus layout.

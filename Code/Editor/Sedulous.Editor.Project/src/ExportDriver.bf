@@ -709,12 +709,16 @@ static class ExportDriver
 			return .Err(.Internal);
 		if (ApplyPresetOverrides(contentDir, preset) case .Err)
 			return .Err(.Internal);
+		// The shaders of the plugins the project enables on the platform cook into the pack.
+		let pluginShaders = scope List<String>();
+		defer { ClearAndDeleteItems!(pluginShaders); }
+		ExportStaging.PluginShaderFolders(project, dataRoot, preset.Platform, pluginShaders);
 
 		if (contentOnly)
 		{
 			// What the game reads and no player: the shader pack beside the content, and done.
 			if (ExportStaging.StageShaderPack(result.OutputDir, dataRoot, preset.Platform, project.CookedDb, result.Content.Shaders,
-				let shaderVariants) case .Err)
+				pluginShaders, let shaderVariants) case .Err)
 				return .Err(.Internal);
 			result.FilesStaged += 2; // the pack and the marker
 			GlobalLog(.Information, "Export: preset '{}': content only, at '{}' ({} shader variants)", preset.Name, result.OutputDir, shaderVariants);
@@ -726,7 +730,7 @@ static class ExportDriver
 			if (onProgress != null)
 				onProgress("Cooking shaders...", 0.88f);
 			if (ExportStaging.StageShaderPack(contentDir, dataRoot, preset.Platform, project.CookedDb, result.Content.Shaders,
-				let shaderVariants) case .Err)
+				pluginShaders, let shaderVariants) case .Err)
 				return .Err(.Internal);
 			GlobalLog(.Information, "Export: the app's shader pack has {} variants", shaderVariants);
 			if (onProgress != null)
@@ -766,7 +770,7 @@ static class ExportDriver
 			onProgress("Cooking shaders...", 0.95f);
 		{
 			if (ExportStaging.StageShaderPack(result.OutputDir, dataRoot, preset.Platform, project.CookedDb, result.Content.Shaders,
-				let shaderVariants) case .Err)
+				pluginShaders, let shaderVariants) case .Err)
 				return .Err(.Internal);
 			result.FilesStaged += 2;
 			GlobalLog(.Information, "Export: staged Data/{} ({} variants)", Sedulous.Shaders.ShaderSystemHost.cShaderPackPath, shaderVariants);

@@ -6,6 +6,7 @@ using Sedulous.Core.Logging;
 using Sedulous.Core.Serialization;
 using Sedulous.Content;
 using Sedulous.Engine.Project;
+using Sedulous.Runtime;
 using Sedulous.Scene.Resource;
 using Sedulous.Shaders;
 using Sedulous.Shaders.Resource;
@@ -185,12 +186,41 @@ static class ExportStaging
 			outFormats.Add(.SpirV);
 	}
 
-	/// Cooks the engine shader corpus under the data root, and the project's custom shaders the
+	/// The shader folders (<plugin data>/Engine/Shaders) of the plugins `project` enables on
+	/// `platform`, which the export's shader pack cooks with the engine's, appended to
+	/// `outFolders` (the caller's to delete): a project package's in its folder, an official
+	/// plugin's in its package in this tool's checkout, else in the copy an editor distribution
+	/// keeps under the data root. A plugin whose manifest is found and does not enable it there is
+	/// left out.
+	public static void PluginShaderFolders(EditorProject project, StringView dataRoot, StringView platform, List<String> outFolders)
+	{
+		let listed = scope List<LinkedPluginFolder>();
+		defer { ClearAndDeleteItems!(listed); }
+		PluginPackages.OwnPackageFolders(listed);
+		for (let entry in project.Settings.Plugins)
+		{
+			let data = scope String();
+			if (entry.Path.IsEmpty)
+				PluginPackages.FindPluginDataFolder(dataRoot, entry.Id, listed, data);
+			else
+				PathJoin(PathJoin(project.Directory, entry.Path, .. scope .()), "Data", data);
+			let shaderFolder = PathJoin(data, ShaderSystemHost.cShaderFolder, .. scope .());
+			if (data.IsEmpty || !DirectoryExists(shaderFolder))
+				continue;
+			let manifest = scope PluginManifest();
+			if ((PluginManifest.Load(PathParent(data, .. scope .()), manifest) case .Ok) && (entry.EnablementOn(manifest, platform) != .Enabled))
+				continue;
+			outFolders.Add(new .(shaderFolder));
+		}
+	}
+
+	/// Cooks the engine shader corpus under the data root, with the plugins' shader folders
+	/// `pluginShaderFolders` (PluginShaderFolders), and the project's custom shaders the
 	/// dist ships (`projectShaders`, their cooked ShaderSource products in `cooked`), into
 	/// <dist>/Data/Engine/Shaders/shaders.dpak, and writes the data root marker beside it, so the
 	/// shipped player finds its data the way every executable does and renders with no compiler.
 	public static Result<void, ErrorCode> StageShaderPack(StringView outputDir, StringView dataRoot, StringView platform,
-		ContentDatabase cooked, Span<Guid> projectShaders, out int outVariants)
+		ContentDatabase cooked, Span<Guid> projectShaders, Span<String> pluginShaderFolders, out int outVariants)
 	{
 		outVariants = 0;
 		let shaderDir = DataPath(dataRoot, ShaderSystemHost.cShaderFolder, .. scope .());
@@ -209,6 +239,10 @@ static class ExportStaging
 		FormatsForPlatform(platform, formats);
 		var options = ShaderCookOptions();
 		options.ShaderDirectory = shaderDir;
+		let pluginViews = scope List<StringView>();
+		for (let folder in pluginShaderFolders)
+			pluginViews.Add(folder);
+		options.PluginShaderDirectories = pluginViews;
 		options.ScratchDirectory = outputDir;
 		options.Formats = formats;
 		let pack = scope CookedShaderPack();
