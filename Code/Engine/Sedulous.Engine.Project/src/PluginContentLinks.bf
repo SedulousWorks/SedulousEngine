@@ -1,0 +1,61 @@
+using System;
+using System.Collections;
+using Sedulous.Core.IO;
+using Sedulous.Runtime;
+
+namespace Sedulous.Engine.Project;
+
+/// An enabled plugin's content, linked into a project: its Content/ at Plugins/<id> in the source
+/// database's mount, and its Sources/ (when it has any) at the same path in the sources mount.
+/// Read-only for an official plugin in an editor distribution, whose copy is the install's;
+/// editable in a source checkout, where an edit writes into the package, and always for a
+/// project's own package.
+class PluginContentLink
+{
+	public String Id = new .() ~ delete _;
+	/// Plugins/<id>, in both mounts.
+	public String Path = new .() ~ delete _;
+	/// The package's Content/, on disk.
+	public String Content = new .() ~ delete _;
+	/// The package's Sources/, on disk; empty when it has none.
+	public String Sources = new .() ~ delete _;
+	public bool ReadOnly;
+}
+
+static class PluginContentLinks
+{
+	/// The content links of the plugins `settings` enables, for the project at `projectDir`,
+	/// appended to `outLinks` (the caller's to delete): a project package's from its folder, an
+	/// official plugin's from its package in this binary's checkout, else from the copy the editor
+	/// distribution at `dataRoot` keeps. A plugin with no Content/ has none.
+	public static void Find(StringView projectDir, ProjectSettings settings, StringView dataRoot, List<PluginContentLink> outLinks)
+	{
+		let listed = scope List<LinkedPluginFolder>();
+		defer { ClearAndDeleteItems!(listed); }
+		PluginPackages.OwnPackageFolders(listed);
+		let distribution = PluginPackages.IsDistribution(dataRoot);
+		for (let entry in settings.Plugins)
+		{
+			let official = entry.Path.IsEmpty;
+			let package = scope String();
+			if (official)
+				PluginPackages.FindPluginPackageFolder(dataRoot, entry.Id, listed, package);
+			else
+				PathJoin(projectDir, entry.Path, package);
+			if (package.IsEmpty)
+				continue;
+			let content = PathJoin(package, ProjectLayout.ContentDir, .. scope .());
+			if (!DirectoryExists(content))
+				continue;
+			let link = new PluginContentLink();
+			link.Id.Set(entry.Id);
+			link.Path.AppendF("{}/{}", ProjectLayout.PluginContentGroup, entry.Id);
+			link.Content.Set(content);
+			let sources = PathJoin(package, ProjectLayout.SourcesDir, .. scope .());
+			if (DirectoryExists(sources))
+				link.Sources.Set(sources);
+			link.ReadOnly = official && distribution;
+			outLinks.Add(link);
+		}
+	}
+}

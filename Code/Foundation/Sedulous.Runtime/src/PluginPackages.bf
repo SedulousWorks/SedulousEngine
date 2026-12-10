@@ -30,6 +30,13 @@ static class PluginPackages
 	/// folder is there.
 	public const String cDistributionPluginsFolder = "Plugins";
 
+	/// The marker an editor distribution writes beside its data root's .dataroot: in one, the
+	/// official plugins' files are copies under Plugins/<id>/ and their content is read-only.
+	public const String cDistributionMarker = ".distribution";
+
+	/// Whether the data root `dataRoot` is an editor distribution's (it holds the marker).
+	public static bool IsDistribution(StringView dataRoot) => !dataRoot.IsEmpty && FileExists(PathJoin(dataRoot, cDistributionMarker, .. scope .()));
+
 	/// The engine checkout's plugin packages a binary in its build directory was built from:
 	/// <checkout>/Code/Plugins, three folders above build/<Config>_<Platform>/<Project>. Empty when
 	/// there is none.
@@ -96,28 +103,38 @@ static class PluginPackages
 		}
 	}
 
-	/// Where plugin `id`'s data files are, into `outFolder`: its package's Data/ as `listed` names
-	/// the package (a source checkout's), else the copy an editor distribution keeps under
-	/// `dataRoot` (`Plugins/<id>/Data`); empty when neither is there.
-	public static void FindPluginDataFolder(StringView dataRoot, StringView id, Span<LinkedPluginFolder> listed, String outFolder)
+	/// The folder holding plugin `id`'s files (Data/, Content/, Sources/), into `outFolder`: its
+	/// package as `listed` names it (a source checkout's), else the copy an editor distribution
+	/// keeps under `dataRoot` (`Plugins/<id>`); empty when neither is there.
+	public static void FindPluginPackageFolder(StringView dataRoot, StringView id, Span<LinkedPluginFolder> listed, String outFolder)
 	{
 		outFolder.Clear();
 		for (let plugin in listed)
 		{
-			if (plugin.Id != id)
-				continue;
-			let folder = PathJoin(plugin.PackageDir, "Data", .. scope .());
-			if (DirectoryExists(folder))
+			if ((plugin.Id == id) && DirectoryExists(plugin.PackageDir))
 			{
-				outFolder.Set(folder);
+				outFolder.Set(plugin.PackageDir);
 				return;
 			}
 		}
 		if (dataRoot.IsEmpty)
 			return;
-		let copied = PathJoin(PathJoin(PathJoin(dataRoot, cDistributionPluginsFolder, .. scope .()), id, .. scope .()), "Data", .. scope .());
+		let copied = PathJoin(PathJoin(dataRoot, cDistributionPluginsFolder, .. scope .()), id, .. scope .());
 		if (DirectoryExists(copied))
 			outFolder.Set(copied);
+	}
+
+	/// Where plugin `id`'s data files are, into `outFolder`: the Data/ of the folder
+	/// FindPluginPackageFolder finds; empty when it has none.
+	public static void FindPluginDataFolder(StringView dataRoot, StringView id, Span<LinkedPluginFolder> listed, String outFolder)
+	{
+		let package = FindPluginPackageFolder(dataRoot, id, listed, .. scope .());
+		outFolder.Clear();
+		if (package.IsEmpty)
+			return;
+		let folder = PathJoin(package, "Data", .. scope .());
+		if (DirectoryExists(folder))
+			outFolder.Set(folder);
 	}
 
 	/// Every plugin data folder the running binary has, appended to `outFolders` (the caller's to
