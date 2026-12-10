@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using Sedulous.Core;
 using Sedulous.Core.IO;
+using Sedulous.Core.Serialization;
+using Sedulous.Runtime;
 using Sedulous.VFS;
 using Sedulous.Engine.Project;
 
@@ -73,7 +75,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">17</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
 		Test.Assert(!saved.Contains("defaultUiThemeId") && !saved.Contains("name=\"loadingDocumentId\""));
 		Test.Assert(!saved.Contains("renderMsaaSamples"), "the count is a quality level's now");
 	}
@@ -113,18 +115,20 @@ class ProjectManifestTests
 		Test.Assert(settings.Name == "Old");
 		Test.Assert(settings.DefaultInputMapId == Guid.Parse("7c0d2a51-0f6e-4b8e-9a3d-5e2f1c4b6a70").Get(), "after the dropped path");
 		Test.Assert(settings.MsaaSamplesBeforeLevels == 2);
-		// The path is lost, not migrated into a plugin entry; particles, terrain, navigation and
-		// physics with its Jolt backend, built in at version 10, are the plugins it enables.
-		Test.Assert((settings.Plugins.Count == 5) && (settings.Plugins[0].Id == "particles") && settings.Plugins[0].Path.IsEmpty,
+		// The path is lost, not migrated into a plugin entry; particles, terrain, navigation,
+		// physics with its Jolt backend and audio with miniaudio, built in at version 10, are the
+		// plugins it enables.
+		Test.Assert((settings.Plugins.Count == 7) && (settings.Plugins[0].Id == "particles") && settings.Plugins[0].Path.IsEmpty,
 			"the path is lost, not migrated");
 		Test.Assert((settings.Plugins[1].Id == "terrain") && settings.Plugins[1].Path.IsEmpty);
 		Test.Assert((settings.Plugins[2].Id == "navigation") && settings.Plugins[2].Path.IsEmpty);
 		Test.Assert((settings.Plugins[3].Id == "physics_jolt") && (settings.Plugins[4].Id == "physics"));
+		Test.Assert((settings.Plugins[5].Id == "audio_miniaudio") && (settings.Plugins[6].Id == "audio"));
 
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">17</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
 		Test.Assert(!saved.Contains("nativeModule") && !saved.Contains("renderMsaaSamples"));
 	}
 
@@ -164,7 +168,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">17</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
 		Test.Assert(saved.Contains("<string name=\"runBehavior\">Scripts/Game</string>"), saved);
 		Test.Assert(saved.Contains("<string name=\"runBehaviorId\">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>"), saved);
 		Test.Assert(!saved.Contains("startupScript"), "the old keys are not written");
@@ -230,9 +234,9 @@ class ProjectManifestTests
 		}
 		let current = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
-		Test.Assert(current.Contains("<u32 name=\"version\">17</u32>"));
+		Test.Assert(current.Contains("<u32 name=\"version\">18</u32>"));
 		let text = scope String(current);
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">12</u32>");
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let settings = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
@@ -240,67 +244,78 @@ class ProjectManifestTests
 		Test.Assert(settings.FindPlugin("terrain") != null, "and terrain");
 		Test.Assert(settings.FindPlugin("navigation") != null, "and navigation");
 		Test.Assert((settings.FindPlugin("physics") != null) && (settings.FindPlugin("physics_jolt") != null), "and physics with its backend");
-		Test.Assert(settings.Plugins.Count == 5);
+		Test.Assert((settings.FindPlugin("audio") != null) && (settings.FindPlugin("audio_miniaudio") != null), "and audio with its backend");
+		Test.Assert(settings.Plugins.Count == 7);
 
 		// Saved at the current version, and read again: still once each.
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let reread = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
-		Test.Assert(reread.Plugins.Count == 5);
+		Test.Assert(reread.Plugins.Count == 7);
 
 		// A version 12 manifest that already lists them (written by a build that had the plugins)
 		// keeps the one entry each.
 		text.Clear();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
-		Test.Assert(text.Contains("<u32 name=\"version\">17</u32>") && text.Contains("particles"));
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(text.Contains("<u32 name=\"version\">18</u32>") && text.Contains("particles"));
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let listed = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, listed, "Project.xml") case .Ok);
-		Test.Assert(listed.Plugins.Count == 5, "listed already: not added twice");
+		Test.Assert(listed.Plugins.Count == 7, "listed already: not added twice");
 
-		// Version 13, written after particles left and before terrain did: terrain, navigation and
-		// physics.
+		// Version 13, written after particles left and before terrain did: terrain, navigation,
+		// physics and audio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">13</u32>");
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">13</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let between = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, between, "Project.xml") case .Ok);
-		Test.Assert((between.Plugins.Count == 4) && (between.FindPlugin("terrain") != null) && (between.FindPlugin("navigation") != null),
+		Test.Assert((between.Plugins.Count == 6) && (between.FindPlugin("terrain") != null) && (between.FindPlugin("navigation") != null),
 			"particles were a plugin by then");
 
-		// Version 14, written after terrain left and before navigation did: navigation and physics.
+		// Version 14, written after terrain left and before navigation did: navigation, physics and
+		// audio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">14</u32>");
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">14</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let later = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, later, "Project.xml") case .Ok);
-		Test.Assert((later.Plugins.Count == 3) && (later.FindPlugin("navigation") != null), "terrain was a plugin by then");
+		Test.Assert((later.Plugins.Count == 5) && (later.FindPlugin("navigation") != null), "terrain was a plugin by then");
 
 		// A language is not enabled by the read: AngelScript, which left at 16, is enabled as the
 		// editor opens a project whose scripts use it. The read only records its version.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">15</u32>");
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">15</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let fifteen = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, fifteen, "Project.xml") case .Ok);
-		Test.Assert((fifteen.Plugins.Count == 2) && (fifteen.FindPlugin("angelscript") == null), "physics, still built in then");
+		Test.Assert((fifteen.Plugins.Count == 4) && (fifteen.FindPlugin("angelscript") == null), "physics and audio, still built in then");
 		Test.Assert((fifteen.ReadDataVersion == 15) && fifteen.ReadBefore(16) && !fifteen.ReadBefore(15));
 		Test.Assert(later.ReadDataVersion == 14);
 
 		// Version 16, written after AngelScript left and before physics did: physics and its Jolt
-		// backend, which left at 17.
+		// backend, which left at 17, and audio with miniaudio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">17</u32>", "<u32 name=\"version\">16</u32>");
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">16</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let sixteen = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, sixteen, "Project.xml") case .Ok);
-		Test.Assert((sixteen.Plugins.Count == 2) && (sixteen.FindPlugin("physics_jolt") != null) && (sixteen.FindPlugin("physics") != null));
+		Test.Assert((sixteen.Plugins.Count == 4) && (sixteen.FindPlugin("physics_jolt") != null) && (sixteen.FindPlugin("physics") != null));
+
+		// Version 17, written after physics left and before audio did: audio and its miniaudio
+		// backend, which left at 18.
+		text.Set(current);
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">17</u32>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+		let seventeen = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, seventeen, "Project.xml") case .Ok);
+		Test.Assert((seventeen.Plugins.Count == 2) && (seventeen.FindPlugin("audio_miniaudio") != null) && (seventeen.FindPlugin("audio") != null));
 		Test.Assert(fs.Save("Project.xml", .((uint8*)current.Ptr, current.Length)) case .Ok);
 		let currentRead = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, currentRead, "Project.xml") case .Ok);
-		Test.Assert((currentRead.ReadDataVersion == 17) && !currentRead.ReadBefore(17), "a current manifest enables no language");
-		Test.Assert(currentRead.Plugins.IsEmpty, "nor physics");
+		Test.Assert((currentRead.ReadDataVersion == 18) && !currentRead.ReadBefore(18), "a current manifest enables no language");
+		Test.Assert(currentRead.Plugins.IsEmpty, "nor physics, nor audio");
 
 		// Turned off at the current version: they stay off.
 		DeleteContainerAndItems!(reread.Plugins);
@@ -309,6 +324,76 @@ class ProjectManifestTests
 		let off = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, off, "Project.xml") case .Ok);
 		Test.Assert(off.Plugins.IsEmpty, "a project written since keeps them off");
+	}
+
+	/// The plugin settings a test reads the moved bus layout into, shaped as the audio plugin's.
+	class BusLayoutProbe : ISerializable
+	{
+		public Guid DefaultBusLayoutId = .();
+
+		public void Serialize(ISerializer ar)
+		{
+			Sedulous.Core.Serialization.SerializeValue(ar, "defaultBusLayoutId", ref DefaultBusLayoutId);
+		}
+	}
+
+	/// A project written before audio was a plugin kept its bus layout in the manifest: it reads
+	/// into the audio plugin's settings, and is not written back. An audio entry with settings of
+	/// its own keeps them.
+	[Test]
+	public static void AnOlderManifestsBusLayoutMovesIntoTheAudioPluginsSettings()
+	{
+		FreshScratch();
+		let fs = scope NativeFileSystem(kScratch);
+		{
+			let fresh = scope ProjectSettings();
+			fresh.Name.Set("Mixed");
+			Test.Assert(ProjectManifest.Save(fs, fresh, "Project.xml") case .Ok);
+		}
+		let current = scope String();
+		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
+		let layout = "6b1e9c3d-2f4a-4c5b-8d7e-1a2b3c4d5e6f";
+		let text = scope String(current);
+		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">17</u32>");
+		Test.Assert(text.Contains("<string name=\"defaultInputMapId\">"));
+		let inputAt = text.IndexOf("<string name=\"defaultInputMapId\">");
+		let after = text.IndexOf("</string>", inputAt) + "</string>".Length;
+		text.Insert(after, scope $"\n\t\t<string name=\"defaultBusLayoutId\">{layout}</string>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
+
+		let settings = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
+		let audio = settings.FindPlugin("audio");
+		Test.Assert(audio != null, "enabled: it had audio built in");
+		let probe = scope BusLayoutProbe();
+		Test.Assert(EnabledPlugin.ReadSettings((Span<uint8>)audio.Settings, probe) case .Ok);
+		Test.Assert(probe.DefaultBusLayoutId == Guid.Parse(layout).Get(), "the layout is the plugin's setting");
+
+		// Saved: in the plugin's entry, and gone from the manifest's own settings.
+		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
+		let saved = scope String();
+		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
+		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
+		let reread = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
+		Test.Assert(!reread.BusLayoutBeforeAudioPlugin.IsSet, "not written back");
+		let kept = scope BusLayoutProbe();
+		Test.Assert(EnabledPlugin.ReadSettings((Span<uint8>)reread.FindPlugin("audio").Settings, kept) case .Ok);
+		Test.Assert(kept.DefaultBusLayoutId == Guid.Parse(layout).Get());
+
+		// An audio entry already holding settings (written by a build with the plugin) keeps them.
+		let own = "<string name=\"defaultBusLayoutId\">00000000-0000-0000-0000-0000000000aa</string>";
+		let listed = scope String(text);
+		let pluginsAt = listed.IndexOf("<array name=\"plugins\" count=\"0\"/>");
+		Test.Assert(pluginsAt >= 0);
+		listed.Remove(pluginsAt, "<array name=\"plugins\" count=\"0\"/>".Length);
+		listed.Insert(pluginsAt, scope $"<array name=\"plugins\" count=\"1\"><object><string name=\"id\">audio</string><string name=\"path\"></string><array name=\"platforms\" count=\"0\"/><object name=\"settings\">{own}</object></object></array>");
+		Test.Assert(fs.Save("Project.xml", .((uint8*)listed.Ptr, listed.Length)) case .Ok);
+		let withOwn = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, withOwn, "Project.xml") case .Ok);
+		let ownProbe = scope BusLayoutProbe();
+		Test.Assert(EnabledPlugin.ReadSettings((Span<uint8>)withOwn.FindPlugin("audio").Settings, ownProbe) case .Ok);
+		Test.Assert(ownProbe.DefaultBusLayoutId == Guid.Parse("00000000-0000-0000-0000-0000000000aa").Get(), "its own, not the manifest's");
 	}
 
 	/// A copy goes through the settings' own serialization, so it carries every field, the

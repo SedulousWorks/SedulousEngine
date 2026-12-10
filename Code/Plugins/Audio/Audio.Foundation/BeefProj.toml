@@ -1,0 +1,15 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Foundation"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Audio.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Audio.Codec" = "*"
+"Sedulous.Audio.Backend" = "*"

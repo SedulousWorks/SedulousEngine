@@ -1,7 +1,7 @@
 <root>
 	<array name="dataVersions" count="1">
 		<u64 name="type">15697994609334965484</u64>
-		<u32 name="version">17</u32>
+		<u32 name="version">18</u32>
 	</array>
 	<object>
 		<string name="name">Snowline</string>
@@ -10,7 +10,6 @@
 		<string name="defaultScene">Scenes/Meadow</string>
 		<string name="runBehavior">Scripts/Snowline</string>
 		<string name="defaultInputMapId">ea81481e-caf6-6543-bc0a-6c9a95c93f62</string>
-		<string name="defaultBusLayoutId">00000000-0000-0000-0000-000000000000</string>
 		<string name="runBehaviorId">b150195f-3b97-e341-a4b3-2f7c5fe047bc</string>
 		<string name="defaultUiFontId">c94db512-6cc2-b449-bfe0-0b528d1c45a1</string>
 		<array name="uiFontIds" count="0"/>
@@ -26,7 +25,7 @@
 			<string>162c22d6-7e8b-764f-b4f0-1165a452ccfd</string>
 		</array>
 		<string name="guiLoadingDocumentId">00000000-0000-0000-0000-000000000000</string>
-		<array name="plugins" count="6">
+		<array name="plugins" count="8">
 			<object>
 				<string name="id">particles</string>
 				<string name="path"></string>
@@ -59,6 +58,18 @@
 			</object>
 			<object>
 				<string name="id">physics</string>
+				<string name="path"></string>
+				<array name="platforms" count="0"/>
+				<object name="settings"/>
+			</object>
+			<object>
+				<string name="id">audio_miniaudio</string>
+				<string name="path"></string>
+				<array name="platforms" count="0"/>
+				<object name="settings"/>
+			</object>
+			<object>
+				<string name="id">audio</string>
 				<string name="path"></string>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>

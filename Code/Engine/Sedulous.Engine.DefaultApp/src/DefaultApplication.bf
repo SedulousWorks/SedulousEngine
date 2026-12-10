@@ -1,13 +1,11 @@
 using System;
 using System.Collections;
-using Sedulous.Audio;
 using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.VFS;
 using Sedulous.Engine.Animation;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Run;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
@@ -58,10 +56,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 	private SceneSubsystem mScenes = null;
 	private RenderSubsystem mRender = null ~ delete _;
-	private AudioSubsystem mAudio = null ~ delete _;
-	/// This app registered the miniaudio backend (until OnShutdown).
-	private bool mRegisteredAudioBackend = false;
-	/// Offered to the subsystems (the audio subsystem reads the project's bus layout through it).
+	/// Offered to the subsystems (the audio plugin reads the project's bus layout through it).
 	private ApplicationResources mResourcesService = new .() ~ delete _;
 	private InputSubsystem mInput = null ~ delete _;
 	/// None without graphics.
@@ -81,8 +76,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	private ApplicationRun mInstance = new .() ~ delete _;
 	private List<ApplicationRun> mExtraInstances = new .() ~ DeleteContainerAndItems!(_);
 
-
-	private AudioEngineSettings mAudioEngineSettings = null;
 	private String mDataRootOverride = new .() ~ delete _;
 	private String mDataRoot = new .() ~ delete _;
 	/// OWNED: resolved once in Configure, or given by the host (SetDataFileSystem), and handed
@@ -167,7 +160,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	public SceneManager PrimaryScenes => mInstance.Scenes;
 
 	public InputSubsystem Input => mInput;
-	public AudioSubsystem Audio => mAudio;
 	/// The engine's GUI: its screen tier, its components, `Gui` in scripts.
 	public GuiSubsystem Gui => mGui;
 	public NetworkManager Net => mInstance.NetEndpoint;
@@ -177,10 +169,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 	/// A preset role entered at startup. None leaves it offline, which is the default.
 	public void SetNetworkStartup(NetworkStartup startup) => mNetStartup = startup;
-
-	/// BORROWED: the settings outlive the call, the audio subsystem reading them at bring up.
-	public void SetAudioEngineSettings(AudioEngineSettings settings) =>
-		mAudioEngineSettings = settings;
 
 	// ---- screenshots ----
 
@@ -359,7 +347,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		mRuns.Add(mInstance);
 		host.Subsystems.SetRunManager(mRuns);
 		// The current resource manager, for subsystems that read the project's content themselves
-		// (the audio subsystem's bus layout): a getter, as the manager changes with the project.
+		// (the audio plugin's bus layout): a getter, as the manager changes with the project.
 		delete mResourcesService.Current;
 		mResourcesService.Current = new () => Resources;
 		host.Subsystems.RegisterService<ApplicationResources>(mResourcesService);
@@ -440,18 +428,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		// network components work, and OWNS the per frame transport pump, over the runs'
 		// endpoints (it finds the runs on the subsystem manager).
 		host.Subsystems.AddSubsystem<NetworkSubsystem>();
-
-		// The audio engine plays through the active backend; miniaudio, when nothing registered one.
-		if (AudioBackends.Active == null)
-		{
-			MiniaudioAudioBackend.Register();
-			mRegisteredAudioBackend = true;
-		}
-		mAudio = new AudioSubsystem(mAudioEngineSettings);
-		host.Subsystems.RegisterSubsystem<AudioSubsystem>(mAudio);
-		// What a script's audio ids resolve through: read per call, since the manager may be handed
-		// over after this.
-		mAudio.ScriptResources = new () => Resources;
 
 		mInput = new InputSubsystem((host.Shell != null) ? host.Shell.Input : null);
 		host.Subsystems.RegisterSubsystem<InputSubsystem>(mInput);
@@ -1043,12 +1019,6 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 	public virtual void OnShutdown(IApplicationHost host)
 	{
-		// The audio subsystem has shut down, its engine with it.
-		if (mRegisteredAudioBackend)
-		{
-			MiniaudioAudioBackend.Unregister();
-			mRegisteredAudioBackend = false;
-		}
 		// The plugins first, after the subsystems have stopped and before anything they added to
 		// goes: the reverse of their load, which came between Configure and the start.
 		DestroyPluginHost();

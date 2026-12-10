@@ -36,6 +36,9 @@ class AudioPlaygroundApp : DefaultApplication
 
 	/// The subsystem Imgui's part added, null without a graphics device. BORROWED.
 	private ImguiSubsystem mOverlay = null;
+	/// The audio plugin's subsystem, found once the plugins load. BORROWED.
+	private AudioSubsystem mAudio = null;
+	private AudioSubsystem Audio => mAudio;
 
 	private VoiceHandle mLastOneShot = .();
 	private Float3 mLastOneShotPosition = .(0, 0, 0);
@@ -46,15 +49,16 @@ class AudioPlaygroundApp : DefaultApplication
 
 	public override void Configure(IApplicationHost host)
 	{
-		base.Configure(host); // this is what registers the audio subsystem
+		base.Configure(host);
 
-		// Dear ImGui is a plugin: this process's host enables it, and it adds its own subsystem
-		// from what the app offers (its graphics device and data mount).
+		// Audio, its miniaudio backend and Dear ImGui are plugins: this process's host enables
+		// them, and each adds its own subsystem (audio's plays through the backend, loaded first).
 		if (let plugins = CreatePluginHost(.Player))
 		{
 			plugins.AddRegistered().IgnoreError();
-			plugins.Load(scope StringView[]("imgui"), scope .());
+			plugins.Load(scope StringView[]("audio_miniaudio", "audio", "imgui"), scope .());
 		}
+		mAudio = host.Subsystems.GetSubsystem<AudioSubsystem>();
 		mOverlay = host.Subsystems.GetSubsystem<ImguiSubsystem>();
 	}
 

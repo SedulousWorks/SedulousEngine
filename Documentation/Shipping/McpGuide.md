@@ -230,11 +230,12 @@ behaviour's properties under `live` beside what is authored.
 Project does: Roboto as a distance-field font set as the default UI font (what an exported
 game's text draws with: the engine's built-in font is not in a dist), the default sky, and every
 primitive (cube, sphere, plane, cylinder, cone and torus), with physics and its Jolt backend
-enabled (the `physics` and `physics_jolt` plugins; `plugin_disable` takes them off a project with no
-physics) and the script languages it writes: `languages` names them by plugin id, AngelScript (`angelscript`) by default and `[]` for
+enabled (the `physics` and `physics_jolt` plugins) and audio and its miniaudio backend (`audio` and
+`audio_miniaudio`); `plugin_disable` takes them off a project with no physics or no sound. It enables
+the script languages it writes: `languages` names them by plugin id, AngelScript (`angelscript`) by default and `[]` for
 none (a game of native behaviors needs none). Then `project_open` then `project_info`, which also reports the
 settings play reads, keyed by their names: the asset settings (`defaultSceneId`,
-`runBehaviorId`, `defaultInputMapId`, `defaultBusLayoutId`, `defaultUiFontId`, each
+`runBehaviorId`, `defaultInputMapId`, `defaultUiFontId`, each
 {guid, path} or null), `uiFontIds`, the other fonts
 the game UI loads beside the default, each a family a label picks with
 `font-family="<family>"`, a title face say; `guiStyleSheetIds`, the engine GUI's `.css` sheets in

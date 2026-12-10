@@ -1,0 +1,25 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Editor"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Editor.Audio.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Image" = "*"
+"Audio.Foundation" = "*"
+"Audio.Pipeline" = "*"
+"Audio.Engine" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Runtime.Client" = "*"
+"Sedulous.VG" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"
+"Sedulous.Editor.Core" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Editor.App" = "*"

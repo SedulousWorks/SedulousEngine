@@ -30,7 +30,7 @@ static class ProjectOpenTools
 		let answers = new String(answersDirectory);
 		let paths = server.Paths;
 		server.RegisterTool("project_create",
-			"Scaffold a new project (the manifest + the standard directory layout) at a directory, seeded with the editor's starter content (Roboto as the default UI font, the default sky, every primitive), with physics and its Jolt backend enabled (the physics and physics_jolt plugins) and the script languages it writes (default: angelscript). Does not open it - call project_open next.",
+			"Scaffold a new project (the manifest + the standard directory layout) at a directory, seeded with the editor's starter content (Roboto as the default UI font, the default sky, every primitive), with physics and its Jolt backend and audio and its miniaudio backend enabled (the physics, physics_jolt, audio and audio_miniaudio plugins) and the script languages it writes (default: angelscript). Does not open it - call project_open next.",
 			createSchema.Build(), ToolAnnotations.Creates.OpenWorld,
 			new (arguments, outResult, outError) => Create(paths, seedRoot, arguments, outResult, outError),
 			seedRoot);

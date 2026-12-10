@@ -73,7 +73,7 @@ class SettingFieldsTests
 			if ((field.Name == "QualityLevelIds") || (field.Name == "DefaultQualityId"))
 				Test.Assert(category == "Quality");
 		}
-		Test.Assert(order == "General,Startup,Audio,UI,Display,Quality", order);
+		Test.Assert(order == "General,Startup,UI,Display,Quality", order);
 
 		Test.Assert(SettingFields.cDefaultCategory == "General");
 		var probed = false;
@@ -100,7 +100,7 @@ class SettingFieldsTests
 			SettingFields.Key(field, keys);
 		}
 		// The engine stamp, the path mirrors and an older manifest's MSAA count are not settings.
-		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,defaultBusLayoutId,runBehaviorId,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
+		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,runBehaviorId,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
 
 		SettingKind Kind(StringView name)
 		{

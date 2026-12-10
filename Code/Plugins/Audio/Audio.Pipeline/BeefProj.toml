@@ -1,0 +1,16 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Pipeline"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Audio.Pipeline.Program"
+
+[Dependencies]
+corlib = "*"
+"Audio.Foundation" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.VFS" = "*"

@@ -3,7 +3,6 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.Script;
 using Sedulous.Animation.Resource;
-using Sedulous.Audio.Resource;
 using Sedulous.Fonts.Resource;
 using Sedulous.Geometry;
 using Sedulous.Heightfield.Resource;
@@ -12,7 +11,6 @@ using Sedulous.Input.Resource;
 using Sedulous.Materials.Resource;
 using Sedulous.Model.Resource;
 using Sedulous.Engine.Animation;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Render;
 using Sedulous.PropertyAnimation.Resource;
 using Sedulous.Sequence.Resource;
@@ -23,7 +21,6 @@ using Sedulous.Texture.Resource;
 using Sedulous.GUI.Resources;
 using Sedulous.VG.Resource;
 using Sedulous.Animation.Pipeline;
-using Sedulous.Audio.Pipeline;
 using Sedulous.Fonts.Pipeline;
 using Sedulous.Geometry.Pipeline;
 using Sedulous.Heightfield.Pipeline;
@@ -66,11 +63,11 @@ static class PipelineRegistration
 	/// Render Quality's builder added, and a script project's builder and importer; 32 with the
 	/// sequence's; 33 with the Native Behavior's; 28 and 11 with the particle effect's, the
 	/// terrain's three and their two importers, and the navigation zone's builders their plugins'.
-	public const int cBuilderCount = 26 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins
-	public const int cImporterCount = 11;
+	public const int cBuilderCount = 23 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins; 23: audio's clip, cue and bus layout its plugin's
+	public const int cImporterCount = 10; // the sound file importer is the audio plugin's
 	/// The creators every build has; the scripts add three per language with a cook on top, and
 	/// a project creator for each whose classes build together (ScriptCreators.CountFor).
-	public const int cCreatorCount = 26 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'; 26: the collision shape and the physical material physics'
+	public const int cCreatorCount = 24 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'; 26: the collision shape and the physical material physics'; 24: the bus layout and the sound cue audio'
 
 	/// The pipeline surface the script cooks compile against, made by the type registration
 	/// and released by Teardown.
@@ -87,7 +84,6 @@ static class PipelineRegistration
 	{
 		// The resource tier: every product a cooked file names.
 		AnimationResources.RegisterAll();
-		AudioResources.RegisterAll();
 		FontResources.RegisterAll();
 		GeometryResources.RegisterAll();
 		HeightfieldResources.RegisterAll();
@@ -100,7 +96,6 @@ static class PipelineRegistration
 		RenderProfileResources.RegisterAll();
 		RenderSequenceTracks.Register();
 		AnimationSequenceTracks.Register();
-		AudioSequenceTracks.Register();
 		SceneResources.RegisterAll();
 		ScriptResources.RegisterAll();
 		ShaderResources.RegisterAll();
@@ -110,7 +105,6 @@ static class PipelineRegistration
 
 		// The pipeline tier: every asset a source file is.
 		AnimationPipeline.RegisterAll();
-		AudioPipeline.RegisterAll();
 		FontsPipeline.RegisterAll();
 		GeometryPipeline.RegisterAll();
 		HeightfieldPipeline.RegisterAll();
@@ -176,9 +170,6 @@ static class PipelineRegistration
 		registry.Register(new VectorImageAssetBuilder());
 		registry.Register(new GuiDocumentAssetBuilder());
 		registry.Register(new GuiStyleSheetAssetBuilder());
-		registry.Register(new AudioClipAssetBuilder());
-		registry.Register(new AudioBusLayoutAssetBuilder());
-		registry.Register(new SoundCueAssetBuilder());
 		registry.Register(new ScriptAssemblyAssetBuilder());
 		registry.Register(new ScriptClassAssetBuilder());
 		registry.Register(new NativeBehaviorAssetBuilder());
@@ -207,7 +198,6 @@ static class PipelineRegistration
 		SequenceCreators.Register(registry);
 		GeometryCreators.Register(registry);
 		RenderCreators.Register(registry);
-		AudioCreators.Register(registry);
 		GuiCreators.Register(registry);
 		ShaderCreators.Register(registry);
 		HeightfieldCreators.Register(registry);
@@ -225,7 +215,6 @@ static class PipelineRegistration
 		registry.Register(new VectorImageFileImporter());
 		registry.Register(new GuiFileImporter());
 		registry.Register(new ShaderFileImporter());
-		registry.Register(new AudioFileImporter());
 		registry.Register(new ScriptFileImporter());
 		registry.Register(new ScriptAssemblyFileImporter());
 		registry.Register(new FontAssetImporter());

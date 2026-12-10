@@ -57,8 +57,10 @@ static class EngineScriptSurfaceTests
 		// and ParticleEffectComponent, which the particles plugin adds while it is enabled. 168 =
 		// less TerrainComponent, the terrain plugin's. 165 = less NavAgentComponent and the two states
 		// it reports, the navigation plugin's. 155 = less `Physics` (PhysicsFacade), the physics
-		// components and the values they speak, the physics plugin's.
-		Test.Assert(EngineScriptSurface.TypeCount == 155, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// components and the values they speak, the physics plugin's. 146 = less `Audio` and
+		// `scene.Audio` (AudioFacade, AudioSceneFacade), the audio components and the values they
+		// speak, the audio plugin's.
+		Test.Assert(EngineScriptSurface.TypeCount == 146, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
@@ -97,7 +99,8 @@ static class EngineScriptSurfaceTests
 
 		// The facades, by role and name, with their verbs in script shape.
 		Test.Assert(s.Find("Sedulous.Engine.Physics.PhysicsFacade") == null, "physics is its plugin's surface");
-		for (let name in scope String[]("Animation", "Audio", "Render", "Debug", "Splines", "Behaviors", "Prefabs", "Sequences"))
+		Test.Assert(s.Find("Sedulous.Engine.Audio.AudioSceneFacade") == null, "audio is its plugin's surface");
+		for (let name in scope String[]("Animation", "Render", "Debug", "Splines", "Behaviors", "Prefabs", "Sequences"))
 		{
 			bool found = false;
 			for (let t in s.Types)
@@ -105,8 +108,7 @@ static class EngineScriptSurfaceTests
 					found = true;
 			Test.Assert(found, name);
 		}
-		let audio = s.Find("Sedulous.Engine.Audio.AudioFacade");
-		Test.Assert((audio != null) && (audio.Role == .Service) && (audio.DisplayName == "Audio"));
+		Test.Assert(s.Find("Sedulous.Engine.Audio.AudioFacade") == null, "`Audio` is the audio plugin's");
 		let input = s.Find("Sedulous.Engine.Input.InputFacade");
 		Test.Assert((input != null) && (input.Role == .Service) && (input.DisplayName == "Input"));
 		Test.Assert(s.Find("Sedulous.Engine.Run.ApplicationRun").Role == .Service, "Run");

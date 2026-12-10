@@ -1,0 +1,22 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Editor.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Editor.Audio.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"AudioMiniaudio.Foundation" = "*"
+"Sedulous.Image" = "*"
+"Audio.Foundation" = "*"
+"Audio.Pipeline" = "*"
+"Sedulous.Editor.Core" = "*"
+"Audio.Editor" = "*"
+"Audio.Engine" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Editor.App" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"

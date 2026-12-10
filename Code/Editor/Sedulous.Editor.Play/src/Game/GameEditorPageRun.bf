@@ -8,10 +8,8 @@ using Sedulous.Scene;
 using Sedulous.Scene.Resource;
 using Sedulous.Input;
 using Sedulous.Input.Resource;
-using Sedulous.Audio.Resource;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Project;
 using Sedulous.Engine.DefaultApp;
 using Sedulous.Editor.Core;
@@ -91,7 +89,6 @@ extension GameEditorPage
 		}
 
 		mRunning = true;
-		BindBusLayout(); // before the run starts: the audio subsystem applies it then
 		if (mApplicationRun != null)
 			mApplicationRun.Start(); // the run's session: whatever follows the run's lifecycle hears it
 		if (mPauseToggle != null)
@@ -252,15 +249,6 @@ extension GameEditorPage
 		let runs = (mApp != null) ? mApp.Runs : null;
 		if (mViewport.IsFocused && (runs != null) && ((Object)runs.Focused !== mApplicationRun))
 			runs.SetFocused(mApplicationRun);
-	}
-
-	/// The project's mix: the audio subsystem applies it (with the application's resources) when
-	/// the run starts.
-	private void BindBusLayout()
-	{
-		let audio = mHost.Subsystems.GetSubsystem<AudioSubsystem>();
-		if (audio != null)
-			audio.SetDefaultBusLayout(mContext.Project.Settings.DefaultBusLayoutId);
 	}
 
 	private void StartGameScriptFromProject()

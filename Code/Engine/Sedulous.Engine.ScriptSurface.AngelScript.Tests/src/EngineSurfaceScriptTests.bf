@@ -57,8 +57,8 @@ static class EngineSurfaceScriptTests
 		Path.GetAbsolutePath("../../build/engine-script-api-angelscript.txt", Directory.GetCurrentDirectory(.. scope .()), apiPath);
 		File.WriteAllText(apiPath, text).IgnoreError();
 		// One bound type per surface type but one: the facades, the components, the values they
-		// pass, the globals. 154 against EngineScriptSurfaceTests' 155.
-		Test.Assert(api.Count == 154, scope $"{api.Count} bound types");
+		// pass, the globals. 145 against EngineScriptSurfaceTests' 146.
+		Test.Assert(api.Count == 145, scope $"{api.Count} bound types");
 		// Spot checks of the spelling at the engine's scale.
 		var scene = (ScriptApiType)null;
 		for (let t in api)
@@ -1020,6 +1020,8 @@ static class EngineSurfaceScriptTests
 		EngineScriptSurface.Populate(s);
 		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
 		Sedulous.Physics.JoltPhysics.Register(); // and its backend
+		Sedulous.Engine.Audio.AudioScriptSurface.Populate(s); // the audio plugin's
+		Sedulous.Audio.MiniaudioAudioBackend.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -1075,6 +1077,8 @@ static class EngineSurfaceScriptTests
 		EngineScriptSurface.Populate(s);
 		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
 		Sedulous.Physics.JoltPhysics.Register(); // and its backend
+		Sedulous.Engine.Audio.AudioScriptSurface.Populate(s); // the audio plugin's
+		Sedulous.Audio.MiniaudioAudioBackend.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 

@@ -18,7 +18,6 @@ using Sedulous.Editor.Fonts;
 using Sedulous.Editor.Geometry;
 using Sedulous.Editor.Materials;
 using Sedulous.Editor.Render;
-using Sedulous.Editor.Audio;
 using Sedulous.Editor.Input;
 using Sedulous.Editor.Script;
 using Sedulous.Editor.Shaders;
@@ -37,12 +36,12 @@ namespace Sedulous.Editor.Main;
 /// fold in (counted below).
 static class EditorRegistration
 {
-	/// The thumbnail generators the domains fold in: four drawn from an image (heightfield,
-	/// texture, font, audio clip), six staged in a scene (mesh, material, prefab, scene,
-	/// skeleton, model manifest). A plugin's come with it when a project enables it (the splat
-	/// map's from the terrain plugin, the particle effect's from the particles one, the collision
-	/// shape's from the physics one).
-	private const int cThumbnailGenerators = 4;
+	/// The thumbnail generators the domains fold in: three drawn from an image (heightfield,
+	/// texture, font), six staged in a scene (mesh, material, prefab, scene, skeleton, model
+	/// manifest). A plugin's come with it when a project enables it (the splat map's from the
+	/// terrain plugin, the particle effect's from the particles one, the collision shape's from the
+	/// physics one, the audio clip's from the audio one).
+	private const int cThumbnailGenerators = 3;
 	private const int cSceneThumbnailGenerators = 6;
 
 	/// `meshScenes`: plain meshes drawn from retained mesh scenes (false: --no-mesh-scene).
@@ -65,8 +64,7 @@ static class EditorRegistration
 		// The scene editor: its pages, its actions, its MCP live tools, and its services (the
 		// document types, the export's scene seams, a model import's prefab and scene).
 		SceneEditor.Register(context, host, app);
-		// Play in editor: the Game tabs (Play, Play New Instance), the game-audio preference, the
-		// PIE tools.
+		// Play in editor: the Game tabs (Play, Play New Instance) and the PIE tools.
 		PlayInEditor.Register(context, host, app);
 		// The scene view's tools by domain; the bar shows them in this order.
 		SplineEditor.RegisterViewportTools(); // the spline control-point editor
@@ -80,7 +78,6 @@ static class EditorRegistration
 		MeshEditor.Register(context, pageServices); // static and skinned
 		MaterialEditor.Register(context, pageServices);
 		SettingsProfileEditor.Register(context, pageServices); // every profile asset
-		AudioEditor.Register(context, pageServices); // the clip and the cue, and the clip's thumbnails
 		InputEditor.Register(context, pageServices);
 		// The script page browses the engine facade surface the embedded runtime binds; its check
 		// compiles through the script cooks the pipeline registered above.

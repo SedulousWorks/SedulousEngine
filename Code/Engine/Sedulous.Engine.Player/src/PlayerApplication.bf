@@ -1,13 +1,10 @@
 using System;
 using System.Collections;
-using Sedulous.Audio;
-using Sedulous.Audio.Resource;
 using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Core.Serialization;
-using Sedulous.Engine.Audio;
 using Sedulous.Graphics; // RenderWindowDesc: the main window drawn pre-rotated
 using Sedulous.Engine.DefaultApp;
 using Sedulous.Engine.Run;
@@ -45,7 +42,8 @@ class PlayerApplication : DefaultApplication
 	/// The user's settings (the saved quality choice, the mixer's volumes): read once, every
 	/// section kept, and written whole, so one section never overwrites another.
 	private Settings mUserSettings = new .() ~ delete _;
-	/// Offered to the subsystems, which read and write their own sections (the audio's volumes).
+	/// Offered to the subsystems, which read and write their own sections (the audio plugin's
+	/// volumes).
 	private ApplicationUserSettings mUserSettingsService = new .(mUserSettings) ~ delete _;
 
 	/// The game's root: the project directory, or the mount the host gave.
@@ -324,9 +322,8 @@ class PlayerApplication : DefaultApplication
 		return null;
 	}
 
-	/// Everything the project asked the engine for: the input map, the multisampling, the
-	/// mixer (with the per user volumes, applied by the audio as the run starts), and the GUI's
-	/// fonts and sheets.
+	/// Everything the project asked the engine for: the input map, the multisampling, and the GUI's
+	/// fonts and sheets (the audio plugin applies its mix itself as the run starts).
 	private void ApplyProjectBindings(IApplicationHost host)
 	{
 		BindInputMap();
@@ -335,7 +332,6 @@ class PlayerApplication : DefaultApplication
 		host.Subsystems.RegisterService<ApplicationUserSettings>(mUserSettingsService);
 		ApplyQuality(host);
 		ApplyPresentMode(host);
-		BindAudio();
 		BindGuiFontsAndSheets();
 		// The resolution the game draws at, fitted into whatever window it got.
 		SetRenderResolution(mSettings.RenderWidth, mSettings.RenderHeight, mSettings.RenderFit);
@@ -472,14 +468,6 @@ class PlayerApplication : DefaultApplication
 			PersistUserData();
 	}
 
-	/// The project's default bus layout, which the audio subsystem applies with the user's
-	/// volumes when the game's run starts. Unset or unresolved leaves the built in neutral layout.
-	private void BindAudio()
-	{
-		if (Audio != null)
-			Audio.SetDefaultBusLayout(mSettings.DefaultBusLayoutId);
-	}
-
 	/// The engine GUI: the project's fonts (the default and the others, each a family) and its
 	/// sheets, in order. The default is a cooked font; unset or unresolved leaves the GUI's built in
 	/// font, WHICH A DISTRIBUTION DOES NOT HAVE: a distributed game needs it bound for any text.
@@ -594,7 +582,7 @@ class PlayerApplication : DefaultApplication
 	public override void OnShutdown(IApplicationHost host)
 	{
 		// The subsystems have shut down, each putting its own into the user's settings (the
-		// audio's volumes): written whole, beside the rest.
+		// audio plugin's volumes): written whole, beside the rest.
 		host.Subsystems.UnregisterService<ApplicationUserSettings>();
 		SaveUserSettings();
 

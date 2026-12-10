@@ -22,6 +22,17 @@ class DialoguePluginTests
 {
 	const String cId = "dialogue";
 
+	/// Dialogue depends on audio, which plays through its backend: both are enabled beside it.
+	public static void EnableAudio(List<EnabledPlugin> entries)
+	{
+		for (let id in StringView[?]("audio_miniaudio", "audio"))
+		{
+			let audio = new EnabledPlugin();
+			audio.Id.Set(id);
+			entries.Add(audio);
+		}
+	}
+
 	[Test]
 	public static void TheDialoguePluginIsLinkedWithItsFourPartsAndItsManifestPassesTheChecks()
 	{
@@ -64,6 +75,7 @@ class DialoguePluginTests
 		chosen.StockBox = true;
 		let entries = scope List<EnabledPlugin>();
 		defer { ClearAndDeleteItems!(entries); }
+		EnableAudio(entries);
 		let entry = new EnabledPlugin();
 		entry.Id.Set(cId);
 		Test.Assert(EnabledPlugin.WriteSettings(chosen, entry.Settings) case .Ok);
@@ -142,6 +154,7 @@ class DialoguePluginTests
 	{
 		let entries = scope List<EnabledPlugin>();
 		defer { ClearAndDeleteItems!(entries); }
+		EnableAudio(entries);
 		let entry = new EnabledPlugin();
 		entry.Id.Set(cId);
 		entries.Add(entry);

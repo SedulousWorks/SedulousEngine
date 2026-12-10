@@ -121,6 +121,7 @@ static class AssetUsesTests
 		defer PipelineRegistration.Teardown();
 		let builders = scope BuilderRegistry();
 		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
+		AudioPipelineAsLoaded.AddTo(builders, null, null); // the sound cue's builder, which warns
 		let server = scope McpServer();
 		AllowScratch(server); // the test's scratch folder, as a host allows its own
 		let session = scope ProjectSession();
