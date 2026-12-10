@@ -653,11 +653,11 @@ class EditorApplication : IApplication
 		{
 			OpenDock();
 			// Back from another window (where a pull or another tool changed the project's files):
-			// Content/ is looked at now, not at the next tick of its clock.
+			// Sources/ and Content/ are looked at now, not at the next tick of their clocks.
 			mFocusListener = mWindow.Host.AddWindowEventListener(new (root, event) =>
 				{
 					if (event.Type == .FocusGained)
-						mCookService.PollContentSoon();
+						mCookService.PollSoon();
 				});
 		}
 		// The window's close button asks about unsaved pages first, as File > Exit does.

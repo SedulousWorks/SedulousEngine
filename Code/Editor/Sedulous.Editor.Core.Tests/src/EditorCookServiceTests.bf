@@ -226,4 +226,49 @@ static class EditorCookServiceTests
 		cook.RequestCook(false);
 		Test.Assert(cook.IsIdle);
 	}
+
+	/// A Sources/ file changed outside, swept on a task pool's lane when the window comes back: the
+	/// change found is acted on (a cook) once no reader has the databases, not dropped while one
+	/// does.
+	[Test]
+	public static void ASourcesChangeSweptOnATaskLaneCooksHeldWhileAReaderHasTheDatabases()
+	{
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_cook_service_sources", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Sourced") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		let builders = scope BuilderRegistry();
+		let tasks = scope TaskPool(1);
+		let lane = tasks.CreateLane("Watch");
+		let cook = scope EditorCookService();
+		cook.Initialize(project, builders);
+		defer cook.Shutdown();
+		cook.SetTasks(tasks, lane);
+		bool busy = false;
+		cook.ExternalMutationLock = new [&busy]() => busy;
+
+		// Nothing changed: a look starts no cook.
+		cook.PollSoon();
+		cook.Update();
+		Test.Assert(cook.IsSweeping, "the sweep is out");
+		tasks.Finish();
+		Test.Assert(!cook.IsSweeping);
+		Test.Assert(cook.IsIdle && (cook.Revision == 0));
+
+		let sources = project.SourcesRoot(.. scope .());
+		CreateDirectory(sources);
+		Test.Assert(System.IO.File.WriteAllText(PathJoin(sources, "note.txt", .. scope .()), "painted outside") case .Ok);
+		cook.PollSoon();
+		cook.Update();
+		busy = true; // a reader took the databases while the sweep was out
+		tasks.Finish();
+		for (int i < 20)
+			cook.Update();
+		Test.Assert(cook.Revision == 0, "held, not cooked");
+		busy = false;
+		Test.Assert(PumpUntil(cook, scope [&]() => (cook.Revision == 1) && cook.IsIdle));
+	}
 }

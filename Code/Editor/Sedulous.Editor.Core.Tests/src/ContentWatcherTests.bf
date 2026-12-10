@@ -16,9 +16,9 @@ namespace Sedulous.Editor.Core.Tests;
 /// burst one refresh with each record told once, settled paths held back only so long by one that
 /// keeps changing, the editor's own writes never reported, a deleted record reported with where it
 /// lived, an unreadable envelope tried again until it reads, a sweep taken in after the editor's
-/// writes reporting none of them; the cook service polling it, held off
-/// while a reader has the databases and at once when the window comes back; and an open page of a
-/// deleted asset kept, told, and written back by its save.
+/// writes reporting none of them; the cook service polling it, held off while a reader has the
+/// databases and at once when the window comes back, its sweeps on a task pool's lane; and an open
+/// page of a deleted asset kept, told, and written back by its save.
 static class ContentWatcherTests
 {
 	/// A project, and an outside writer over its Content/: a database of its own on a mount of its
@@ -372,14 +372,72 @@ static class ContentWatcherTests
 		Test.Assert(bed.Project.SourceDb.GetInstance(id) == null);
 		busy = false;
 		// The window coming back has the next Update look, whatever its clock says.
-		cook.PollContentSoon();
+		cook.PollSoon();
 		cook.Update();
 		Test.Assert(heard == 0, "seen once");
-		cook.PollContentSoon();
+		cook.PollSoon();
 		cook.Update();
 		Test.Assert((heard == 1) && (added == id));
 		Test.Assert(bed.Project.SourceDb.GetInstance(id) != null);
 		cook.Shutdown();
+	}
+
+	/// With a task pool the sweep runs on its lane and what it found is taken in by the completion,
+	/// on the thread that pumps; a reader that took the databases meanwhile has the look dropped;
+	/// Shutdown waits for a sweep in flight, whose completion then never runs.
+	[Test]
+	public static void WithATaskPoolTheCookServiceSweepsOnItsLaneAndTakesInWhenPumped()
+	{
+		let bed = scope Bed("scratch_content_watch_tasks");
+		let builders = scope BuilderRegistry();
+		let tasks = scope TaskPool(1);
+		let lane = tasks.CreateLane("Watch");
+		let cook = scope EditorCookService();
+		cook.Initialize(bed.Project, builders);
+		cook.SetTasks(tasks, lane);
+		int heard = 0;
+		cook.OnContentChanged = new [&heard] (changes, removed) => { heard++; };
+		bool busy = false;
+		cook.ExternalMutationLock = new [&busy]() => busy;
+		void Look()
+		{
+			cook.PollSoon();
+			cook.Update();
+			tasks.Finish(); // the sweeps end and their completions run here
+		}
+
+		let id = bed.WriteOutside("mats", "steel", 7);
+		cook.PollSoon();
+		cook.Update();
+		Test.Assert(cook.IsSweeping, "the sweep is out, nothing taken in yet");
+		tasks.Finish();
+		Test.Assert(heard == 0, "seen once");
+		Look();
+		Test.Assert(heard == 1);
+		Test.Assert(bed.Project.SourceDb.GetInstance(id) != null);
+
+		// A reader takes the databases while the sweep is out: what it found goes.
+		let later = bed.WriteOutside("mats", "iron", 9);
+		cook.PollSoon();
+		cook.Update();
+		busy = true;
+		tasks.Finish();
+		busy = false;
+		Look();
+		Test.Assert(heard == 1, "only one look counted: seen once");
+		Look();
+		Test.Assert(heard == 2);
+		Test.Assert(bed.Project.SourceDb.GetInstance(later) != null);
+
+		// Shut down with a sweep out: waited for, and its completion never runs.
+		bed.WriteOutside("mats", "tin", 3);
+		Look();
+		cook.PollSoon();
+		cook.Update();
+		cook.Shutdown();
+		tasks.Finish();
+		Test.Assert(heard == 2);
+		Test.Assert(!cook.IsSweeping);
 	}
 
 	[Test]
