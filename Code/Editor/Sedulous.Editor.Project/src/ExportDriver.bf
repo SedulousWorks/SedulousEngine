@@ -78,7 +78,6 @@ static class ExportDriver
 		Add(settings.DefaultSceneId, .DefaultScene);
 		Add(settings.RunBehaviorId, .StartupScript);
 		Add(settings.DefaultInputMapId, .ManifestDefault);
-		Add(settings.DefaultBusLayoutId, .ManifestDefault);
 		Add(settings.DefaultUiFontId, .ManifestDefault);
 		for (let id in settings.UiFontIds)
 			Add(id, .ManifestDefault);

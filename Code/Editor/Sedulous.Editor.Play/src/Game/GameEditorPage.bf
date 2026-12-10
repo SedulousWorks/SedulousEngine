@@ -334,7 +334,7 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 		// node while playing) says the game's GUI wants text, and the editor GUI's bridge starts it.
 		mViewport.SetHostedTextInputWanted((mApp != null) && (mApp.Gui != null) && mApp.Gui.WantsTextInput);
 		DrainDebuggerState();
-		SyncRunAudio();
+		SyncRunState();
 	}
 
 	public override void OnRenderWindow(IApplicationHost host, ref FrameContext frame)

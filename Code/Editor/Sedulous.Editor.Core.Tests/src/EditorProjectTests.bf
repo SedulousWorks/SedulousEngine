@@ -232,7 +232,7 @@ static class EditorProjectTests
 		let bytes = scope List<uint8>();
 		Test.Assert(ReadFile(path, bytes) case .Ok);
 		let text = scope String(StringView((char8*)bytes.Ptr, bytes.Count));
-		let current = "<u32 name=\"version\">17</u32>";
+		let current = "<u32 name=\"version\">18</u32>";
 		Test.Assert(text.Contains(current), text);
 		text.Replace(current, "<u32 name=\"version\">10</u32>");
 		// After the settings' fields, where a reader still to come finds it: their object closes

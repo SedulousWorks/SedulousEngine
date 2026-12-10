@@ -124,4 +124,57 @@ class SequencePipelineTests
 		Test.Assert(creator.Label == "Sequence");
 		Test.Assert(creator.Category == "Animation");
 	}
+
+	[Reflect(.All)]
+	class GlowSequenceTrack : SequenceTrack
+	{
+		public override float Duration => 1.0f;
+		public override SequenceTrackRunner Begin(SequenceTrackContext context) => null;
+	}
+
+	/// A track of a plugin not loaded is kept in the asset but not cooked: nothing could play it.
+	/// The cook's key follows the track kinds there, so the plugin arriving cooks the sequence
+	/// again, with it.
+	[Test]
+	public static void AKeptTrackIsLeftOutOfTheCookAndAKindArrivingOrLeavingChangesTheCooksKey()
+	{
+		SequenceResources.RegisterAll();
+		let builder = scope SequenceAssetBuilder();
+		let before = builder.EnvironmentHash;
+		SequenceTracks.Register<GlowSequenceTrack>();
+		Test.Assert(builder.EnvironmentHash != before);
+		SequenceTracks.Unregister<GlowSequenceTrack>();
+		Test.Assert(builder.EnvironmentHash == before);
+
+		let root = "scratch_sequence_pipe_kept";
+		RemoveDirectoryRecursive(root);
+		CreateDirectory(root);
+		defer { RemoveDirectoryRecursive(root); }
+		let mount = scope NativeFileSystem(root);
+		SerializerFactory serializers = scope (stream, mode) => new BinarySerializerContext(stream, mode);
+		let database = scope ContentDatabase(mount, serializers, "rasset");
+		let instance = database.RootGroup.CreateInstance("seq", cProductType);
+		Test.Assert(instance != null);
+
+		let asset = scope SequenceAsset();
+		FillAuthored(asset.Source.Sequence);
+		let kept = new KeptSequenceTrack();
+		kept.Kind.Set("Somewhere.Unloaded");
+		asset.Source.Sequence.Tracks.Insert(1, kept);
+		let context = scope AssetBuildContext();
+		context.Output = instance;
+		Test.Assert(builder.Build(asset, context) case .Ok);
+
+		let read = instance.ReadObject();
+		defer delete read;
+		let cooked = read as SequenceSource;
+		Test.Assert(cooked != null);
+		Test.Assert(cooked.Sequence.Tracks.Count == 2);
+		Test.Assert(cooked.Sequence.Tracks[0] is PropertySequenceTrack);
+		Test.Assert(cooked.Sequence.Tracks[1] is EventSequenceTrack);
+		Test.Assert(cooked.Sequence.Markers.Count == 1);
+		Test.Assert(cooked.Sequence.FindBinding("Mentor") == 0);
+		// The asset keeps it, where it was.
+		Test.Assert((asset.Source.Sequence.Tracks.Count == 3) && (asset.Source.Sequence.Tracks[1] === kept));
+	}
 }

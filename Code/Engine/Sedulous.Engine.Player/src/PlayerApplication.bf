@@ -1,13 +1,10 @@
 using System;
 using System.Collections;
-using Sedulous.Audio;
-using Sedulous.Audio.Resource;
 using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Core.Serialization;
-using Sedulous.Engine.Audio;
 using Sedulous.Graphics; // RenderWindowDesc: the main window drawn pre-rotated
 using Sedulous.Engine.DefaultApp;
 using Sedulous.Engine.Run;
@@ -45,6 +42,9 @@ class PlayerApplication : DefaultApplication
 	/// The user's settings (the saved quality choice, the mixer's volumes): read once, every
 	/// section kept, and written whole, so one section never overwrites another.
 	private Settings mUserSettings = new .() ~ delete _;
+	/// Offered to the subsystems, which read and write their own sections (the audio plugin's
+	/// volumes).
+	private ApplicationUserSettings mUserSettingsService = new .(mUserSettings) ~ delete _;
 
 	/// The game's root: the project directory, or the mount the host gave.
 	private IFileSystem mRoot = null ~ delete _;
@@ -322,16 +322,16 @@ class PlayerApplication : DefaultApplication
 		return null;
 	}
 
-	/// Everything the project asked the engine for: the input map, the multisampling, the
-	/// mixer, the per user volumes, and the GUI's fonts and sheets.
+	/// Everything the project asked the engine for: the input map, the multisampling, and the GUI's
+	/// fonts and sheets (the audio plugin applies its mix itself as the run starts).
 	private void ApplyProjectBindings(IApplicationHost host)
 	{
 		BindInputMap();
 		LoadUserSettings();
+		// The subsystems read and write their own sections through the service.
+		host.Subsystems.RegisterService<ApplicationUserSettings>(mUserSettingsService);
 		ApplyQuality(host);
 		ApplyPresentMode(host);
-		BindAudio();
-		BindUserAudioSettings();
 		BindGuiFontsAndSheets();
 		// The resolution the game draws at, fitted into whatever window it got.
 		SetRenderResolution(mSettings.RenderWidth, mSettings.RenderHeight, mSettings.RenderFit);
@@ -437,7 +437,6 @@ class PlayerApplication : DefaultApplication
 	/// first run.
 	private void LoadUserSettings()
 	{
-		AudioSettings.RegisterAll();
 		QualityUserSettings.RegisterAll();
 		DisplayUserSettingsTypes.RegisterAll();
 		let dataDir = scope String();
@@ -467,39 +466,6 @@ class PlayerApplication : DefaultApplication
 		UserSettingsFileName(fileName);
 		if (userFs.Save(fileName, buffer.Bytes) case .Ok)
 			PersistUserData();
-	}
-
-	/// The project's mixer. Unset or unresolved leaves the built in neutral layout.
-	private void BindAudio()
-	{
-		if ((Audio == null) || (Audio.Engine == null) || (mSettings.DefaultBusLayoutId == Guid())
-			|| (Resources == null))
-			return;
-
-		let layout = Resources.Bind<AudioBusLayoutResource>(mSettings.DefaultBusLayoutId).Get;
-		if (layout == null)
-		{
-			GlobalLog(.Warning, "Player: the default bus layout did not resolve");
-			return;
-		}
-
-		Audio.Engine.ApplyBusLayout(layout.Layout);
-		GlobalLog(.Information, "Player: audio bus layout applied");
-	}
-
-	/// The per user volumes (a section of the user's settings), applied ON TOP of the layout: a
-	/// user's slider is absolute. Absent on a first run, and captured back at shutdown so a change
-	/// made in game persists without anything asking it to.
-	private void BindUserAudioSettings()
-	{
-		if ((Audio == null) || (Audio.Engine == null))
-			return;
-
-		if (let audio = mUserSettings.Find<AudioUserSettings>())
-		{
-			audio.ApplyTo(Audio.Engine);
-			GlobalLog(.Information, "Player: user audio settings applied");
-		}
 	}
 
 	/// The engine GUI: the project's fonts (the default and the others, each a family) and its
@@ -615,22 +581,13 @@ class PlayerApplication : DefaultApplication
 
 	public override void OnShutdown(IApplicationHost host)
 	{
-		CaptureUserAudioSettings();
+		// The subsystems have shut down, each putting its own into the user's settings (the
+		// audio plugin's volumes): written whole, beside the rest.
+		host.Subsystems.UnregisterService<ApplicationUserSettings>();
+		SaveUserSettings();
 
 		// Releases the products while the device is still alive.
 		base.OnShutdown(host);
-	}
-
-	/// Writes the volumes back, with the rest of the user's settings, so a change made in game
-	/// survives the run.
-	private void CaptureUserAudioSettings()
-	{
-		if ((Audio == null) || (Audio.Engine == null))
-			return;
-
-		mUserSettings.Section<AudioUserSettings>().CaptureFrom(Audio.Engine);
-		mUserSettings.MarkChanged<AudioUserSettings>();
-		SaveUserSettings();
 	}
 
 	private void UserSettingsFileName(String outName)

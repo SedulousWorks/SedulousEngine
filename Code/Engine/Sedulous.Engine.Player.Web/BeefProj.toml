@@ -48,6 +48,8 @@ corlib = "*"
 "Navigation.Engine" = "*"
 "Physics.Engine" = "*"
 "PhysicsJolt.Engine" = "*"
+"Audio.Engine" = "*"
+"AudioMiniaudio.Engine" = "*"
 "AngelScript.Engine" = "*"
 [Configs.Debug.wasm32]
 TargetName = "$(ProjectName).html"

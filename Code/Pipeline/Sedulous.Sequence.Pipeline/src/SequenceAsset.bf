@@ -1,6 +1,8 @@
 using System;
 using Sedulous.Content;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
+using System.Collections;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 using Sedulous.Sequence.Resource;
@@ -49,14 +51,49 @@ class SequenceAssetBuilder : IAssetBuilder
 	public Type ProductType => typeof(SequenceSource);
 	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
 	public bool ScanReadsOnlyTheAsset => true;
-	/// Two, since a property track's target has a source.
-	public int32 Version => 2;
+	/// Three, since each track's fields are in a region of their own.
+	public int32 Version => 3;
+	/// The track kinds this build can make: a kind a plugin adds arriving or leaving recooks every
+	/// sequence, so one cooked without a track of it gets it.
+	public uint64 EnvironmentHash
+	{
+		get
+		{
+			uint64 hash = 0;
+			for (let kind in SequenceTracks.Kinds)
+				hash ^= TypeIdOf(kind.GetFullName(.. scope .())); // order free: the list's order is not the kinds'
+			return hash;
+		}
+	}
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{
 		if (context.Output == null)
 			return .Err(.InvalidArgument);
 		let authored = (SequenceAsset)asset;
+		// A kept track (its plugin not loaded) is left out: nothing here could play it. Taken out
+		// for the write and put back where it was, so the asset keeps it.
+		let tracks = authored.Source.Sequence.Tracks;
+		let kept = scope List<(int index, SequenceTrack track)>();
+		for (int i < tracks.Count)
+		{
+			if (tracks[i] is KeptSequenceTrack)
+				kept.Add((i, tracks[i]));
+		}
+		for (int i = kept.Count - 1; i >= 0; i--)
+			tracks.RemoveAt(kept[i].index);
+		defer
+		{
+			for (let entry in kept)
+				tracks.Insert(entry.index, entry.track);
+		}
+		if (!kept.IsEmpty)
+		{
+			let path = scope String();
+			if (context.Source != null)
+				context.Source.GetPath(path);
+			GlobalLog(.Warning, "Cook: sequence '{}': {} track(s) of a plugin not loaded are left out", path, kept.Count);
+		}
 		return context.Output.WriteObject(authored.Source);
 	}
 }

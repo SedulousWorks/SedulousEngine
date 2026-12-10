@@ -49,6 +49,10 @@ interface ISerializer
 	/// per element. The bytes are the same either way, so nothing about the format changes.
 	bool BulkScalarArrays => false;
 
+	/// True for a text format (XML). A payload kept verbatim (RawRemainder) can be written back
+	/// only by the format it was read from: the caller asks which one it holds.
+	bool IsText => false;
+
 	/// Moves a guid as whatever primitive the backend prefers. Binary stores the raw
 	/// sixteen bytes, which is compact; text stores the canonical thirty six character
 	/// form, which is readable and copyable as one value.

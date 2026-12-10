@@ -3,7 +3,6 @@ using Sedulous.Scene;
 using Sedulous.Scene.Resource;
 using Sedulous.Net.Replication;
 using Sedulous.Engine.Animation;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Sequence;
@@ -24,7 +23,7 @@ static class EngineSceneCompositionTests
 	{
 		let composition = EngineSceneComposition.Build();
 		defer delete composition;
-		Test.Assert(composition.ModuleCount == 9, scope $"{composition.ModuleCount} modules"); // particles, terrain, navigation and physics: their plugins'
+		Test.Assert(composition.ModuleCount == 8, scope $"{composition.ModuleCount} modules"); // particles, terrain, navigation, physics and audio: their plugins'
 
 		let scratch = scope Scene("surface");
 		EngineSceneComposition.AddAllSceneManagers(scratch);
@@ -34,7 +33,6 @@ static class EngineSceneCompositionTests
 		Test.Assert(scratch.HasSystem<PostProcessSystem>());
 		Test.Assert(scratch.HasSystem<BehaviorComponentManager>());
 		Test.Assert(scratch.HasSystem<GuiCanvasComponentManager>());
-		Test.Assert(scratch.HasSystem<AudioSourceComponentManager>());
 		Test.Assert(scratch.HasSystem<NetworkComponentManager>());
 		Test.Assert(scratch.HasSystem<SplineComponentManager>());
 		Test.Assert(scratch.HasSystem<SequenceSystem>());
@@ -64,7 +62,7 @@ static class EngineSceneCompositionTests
 				if (!(type.GetCustomAttribute<Sedulous.Core.DescriptionAttribute>() case .Ok(let description)) || String.IsNullOrEmpty(description.Text))
 					missing.AppendF("{} ", type.GetName(.. scope .()));
 			});
-		Test.Assert(components >= 28, scope $"{components} component types"); // physics' four are its plugin's
+		Test.Assert(components >= 25, scope $"{components} component types"); // physics' four and audio's three are their plugins'
 		Test.Assert(missing.IsEmpty, scope $"no description: {missing}");
 	}
 }

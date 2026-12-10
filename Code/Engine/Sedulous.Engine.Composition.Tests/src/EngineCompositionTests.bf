@@ -14,18 +14,18 @@ static class EngineCompositionTests
 	[Test]
 	public static void OneListOfDomainsAnswersTheSceneAndResourceFacets()
 	{
-		// Eleven domains: nine with scene content (the GUI's the last), and input and the heightfield
-		// with none. Particles, terrain, navigation and physics are plugins', added while they are
-		// enabled.
+		// Ten domains: eight with scene content (the GUI's the last), and input and the heightfield
+		// with none. Particles, terrain, navigation, physics and audio are plugins', added while they
+		// are enabled.
 		let modules = EngineComposition.Modules;
-		Test.Assert(modules.Count == 11, scope $"{modules.Count} domains");
+		Test.Assert(modules.Count == 10, scope $"{modules.Count} domains");
 		int withScene = 0;
 		for (let domain in modules)
 		{
 			if (domain.HasScene)
 				withScene++;
 		}
-		Test.Assert(withScene == 9);
+		Test.Assert(withScene == 8);
 		// Each domain id once; input is listed though it has no scene content.
 		bool sawInput = false;
 		for (int i < modules.Count)
@@ -40,26 +40,27 @@ static class EngineCompositionTests
 		}
 		Test.Assert(sawInput);
 
-		// Twenty one resource modules, each id once: the GUI's documents and sheets among them, its
+		// Nineteen resource modules, each id once: the GUI's documents and sheets among them, its
 		// vector images and fonts, the sequences, the heightfield, and the sequence track kinds of
-		// the render, the animation and the audio. The particle effect's, the terrain's, the
-		// navigation zone's and physics' are their plugins'.
+		// the render and the animation. The particle effect's, the terrain's, the navigation zone's,
+		// physics' and audio's (its clips, cues and bus layouts and its sound track) are their
+		// plugins'.
 		let resources = scope List<ResourceModule>();
 		EngineComposition.ResourceModules(resources);
-		Test.Assert(resources.Count == 21, scope $"{resources.Count} resource modules");
+		Test.Assert(resources.Count == 19, scope $"{resources.Count} resource modules");
 		for (int i < resources.Count)
 		{
 			for (int j = i + 1; j < resources.Count; j++)
 				Test.Assert(resources[i].Id != resources[j].Id, scope $"{resources[i].Id} twice");
 		}
 
-		// Twenty seven factory descriptions, the particle effect's, the terrain's, the navigation zone's and physics' their plugins' (the scene's prefabs, the quality levels, the script
+		// Twenty four factory descriptions, the particle effect's, the terrain's, the navigation zone's, physics' and audio's their plugins' (the scene's prefabs, the quality levels, the script
 		// project assembly and the sequences among them, the GUI's documents and sheets the last two), each naming its
 		// product and cooked form; after the resource facet runs, every cooked form is a registered
 		// serializable.
 		let descriptions = scope List<ResourceFactoryDesc*>();
 		EngineComposition.FactoryDescriptions(descriptions);
-		Test.Assert(descriptions.Count == 27, scope $"{descriptions.Count} descriptions");
+		Test.Assert(descriptions.Count == 24, scope $"{descriptions.Count} descriptions");
 		EngineComposition.RegisterResourceTypes();
 		for (let desc in descriptions)
 		{
@@ -123,7 +124,7 @@ static class EngineCompositionTests
 		let set = scope ResourceFactorySet();
 		let none = scope NoResourceServices();
 		EngineComposition.CreateFactories(set, none);
-		Test.Assert(set.Count == 25, scope $"{set.Count} factories"); // twenty seven described (the particle effect's, the terrain's, the navigation zone's and the collision shape's and physical material's are their plugins'), the two needing a service skipped
+		Test.Assert(set.Count == 22, scope $"{set.Count} factories"); // twenty four described (the particle effect's, the terrain's, the navigation zone's, the collision shape's and physical material's and audio's clip, cue and bus layout are their plugins'), the two needing a service skipped
 		// The two skipped name what they wanted: the graphics device and the shader system.
 		Test.Assert(set.Skipped.Length == 2);
 		bool device = false;
@@ -153,6 +154,6 @@ static class EngineCompositionTests
 		}
 		// A second call adds nothing.
 		EngineComposition.CreateFactories(set, none);
-		Test.Assert((set.Count == 25) && (set.Skipped.Length == 2));
+		Test.Assert((set.Count == 22) && (set.Skipped.Length == 2));
 	}
 }

@@ -1,7 +1,7 @@
 <root>
 	<array name="dataVersions" count="1">
 		<u64 name="type">15697994609334965484</u64>
-		<u32 name="version">17</u32>
+		<u32 name="version">18</u32>
 	</array>
 	<object>
 		<string name="name">Lamplight</string>
@@ -10,7 +10,6 @@
 		<string name="defaultScene">Scenes/Gardens</string>
 		<string name="runBehavior">Scripts/Lamplight</string>
 		<string name="defaultInputMapId">97a6f059-4e19-904a-a287-5d77506a62e9</string>
-		<string name="defaultBusLayoutId">00000000-0000-0000-0000-000000000000</string>
 		<string name="runBehaviorId">6d8c5968-c68f-b446-be76-b2ff79f6a746</string>
 		<string name="defaultUiFontId">3c4a941d-fc18-5d4f-b77c-a8286f4e3c2d</string>
 		<array name="uiFontIds" count="0"/>
@@ -26,7 +25,7 @@
 			<string>1ae566a6-fd7a-f245-8a51-f25e2eeee392</string>
 		</array>
 		<string name="guiLoadingDocumentId">00000000-0000-0000-0000-000000000000</string>
-		<array name="plugins" count="6">
+		<array name="plugins" count="8">
 			<object>
 				<string name="id">particles</string>
 				<string name="path"></string>
@@ -59,6 +58,18 @@
 			</object>
 			<object>
 				<string name="id">physics</string>
+				<string name="path"></string>
+				<array name="platforms" count="0"/>
+				<object name="settings"/>
+			</object>
+			<object>
+				<string name="id">audio_miniaudio</string>
+				<string name="path"></string>
+				<array name="platforms" count="0"/>
+				<object name="settings"/>
+			</object>
+			<object>
+				<string name="id">audio</string>
 				<string name="path"></string>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>

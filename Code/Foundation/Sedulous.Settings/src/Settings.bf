@@ -82,16 +82,23 @@ class Settings
 	/// none is kept, its type is still unknown, or it does not read.
 	///
 	/// A plugin's preferences need this: its section types register as the project opens,
-	/// after the user's settings file was read, so the file's section for them was kept.
+	/// after the user's settings file was read, so the file's section for them was kept. A
+	/// section kept under a former name of `typeName` is adopted too: an editor library that
+	/// moves a type registers the rename with the type, after the file was read.
 	private SettingsSection AdoptKept(StringView typeName)
 	{
 		if ((mLoadFactory == null) || (mLoadRegistry == null))
 			return null;
+		let current = scope String();
 		for (int i < mUnknown.Count)
 		{
 			let kept = mUnknown[i];
 			if (kept.TypeName != typeName)
-				continue;
+			{
+				current.Clear();
+				if (!SerializableRenames.TryCurrentName(kept.TypeName, current) || (current != typeName))
+					continue;
+			}
 			let id = TypeIdOf(typeName);
 
 			let alone = scope Settings();

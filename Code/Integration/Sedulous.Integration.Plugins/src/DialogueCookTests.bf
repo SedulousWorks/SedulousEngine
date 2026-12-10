@@ -110,6 +110,7 @@ static class DialogueCookTests
 		settings.Assets = listInstance.Id;
 		settings.Commands.Add(new .("cue <event:text>"));
 		settings.ProvidedFlags.Add(new .("seen_*"));
+		DialoguePluginTests.EnableAudio(project.Settings.Plugins); // dialogue depends on audio
 		let entry = new EnabledPlugin();
 		entry.Id.Set("dialogue");
 		Test.Assert(EnabledPlugin.WriteSettings(settings, entry.Settings) case .Ok);
@@ -284,7 +285,7 @@ static class DialogueCookTests
 			Test.Assert(Call(server, "plugin_list", JsonValue.MakeObject(), text..Clear()), text);
 			let listed = JsonValue.Parse(text);
 			defer delete listed;
-			let settings = listed.Get("plugins").At(0).Get("settings");
+			let settings = listed.Get("plugins").At(2).Get("settings"); // after audio's backend and audio
 			Test.Assert(settings.Get("typingSpeed")?.AsNumber() == 40.0, text);
 			Test.Assert(settings.Get("fadeSeconds")?.AsNumber() == 0.5, text);
 			Test.Assert(settings.Get("fadeColor")?.Count == 4, text);

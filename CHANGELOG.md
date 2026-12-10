@@ -214,10 +214,22 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: `project_health` reports `warnings`, each an asset and a message, in place of `emptyCues`.
+  An asset's cook builder says what in it is likely a mistake though it cooks (a sound cue with no
+  clip is one), so a plugin's asset types can warn too.
 - Export: a native export's player links only the official plugins the project enables on its
   platform, so a game ships no code of a plugin it leaves off (a game without physics carries no
   Jolt). It linked every official plugin. A template export still ships the template's player,
   which carries them all.
+- Audio is two official plugins: `audio` (the mixer, the components, `Audio` and `scene.Audio`, the
+  clips, cues and bus layouts, their cook, import and pages, and the sound sequence track) and
+  `audio_miniaudio`, the miniaudio backend, which provides the `audio.backend` slot audio depends
+  on. A project that enables neither plays no sound, and its native export carries no miniaudio.
+  New Project enables both, and a project written before (project data version 18) enables them
+  as it is read; the samples with sound enable them. The project's default bus layout is the audio
+  plugin's setting now, in Project Settings under the plugin, moved there as an older project is
+  read. Dialogue depends on audio. The interface a backend implements and the decoding stay in the
+  engine: a backend is handed decoded sound, streams included.
 - Physics is two official plugins: `physics` (the components, the scene's world, `scene.Physics`,
   the collision assets, physics' part of a model import and its editor pages, gizmos and notes) and
   `physics_jolt`, the Jolt backend, which provides the `physics.backend` slot physics depends on.
@@ -420,6 +432,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Player: the bus volumes a game sets (an options menu's sliders) are kept for the next launch;
+  they were lost at exit.
+- Editor: a page's preferences saved before the page moved to its own editor library (the mesh,
+  material, render and animation pages' previews) load again; they were kept but never read.
+- Sequences: a sequence holding a track of a plugin the project does not enable loads, plays its
+  other tracks and keeps that track as it was, writing it back on save. It failed to load at all.
+  Its cook leaves the track out and cooks again when the plugin is enabled.
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a

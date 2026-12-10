@@ -76,8 +76,8 @@ class Sequence
 	}
 
 	/// Reads or writes the sequence: its duration, frame rate, bindings, markers, and each track as
-	/// its kind's type name followed by its fields. A track kind this build cannot make fails the
-	/// payload: its fields cannot be skipped, and reading on would read out of step.
+	/// its kind's type name followed by its fields, in a region of their own. A track of a kind this
+	/// build cannot make is read as a KeptSequenceTrack and written back as it came.
 	/// `previousLayout` reads a sequence saved one data version back (each track through
 	/// ReadPreviousLayout): the sequence asset's legacy reader.
 	public void Serialize(ISerializer ar, bool previousLayout = false)
@@ -130,31 +130,59 @@ class Sequence
 		{
 			ar.BeginObject();
 			SequenceTrack track = reading ? null : Tracks[(int)i];
+			// A kept track goes back as it came in the format it came from; in another it writes
+			// its own form.
+			let kept = reading ? null : (track as KeptSequenceTrack);
+			let verbatim = (kept != null) && (kept.Text == ar.IsText);
 			typeName.Clear();
-			if (!reading)
+			if (verbatim)
+				typeName.Set(kept.Kind);
+			else if (!reading)
 				track.GetType().GetFullName(typeName);
 			Sedulous.Core.Serialization.Serialize(ar, "type", typeName);
+			// The fields in a region of their own, so a reader without the kind can keep them.
+			ar.BeginFramedRegion();
 			if (reading)
 			{
 				// The registry hands ownership over: a type that makes something other than a
 				// track is freed here.
-				let made = (Object)GlobalSerializableRegistry.Create(TypeIdOf(typeName));
-				track = made as SequenceTrack;
-				if ((made != null) && (track == null))
-					delete made;
+				track = MakeTrack(TypeIdOf(typeName));
 				if (track == null)
 				{
-					// A kind this build cannot make: its fields cannot be skipped, so the whole
-					// payload is refused rather than read out of step.
-					ar.FailPayload(.NotSupported);
-					ar.EndObject();
-					break;
+					// Made as every track is, through the registry (RegisterTypes adds it).
+					let unknown = MakeTrack(KeptSequenceTrack.TypeId) as KeptSequenceTrack;
+					if ((unknown == null) || !ar.RawRemainder(unknown.Fields))
+					{
+						// A format that cannot keep a region: the fields cannot be skipped, so the
+						// whole payload is refused rather than read out of step.
+						delete unknown;
+						ar.FailPayload(.NotSupported);
+						ar.EndFramedRegion();
+						ar.EndObject();
+						break;
+					}
+					unknown.Kind.Set(typeName);
+					unknown.Text = ar.IsText;
+					track = unknown;
+				}
+				else if (previousLayout)
+				{
+					track.ReadPreviousLayout(ar);
+				}
+				else
+				{
+					track.Serialize(ar);
 				}
 			}
-			if (reading && previousLayout)
-				track.ReadPreviousLayout(ar);
+			else if (verbatim)
+			{
+				ar.RawRemainder(kept.Fields);
+			}
 			else
+			{
 				track.Serialize(ar);
+			}
+			ar.EndFramedRegion();
 			ar.EndObject();
 			if (reading)
 			{
@@ -165,6 +193,17 @@ class Sequence
 			}
 		}
 		ar.EndArray();
+	}
+
+	/// A track of the kind `typeId` names, OWNED; null when the registry cannot make one. A type
+	/// that makes something other than a track is freed here.
+	private static SequenceTrack MakeTrack(uint64 typeId)
+	{
+		let made = (Object)GlobalSerializableRegistry.Create(typeId);
+		let track = made as SequenceTrack;
+		if ((made != null) && (track == null))
+			delete made;
+		return track;
 	}
 }
 
@@ -207,14 +246,16 @@ static class SequenceTracks
 		GlobalSerializableRegistry.Unregister(TypeIdOf(type.GetFullName(.. scope .())));
 	}
 
-	/// The kinds here: property and event tracks. Idempotent; call before reading a sequence.
+	/// The kinds here: property and event tracks, and the kept track's reader (read back from its
+	/// own form; not a kind the editor offers). Idempotent; call before reading a sequence.
 	public static void RegisterTypes()
 	{
 		Register<PropertySequenceTrack>();
 		Register<EventSequenceTrack>();
+		GlobalSerializableRegistry.Register(KeptSequenceTrack.TypeId, () => new KeptSequenceTrack());
 	}
 
-	/// Every registered track kind.
+	/// Every registered track kind, not KeptSequenceTrack.
 	public static Span<Type> Kinds => sKinds;
 	/// Whether `type` is a registered track kind.
 	public static bool IsRegistered(Type type) => sKinds.Contains(type);

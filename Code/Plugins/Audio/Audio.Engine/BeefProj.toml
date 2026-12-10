@@ -1,0 +1,24 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Engine"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Engine.Audio.Program"
+
+[Dependencies]
+corlib = "*"
+"Audio.Foundation" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Script.Scene" = "*"
+"Sedulous.Run" = "*"
+"Sedulous.Profiler" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Sequence" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.Domain" = "*"
+"Sedulous.Engine.Composition" = "*"

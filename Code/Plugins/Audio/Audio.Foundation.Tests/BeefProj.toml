@@ -1,0 +1,16 @@
+FileVersion = 1
+
+[Project]
+Name = "Audio.Foundation.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Audio.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"miniaudio-Beef" = "*"
+"Audio.Foundation" = "*"
+"AudioMiniaudio.Foundation" = "*"

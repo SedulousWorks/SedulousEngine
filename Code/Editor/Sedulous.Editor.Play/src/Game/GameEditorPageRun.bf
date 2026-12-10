@@ -8,10 +8,8 @@ using Sedulous.Scene;
 using Sedulous.Scene.Resource;
 using Sedulous.Input;
 using Sedulous.Input.Resource;
-using Sedulous.Audio.Resource;
 using Sedulous.Script.Resource;
 using Sedulous.Engine.Render;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Project;
 using Sedulous.Engine.DefaultApp;
 using Sedulous.Editor.Core;
@@ -99,7 +97,6 @@ extension GameEditorPage
 			mScene = mApplicationRun.GetScene();
 		mSceneTitle.Set((mScene != null) ? mScene.Name : "(no scene)");
 		BindInput();
-		BindBusLayout();
 		// The tab Play was pressed in is the one played (and heard).
 		if ((mApp != null) && (mApp.Runs != null) && (mApplicationRun != null))
 			mApp.Runs.SetFocused(mApplicationRun);
@@ -239,20 +236,10 @@ extension GameEditorPage
 		}
 	}
 
-	/// The sound, BORROWED: the hear-all preference (the run's stop, pause and focus reach it through
-	/// the run). Null with no audio.
-	private AudioSubsystem Audio => mHost?.Subsystems?.GetSubsystem<AudioSubsystem>();
-
-	/// The run follows the tab: the host's pause and the focus, and the sound the hear-all preference.
-	private void SyncRunAudio()
+	/// The run follows the tab: the host's pause and the focus (its sound follows the run).
+	private void SyncRunState()
 	{
-		let audio = Audio;
-		if ((audio == null) || (mApplicationRun == null))
-			return;
-		let hearAll = GameAudioEditorSettings.HearAllRunsPreference(mContext);
-		if (audio.HearAllRuns != hearAll)
-			audio.SetHearAllRuns(hearAll);
-		if (!mRunning)
+		if ((mApplicationRun == null) || !mRunning)
 			return;
 		// The toolbar's pause and a debugger break freeze the run's sound with the game (a
 		// game's own pause menu is time scale nought, the game's business: its music plays on).
@@ -262,26 +249,6 @@ extension GameEditorPage
 		let runs = (mApp != null) ? mApp.Runs : null;
 		if (mViewport.IsFocused && (runs != null) && ((Object)runs.Focused !== mApplicationRun))
 			runs.SetFocused(mApplicationRun);
-	}
-
-	private void BindBusLayout()
-	{
-		let audio = mHost.Subsystems.GetSubsystem<AudioSubsystem>();
-		if ((audio == null) || (audio.Engine == null))
-			return;
-		let layoutId = mContext.Project.Settings.DefaultBusLayoutId;
-		if (layoutId.IsNil || (mContext.Resources == null))
-			return;
-		let layout = mContext.Resources.Bind<AudioBusLayoutResource>(layoutId).Get;
-		if (layout != null)
-		{
-			audio.Engine.ApplyBusLayout(layout.Layout);
-			GlobalLog(.Information, "Editor: Game: audio bus layout applied");
-		}
-		else
-		{
-			mContext.Notify(.Warning, "Game: default bus layout is not cooked yet.");
-		}
 	}
 
 	private void StartGameScriptFromProject()

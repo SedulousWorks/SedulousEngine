@@ -137,4 +137,7 @@ abstract class Serializer : ISerializer
 	public virtual void EndFramedRegion() {}
 
 	public virtual bool RawRemainder(List<uint8> blob) => false;
+
+	/// True for a text format (ISerializer's).
+	public virtual bool IsText => false;
 }

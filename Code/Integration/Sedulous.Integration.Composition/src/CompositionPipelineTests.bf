@@ -32,7 +32,7 @@ class CompositionPipelineTests
 
 		let descriptions = scope List<ResourceFactoryDesc*>();
 		EngineComposition.FactoryDescriptions(descriptions);
-		Test.Assert(descriptions.Count == 27); // with the scene's prefabs, the quality levels, the script project assembly, the sequences and the GUI's documents and sheets; the particle effect's, the terrain's, the navigation zone's and physics' are their plugins'
+		Test.Assert(descriptions.Count == 24); // with the scene's prefabs, the quality levels, the script project assembly, the sequences and the GUI's documents and sheets; the particle effect's, the terrain's, the navigation zone's, physics' and audio's are their plugins'
 		let none = scope NoResourceServices();
 		int forms = 0;
 		int authored = 0;
@@ -67,7 +67,7 @@ class CompositionPipelineTests
 					Test.Assert(produced, scope $"no builder produces {name}");
 				});
 		}
-		Test.Assert(forms == 28, scope $"{forms} cooked forms"); // the script project assembly's and the sequence's among them (the particle effect's, the terrain's three, the navigation zone's and physics' two are their plugins')
+		Test.Assert(forms == 25, scope $"{forms} cooked forms"); // the script project assembly's and the sequence's among them (the particle effect's, the terrain's three, the navigation zone's, physics' two and audio's three are their plugins')
 		Test.Assert(authored == 1, "the prefab factory alone reads an authored record");
 	}
 }

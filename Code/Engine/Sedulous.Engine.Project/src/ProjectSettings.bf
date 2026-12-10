@@ -40,8 +40,10 @@ namespace Sedulous.Engine.Project;
 /// it in the engine, and enables it as the editor opens it when its scripts use it, and no other
 /// (that takes its assets: EditorProject.EnableLanguagesInUse). Version 17 is physics': a manifest
 /// of 9 to 16 had physics, with Jolt, in the engine, and reads with the physics and physics_jolt
-/// plugins enabled.
-[Serializable(17, true, 9)]
+/// plugins enabled. Version 18 is audio's: a manifest of 9 to 17 had audio, with miniaudio, in the
+/// engine and its default bus layout here, and reads with the audio and audio_miniaudio plugins
+/// enabled and the layout moved into audio's settings.
+[Serializable(18, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -61,9 +63,11 @@ class ProjectSettings
 	/// The input map bound at startup. Nil for none.
 	[Setting("Default input map", "InputMapAsset", "(none)", "Startup"), SettingSummary("Input map")]
 	public Guid DefaultInputMapId;
-	/// The mixer layout applied at startup. Nil for the built in one.
-	[Setting("Default bus layout", "AudioBusLayoutAsset", "(built-in)", "Audio")]
-	public Guid DefaultBusLayoutId;
+	/// The mixer layout a manifest of version 17 or before carried, before it was the audio
+	/// plugin's setting: AfterRead moves it into audio's settings. Read from such a manifest alone
+	/// and never written; nil when the manifest has none.
+	[Retired(18, "defaultBusLayoutId")]
+	public Guid BusLayoutBeforeAudioPlugin;
 	/// The run behavior the player and the Game tab start: an asset that cooks to a behavior class
 	/// deriving from RunBehavior (a script's, a native behavior's). Nil for none.
 	[Setting("Run behavior", "BehaviorClass", "(none)", "Startup"), SettingSummary("Run behavior"), Renamed(12, "startupScriptId")]
@@ -179,7 +183,7 @@ class ProjectSettings
 	}
 
 	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15),
-		.("physics_jolt", 17), .("physics", 17));
+		.("physics_jolt", 17), .("physics", 17), .("audio_miniaudio", 18), .("audio", 18));
 
 	/// The script languages that became official plugins, each by its language id (its plugin's id)
 	/// and the data version it left at. A project read at an older version enables the ones its
@@ -202,6 +206,22 @@ class ProjectSettings
 				Plugins.Add(entry);
 			}
 		}
+		if (BusLayoutBeforeAudioPlugin.IsSet)
+			MoveBusLayoutIntoAudio(BusLayoutBeforeAudioPlugin);
+	}
+
+	/// A project written before audio was a plugin kept its bus layout here: it becomes the audio
+	/// plugin's setting (Sedulous.Audio.AudioSettings' defaultBusLayoutId), on an entry that has
+	/// none of its own.
+	private void MoveBusLayoutIntoAudio(Guid layout)
+	{
+		let audio = FindPlugin("audio");
+		if ((audio == null) || !audio.Settings.IsEmpty)
+			return;
+		var id = layout;
+		let text = id.ToString(.. scope .(), 'D'); // as the settings' serializer writes it
+		let xml = scope $"<string name=\"defaultBusLayoutId\">{text}</string>";
+		audio.Settings.AddRange(Span<uint8>((uint8*)xml.Ptr, xml.Length));
 	}
 
 	/// The project's entry for plugin `id`, or null when it enables no such plugin. BORROWED.

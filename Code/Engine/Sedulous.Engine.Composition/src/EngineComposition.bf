@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using Sedulous.Engine.Animation;
-using Sedulous.Engine.Audio;
 using Sedulous.Engine.Domain;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
@@ -66,7 +65,6 @@ static class EngineComposition
 						BehaviorDomain.Module,
 						RenderDomain.Module,
 						AnimationDomain.Module,
-						AudioDomain.Module,
 						NetDomain.Module,
 						SplineDomain.Module,
 						SequenceDomain.Module,

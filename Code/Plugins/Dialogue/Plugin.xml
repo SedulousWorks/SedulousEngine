@@ -8,7 +8,12 @@
 		<string name="name">Dialogue</string>
 		<string name="version">0.1.0</string>
 		<string name="engineVersion">0.1</string>
-		<array name="dependsOn" count="0"/>
+		<array name="dependsOn" count="1">
+			<object>
+				<string name="id">audio</string>
+				<string name="version">0.1</string>
+			</object>
+		</array>
 		<array name="provides" count="0"/>
 		<array name="parts" count="4">
 			<object>

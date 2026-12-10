@@ -1,7 +1,7 @@
 <root>
 	<array name="dataVersions" count="1">
 		<u64 name="type">15697994609334965484</u64>
-		<u32 name="version">17</u32>
+		<u32 name="version">18</u32>
 	</array>
 	<object>
 		<string name="name">NativeSample</string>
@@ -10,7 +10,6 @@
 		<string name="defaultScene">Scenes/Spinners</string>
 		<string name="runBehavior">NativeGame</string>
 		<string name="defaultInputMapId">00000000-0000-0000-0000-000000000000</string>
-		<string name="defaultBusLayoutId">00000000-0000-0000-0000-000000000000</string>
 		<string name="runBehaviorId">9a36a0ad-ab4e-9541-9ad4-7b8cb5878226</string>
 		<string name="defaultUiFontId">00000000-0000-0000-0000-000000000000</string>
 		<array name="uiFontIds" count="0"/>

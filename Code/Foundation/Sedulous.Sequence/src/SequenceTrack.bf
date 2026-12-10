@@ -231,6 +231,40 @@ abstract class SequenceTrack : ISerializable
 	public virtual void ReadPreviousLayout(ISerializer ar) => Serialize(ar);
 }
 
+/// A track whose kind this build cannot make, its plugin not loaded: kept as it was read and
+/// written back unchanged, so the sequence loses nothing. It plays nothing. A sequence read again
+/// once its plugin is loaded has the track as its own kind.
+[DisplayName("Track of a plugin not loaded")]
+[Reflect(.All)]
+class KeptSequenceTrack : SequenceTrack
+{
+	public static readonly uint64 TypeId = TypeIdOf("Sedulous.Sequence.KeptSequenceTrack");
+
+	/// The type name it was written under.
+	[Hidden]
+	public String Kind = new .() ~ delete _;
+	/// `Fields` came from a text format (XML elements), else binary bytes.
+	[Hidden]
+	public bool Text = false;
+	/// Everything after its type name, verbatim.
+	[Hidden]
+	public List<uint8> Fields = new .() ~ delete _;
+
+	public override float Duration => 0.0f;
+	public override bool NeedsBinding => false;
+	public override SequenceTrackRunner Begin(SequenceTrackContext context) => null;
+
+	/// Its own form, for a format other than the one its fields came from (the editor's binary
+	/// undo of a sequence read as text): the kind, the format and the fields as bytes.
+	public override void Serialize(ISerializer ar)
+	{
+		Sedulous.Core.Serialization.Serialize(ar, "kind", Kind);
+		SerializeValue(ar, "text", ref Text);
+		ar.Key("fields");
+		SerializeList(ar, Fields);
+	}
+}
+
 /// Evaluation orders of the kinds here; a domain's kind picks its own between them.
 static class SequenceTrackOrder
 {
