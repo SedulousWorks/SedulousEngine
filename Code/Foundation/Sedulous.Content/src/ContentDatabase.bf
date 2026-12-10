@@ -31,6 +31,9 @@ class ContentDatabase : IContentDatabase
 	private SerializerFactory mHeaderFactory;
 	/// Told the construction's scan count as it reads; null after it. BORROWED.
 	private delegate void(int scanned) mOnScanned;
+	/// Whether a record held keeps its guid when another claims it; null, the first keeps it.
+	/// BORROWED.
+	private delegate bool(StringView heldPath, StringView claimingPath) mKeepsIdentity;
 	private String mExtension = new .() ~ delete _;
 	/// BORROWED, like the mount and the factory.
 	private SerializableRegistry mSerializables;
@@ -42,15 +45,15 @@ class ContentDatabase : IContentDatabase
 	/// DuplicateIds.
 	private List<DuplicateId> mDuplicates = new .() ~ DeleteContainerAndItems!(_);
 
-	/// Two envelopes claiming one identity (a copied file, a bad merge): the guid, the record the
-	/// index holds and the one it passed over.
+	/// Two envelopes claiming one identity (a copied file, a bad merge, a project's record and a
+	/// plugin's): the guid, the record the index answers with and the other.
 	public class DuplicateId
 	{
 		public Guid Id;
-		/// The path the index holds.
-		public String Kept = new .() ~ delete _;
-		/// The path that claimed the guid after it, which no reference reaches.
-		public String Ignored = new .() ~ delete _;
+		/// The path the index answers the guid with.
+		public String Answering = new .() ~ delete _;
+		/// The path that claims it too, which no reference reaches.
+		public String Other = new .() ~ delete _;
 	}
 
 	/// Every guid two records claim, each logged as it was found; tooling can name both.
@@ -77,6 +80,7 @@ class ContentDatabase : IContentDatabase
 		mFactory = factory;
 		mHeaderFactory = options.HeaderFactory;
 		mOnScanned = options.OnScanned;
+		mKeepsIdentity = options.KeepsIdentity;
 		mExtension.Set(fileExtension);
 		mSerializables = (serializables != null) ? serializables : GlobalSerializableRegistry;
 
@@ -167,6 +171,8 @@ class ContentDatabase : IContentDatabase
 		let writable = mMount as IWritableFileSystem;
 		if (writable == null)
 			return .Err(.NotSupported);
+		if (writable.IsReadOnly(instance.EnvelopePath(.. scope String())))
+			return .Err(.ReadOnly); // nothing deleted, and the record stays
 
 		writable.Delete(instance.EnvelopePath(.. scope String())).IgnoreError();
 		DeleteSidecars(instance);
@@ -201,6 +207,8 @@ class ContentDatabase : IContentDatabase
 		let writable = mMount as IWritableFileSystem;
 		if (writable == null)
 			return .Err(.NotSupported);
+		if (writable.IsReadOnly(instance.EnvelopePath(.. scope String())))
+			return .Err(.ReadOnly); // asked first: nothing is renamed, on disk or here
 
 		// Every path is derived from the name, so the old ones have to be taken before it
 		// changes and the new ones after.
@@ -257,6 +265,15 @@ class ContentDatabase : IContentDatabase
 		let writable = mMount as IWritableFileSystem;
 		if (writable == null)
 			return .Err(.NotSupported);
+		{
+			let toFolder = to.GetPath(.. scope String());
+			let arriving = scope String();
+			if (!toFolder.IsEmpty)
+				arriving.AppendF("{}/", toFolder);
+			arriving.Append(instance.Name);
+			if (writable.IsReadOnly(instance.EnvelopePath(.. scope String())) || writable.IsReadOnly(arriving))
+				return .Err(.ReadOnly); // out of or into a read-only place: nothing moves
+		}
 
 		// Every path is derived from the group, so the old ones have to be taken before it
 		// changes and the new ones after.
@@ -315,6 +332,11 @@ class ContentDatabase : IContentDatabase
 		let writable = mMount as IWritableFileSystem;
 		if (writable == null)
 			return .Err(.NotSupported);
+		let groupPath = group.GetPath(.. scope String());
+		if (writable.IsFixed(groupPath))
+			return .Err(.NotSupported); // a link's group (a plugin's content) keeps its name
+		if (writable.IsReadOnly(groupPath))
+			return .Err(.ReadOnly);
 
 		let oldPath = group.GetPath(.. scope String());
 		group.[Friend]SetName(newName);
@@ -337,8 +359,11 @@ class ContentDatabase : IContentDatabase
 			return .Err(.NotSupported);
 
 		let writable = mMount as IWritableFileSystem;
-		if (writable == null)
-			return .Err(.NotSupported);
+		let groupPath = group.GetPath(.. scope String());
+		if ((writable == null) || writable.IsFixed(groupPath))
+			return .Err(.NotSupported); // nor a link's group (a plugin's content), nor one above it
+		if (writable.IsReadOnly(groupPath))
+			return .Err(.ReadOnly); // nothing under it is deleted
 
 		// A copy, because deleting mutates the lists being walked.
 		let children = scope List<Group>();
@@ -431,23 +456,37 @@ class ContentDatabase : IContentDatabase
 		group.[Friend]AddInstanceNode(instance);
 		// A duplicate identity means two envelopes claim the same guid; the first one
 		// scanned keeps the index, since silently rebinding would make loads depend on
-		// directory order.
+		// directory order, unless the database was told which keeps it (a project's own record
+		// over a plugin's, whichever was read first).
 		if (!mByGuid.TryGetValue(id, let held))
+		{
 			mByGuid[id] = instance;
+		}
 		else if (held !== instance)
-			NoteDuplicate(id, held, instance);
+		{
+			if ((mKeepsIdentity == null) || mKeepsIdentity(held.GetPath(.. scope .()), instance.GetPath(.. scope .())))
+			{
+				NoteDuplicate(id, held, instance);
+			}
+			else
+			{
+				NoteDuplicate(id, instance, held);
+				mByGuid[id] = instance;
+			}
+		}
 		return instance;
 	}
 
-	/// Records and logs two records claiming one guid (DuplicateIds).
-	private void NoteDuplicate(Guid id, Instance kept, Instance ignored)
+	/// Records and logs two records claiming one guid (DuplicateIds): the one the index answers
+	/// with and the other.
+	private void NoteDuplicate(Guid id, Instance answering, Instance other)
 	{
 		let duplicate = new DuplicateId();
 		duplicate.Id = id;
-		kept.GetPath(duplicate.Kept);
-		ignored.GetPath(duplicate.Ignored);
-		GlobalLog(.Error, "Content: '{}' and '{}' have one guid: '{}' keeps it, and a reference to it never reaches '{}' (give the copy a guid of its own)",
-			duplicate.Kept, duplicate.Ignored, duplicate.Kept, duplicate.Ignored);
+		answering.GetPath(duplicate.Answering);
+		other.GetPath(duplicate.Other);
+		GlobalLog(.Error, "Content: '{}' and '{}' have one guid: '{}' keeps it, and a reference to it never reaches '{}' (give the other a guid of its own)",
+			duplicate.Answering, duplicate.Other, duplicate.Answering, duplicate.Other);
 		mDuplicates.Add(duplicate);
 	}
 
@@ -766,6 +805,10 @@ struct ContentScanOptions
 	/// Told how many envelopes the scan at construction has read so far, as it reads them.
 	/// BORROWED: called during the construction only.
 	public delegate void(int scanned) OnScanned = null;
+	/// When another envelope claims a guid the index holds: whether the record held keeps it (by
+	/// the two records' paths). Null, the first read keeps it. A project keeps its own record over
+	/// a plugin's, whichever was read first. BORROWED: it outlives the database.
+	public delegate bool(StringView heldPath, StringView claimingPath) KeepsIdentity = null;
 
 	public this() { }
 }

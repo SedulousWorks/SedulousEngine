@@ -88,6 +88,10 @@ class NativeFileSystem : IFileSystem, IEnumerableFileSystem, IWritableFileSystem
 		return (link != null) && link.ReadOnly;
 	}
 
+	/// Whether `path` is a link's own folder or one on the way to a link ("Plugins" for
+	/// "Plugins/dialogue"): the links', which no write through the mount moves or deletes.
+	public bool IsFixed(StringView path) => IsLink(path) || AboveLink(path);
+
 	/// Whether `path` is a link's own folder.
 	public bool IsLink(StringView path)
 	{
@@ -156,10 +160,12 @@ class NativeFileSystem : IFileSystem, IEnumerableFileSystem, IWritableFileSystem
 	}
 
 	/// Why a write to `path` is refused, or Ok: under a read-only link (ReadOnly), or a link's own
-	/// folder or one above it, which are the links' and not the mount's (NotSupported).
+	/// folder, one above it or something new in one above it, which are the links' and not the
+	/// mount's (NotSupported).
 	private Result<void, ErrorCode> RefuseWrite(StringView path)
 	{
-		if (IsLink(path) || AboveLink(path))
+		// Nor is anything made beside the links in a folder above them ("Plugins/Other").
+		if (IsLink(path) || AboveLink(path) || AboveLink(PathParent(path, .. scope .())))
 			return .Err(.NotSupported);
 		return IsReadOnly(path) ? .Err(.ReadOnly) : .Ok;
 	}

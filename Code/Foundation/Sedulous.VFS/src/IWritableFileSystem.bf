@@ -33,4 +33,19 @@ interface IWritableFileSystem
 	{
 		return .Err(.NotSupported);
 	}
+
+	/// Whether a write to `path` is refused for the place it is in (a read-only link): what
+	/// changes several files asks first, so it refuses before changing any. Default: none is.
+	bool IsReadOnly(StringView path)
+	{
+		return false;
+	}
+
+	/// Whether the folder `path` is one the mount keeps where it is (a link's own folder, or one
+	/// on the way to a link): it cannot be moved or deleted, so nothing under it may be emptied
+	/// out for a delete either. Default: none is.
+	bool IsFixed(StringView path)
+	{
+		return false;
+	}
 }
