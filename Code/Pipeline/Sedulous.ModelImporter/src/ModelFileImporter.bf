@@ -504,7 +504,7 @@ class ModelFileImporter : IFileImporter
 
 		// Its files go in its own group's folder (the group it is about to claim, under the one
 		// it is imported into): the model file, its sidecars and its textures.
-		let placed = scope ImportContext(context.SourcesRoot);
+		let placed = scope ImportContext(context.Sources);
 		placed.CopyFrom(context);
 		{
 			let groupFolder = scope String();

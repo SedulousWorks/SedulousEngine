@@ -14,27 +14,25 @@ interface IScriptIncludeReader
 	bool Read(StringView path, String outText);
 }
 
-/// Included files read from a folder on disk: a project's sources root (the editor's check, an
-/// agent's validation, an export's check), where the cook reads through its mount instead.
-class FolderIncludeReader : IScriptIncludeReader
+/// Included files read from the project's sources mount, its code folder laid in as Code/ (the
+/// editor's check, an agent's validation, an export's check), where the cook's builder reads
+/// through its own.
+class SourcesIncludeReader : IScriptIncludeReader
 {
-	private String mRoot = new .() ~ delete _;
-	private String mCodeRoot = new .() ~ delete _;
+	private NativeFileSystem mSources;
 
-	/// Reads includes from the project's sources folder `root`, and those starting Code/ from its
-	/// code folder `codeRoot` when given.
-	public this(StringView root, StringView codeRoot = default)
+	/// Reads includes through `sources`, borrowed; null reads none.
+	public this(NativeFileSystem sources)
 	{
-		mRoot.Set(root);
-		mCodeRoot.Set(codeRoot);
+		mSources = sources;
 	}
 
 	public bool Read(StringView path, String outText)
 	{
-		if (mRoot.IsEmpty)
+		if (mSources == null)
 			return false;
 		let bytes = scope List<uint8>();
-		if (ReadFile(SourcePath.FileOnDisk(mRoot, mCodeRoot, path, .. scope .()), bytes) case .Err)
+		if (ReadFile(mSources.FullPath(path, .. scope .()), bytes) case .Err)
 			return false;
 		outText.Append(StringView((char8*)bytes.Ptr, bytes.Count));
 		return true;

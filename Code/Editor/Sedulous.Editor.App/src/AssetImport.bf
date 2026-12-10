@@ -516,8 +516,7 @@ class AssetImport
 			return;
 		}
 		let started = Stopwatch.GetTimestamp();
-		let context = scope ImportContext(project.SourcesRoot(.. scope .()));
-		project.CodeRoot(context.CodeRoot);
+		let context = scope ImportContext(project.SourcesMount);
 		context.OnConflict = pending.OnConflict;
 		context.LedgerPath.Set(pending.LedgerPath);
 		let imported = pending.Importer.Import(pending.Path, context, group, pending.Options, pending.Prepared,

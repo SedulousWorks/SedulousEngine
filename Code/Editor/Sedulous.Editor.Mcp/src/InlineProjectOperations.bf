@@ -75,8 +75,7 @@ class InlineProjectOperations : IProjectOperations
 	{
 		let project = mSession.Project;
 		let group = McpTools.ResolveGroupPath(project.SourceDb.RootGroup, request.GroupPath);
-		let importContext = scope ImportContext(project.SourcesRoot(.. scope .()));
-		project.CodeRoot(importContext.CodeRoot);
+		let importContext = scope ImportContext(project.SourcesMount);
 		importContext.OnConflict = request.OnConflict;
 		ImportPaths.ImportLedgerPath(project.CacheRoot(.. scope .()), importContext.LedgerPath);
 		let importer = request.Importer;

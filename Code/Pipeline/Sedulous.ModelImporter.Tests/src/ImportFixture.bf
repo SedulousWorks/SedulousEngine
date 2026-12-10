@@ -58,7 +58,7 @@ class ImportFixture
 		CookedFactory = new (stream, mode) => new BinarySerializerContext(stream, mode);
 		Db = new ContentDatabase(ContentFs, Factory, "xasset");
 		CookedDb = new ContentDatabase(CookedFs, CookedFactory, "rasset");
-		Context = new ImportContext(SubPath("Sources", .. scope String()));
+		Context = new ImportContext(SourcesFs);
 
 		Builders.Register(new ModelManifestAssetBuilder());
 		Builders.Register(new TextureAssetBuilder());

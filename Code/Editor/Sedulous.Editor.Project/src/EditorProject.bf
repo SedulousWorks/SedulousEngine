@@ -11,6 +11,7 @@ using Sedulous.Xml.Serialization;
 using Sedulous.Engine.Project;
 using Sedulous.Runtime;
 using Sedulous.Script.Pipeline;
+using Sedulous.Pipeline.Core;
 
 namespace Sedulous.Editor.Project;
 
@@ -48,6 +49,8 @@ class EditorProject
 	private ExportRootsSet mExportRoots = new .() ~ delete _;
 	private NativeFileSystem mContentMount ~ delete _;
 	private NativeFileSystem mCookedMount ~ delete _;
+	/// Sources/ with Code/ laid in (SourcesMount).
+	private NativeFileSystem mSourcesMount ~ delete _;
 	private SerializerFactory mSourceFactory ~ delete _;
 	private SerializerFactory mCookedFactory ~ delete _;
 	private ContentDatabase mSourceDb ~ delete _;
@@ -235,6 +238,8 @@ class EditorProject
 		mSourceDb = new ContentDatabase(mContentMount, mSourceFactory, ProjectLayout.SourceAssetExtension);
 		mCookedDb = new ContentDatabase(mCookedMount, mCookedFactory, ProjectLayout.CookedAssetExtension);
 		mResourceDb = new LayeredContentDatabase(mCookedDb, mSourceDb);
+		mSourcesMount = new NativeFileSystem(PathJoin(directory, ProjectLayout.SourcesDir, .. scope .()));
+		AddCodeFolder(mSourcesMount);
 
 		let root = scope NativeFileSystem(directory);
 		ExportRootsFile.Load(root, mExportRoots).IgnoreError();
@@ -390,19 +395,19 @@ class EditorProject
 
 	/// Raw import sources, mounted as the build context's sources at cook time.
 	public void SourcesRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.SourcesDir, outPath);
-	/// The project's code folder, read through the sources mount as its Code/ (AddCodeFolder).
+	/// The project's code folder, read through the sources mount as its code group (AddCodeFolder).
 	public void CodeRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.CodeDir, outPath);
 	/// The file on disk a source path names (an asset's file name), into `outPath`: under Code/
 	/// when it starts with Code/, else under Sources/.
-	public void SourceFile(StringView sourceName, String outPath)
-	{
-		SourcePath.FileOnDisk(SourcesRoot(.. scope .()), CodeRoot(.. scope .()), sourceName, outPath);
-	}
-	/// Makes a mount of SourcesRoot read the code folder as its Code/: every mount the sources
-	/// are read through (the cook, an export, the tools) is given it.
+	public void SourceFile(StringView sourceName, String outPath) => mSourcesMount.FullPath(sourceName, outPath);
+	/// The project's sources, its code folder laid in as their code group (AddCodeFolder): what an
+	/// import, a creator or a script page writes and reads a source file through.
+	public NativeFileSystem SourcesMount => mSourcesMount;
+	/// Makes a mount of SourcesRoot read the code folder as its code group: every mount the
+	/// sources are read through (the cook, an export, the tools) is given it.
 	public void AddCodeFolder(NativeFileSystem sources)
 	{
-		sources.MapFolder(ProjectLayout.CodeDir, CodeRoot(.. scope .()));
+		sources.MapFolder(SourceGroups.Code, CodeRoot(.. scope .()));
 	}
 	/// Per user editor state: the dock layout, the open pages.
 	public void EditorStateRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.EditorDir, outPath);

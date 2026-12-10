@@ -85,14 +85,7 @@ static class ScriptValidateTool
 		let problems = scope List<String>();
 		defer { ClearAndDeleteItems(problems); }
 		// The files it includes, from the open project's sources, resolved against `name`.
-		let sourcesRoot = scope String();
-		let codeRoot = scope String();
-		if ((session != null) && session.IsOpen)
-		{
-			session.Project.SourcesRoot(sourcesRoot);
-			session.Project.CodeRoot(codeRoot);
-		}
-		let includes = scope FolderIncludeReader(sourcesRoot, codeRoot);
+		let includes = scope SourcesIncludeReader(((session != null) && session.IsOpen) ? session.Project.SourcesMount : null);
 		var ok = cook.Cook(source, name, record, problems, includes);
 		// Then against the platform's surface, when one is asked for and it lacks plugins.
 		let absent = scope String();

@@ -57,8 +57,7 @@ static class ProjectSeed
 	public static void SeedStarterContent(EditorProject project, StringView dataRoot)
 	{
 		let root = project.SourceDb.RootGroup;
-		let importContext = scope ImportContext(project.SourcesRoot(.. scope .()));
-		project.CodeRoot(importContext.CodeRoot);
+		let importContext = scope ImportContext(project.SourcesMount);
 
 		// The UI font, the one a shipped game binds. A distance-field font, so a 72 px title and
 		// a 14 px caption both draw clean from its one bake.
@@ -102,7 +101,7 @@ static class ProjectSeed
 			}
 		}
 
-		let meshes = AssetCreationContext(null, root, "").TargetOr("Meshes");
+		let meshes = AssetCreationContext(null, root, null).TargetOr("Meshes");
 		GeometryCreators.CreatePrimitive(meshes, "Cube", Primitives.Cube());
 		GeometryCreators.CreatePrimitive(meshes, "Sphere", Primitives.Sphere());
 		GeometryCreators.CreatePrimitive(meshes, "Plane", Primitives.Plane());

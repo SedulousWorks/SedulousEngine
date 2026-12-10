@@ -5,8 +5,16 @@ using Sedulous.VFS;
 
 namespace Sedulous.Pipeline.Core;
 
+/// The source groups the pipeline names.
+static class SourceGroups
+{
+	/// The top-level folder of the sources that holds code (scripts, script projects): Code/Weapon.cs
+	/// is a script's file. A project lays its own code folder there (NativeFileSystem.MapFolder).
+	public const String Code = "Code";
+}
+
 /// Where a creator makes its asset: the group the user picked, if any, the source database's
-/// root, and the project's sources folder, where a file-backed asset writes its starter file.
+/// root, and the project's sources mount, where a file-backed asset writes its starter file.
 /// No editor: a headless host creates through the same creators.
 struct AssetCreationContext
 {
@@ -14,12 +22,9 @@ struct AssetCreationContext
 	/// uses its default group under the root.
 	public Group Picked;
 	public Group Root;
-	/// Absolute; empty when the host has no sources folder, which a file-backed creator
-	/// refuses.
-	public StringView SourcesRoot;
-	/// Absolute; the project's Code/ folder, which a source name starting Code/ names. Empty:
-	/// such a name is a folder under the sources.
-	public StringView CodeRoot;
+	/// The project's sources, its code folder laid in as Code/ (SourceGroups.Code); null when the
+	/// host has none, which a file-backed creator refuses. Borrowed.
+	public NativeFileSystem Sources;
 	/// The name asked for; empty lets the creator use its own ("Material", "InputMap"). A
 	/// creator makes it unique in the group, so the caller that wants it EXACT (asset_create)
 	/// refuses a taken name first.
@@ -28,19 +33,24 @@ struct AssetCreationContext
 	/// empty is the root itself.
 	public StringView DefaultGroup;
 
-	public this(Group picked, Group root, StringView sourcesRoot, StringView name = default, StringView defaultGroup = default,
-		StringView codeRoot = default)
+	public this(Group picked, Group root, NativeFileSystem sources, StringView name = default, StringView defaultGroup = default)
 	{
 		Picked = picked;
 		Root = root;
-		SourcesRoot = sourcesRoot;
-		CodeRoot = codeRoot;
+		Sources = sources;
 		Name = name;
 		DefaultGroup = defaultGroup;
 	}
 
 	/// The file on disk a name under the sources (an asset's file name) is, into `outPath`.
-	public void FileOf(StringView sourcesName, String outPath) => SourcePath.FileOnDisk(SourcesRoot, CodeRoot, sourcesName, outPath);
+	/// Empty with no mount.
+	public void FileOf(StringView sourcesName, String outPath)
+	{
+		if (Sources != null)
+			Sources.FullPath(sourcesName, outPath);
+		else
+			outPath.Clear();
+	}
 
 	/// The name asked for, else the creator's `fallback`.
 	public StringView NameOr(StringView fallback) => Name.IsEmpty ? fallback : Name;

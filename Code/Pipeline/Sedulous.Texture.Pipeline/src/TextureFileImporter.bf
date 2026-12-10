@@ -221,7 +221,7 @@ class TextureFileImporter : IFileImporter
 	private static Result<Instance, ErrorCode> ImportCube(List<String> facePaths,
 		ImportContext context, Group group)
 	{
-		let inGroup = scope ImportContext(context.SourcesRoot);
+		let inGroup = scope ImportContext(context.Sources);
 		inGroup.CopyFrom(context);
 		ImportPaths.GroupFolder(group, default, inGroup.Folder);
 		let posXName = scope String();

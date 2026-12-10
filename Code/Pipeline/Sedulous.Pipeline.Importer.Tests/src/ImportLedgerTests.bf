@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core.IO;
 using Sedulous.Pipeline.Importer;
+using Sedulous.VFS;
 
 namespace Sedulous.Pipeline.Importer.Tests;
 
@@ -36,7 +37,8 @@ class ImportLedgerTests
 		let two = PathJoin(cRoot, "two", .. scope .());
 		for (let folder in scope StringView[](sources, one, two))
 			Test.Assert(CreateDirectory(folder));
-		let context = scope ImportContext(sources);
+		let sourcesMount = scope NativeFileSystem(sources);
+		let context = scope ImportContext(sourcesMount);
 		ImportPaths.ImportLedgerPath(PathJoin(cRoot, ".cache", .. scope .()), context.LedgerPath);
 
 		let first = scope String();
@@ -69,7 +71,7 @@ class ImportLedgerTests
 		Test.Assert(ImportPaths.SourcesNameFor(context, second, .. scope .(), false) == "a.2.png");
 
 		// No ledger: a copy there of unknown origin is overwritten only when the caller allows it.
-		let bare = scope ImportContext(sources);
+		let bare = scope ImportContext(sourcesMount);
 		let third = PathJoin(cRoot, "third.png", .. scope .());
 		Test.Assert(WriteFile(third, scope List<uint8>() { (uint8)'x' }) case .Ok);
 		Test.Assert(ImportPaths.CopyIntoSources(bare, third, scope .()) case .Ok); // third.png, new

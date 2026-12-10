@@ -235,7 +235,7 @@ class TextureDdsCookTests
 		{
 			let loose = scope:: String();
 			fixture.PathIn(fileName, loose);
-			let context = scope:: ImportContext(fixture.Root);
+			let context = scope:: ImportContext(fixture.Mount);
 			let instance = importer.Import(loose, context, fixture.Database.RootGroup, null, null,
 				null);
 			Test.Assert(instance case .Ok);

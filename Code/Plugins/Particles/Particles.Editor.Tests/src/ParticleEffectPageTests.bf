@@ -510,9 +510,9 @@ class ParticleEffectPageTests
 		Test.Assert(project != null);
 		defer delete project;
 
-		Test.Assert(Creator().Create(null, null, "") == null);
+		Test.Assert(Creator().Create(null, null, null) == null);
 
-		let first = Creator().Create(null, project.SourceDb.RootGroup, "");
+		let first = Creator().Create(null, project.SourceDb.RootGroup, null);
 		Test.Assert(first != null);
 		Test.Assert(first.GetPath(.. scope .()) == "ParticleEffects/ParticleEffect");
 		Test.Assert(AssetTypeNames.Matches(first.TypeName, "ParticleEffectAsset"));
@@ -523,7 +523,7 @@ class ParticleEffectPageTests
 		Test.Assert(asset.Effect.SystemCount == 1);
 		Test.Assert(asset.Effect.GetSystem(0).InitializerCount == 4);
 
-		let second = Creator().Create(null, project.SourceDb.RootGroup, "");
+		let second = Creator().Create(null, project.SourceDb.RootGroup, null);
 		Test.Assert((second != null) && (second.GetPath(.. scope .()) == "ParticleEffects/ParticleEffect.2"));
 	}
 }

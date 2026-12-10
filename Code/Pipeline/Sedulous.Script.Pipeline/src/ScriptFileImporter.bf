@@ -51,7 +51,7 @@ class ScriptFileImporter : IFileImporter
 		// The name claimed by the clash rule, the file copied in beside any other's.
 		let clash = scope ImportClash();
 		// Code goes in the project's Code/ folder, in its group's folder there.
-		let claimed = ImportPaths.ClaimSingleAsset(context, group, options, sourcePath, cAssetType, fileName, clash, SourcePath.CodeFolder);
+		let claimed = ImportPaths.ClaimSingleAsset(context, group, options, sourcePath, cAssetType, fileName, clash, SourceGroups.Code);
 		if (claimed case .Err(let claimError))
 			return .Err(claimError);
 		let instance = claimed.Value;

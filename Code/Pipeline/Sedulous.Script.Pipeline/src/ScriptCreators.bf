@@ -169,14 +169,14 @@ static class ScriptCreators
 	public static Instance CreateScript(AssetCreationContext context, StringView languageId, StringView fileSuffix, BehaviorKind kind, StringView baseName)
 	{
 		let target = context.Target;
-		if ((target == null) || context.SourcesRoot.IsEmpty)
+		if ((target == null) || (context.Sources == null))
 			return null;
 		let cook = ScriptLanguageCooks.Find(languageId);
 		if (cook == null)
 			return null;
 		let name = target.UniqueInstanceName(context.NameOr(baseName), .. scope .());
 		let fileName = scope String();
-		if (!AssetCreator.FreeSourceFileName(context, target, name, scope $".{fileSuffix}", fileName, SourcePath.CodeFolder))
+		if (!AssetCreator.FreeSourceFileName(context, target, name, scope $".{fileSuffix}", fileName, SourceGroups.Code))
 			return null;
 		let starter = scope String();
 		let className = ClassNameFor(name, baseName, .. scope .());
@@ -205,14 +205,14 @@ static class ScriptCreators
 	public static Instance CreateProject(AssetCreationContext context, StringView languageId, StringView projectSuffix)
 	{
 		let target = context.Target;
-		if ((target == null) || context.SourcesRoot.IsEmpty)
+		if ((target == null) || (context.Sources == null))
 			return null;
 		let cook = ScriptAssemblyCooks.Find(languageId);
 		if (cook == null)
 			return null;
 		let name = target.UniqueInstanceName(context.NameOr("Game"), .. scope .());
 		let fileName = scope String();
-		if (!AssetCreator.FreeSourceFileName(context, target, name, scope $".{projectSuffix}", fileName, SourcePath.CodeFolder))
+		if (!AssetCreator.FreeSourceFileName(context, target, name, scope $".{projectSuffix}", fileName, SourceGroups.Code))
 			return null;
 		let text = scope String();
 		cook.NewProjectTemplate(ClassNameFor(name, "Game", .. scope .()), text);

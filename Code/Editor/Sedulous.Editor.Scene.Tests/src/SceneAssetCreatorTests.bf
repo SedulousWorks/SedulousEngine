@@ -36,7 +36,7 @@ class SceneAssetCreatorTests
 
 		// No group: nothing.
 		Test.Assert(SceneCreators.CreateScene(null) == null);
-		let creation = AssetCreationContext(null, project.SourceDb.RootGroup, "");
+		let creation = AssetCreationContext(null, project.SourceDb.RootGroup, null);
 
 		let first = SceneCreators.CreateScene(creation.TargetOr("Scenes"));
 		Test.Assert(first != null);
@@ -82,7 +82,7 @@ class SceneAssetCreatorTests
 		let ctx = scope EditorContext();
 		ctx.SetProject(project);
 
-		let instance = SceneCreators.CreateScene(AssetCreationContext(null, project.SourceDb.RootGroup, "").TargetOr("Scenes"));
+		let instance = SceneCreators.CreateScene(AssetCreationContext(null, project.SourceDb.RootGroup, null).TargetOr("Scenes"));
 		Test.Assert(instance != null);
 
 		let loaded = scope Scene();

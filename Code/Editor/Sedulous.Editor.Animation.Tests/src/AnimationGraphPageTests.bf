@@ -230,9 +230,9 @@ class AnimationGraphPageTests
 		Test.Assert(project != null);
 		defer delete project;
 
-		Test.Assert(Creator().Create(null, null, "") == null);
+		Test.Assert(Creator().Create(null, null, null) == null);
 
-		let instance = Creator().Create(null, project.SourceDb.RootGroup, "");
+		let instance = Creator().Create(null, project.SourceDb.RootGroup, null);
 		Test.Assert(instance != null);
 		Test.Assert(instance.GetPath(.. scope .()) == "Animation/AnimationGraph");
 		Test.Assert(AssetTypeNames.Matches(instance.TypeName, "AnimationGraphAsset"));

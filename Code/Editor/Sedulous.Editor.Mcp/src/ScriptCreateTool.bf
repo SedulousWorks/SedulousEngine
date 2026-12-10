@@ -73,13 +73,11 @@ static class ScriptCreateTool
 		// Code/ folder, a behaviour's class named after the asset, the asset pointing at the file.
 		let root = session.Project.SourceDb.RootGroup;
 		let group = McpTools.ResolveGroupPath(root, McpTools.ArgString(arguments, "group", .. scope .()));
-		let sourcesRoot = session.Project.SourcesRoot(.. scope .());
-		let codeRoot = session.Project.CodeRoot(.. scope .());
-		let instance = ScriptCreators.CreateScript(.(group, root, sourcesRoot, requestedName, default, codeRoot), language, suffix, kind,
+		let instance = ScriptCreators.CreateScript(.(group, root, session.Project.SourcesMount, requestedName), language, suffix, kind,
 			ScriptCreators.BaseNameOf(kind));
 		if (instance == null)
 		{
-			outError.AppendF("could not create '{}': the source file under '{}' or the asset did not write (log_read says which)", requestedName, codeRoot);
+			outError.AppendF("could not create '{}': the source file under '{}' or the asset did not write (log_read says which)", requestedName, session.Project.CodeRoot(.. scope .()));
 			return false;
 		}
 		let name = instance.Name;

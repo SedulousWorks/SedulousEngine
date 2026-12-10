@@ -25,7 +25,7 @@ static class GuiCreators
 		StringView starter, Type type, T asset) where T : Asset, Sedulous.Core.Serialization.ISerializable
 	{
 		let target = context.Target;
-		if ((target == null) || context.SourcesRoot.IsEmpty)
+		if ((target == null) || (context.Sources == null))
 			return null;
 		let name = target.UniqueInstanceName(context.NameOr(baseName), .. scope .());
 		let fileName = scope String();

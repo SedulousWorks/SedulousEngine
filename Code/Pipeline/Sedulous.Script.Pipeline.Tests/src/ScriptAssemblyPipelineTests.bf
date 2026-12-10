@@ -398,7 +398,9 @@ static class ScriptAssemblyPipelineTests
 			File.ReadAllText(PathJoin(code, path, .. scope .()), outText).IgnoreError();
 			return outText;
 		}
-		let made = ScriptCreators.CreateProject(.(null, bed.SourceDb.RootGroup, bed.Src, "Made", default, code), cLanguage, "siproj");
+		let sourcesMount = scope NativeFileSystem(bed.Src);
+		sourcesMount.MapFolder(SourceGroups.Code, code);
+		let made = ScriptCreators.CreateProject(.(null, bed.SourceDb.RootGroup, sourcesMount, "Made"), cLanguage, "siproj");
 		Test.Assert(made != null);
 		Test.Assert(made.TypeName == ScriptAssemblies.cAssetType);
 		Test.Assert(ReadAt("Made.siproj", text) == "project Made");
@@ -412,7 +414,7 @@ static class ScriptAssemblyPipelineTests
 		}
 		// Made in a group: in that group's folder under Code/, its local files beside it.
 		let tools = bed.SourceDb.RootGroup.CreateGroup("Tools");
-		let grouped = ScriptCreators.CreateProject(.(tools, bed.SourceDb.RootGroup, bed.Src, "Builder", default, code), cLanguage, "siproj");
+		let grouped = ScriptCreators.CreateProject(.(tools, bed.SourceDb.RootGroup, sourcesMount, "Builder"), cLanguage, "siproj");
 		Test.Assert(grouped != null);
 		{
 			let object = grouped.ReadObject();
@@ -462,7 +464,7 @@ static class ScriptAssemblyPipelineTests
 		Test.Assert(creators.Count == ScriptCreators.CountFor(languages.Count, projectLanguages), scope $"{creators.Count} creators");
 		let creator = creators.FindByLabel(scope $"{cLanguage} Project");
 		Test.Assert(creator != null);
-		let instance = creator.Create(null, bed.SourceDb.RootGroup, bed.Src);
+		let instance = creator.Create(null, bed.SourceDb.RootGroup, bed.Sources);
 		Test.Assert((instance != null) && (instance.TypeName == ScriptAssemblies.cAssetType));
 		let object = instance.ReadObject();
 		defer delete object;

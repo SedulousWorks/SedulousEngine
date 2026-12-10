@@ -7,6 +7,7 @@ using Sedulous.Pipeline.Importer;
 using Sedulous.Texture;
 using Sedulous.Texture.Compression;
 using Sedulous.Texture.Pipeline;
+using Sedulous.VFS;
 
 namespace Sedulous.Texture.Pipeline.Tests;
 
@@ -166,7 +167,7 @@ class TextureImportTests
 		options.ColorSpace = .Linear;
 		options.GenerateMipmaps = false;
 		options.Wrap = .ClampToEdge;
-		let context = scope ImportContext(fixture.Root);
+		let context = scope ImportContext(fixture.Mount);
 		let instance = importer.Import(loose, context, fixture.Database.RootGroup, options, null, null);
 		Test.Assert(instance case .Ok);
 		let object = instance.Value.ReadObject();
@@ -192,7 +193,7 @@ class TextureImportTests
 		WriteFile(loose, scope List<uint8>() { 0x89, 0x50, 0x4E, 0x47, 4, 5 }).IgnoreError();
 
 		let importer = scope TextureFileImporter();
-		let context = scope ImportContext(fixture.Root);
+		let context = scope ImportContext(fixture.Mount);
 		let instance = importer.Import(loose, context, fixture.Database.RootGroup, null, null, null);
 		Test.Assert(instance case .Ok);
 
@@ -216,7 +217,7 @@ class TextureImportTests
 		WriteFile(loose, scope List<uint8>() { 0x89, 0x50, 0x4E, 0x47 }).IgnoreError();
 
 		let importer = scope TextureFileImporter();
-		let context = scope ImportContext(fixture.Root);
+		let context = scope ImportContext(fixture.Mount);
 		let instance = importer.Import(loose, context, fixture.Database.RootGroup, null, null, null);
 		Test.Assert(instance case .Ok);
 
@@ -267,7 +268,7 @@ class TextureImportTests
 		let group = fixture.Database.RootGroup.CreateGroup("Sky");
 
 		let importer = scope TextureFileImporter();
-		let context = scope ImportContext(sources);
+		let context = scope ImportContext(scope NativeFileSystem(sources));
 		let imported = importer.Import(PathJoin(loose, "sky_ny.png", .. scope .()), context, group, null, null, null);
 		Test.Assert(imported case .Ok);
 		Test.Assert(imported.Value.Name == "sky", scope String(imported.Value.Name));

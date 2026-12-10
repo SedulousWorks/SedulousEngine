@@ -157,7 +157,7 @@ static class ShaderCreators
 	private static Instance Create(AssetCreationContext context, StringView baseName, StringView starter)
 	{
 		let target = context.Target;
-		if ((target == null) || context.SourcesRoot.IsEmpty)
+		if ((target == null) || (context.Sources == null))
 			return null;
 		let name = target.UniqueInstanceName(context.NameOr(baseName), .. scope .());
 		let fileName = scope String();

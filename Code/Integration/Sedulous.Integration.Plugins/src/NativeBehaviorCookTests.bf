@@ -206,7 +206,7 @@ class NativeBehaviorCookTests
 		Test.Assert(project != null);
 		defer delete project;
 
-		let named = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "NativeCookTarget"));
+		let named = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "NativeCookTarget"));
 		Test.Assert(named != null);
 		Test.Assert(named.Name == "NativeCookTarget");
 		let read = named.ReadObject();
@@ -214,7 +214,7 @@ class NativeBehaviorCookTests
 		Test.Assert(read != null, scope String(named.TypeName));
 		Test.Assert((read as NativeBehaviorAsset).ClassName == cTarget);
 
-		let unnamed = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "Nowhere"));
+		let unnamed = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "Nowhere"));
 		Test.Assert(unnamed != null);
 		let other = unnamed.ReadObject();
 		defer delete other;
@@ -246,7 +246,7 @@ class NativeBehaviorCookTests
 		Test.Assert(project != null);
 		defer delete project; // after the server, which is made below it
 		session.Project = project;
-		let native = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, "", "NativeCookTarget"));
+		let native = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "NativeCookTarget"));
 		let other = project.SourceDb.RootGroup.CreateInstance("Odd", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
 		Test.Assert((native != null) && (other != null));
 
