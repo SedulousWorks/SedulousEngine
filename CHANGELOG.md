@@ -396,6 +396,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- MCP: `asset_uses` and `asset_delete` count a loaded plugin's setting as a use, and
+  `project_health` reports one naming an asset that is gone, each as `<plugin>.<setting>`.
 - Export: a pruned export carries the assets a plugin's settings name (the dialogue's cast, asset
   list and style sheet). Only the project's own settings were roots, so a game whose dialogue cast
   nothing else used lost it.

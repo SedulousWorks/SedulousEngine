@@ -78,12 +78,23 @@ static class ProjectHealthTool
 		let sweep = scope Sweep();
 		SweepGroup(db.RootGroup, db, context.Builders, sourcesMount, sweep);
 
-		// Settings edges: manifest fields pointing at instances that no longer exist.
+		// Settings edges: manifest fields pointing at instances that no longer exist, and a loaded
+		// plugin's as `<plugin>.<setting>`.
 		let settingsDangling = JsonValue.MakeArray();
 		SettingFields.ForEachAsset(project.Settings, scope [&](key, id) =>
 			{
 				if (id.IsSet && (db.GetInstance(id) == null))
 					settingsDangling.Add(JsonValue.MakeString(key));
+			});
+		let lastDangling = scope String();
+		SettingFields.ForEachPluginAsset(context.Session.Plugins, scope [&](plugin, key, id) =>
+			{
+				let name = scope $"{plugin}.{key}";
+				if ((db.GetInstance(id) == null) && (name != lastDangling))
+				{
+					settingsDangling.Add(JsonValue.MakeString(name));
+					lastDangling.Set(name);
+				}
 			});
 
 		// Cook state: the plan only, no build, plus the persisted records' failure flags.
