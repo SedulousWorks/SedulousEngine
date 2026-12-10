@@ -331,7 +331,9 @@ and a new file from `asset_create` or `script_create` likewise. Moving an asset 
 renaming a group in the editor moves its file with it (a .gltf's sidecars with it); a file assets in
 different groups share stays where it is. Opening an older project puts every file in its group's
 folder once.
-`asset_list` and `asset_info` inspect either database.
+`asset_list` and `asset_info` inspect either database; a plugin's asset (under `Plugins/<id>`) says
+its `plugin` and whether it is `readOnly` (an official plugin's in an editor distribution), and a
+write, rename or delete of a read-only one is refused, saying so.
 Assets that are authored rather than imported (input maps, materials, scenes, prefabs,
 particle effects, animation graphs, physics, audio and UI assets, primitive meshes, script
 classes) come from `asset_create`: `asset_creators` lists every creator with the `type` it

@@ -185,4 +185,34 @@ class PluginContentTests
 		defer delete project;
 		Test.Assert(project.PluginLinks.IsEmpty);
 	}
+
+	/// An official plugin's content in an editor distribution is linked read-only: renaming one of
+	/// its records is refused, saying it is a plugin's read-only content, and nothing changes.
+	[Test]
+	public static void ARenameOfAReadOnlyPluginRecordIsRefusedSayingSo()
+	{
+		TestSerializables.RegisterAll();
+		let dir = ScratchDir("scratch_editor_plugin_readonly", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let package = PathJoin(dir, "Torch", .. scope .());
+		let id = WritePackageRecord(package, "Flame", 3);
+
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		// Linked as a distribution links an official plugin's copy.
+		let mount = project.SourceDb.Mount as NativeFileSystem;
+		mount.Link("Plugins/torch", PathJoin(package, "Content", .. scope .()), true);
+		let changes = scope ContentChanges();
+		StringView[1] envelope = .(scope $"Plugins/torch/Flame.{ProjectLayout.SourceAssetExtension}");
+		project.SourceDb.Refresh(envelope, changes);
+		Test.Assert(project.SourceDb.GetInstance(id) != null);
+
+		let refused = scope String();
+		Test.Assert(!project.RenameAsset(id, "Ember", refused));
+		Test.Assert(refused.Contains("read-only"), refused);
+		Test.Assert(project.SourceDb.GetInstance(id).Name == "Flame");
+		Test.Assert(FileExists(PathJoin(package, scope $"Content/Flame.{ProjectLayout.SourceAssetExtension}", .. scope .())));
+	}
 }

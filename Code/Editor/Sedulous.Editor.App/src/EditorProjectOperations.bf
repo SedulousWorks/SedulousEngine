@@ -420,6 +420,14 @@ class EditorProjectOperations : IProjectOperations
 			}
 			return .NotYet;
 		}
+		if (let instance = mSeams.Project.SourceDb.GetInstance(id))
+		{
+			if (instance.OwningGroup.Database.IsReadOnly(instance.OwningGroup))
+			{
+				EditorProject.ReadOnlyContent(instance, outError);
+				return .Failed;
+			}
+		}
 		let deleted = (mSeams.OnDelete != null) ? mSeams.OnDelete(id) : (mSeams.Project.SourceDb.DeleteInstance(id) case .Ok);
 		if (!deleted)
 		{

@@ -290,6 +290,22 @@ static class AssetUsesTests
 		Test.Assert(references.At(0).Get("reason").AsString().Contains("the project's own asset"));
 		Test.Assert(health.Get("pluginIdClashes").Count == 0);
 
+		// asset_list says which plugin's content a record is, and whether it may change.
+		AssetTools.Register(server, session);
+		let listed = CallOk(server, "asset_list", Obj());
+		defer delete listed;
+		int pluginAssets = 0;
+		for (int i < listed.Get("assets").Count)
+		{
+			let asset = listed.Get("assets").At(i);
+			if (asset.Get("plugin") == null)
+				continue;
+			pluginAssets++;
+			Test.Assert(asset.Get("plugin").AsString() == "lamp");
+			Test.Assert(!asset.Get("readOnly").AsBool());
+		}
+		Test.Assert(pluginAssets == 3, "glass, own, reaching; the project's stone says none");
+
 		// A copy of the plugin's record in the project, same guid: listed, the project's answering.
 		let glassId = glass.Id;
 		let bytes = scope List<uint8>();

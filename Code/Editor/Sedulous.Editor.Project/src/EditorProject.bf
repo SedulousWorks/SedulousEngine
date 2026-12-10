@@ -334,6 +334,13 @@ class EditorProject
 	/// source instance, its cooked product's name, and the default scene's path mirror. True when
 	/// it was renamed (or already had the name), else false with why not appended to `outWhy`: no
 	/// such asset, a name the rule refuses, one taken in its group, or a failed write.
+	/// What a write refused as read-only says, appended to `outWhy`: the record is a plugin's
+	/// content, read-only in this editor (an official plugin's in an editor distribution).
+	public static void ReadOnlyContent(Instance instance, String outWhy)
+	{
+		outWhy.AppendF("'{}' is a plugin's content, read-only in this editor: nothing was changed", instance.GetPath(.. scope .()));
+	}
+
 	public bool RenameAsset(Guid id, StringView name, String outWhy)
 	{
 		let instance = mSourceDb.GetInstance(id);
@@ -356,6 +363,11 @@ class EditorProject
 		let oldPath = instance.GetPath(.. scope .());
 		if (mSourceDb.RenameInstance(id, name) case .Err(let error))
 		{
+			if (error == .ReadOnly)
+			{
+				ReadOnlyContent(instance, outWhy);
+				return false;
+			}
 			GlobalLog(.Warning, "Project: the rename of '{}' failed ({})", oldPath, error);
 			outWhy.Append("the rename failed (the log says why)");
 			return false;

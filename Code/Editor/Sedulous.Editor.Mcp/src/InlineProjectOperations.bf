@@ -118,9 +118,13 @@ class InlineProjectOperations : IProjectOperations
 	/// Deletes at once: no pages here, and the next cook sweeps the orphaned product.
 	public OperationStep Delete(ToolCall call, Guid id, String outError)
 	{
-		if (mSession.Project.SourceDb.DeleteInstance(id) case .Err)
+		let instance = mSession.Project.SourceDb.GetInstance(id);
+		if (mSession.Project.SourceDb.DeleteInstance(id) case .Err(let error))
 		{
-			outError.AppendF("could not delete asset {}", id);
+			if ((error == .ReadOnly) && (instance != null))
+				EditorProject.ReadOnlyContent(instance, outError);
+			else
+				outError.AppendF("could not delete asset {}", id);
 			return .Failed;
 		}
 		return .Finished;
