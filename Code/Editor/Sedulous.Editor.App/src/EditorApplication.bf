@@ -695,8 +695,18 @@ class EditorApplication : IApplication
 		}
 		else
 		{
-			ReportStartup(scope $"Opening {PathFilename(mConfig.ProjectDirectory, .. scope .())}", 0.70f);
+			let name = PathFilename(mConfig.ProjectDirectory, .. scope .());
+			ReportStartup(scope $"Opening {name}", 0.64f);
 			var options = EditorSessionOpenOptions();
+			// The scan's count is not known ahead, so the bar closes on 0.70 without reaching it;
+			// every hundredth asset is enough to keep the splash moving.
+			options.OnScanned = scope [&] (count) =>
+				{
+					if ((count % 100) != 0)
+						return;
+					let done = (float)count / (float)(count + 2000);
+					ReportStartup(scope $"Opening {name}: reading assets ({count} so far)", 0.64f + 0.06f * done);
+				};
 			options.Scaffold = true; // a command line's bare folder becomes a project
 			options.ScaffoldName = mConfig.ProjectName;
 			options.Seed = mConfig.SeedOnScaffold;

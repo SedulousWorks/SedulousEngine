@@ -22,8 +22,15 @@ namespace Sedulous.Content;
 /// outlive it.
 class ContentDatabase : IContentDatabase
 {
+	/// The keys an envelope's header holds, first in the file: guid, typeName and source.
+	public const uint32 cHeaderKeyCount = 3;
+
 	private IFileSystem mMount;
 	private SerializerFactory mFactory;
+	/// Reads the headers at the scan and on refresh; null, mFactory does. BORROWED.
+	private SerializerFactory mHeaderFactory;
+	/// Told the construction's scan count as it reads; null after it. BORROWED.
+	private delegate void(int scanned) mOnScanned;
 	private String mExtension = new .() ~ delete _;
 	/// BORROWED, like the mount and the factory.
 	private SerializableRegistry mSerializables;
@@ -58,16 +65,28 @@ class ContentDatabase : IContentDatabase
 	/// inspecting content built by another build, or a test that wants a table holding
 	/// exactly the types it declared.
 	public this(IFileSystem mount, SerializerFactory factory, StringView fileExtension,
-		SerializableRegistry serializables = null)
+		SerializableRegistry serializables = null) : this(mount, factory, fileExtension, .(), serializables)
+	{
+	}
+
+	/// As above, reading the headers as `options` says.
+	public this(IFileSystem mount, SerializerFactory factory, StringView fileExtension,
+		ContentScanOptions options, SerializableRegistry serializables = null)
 	{
 		mMount = mount;
 		mFactory = factory;
+		mHeaderFactory = options.HeaderFactory;
+		mOnScanned = options.OnScanned;
 		mExtension.Set(fileExtension);
 		mSerializables = (serializables != null) ? serializables : GlobalSerializableRegistry;
 
 		mRoot = RegisterGroup(null, "");
 		Scan(mRoot, "");
+		mOnScanned = null; // what it reported to may not outlive the construction
 	}
+
+	/// Reads an envelope's header from `stream`: the header factory's reader when there is one.
+	private SerializerContext HeaderReader(IStream stream) => (mHeaderFactory != null) ? mHeaderFactory(stream, .Read) : mFactory(stream, .Read);
 
 	public IFileSystem Mount => mMount;
 	/// What this database resolves stored type names through.
@@ -476,8 +495,10 @@ class ContentDatabase : IContentDatabase
 		let size = stream.Size();
 		if (size > 0)
 			mScanStats.BytesOpened += size;
+		if (mOnScanned != null)
+			mOnScanned((int)mScanStats.Envelopes);
 
-		let context = mFactory(stream, .Read);
+		let context = HeaderReader(stream);
 		if (context == null)
 			return;
 		defer delete context;
@@ -544,7 +565,7 @@ class ContentDatabase : IContentDatabase
 		let source = scope String();
 		bool named = false;
 		bool readable = false;
-		let context = mFactory(stream, .Read);
+		let context = HeaderReader(stream);
 		if (context != null)
 		{
 			defer delete context;
@@ -733,4 +754,18 @@ class ContentDatabase : IContentDatabase
 			return "";
 		return StringView(sidecarPath, prefixLength);
 	}
+}
+
+/// How a ContentDatabase reads its envelopes' headers, beyond its format.
+struct ContentScanOptions
+{
+	/// Reads the headers at the scan and on refresh; null, the database's own factory does. A
+	/// factory that reads only the leading ContentDatabase.cHeaderKeyCount keys spares parsing each
+	/// file whole (XmlLeadingSerializerFactory). BORROWED: it outlives the database.
+	public SerializerFactory HeaderFactory = null;
+	/// Told how many envelopes the scan at construction has read so far, as it reads them.
+	/// BORROWED: called during the construction only.
+	public delegate void(int scanned) OnScanned = null;
+
+	public this() { }
 }

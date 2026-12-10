@@ -24,6 +24,10 @@ class XmlDocument : XmlNode
 	/// run the stack out.
 	private uint32 mDepth = 0;
 	private const uint32 cMaxNesting = 512;
+	/// The root's child elements parsed so far, and whether the parse stopped at the settings'
+	/// RootElementLimit.
+	private uint32 mRootElements = 0;
+	private bool mStopped = false;
 
 	public this() : base(.Document)
 	{
@@ -46,6 +50,9 @@ class XmlDocument : XmlNode
 
 	public XmlDeclaration Declaration => mDeclaration;
 	public XmlElement RootElement => mRootElement;
+	/// Whether the last parse stopped at the settings' RootElementLimit, leaving the text after it
+	/// unread.
+	public bool StoppedAtLimit => mStopped;
 
 	// ---- parsing ----
 
@@ -63,6 +70,8 @@ class XmlDocument : XmlNode
 		mLineFrom = 0;
 		mLineAt = 1;
 		mDepth = 0;
+		mRootElements = 0;
+		mStopped = false;
 
 		var remaining = text;
 		let result = ParseDocument(ref remaining);
@@ -281,7 +290,7 @@ class XmlDocument : XmlNode
 			return .TagUnexpectedClose;
 
 		let rootResult = ParseElement(ref text, this);
-		if (rootResult != .Ok)
+		if ((rootResult != .Ok) || mStopped)
 			return rootResult;
 
 		// And after it, where a second element would be a second root.
@@ -453,7 +462,7 @@ class XmlDocument : XmlNode
 		mDepth++;
 		let contentResult = ParseContent(ref text, element);
 		mDepth--;
-		if (contentResult != .Ok)
+		if ((contentResult != .Ok) || mStopped)
 			return contentResult;
 
 		if (!text.StartsWith("</"))
@@ -530,11 +539,16 @@ class XmlDocument : XmlNode
 			else if (text.StartsWith("<!--") || text.StartsWith("<?"))
 				result = ParseMiscItem(ref text, parent);
 			else if (text.StartsWith("<"))
+			{
 				result = ParseElement(ref text, parent);
+				if ((result == .Ok) && !mStopped && (parent == mRootElement) && (mParseSettings.RootElementLimit != 0)
+					&& (++mRootElements >= mParseSettings.RootElementLimit))
+					mStopped = true;
+			}
 			else
 				result = ParseTextContent(ref text, parent);
 
-			if (result != .Ok)
+			if ((result != .Ok) || mStopped)
 				return result;
 		}
 		// Content ran out before the closing tag did.

@@ -730,4 +730,79 @@ class XmlSerializerTests
 			children++;
 		Test.Assert(children == 2, scope $"{children} children");
 	}
+
+	private static void Fill(MemoryStream stream, StringView text)
+	{
+		Test.Assert(stream.Write(.((uint8*)text.Ptr, text.Length)) == text.Length);
+		Test.Assert(stream.Seek(0, .Begin) == 0);
+	}
+
+	/// A leading factory reads the root's first elements and leaves the rest unread: the stream is
+	/// read a piece at a time until those parse, so a large file's tail is neither read nor parsed,
+	/// and a key after them reads as absent.
+	[Test]
+	public static void ALeadingFactoryReadsTheRootsFirstElementsAndLeavesTheRestUnread()
+	{
+		// Two leading keys, then a large payload cut off before its end.
+		let text = scope String("<root>\n\t<string name=\"guid\">abc</string>\n\t<string name=\"name\">first</string>\n\t<object name=\"payload\">\n");
+		for (int i < 4000)
+			text.Append("\t\t<i32>7</i32>\n");
+		text.Append("\t\t<i32");
+		let stream = scope MemoryStream();
+		Fill(stream, text);
+
+		let leading = XmlLeadingSerializerFactory(2);
+		defer delete leading;
+		{
+			let context = leading(stream, .Read);
+			defer delete context;
+			let ar = context.Serializer;
+			let guid = scope String();
+			let name = scope String();
+			ar.Key("guid");
+			ar.Text(guid);
+			ar.Key("name");
+			ar.Text(name);
+			Test.Assert(ar.IsOk);
+			Test.Assert((guid == "abc") && (name == "first"));
+			Test.Assert(!ar.HasKey("payload"), "past the limit");
+			Test.Assert(stream.Tell() < text.Length, "the rest was never read");
+		}
+
+		// The whole factory reads the same file to its end, and finds it cut off.
+		Test.Assert(stream.Seek(0, .Begin) == 0);
+		let wholeFactory = XmlSerializerFactory();
+		defer delete wholeFactory;
+		{
+			let context = wholeFactory(stream, .Read);
+			defer delete context;
+			Test.Assert(!context.Serializer.IsOk);
+		}
+
+		// Leading elements that end past the first piece read: the reader reads on until they parse.
+		let longName = scope String("<root><string name=\"guid\">");
+		for (int i < 3000)
+			longName.Append("abc");
+		longName.Append("</string><string name=\"name\">n</string><payload><cut");
+		let longStream = scope MemoryStream();
+		Fill(longStream, longName);
+		{
+			let context = leading(longStream, .Read);
+			defer delete context;
+			let longGuid = scope String();
+			context.Serializer.Key("guid");
+			context.Serializer.Text(longGuid);
+			Test.Assert(context.Serializer.IsOk);
+			Test.Assert(longGuid.Length == 9000);
+		}
+
+		// A file that ends short of the limit is read whole and checked whole.
+		let shortStream = scope MemoryStream();
+		Fill(shortStream, "<root><string name=\"guid\">abc</string>");
+		{
+			let context = leading(shortStream, .Read);
+			defer delete context;
+			Test.Assert(!context.Serializer.IsOk);
+		}
+	}
 }
