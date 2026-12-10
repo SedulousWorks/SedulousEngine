@@ -482,18 +482,24 @@ class DialogueRunHost : IDialogueHost
 			mRunner.Advance();
 	}
 
-	// The box's sheet: the project's (`StockBoxSheet`) when it loads, else the plugin's.
-	private void BoxSheet(String outCss)
+	// The box's markup and sheet: the project's (`StockBoxDocument`, `StockBoxSheet`) each when it
+	// loads, else the plugin's built in.
+	private void BoxLook(DialogueBoxLook outLook)
 	{
+		if (mSettings.StockBoxDocument != .())
+		{
+			if (let document = Load<GuiDocument>(mSettings.StockBoxDocument))
+				outLook.Markup.Set(document.Markup);
+		}
+		if (outLook.Markup.IsEmpty)
+			outLook.Markup.Set(DialogueStockBox.cMarkup);
 		if (mSettings.StockBoxSheet != .())
 		{
 			if (let sheet = Load<GuiStyleSheet>(mSettings.StockBoxSheet))
-			{
-				outCss.Append(sheet.Css);
-				return;
-			}
+				outLook.Css.Set(sheet.Css);
 		}
-		outCss.Append(DialogueStockBox.cSheet);
+		if (outLook.Css.IsEmpty)
+			outLook.Css.Set(DialogueStockBox.cSheet);
 	}
 
 	// The GUI and the run's screen stack the box goes on; false when there are none.
@@ -547,7 +553,7 @@ class DialogueRunHost : IDialogueHost
 		if ((speaker != null) && (speaker.Voice != .()))
 			(Find(typeof(AudioFacade)) as AudioFacade)?.PlayOneShot(speaker.Voice);
 		if (BoxOn && BoxPlace(let gui, let stack))
-			mBox.ShowLine(gui, stack, BoxSheet(.. scope .()), notice, speaker);
+			mBox.ShowLine(gui, stack, BoxLook(.. scope .()), notice, speaker);
 		let scene = CurrentScene;
 		if ((scene != null) && (speaker != null) && (speaker.Talk != .()))
 		{
@@ -566,7 +572,7 @@ class DialogueRunHost : IDialogueHost
 	public void OnChoice(DialogueChoiceNotice notice)
 	{
 		if (BoxOn && BoxPlace(let gui, let stack))
-			mBox.ShowChoice(gui, stack, BoxSheet(.. scope .()), notice);
+			mBox.ShowChoice(gui, stack, BoxLook(.. scope .()), notice);
 		Publish(DialogueEvents.Choice, notice);
 	}
 	public void OnCommand(DialogueCommandNotice notice)

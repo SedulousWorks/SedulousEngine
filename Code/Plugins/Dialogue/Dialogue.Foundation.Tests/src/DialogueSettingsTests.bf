@@ -44,6 +44,7 @@ class DialogueSettingsTests
 		written.PortraitOnRight = true;
 		written.FadeSeconds = 1.25f;
 		written.StockBoxSheet = Guid(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3);
+		written.StockBoxDocument = Guid(0x11, 0x22, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 		written.FadeColor = .(1.0f, 1.0f, 1.0f, 1.0f);
 		written.Cast = Guid(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);
 		written.Assets = Guid(11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
@@ -64,6 +65,7 @@ class DialogueSettingsTests
 		Test.Assert(Math.Abs(read.FadeSeconds - 1.25f) < 1e-5f);
 		Test.Assert(read.FadeColor.X == 1.0f);
 		Test.Assert(read.StockBoxSheet == written.StockBoxSheet);
+		Test.Assert(read.StockBoxDocument == written.StockBoxDocument);
 		Test.Assert((read.Cast == written.Cast) && (read.Assets == written.Assets));
 	}
 
@@ -78,6 +80,33 @@ class DialogueSettingsTests
 			count++;
 			Test.Assert(field.GetCustomAttribute<SettingAttribute>() case .Ok, scope $"{field.Name} has no label");
 		}
-		Test.Assert(count == 12);
+		Test.Assert(count == 13);
+	}
+
+	/// An entry written before the stock box took a document reads, the document unset.
+	[Test]
+	public static void AnEntryWrittenBeforeTheDocumentReadsWithNone()
+	{
+		let written = scope DialogueSettings();
+		written.StockBox = true;
+		written.TypingSpeed = 30;
+		written.StockBoxDocument = Guid(0x11, 0x22, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+		let entry = scope List<uint8>();
+		Test.Assert(EnabledPlugin.WriteSettings(written, entry) case .Ok);
+		let text = scope String(StringView((char8*)entry.Ptr, entry.Count));
+		// As it was written before: no stockBoxDocument key.
+		let key = text.IndexOf("name=\"stockBoxDocument\"");
+		Test.Assert(key >= 0, text);
+		let start = text.LastIndexOf('<', key);
+		let close = text.IndexOf('>', text.IndexOf("</", key));
+		Test.Assert((start >= 0) && (close > start), text);
+		text.Remove(start, close + 1 - start);
+		Test.Assert(!text.Contains("stockBoxDocument"), text);
+
+		let read = scope DialogueSettings();
+		Test.Assert(EnabledPlugin.ReadSettings(.((uint8*)text.Ptr, text.Length), read) case .Ok);
+		Test.Assert(read.StockBox);
+		Test.Assert(read.TypingSpeed == 30);
+		Test.Assert(read.StockBoxDocument == .());
 	}
 }

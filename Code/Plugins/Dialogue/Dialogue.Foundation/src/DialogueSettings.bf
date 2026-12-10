@@ -43,6 +43,11 @@ class DialogueSettings : ISerializable
 	/// A sheet (a GUI style sheet) that styles the stock box in place of the plugin's own.
 	[Setting("Stock box sheet", "GuiStyleSheetAsset", "(the plugin's)", "Dialogue")]
 	public Guid StockBoxSheet = .();
+	/// A GUI document that lays the stock box out in place of the plugin's own (the dialogue
+	/// plugin's content holds one to start from, DialogueBox): its element ids are the box's
+	/// (dialogue-box, dialogue-portrait, dialogue-name, dialogue-text, dialogue-answers).
+	[Setting("Stock box document", "GuiDocumentAsset", "(the plugin's own)", "Dialogue")]
+	public Guid StockBoxDocument = .();
 	/// The stock box shows the speaker's portrait on the right.
 	[Setting("Portrait on the right", "Dialogue")]
 	public bool PortraitOnRight = false;
@@ -67,6 +72,9 @@ class DialogueSettings : ISerializable
 		Sedulous.Core.Serialization.Serialize(ar, "advanceAction", AdvanceAction);
 		SerializeValue(ar, "portraitOnRight", ref PortraitOnRight);
 		SerializeValue(ar, "stockBoxSheet", ref StockBoxSheet);
+		// Added after settings were saved without it: one that has none keeps its default.
+		if ((ar.Mode == .Write) || ar.HasKey("stockBoxDocument"))
+			SerializeValue(ar, "stockBoxDocument", ref StockBoxDocument);
 		SerializeValue(ar, "fadeSeconds", ref FadeSeconds);
 		SerializeValue(ar, "fadeColor", ref FadeColor);
 	}
