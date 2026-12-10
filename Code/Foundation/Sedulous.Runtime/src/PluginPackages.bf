@@ -163,4 +163,60 @@ static class PluginPackages
 			outFolders.Add(found);
 		}
 	}
+
+	/// The official plugins' data folders in the source checkout at `checkout`
+	/// (Code/Plugins/<Name>/Data), each under its manifest's id, appended to `outFolders` (the
+	/// caller's to delete), sorted by package folder. For what reads a checkout's files by path
+	/// rather than through a host's data mount: the suites, a sample.
+	public static void FindSourcePluginDataFolders(StringView checkout, List<PluginDataFolder> outFolders)
+	{
+		let plugins = PathJoin(checkout, "Code/Plugins", .. scope .());
+		let names = scope List<String>();
+		defer { ClearAndDeleteItems!(names); }
+		ListDirectory(plugins, scope [&](name, isDirectory) =>
+			{
+				if (isDirectory)
+					names.Add(new .(name));
+			});
+		names.Sort(scope (a, b) => a <=> b);
+		for (let name in names)
+		{
+			let package = PathJoin(plugins, name, .. scope .());
+			let folder = PathJoin(package, "Data", .. scope .());
+			let manifest = scope PluginManifest();
+			if (!DirectoryExists(folder) || (PluginManifest.Load(package, manifest) case .Err))
+				continue;
+			let found = new PluginDataFolder();
+			found.Id.Set(manifest.Id);
+			found.Folder.Set(folder);
+			outFolders.Add(found);
+		}
+	}
+
+	/// The file a data-relative path names in the source checkout at `checkout`, as a host's data
+	/// mount would read it, into `outPath`: `<checkout>/Data/<relative>`, else the official plugin
+	/// package that holds it (Code/Plugins/<Name>/Data/<relative>); empty when neither does. For
+	/// the suites, which read a checkout's files by path.
+	public static void FindSourceDataFile(StringView checkout, StringView relative, String outPath)
+	{
+		outPath.Clear();
+		let engine = PathJoin(PathJoin(checkout, "Data", .. scope .()), relative, .. scope .());
+		if (FileExists(engine))
+		{
+			outPath.Set(engine);
+			return;
+		}
+		let folders = scope List<PluginDataFolder>();
+		defer { ClearAndDeleteItems!(folders); }
+		FindSourcePluginDataFolders(checkout, folders);
+		for (let plugin in folders)
+		{
+			let file = PathJoin(plugin.Folder, relative, .. scope .());
+			if (FileExists(file))
+			{
+				outPath.Set(file);
+				return;
+			}
+		}
+	}
 }

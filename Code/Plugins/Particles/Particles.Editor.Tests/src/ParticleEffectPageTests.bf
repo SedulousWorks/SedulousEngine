@@ -9,6 +9,7 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Project;
 using Sedulous.Pipeline.Core;
+using Sedulous.Runtime;
 
 namespace Particles.Tests;
 
@@ -45,7 +46,9 @@ class ParticleEffectPageTests
 		let data = scope String();
 		Test.Assert(DataRoot(data));
 		let text = scope String();
-		Test.Assert(System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), text) case .Ok);
+		// In Data/, or in the plugin's package that holds it, as a host's data mount reads it.
+		let path = PluginPackages.FindSourceDataFile(PathParent(data, .. scope .()), relative, .. scope .());
+		Test.Assert(System.IO.File.ReadAllText(path, text) case .Ok, scope String(relative));
 		RegisterGuiElements();
 		RegisterToolkitElements();
 		let elements = ElementSet.All();
