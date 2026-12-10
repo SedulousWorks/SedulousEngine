@@ -400,6 +400,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   Content/ for changes made outside it, which read every file, run on a worker, and only what they
   found is taken in on the editor's thread. Coming back to the editor's window now looks at Sources/
   at once too, as it did Content/.
+- Profiler: the editor's long work shows on its worker's lane by name ("Content sweep", "Loading a
+  thumbnail", "Reading Rider.glb"), not as "Job"; the job system's jobs are still "Job".
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a
