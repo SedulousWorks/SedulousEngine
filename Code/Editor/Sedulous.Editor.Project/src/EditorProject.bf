@@ -53,7 +53,7 @@ class EditorProject
 	private ExportRootsSet mExportRoots = new .() ~ delete _;
 	private NativeFileSystem mContentMount ~ delete _;
 	private NativeFileSystem mCookedMount ~ delete _;
-	/// Sources/ with Code/ laid in (SourcesMount).
+	/// Sources/ with Code/ and the plugins' Sources/ linked (SourceFile).
 	private NativeFileSystem mSourcesMount ~ delete _;
 	private SerializerFactory mSourceFactory ~ delete _;
 	/// The sources' scan reads each envelope's header alone, not the payload after it.
@@ -454,7 +454,8 @@ class EditorProject
 	/// The project's code folder, read through the sources mount as its code group (LinkSourceFolders).
 	public void CodeRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.CodeDir, outPath);
 	/// The file on disk a source path names (an asset's file name), into `outPath`: under Code/
-	/// when it starts with Code/, else under Sources/.
+	/// when it starts with Code/, in a linked plugin's Sources/ under Plugins/<id>, else under
+	/// Sources/.
 	public void SourceFile(StringView sourceName, String outPath) => mSourcesMount.FullPath(sourceName, outPath);
 	/// The project's sources, its code folder laid in as their code group (LinkSourceFolders): what
 	/// an import, a creator or a script page writes and reads a source file through.
@@ -506,6 +507,8 @@ class EditorProject
 		ClearAndDeleteItems!(mPluginLinks);
 		mPluginLinks.AddRange(now);
 		now.Clear(); // the links are mPluginLinks' now
+		mSourcesMount.UnlinkAll();
+		LinkSourceFolders(mSourcesMount);
 		if (paths.IsEmpty)
 			return;
 		let views = scope List<StringView>();

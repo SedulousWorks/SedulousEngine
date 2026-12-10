@@ -11,9 +11,10 @@ namespace Sedulous.Pipeline.Importer;
 /// consume and keeps its project model to itself.
 class ImportContext
 {
-	/// The project's sources, its code folder laid in as Code/ (SourceGroups.Code): what the
-	/// import's copies are written through and its names resolve against. Borrowed: it outlives
-	/// the context.
+	/// The project's sources, its code folder laid in as Code/ (SourceGroups.Code) and each enabled
+	/// plugin's Sources/ at Plugins/<id>: what the import's copies are written through and its names
+	/// resolve against, so an import into a plugin's group copies into its package. Borrowed: it
+	/// outlives the context.
 	public NativeFileSystem Sources;
 
 	/// The folder under the sources this import's copies go in: its asset group's folder (a

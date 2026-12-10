@@ -215,4 +215,31 @@ class PluginContentTests
 		Test.Assert(project.SourceDb.GetInstance(id).Name == "Flame");
 		Test.Assert(FileExists(PathJoin(package, scope $"Content/Flame.{ProjectLayout.SourceAssetExtension}", .. scope .())));
 	}
+
+	/// A plugin's sources are linked at Plugins/<id> too: a source name there resolves into its
+	/// package's Sources/, for the project and for an import into the plugin's group.
+	[Test]
+	public static void ASourceNameUnderAPluginsGroupResolvesIntoItsPackagesSources()
+	{
+		let dir = ScratchDir("scratch_editor_plugin_sources", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		Test.Assert(CreateDirectory(PathJoin(dir, "Plugins/Lamp/Content", .. scope .())));
+		Test.Assert(CreateDirectory(PathJoin(dir, "Plugins/Lamp/Sources", .. scope .())));
+		{
+			let project = EditorProject.Open(dir);
+			Test.Assert(project != null);
+			defer delete project;
+			project.Settings.EnablePlugin("lamp").Path.Set("Plugins/Lamp");
+			Test.Assert(project.SaveSettings() case .Ok);
+		}
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		let expected = PathJoin(dir, "Plugins/Lamp/Sources/Shades/red.css", .. scope .());
+		Test.Assert(project.SourceFile("Plugins/lamp/Shades/red.css", .. scope .()) == expected);
+		Test.Assert(project.SourceFile("Models/a.glb", .. scope .()) == PathJoin(dir, "Sources/Models/a.glb", .. scope .()));
+		let context = scope Sedulous.Pipeline.Importer.ImportContext(project.SourcesMount);
+		Test.Assert(context.FileOf("Plugins/lamp/Shades/red.css", .. scope .()) == expected);
+	}
 }
