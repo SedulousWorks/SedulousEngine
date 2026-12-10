@@ -616,10 +616,12 @@ class StyleManager
 	{
 		if ((states & mAncestorStates) == 0)
 			return false;
-		if ((states & mUnplacedAncestorStates) != 0)
-			return true;
+		// A selector matches widgets and walks through widget ancestors only, so a node that is not
+		// one (the root, which every click makes :active) changes no match below it.
 		let widget = node as UIWidget;
 		if (widget == null)
+			return false;
+		if ((states & mUnplacedAncestorStates) != 0)
 			return true;
 		for (let read in mAncestorStateReads)
 		{
