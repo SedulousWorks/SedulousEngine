@@ -113,6 +113,9 @@ static class PluginToolsTests
 		create.Set("languages", JsonValue.MakeArray());
 		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+		// Nor physics, which a new project enables: the list holds the test's plugins alone.
+		ClearAndDeleteItems!(session.Project.Settings.Plugins);
+		Test.Assert(session.Project.SaveSettings() case .Ok);
 
 		// The project enables the meter (here and on the web, which its manifest lacks) and a plugin
 		// this build does not have, whose settings nothing here can read.
@@ -251,6 +254,9 @@ static class PluginToolsTests
 		create.Set("languages", JsonValue.MakeArray());
 		delete CallOk(server, "project_create", create);
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+		// Nor physics, which a new project enables: the list holds the test's plugins alone.
+		ClearAndDeleteItems!(session.Project.Settings.Plugins);
+		Test.Assert(session.Project.SaveSettings() case .Ok);
 
 		// The host knows the meter (this platform only), so its platforms are checked against it.
 		let subsystems = scope SubsystemManager();

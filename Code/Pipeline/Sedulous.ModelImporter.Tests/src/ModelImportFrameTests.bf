@@ -67,19 +67,19 @@ class ModelImportFrameTests
 		Test.Assert(options.FindSetting("Textures", let textures));
 		let effect = scope String();
 		let reason = scope String();
-		importer.DescribeSetting("fox.gltf", options, prepared, scale, effect, reason);
+		importer.DescribeSetting("fox.gltf", options, prepared, scale.Field, effect, reason);
 		Test.Assert(effect == "Makes it 0.790 m tall", scope String(effect));
 		Test.Assert(reason.IsEmpty);
 
 		// Z up: the height is the file's Z.
 		options.UpAxis = .Z;
 		options.Scale = 1.0f;
-		importer.DescribeSetting("fox.gltf", options, prepared, scale, effect..Clear(), reason);
+		importer.DescribeSetting("fox.gltf", options, prepared, scale.Field, effect..Clear(), reason);
 		Test.Assert(effect == "Makes it 4.00 m tall", scope String(effect));
 
-		importer.DescribeSetting("fox.gltf", options, prepared, textures, effect..Clear(), reason);
+		importer.DescribeSetting("fox.gltf", options, prepared, textures.Field, effect..Clear(), reason);
 		Test.Assert(effect.IsEmpty);
-		importer.DescribeSetting("fox.gltf", options, null, scale, effect..Clear(), reason);
+		importer.DescribeSetting("fox.gltf", options, null, scale.Field, effect..Clear(), reason);
 		Test.Assert(effect.IsEmpty, "nothing read, nothing to say");
 	}
 }

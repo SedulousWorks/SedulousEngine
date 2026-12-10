@@ -1,0 +1,22 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Engine.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Engine.Physics.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Physics.Engine" = "*"
+"PhysicsJolt.Foundation" = "*"
+"PhysicsJolt.Engine" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Heightfield.Resource" = "*"
+"Sedulous.Physics" = "*"
+"Physics.Foundation" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Scene.Resource" = "*"
+"Sedulous.VFS" = "*"

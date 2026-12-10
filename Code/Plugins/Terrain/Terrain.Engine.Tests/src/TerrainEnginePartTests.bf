@@ -24,7 +24,8 @@ static class TerrainEnginePartTests
 	private static uint64 TypeOf<T>() => TypeIdOf(typeof(T).GetFullName(.. scope .()));
 
 	/// Loaded, it adds the terrain and vegetation managers to scenes and their domains (the
-	/// factories); a host without a renderer gets neither subsystem. Unloaded, all of it goes.
+	/// factories); a host without a renderer gets neither subsystem. Unloaded, all of it goes. It
+	/// depends on physics, which needs a backend: all three are enabled.
 	[Test]
 	public static void ItsSceneManagersAndDomainsArriveAndLeaveWithThePlugin()
 	{
@@ -37,8 +38,9 @@ static class TerrainEnginePartTests
 		Test.Assert(!HasModule("terrain") && !HasModule("vegetation"));
 
 		let report = scope PluginLoadReport();
-		host.Load(scope StringView[]("terrain"), report);
-		Test.Assert(report.Loaded.Count == 1);
+		host.Load(scope StringView[]("terrain", "physics", "physics_jolt"), report);
+		Test.Assert(report.Loaded.Count == 3);
+		Test.Assert((report.Loaded[0] == "physics_jolt") && (report.Loaded[1] == "physics") && (report.Loaded[2] == "terrain"), "physics first");
 		Test.Assert(SceneModuleContributions.Global.Contains(TypeOf<TerrainComponentManager>()));
 		Test.Assert(SceneModuleContributions.Global.Contains(TypeOf<TerrainVegetationComponentManager>()));
 		Test.Assert(HasModule("terrain") && HasModule("vegetation"));

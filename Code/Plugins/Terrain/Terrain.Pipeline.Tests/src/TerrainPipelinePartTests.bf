@@ -26,8 +26,8 @@ static class TerrainPipelinePartTests
 		Test.Assert((builders.Count == 0) && (importers.Count == 0) && (creators.Count == 0));
 
 		let report = scope PluginLoadReport();
-		host.Load(scope StringView[]("terrain"), report);
-		Test.Assert(report.Loaded.Count == 1);
+		host.Load(scope StringView[]("terrain", "physics", "physics_jolt"), report); // terrain depends on physics
+		Test.Assert(report.Loaded.Count == 3);
 		Test.Assert(builders.Find(typeof(TerrainAsset)) != null, "the terrain cooks");
 		Test.Assert(builders.Find(typeof(SplatmapAsset)) != null);
 		Test.Assert(builders.Find(typeof(VegetationMaskAsset)) != null);

@@ -15,6 +15,7 @@ using Sedulous.Engine.Scene;
 using Sedulous.Engine.Render; // LightComponent, InstanceMemberComponent
 using Sedulous.Engine.Composition; // the full scene composition
 using Sedulous.Engine.Physics;
+using Sedulous.Editor.Physics; // PhysicsSceneEditor
 using Sedulous.Engine.Behavior;
 using Sedulous.Script.Resource;
 using Sedulous.GUI;
@@ -213,6 +214,7 @@ class ScenePageTests
 	[Test]
 	public static void ItsSceneOpenedIntoASceneOfItsOwnTheViewportInItsPaneItsBarsSaveFollowingItsOwnPage()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -249,6 +251,7 @@ class ScenePageTests
 	[Test]
 	public static void TheAnimationPanelUnderTheViewportItsClipItsOwnTheSceneSavedAsItIsAndNotAsPosed()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		PropertyAnimationPipeline.RegisterAll();
 		let clip = PropertyAnimationCreators.CreateClip(bed.Project.SourceDb.RootGroup, "Bounce");
@@ -341,6 +344,7 @@ class ScenePageTests
 	[Test]
 	public static void ASceneThatDidNotLoadSaysSoOnThePageAndIsNotSavedOver()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Broken);
 		defer delete page;
@@ -359,6 +363,7 @@ class ScenePageTests
 	[Test]
 	public static void APrefabIsMarkedAsOneAndRefusedASecondRoot()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Barrel);
 		defer delete page;
@@ -381,6 +386,7 @@ class ScenePageTests
 	[Test]
 	public static void SimulateLocksTheEditsAndGivesTheSceneBackAsItWas()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -402,6 +408,7 @@ class ScenePageTests
 	[Test]
 	public static void SaveDuringSimulateWritesTheSceneSimulateStartedFromNotWhatTheRunDid()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -435,6 +442,7 @@ class ScenePageTests
 	[Test]
 	public static void DiscardDuringSimulateStopsItThenPutsTheSceneBackAsLastSaved()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -475,6 +483,7 @@ class ScenePageTests
 	[Test]
 	public static void ThePageIsARunItsSceneCarriesItAndItsScriptHostAndEachSimulateIsOneSession()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let heard = scope RunsHeard();
 		let runs = scope RunRegistry();
@@ -529,6 +538,7 @@ class ScenePageTests
 	[Test]
 	public static void SimulateMakesThePagesRunTheFocusedOneAsPlayDoesForItsTab()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let runs = scope RunRegistry();
 		let game = scope RunBase("Game 1"); // a Game tab's run, focused by its Play
@@ -550,6 +560,7 @@ class ScenePageTests
 	[Test]
 	public static void ThePageSavingItsViewDropsTheScenesCachedThumbnail()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let tasks = scope TaskPool(1);
 		let thumbnails = scope ThumbnailService();
@@ -569,6 +580,7 @@ class ScenePageTests
 	[Test]
 	public static void WhereTheSceneWasLeftComesBackWhenItOpensAgain()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		{
 			let page = bed.Open(bed.Level);
@@ -600,6 +612,7 @@ class ScenePageTests
 	[Test]
 	public static void ASceneIsFramedWholeInPerspectiveFromAboveAndNothingMeasuredLeavesTheCamera()
 	{
+		PhysicsAsLoaded.Enable();
 		let camera = scope EditorCamera();
 		let before = camera.Position;
 		Test.Assert(!SceneViewState.FrameWhole(AABB.Empty(), camera));
@@ -624,6 +637,7 @@ class ScenePageTests
 	[Test]
 	public static void ASceneWithNoSavedViewOpensShowingWhatIsInItNotTheOrigin()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		var shown = Float3.Zero;
 		{
@@ -653,6 +667,7 @@ class ScenePageTests
 	[Test]
 	public static void ThePanesWeightsAndThePrefsNestedRatiosConvertBothWays()
 	{
+		PhysicsAsLoaded.Enable();
 		let weights = SceneViewState.WeightsFromSplits(0.2f, 0.72f);
 		Test.Assert(Math.Abs(weights.Hierarchy - 0.2f) < 0.0001f);
 		Test.Assert(Math.Abs(weights.Viewport - 0.8f * 0.72f) < 0.0001f);
@@ -665,6 +680,7 @@ class ScenePageTests
 	[Test]
 	public static void APrefabsPageRefusesAnInstanceOfItselfSayingSo()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Barrel);
 		defer delete page;
@@ -719,6 +735,7 @@ class ScenePageTests
 	[Test]
 	public static void AScenesFileReplacedOutsideReloadsItsCleanPageAndADirtyOneWarnsKeepingItsEdits()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		bed.Context.AdoptPage(page); // the context's now, as an opened page is
@@ -763,6 +780,7 @@ class ScenePageTests
 	[Test]
 	public static void AScenesFileDeletedOutsideLeavesItsPageOpenToldAndItsSaveWritesItBack()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		bed.Context.AdoptPage(page);
@@ -800,6 +818,7 @@ class ScenePageTests
 	[Test]
 	public static void APagesOwnSaveIsNotTakenForAnOutsideChangeSoItsHistoryStays()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		bed.Context.AdoptPage(page);
@@ -837,6 +856,7 @@ class ScenePageTests
 	[Test]
 	public static void APrefabPagesSaveReloadsTheLoadedPrefab()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		// The editor's resources: the cooked database over the sources, a prefab falling through.
 		let prefabs = scope PrefabFactory();
@@ -965,6 +985,7 @@ class ScenePageTests
 	[Test]
 	public static void ARowDraggedWithTheMouseGoesUnderTheRowItLandsOnBeforeOneAtItsEdgeOrToTheRoots()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1022,6 +1043,7 @@ class ScenePageTests
 	[Test]
 	public static void TheHierarchyShowsTheSceneOnTopItsEntitiesNestingAndSharesTheSelection()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1066,6 +1088,7 @@ class ScenePageTests
 	[Test]
 	public static void TheHierarchysSearchKeepsAMatchsWayAWholeGuidSelectsAndARenameIsOneUndo()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1094,6 +1117,7 @@ class ScenePageTests
 	[Test]
 	public static void AHierarchyRowDroppedGoesUnderBetweenOrToTheRootsNeverInsideItself()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1141,6 +1165,7 @@ class ScenePageTests
 	[Test]
 	public static void APrefabDroppedIsSpawnedUnderTheRowAndTheMenusAndAddAreTheScenesActions()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		{
 			// The prefab needs content: one root.
@@ -1225,6 +1250,7 @@ class ScenePageTests
 	[Test]
 	public static void AHierarchyRowsCopyIdPutsTheEntitysGuidOnTheClipboardAndSaysSoWithNoClipboardItWarns()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1273,6 +1299,7 @@ class ScenePageTests
 	[Test]
 	public static void AHierarchyRowDoubleClickedFramesItsEntityEasedAndStartsNoRenameOneClickFramesNothing()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1308,6 +1335,7 @@ class ScenePageTests
 	[Test]
 	public static void TheHierarchysArrowKeysMoveTheTreesSelectionTheScenesFollowsUpOntoTheScenesRowClearsIt()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1338,6 +1366,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorASceneSettingsSectionIsTitledWithItsTypesDisplayNameElseItsNameLessSettings()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1367,6 +1396,7 @@ class ScenePageTests
 	[Test]
 	public static void AHierarchyOpensWithItsTopLevelShownWhatIsUnderAnEntityWaiting()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		{
 			let page = bed.Open(bed.Level);
@@ -1415,6 +1445,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorNothingSelectedSaysSoAnEntityShowsItsHeadEntityTransformAndEachComponentAddComponentAndItsUndo()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1451,6 +1482,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorATransformEditAndAComponentEditAreEachOneUndoStepTwoEditsOfOneRowAreTwo()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1483,7 +1515,9 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAFrameWhereNothingMovedCostsTheGridNoLayoutAValueMovedFromOutsideReachesIt()
 	{
+		PhysicsAsLoaded.Enable();
 		BuiltinInspectorExtras.Register(); // the extras look every frame too
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1547,6 +1581,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorSeveralEntitiesEditedAtOnceAComponentsHeaderHasItsVerbsReadOnlyWhileThePageSimulates()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1608,6 +1643,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAnEntityReferenceIsASlotOverTheScenesEntitiesItsNameAPickFromTheEntityPickerADraggedEntityOneUndoEach()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1683,6 +1719,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorABoneNamePicksFromTheSkeletonOfTheAnimatorAboveANameItLacksSaidSoWithNoneText()
 	{
+		PhysicsAsLoaded.Enable();
 		// Before the page: the scene borrows it until the page goes.
 		let skeleton = scope Sedulous.Animation.Skeleton(3);
 		StringView[3] names = .("Thigh", "Shin", "Foot");
@@ -1755,6 +1792,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneBarTheAnimationPanelsToggleShowsItCheckedWhileItShows()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1793,6 +1831,7 @@ class ScenePageTests
 	[Test]
 	public static void TheSequencePanelBesideTheAnimationPanelCastFromAComponentTheSceneSavedAsItIs()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		SequenceResources.RegisterAll(); // the track kinds, as the editor's composition registers them
 		SequencePipeline.RegisterAll();
@@ -1897,6 +1936,7 @@ class ScenePageTests
 	[Test]
 	public static void TheAnimationPanelBindsAnEntityPickedFromTheSceneAClipOpenedWhileThePageShowsGoesIntoIt()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		PropertyAnimationPipeline.RegisterAll();
 		let clip = PropertyAnimationCreators.CreateClip(bed.Project.SourceDb.RootGroup, "Swing");
@@ -1937,6 +1977,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorPasteComponentPutsTheCopiedComponentOnTheSelectionOneUndoOverOneItHasItAsksFirst()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -1988,7 +2029,9 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAComponentsExtrasUnderItsHeaderARigidBodysNoticeWhileItHasNoCollider()
 	{
+		PhysicsAsLoaded.Enable();
 		BuiltinInspectorExtras.Register();
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2004,16 +2047,74 @@ class ScenePageTests
 		Test.Assert(bodies != null);
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).Shape = .Cooked;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
-		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()) == BuiltinInspectorExtras.cNoColliderText);
+		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()) == PhysicsSceneEditor.cNoColliderText);
 		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).Shape = .Box;
 		page.OnUpdate(bed.Host, 1.0f / 60.0f);
 		Test.Assert(inspector.ExtraText("Rigid Body", "Collision", .. scope String()).IsEmpty);
 		page.OnClose();
 	}
 
+	/// A backend that runs Jolt's worlds but has no continuous collision.
+	class NoContinuousBackend : Sedulous.Physics.IPhysicsBackend
+	{
+		public StringView Id => "no-ccd";
+		public Sedulous.Physics.PhysicsFeatures Features
+		{
+			get
+			{
+				var features = Sedulous.Physics.PhysicsFeatures();
+				features.CharacterController = true;
+				features.JointKinds = Sedulous.Physics.PhysicsFeatures.AllJoints;
+				features.Heightfields = true;
+				features.Planes = true;
+				return features;
+			}
+		}
+		public Sedulous.Physics.IPhysicsWorld CreateWorld(Sedulous.Physics.PhysicsWorldSettings settings) => new Sedulous.Physics.PhysicsWorld(settings);
+		public bool CookConvexHull(Span<Float3> points, float tolerance, Sedulous.Physics.CookedShape outShape) => false;
+		public bool CookTriangleMesh(Span<Float3> positions, Span<uint32> indices, Span<uint32> slots, Sedulous.Physics.CookedShape outShape) => false;
+	}
+
+	/// A physics component the active backend cannot run as authored has a note saying so.
+	[Test]
+	public static void InspectorAPhysicsComponentTheActiveBackendCannotRunAsAuthoredHasANoteSayingSo()
+	{
+		PhysicsAsLoaded.Enable();
+		BuiltinInspectorExtras.Register();
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
+		let bed = scope Bed();
+		let page = bed.Open(bed.Level);
+		defer delete page;
+		let inspector = page.Inspector;
+		page.EditContext.EntitySelection.Set(bed.Crate);
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.AddComponent("RigidBodyComponent"));
+		let bodies = page.ScenePtr.GetSystem<RigidBodyComponentManager>();
+		Test.Assert(bodies != null);
+		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).ContinuousCollision = true;
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(PhysicsScene.ActiveBackend() != null);
+		let before = scope String(Sedulous.Physics.PhysicsBackends.Active.Id);
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String()).IsEmpty, "Jolt has it");
+
+		Sedulous.Physics.PhysicsBackends.Register(new NoContinuousBackend());
+		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive("no-ccd"));
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String())
+			== "The 'no-ccd' physics backend has no continuous collision: this body runs without it.");
+		bodies.Get(page.ScenePtr.FindEntity(bed.Crate)).ContinuousCollision = false;
+		page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(inspector.ExtraText("Rigid Body", PhysicsSceneEditor.cBackendNoticeName, .. scope String()).IsEmpty);
+
+		Test.Assert(Sedulous.Physics.PhysicsBackends.SetActive(before));
+		Test.Assert(Sedulous.Physics.PhysicsBackends.Unregister("no-ccd"));
+		page.OnClose();
+	}
+
 	[Test]
 	public static void ScriptBehaviorsAListOfBehavioursEachItsScriptEnabledAndIntervalEveryEditOneUndoStepARevertItsDefault()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2071,6 +2172,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorTheSceneSelectedShowsItsSettingsABlockASectionAnEditLandsInTheScenesBlockOneUndoStep()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2114,7 +2216,9 @@ class ScenePageTests
 	[Test]
 	public static void InspectorThePhysicsBlocksCollisionGroupsDefaultFirstANewGroupCollidesWithAllAPairBothWaysOnlyTheLastRemoved()
 	{
+		PhysicsAsLoaded.Enable();
 		BuiltinInspectorExtras.Register(); // the groups block is an extra; run alone, nothing else registered it
+		PhysicsSceneEditor.Register(); // physics' notes and collision groups, as the editor adds them
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2229,6 +2333,7 @@ class ScenePageTests
 	[Test]
 	public static void LevelScriptTheLevelClasssPropertiesAsRowsAnEditAnOverrideOnTheScenesBlockOneUndoStepARevertDropsIt()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2291,6 +2396,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneBarTheEditingControlsAreThePagesActionsSelectTheSpacesIconSnapAndItsIncrements()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2354,6 +2460,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneHudTheShadingChipsQualityLevelDrawsTheViewportAtOneOfTheProjectsLevels()
 	{
+		PhysicsAsLoaded.Enable();
 		// A level in a database of its own, read through the resources as the editor's are.
 		let root = "scratch_scene_page_quality_db";
 		RemoveDirectoryRecursive(root);
@@ -2426,6 +2533,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneHudTheChipsSayWhatIsOnAndChangeItTheStatsTheViewGizmoTheZoomReadoutAndTheToolsStatus()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2572,6 +2680,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneToolsEachToolAnActionAndOnTheBarByCategoryItsPanelUnderTheChipsMovedKeptPutBack()
 	{
+		PhysicsAsLoaded.Enable();
 		ViewportToolProviderRegistry.Register(sBrushes);
 		ViewportToolPanelRegistry.Global.Register(sSculptPanel);
 		let bed = scope Bed();
@@ -2676,6 +2785,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAReferenceSetInTheGridBindsAtOnceItsUndoLetsItGo()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let factory = scope AnyMesh();
 		let resources = scope Sedulous.Resource.ResourceManager(bed.Project.SourceDb);
@@ -2711,6 +2821,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAddComponentsPickerListsEachComponentByItsDisplayNameUnderItsCategoryTheCategoriesTogether()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2755,6 +2866,7 @@ class ScenePageTests
 	[Test]
 	public static void InspectorAValueTypedIntoTheGridStaysFramesOnNotPutBack()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2802,6 +2914,7 @@ class ScenePageTests
 	[Test]
 	public static void CameraPreviewTheSelectedCamerasViewTitledWithItsNameAtItsAspectAPinKeepsItAStalePinClears()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2872,6 +2985,7 @@ class ScenePageTests
 	[Test]
 	public static void AScenePageDrawsTheGizmosAPluginProvides()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		GizmoRendererProviders.Register(=> AddPluginGizmo);
 		let page = bed.Open(bed.Level);
@@ -2889,6 +3003,7 @@ class ScenePageTests
 	[Test]
 	public static void SceneBarSimulatePauseAndStopAreThePagesActionsItsStateNamedBesideThemWhileItRuns()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -2953,6 +3068,7 @@ class ScenePageTests
 	[Test]
 	public static void ShiftIsReadWithThePointerSoABrushsShiftWheelWorksWhileItsPanelHasTheKeys()
 	{
+		PhysicsAsLoaded.Enable();
 		let device = scope HeldKeys();
 		device.Held = .LeftShift;
 		let focusedUp = scope HeldKeys(); // the view focused, Shift not held
@@ -2972,6 +3088,7 @@ class ScenePageTests
 	[Test]
 	public static void TwoComponentsAddedOneAfterTheOtherAreTwoUndoSteps()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -3012,6 +3129,7 @@ class ScenePageTests
 	[Test]
 	public static void PrefabRevertAndApplyAreOneUndoStepEachAndApplyLeavesThePageDirty()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		let page = bed.Open(bed.Level);
 		defer delete page;
@@ -3091,6 +3209,7 @@ class ScenePageTests
 	[Test]
 	public static void ASequenceKeysTheScenesSettingsOnNoPartPosedSavedAsItIsPutBackOnClose()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		SequenceResources.RegisterAll();
 		SequencePipeline.RegisterAll();
@@ -3152,6 +3271,7 @@ class ScenePageTests
 	[Test]
 	public static void AnEntitysClipKeysTheScenesSettingsPosedAndPutBack()
 	{
+		PhysicsAsLoaded.Enable();
 		let bed = scope Bed();
 		PropertyAnimationPipeline.RegisterAll();
 		let clip = PropertyAnimationCreators.CreateClip(bed.Project.SourceDb.RootGroup, "Flicker");

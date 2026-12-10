@@ -106,13 +106,30 @@ struct PluginVersion
 	}
 }
 
-/// Another plugin this one needs, at a minimum version.
+/// What a plugin needs loaded before it: one plugin by id, at least `Version`, or whichever
+/// enabled plugin provides `Slot` ("physics.backend"), any version. One of `Id` and `Slot`.
 [Serializable]
 class PluginDependency
 {
+	/// The plugin depended on.
 	public String Id = new .() ~ delete _;
 	/// Its minimum version.
 	public String Version = new .() ~ delete _;
+	/// Or the slot depended on, filled by any one provider. A manifest from before slots has
+	/// no key for it.
+	[Appended]
+	public String Slot = new .() ~ delete _;
+
+	public bool IsSlot => !Slot.IsEmpty;
+
+	/// What the dependency names in a message: the plugin's id, or "a provider of 'slot'".
+	public void Named(String outText)
+	{
+		if (IsSlot)
+			outText.AppendF("a provider of '{}'", Slot);
+		else
+			outText.AppendF("'{}'", Id);
+	}
 }
 
 [Serializable]
@@ -138,7 +155,8 @@ class PluginPlatform
 /// on disk still checks versions, dependencies and slots.
 ///
 /// FIELD ORDER IS THE WIRE: append, and bump the version when the shape has to change.
-[Serializable(1)]
+/// Version 2: a dependency may name a slot. A version 1 manifest (ids alone) still reads.
+[Serializable(2, false, 1)]
 class PluginManifest
 {
 	public const String cFileName = "Plugin.xml";
@@ -168,6 +186,22 @@ class PluginManifest
 		{
 			if (!(((c >= 'a') && (c <= 'z')) || c.IsDigit || (c == '_')))
 				return false;
+		}
+		return true;
+	}
+
+	/// A slot's name: plugin-id-like segments joined by dots ("online.backend", "physics.backend").
+	public static bool IsValidSlotName(StringView slot)
+	{
+		int start = 0;
+		for (int i = 0; i <= slot.Length; i++)
+		{
+			if ((i == slot.Length) || (slot[i] == '.'))
+			{
+				if (!IsValidId(slot.Substring(start, i - start)))
+					return false;
+				start = i + 1;
+			}
 		}
 		return true;
 	}
@@ -243,6 +277,28 @@ class PluginManifest
 		}
 		for (let dependency in DependsOn)
 		{
+			if (dependency.IsSlot)
+			{
+				if (!dependency.Id.IsEmpty || !dependency.Version.IsEmpty)
+				{
+					outWhyNot.AppendF("plugin '{}': the dependency on slot '{}' also names a plugin or a version; it is any provider of the slot", Id, dependency.Slot);
+					return false;
+				}
+				if (!IsValidSlotName(dependency.Slot))
+				{
+					outWhyNot.AppendF("plugin '{}': slot '{}' is not dot-separated lower case names", Id, dependency.Slot);
+					return false;
+				}
+				for (let provided in Provides)
+				{
+					if (provided == dependency.Slot)
+					{
+						outWhyNot.AppendF("plugin '{}' depends on slot '{}', which it provides itself", Id, dependency.Slot);
+						return false;
+					}
+				}
+				continue;
+			}
 			if (!IsValidId(dependency.Id) || (dependency.Id == Id))
 			{
 				outWhyNot.AppendF("plugin '{}': dependency '{}' is not another plugin's id", Id, dependency.Id);

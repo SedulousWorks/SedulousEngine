@@ -27,8 +27,8 @@ class ImportSettingsTests
 		let options = scope CrateOptions();
 		let settings = options.GetSettings(.. scope .());
 		Test.Assert(settings.Count == 2, "Hollow and Lid; the hidden one and the base's selection are none");
-		Test.Assert(ImportOptions.SettingLabel(settings[0], .. scope .()) == "Hollow");
-		Test.Assert(ImportOptions.SettingLabel(settings[1], .. scope .()) == "Lid", "no display name: its name");
+		Test.Assert(ImportOptions.SettingLabel(settings[0].Field, .. scope .()) == "Hollow");
+		Test.Assert(ImportOptions.SettingLabel(settings[1].Field, .. scope .()) == "Lid", "no display name: its name");
 		Test.Assert(options.HasSettings);
 
 		Test.Assert(options.FindSetting("hol LOW", let found), "case and spaces ignored");

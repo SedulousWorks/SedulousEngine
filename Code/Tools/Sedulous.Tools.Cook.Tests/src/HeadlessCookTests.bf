@@ -34,6 +34,9 @@ static class HeadlessCookTests
 
 		PipelineRegistration.RegisterPipelineTypes();
 		defer PipelineRegistration.Teardown();
+		// The script's language, its cook registered as the angelscript plugin registers it (this
+		// host loads no plugins).
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let builders = scope BuilderRegistry();
 		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
 		let importers = scope ImporterRegistry();
@@ -42,10 +45,9 @@ static class HeadlessCookTests
 		// The drop: a script file on disk, taken in by whichever importer claims ".as".
 		let dropped = PathJoin(dir, "Mover.as", .. scope .());
 		File.WriteAllText(dropped, """
-			class Mover
+			class Mover : EntityBehavior
 			{
 				Entity self;
-				Scene@ scene;
 				[2.0, "Metres per second"] float speed;
 				void onUpdate(float dt) { }
 			}

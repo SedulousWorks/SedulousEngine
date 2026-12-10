@@ -1,0 +1,25 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Engine"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Engine.Physics.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Heightfield" = "*"
+"Sedulous.Heightfield.Resource" = "*"
+"Sedulous.Physics" = "*"
+"Physics.Foundation" = "*"
+"Sedulous.Profiler" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.Domain" = "*"
+"Sedulous.Engine.Composition" = "*"
+"Sedulous.Script" = "*"
+"Sedulous.Script.Scene" = "*"

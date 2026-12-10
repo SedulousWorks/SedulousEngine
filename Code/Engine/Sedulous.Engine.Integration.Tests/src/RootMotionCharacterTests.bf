@@ -34,6 +34,7 @@ class RootMotionCharacterTests
 		walk.GetOrCreatePositionTrack(0).AddKeyframe(1.0f, .(0, 0, 0));
 
 		let level = scope Scene("walk");
+		Sedulous.Physics.JoltPhysics.Register(); // the backend a host's physics_jolt plugin registers
 		PhysicsScene.AddPhysicsSceneManagers(level);
 		level.AddSystem<MeshComponentManager>();
 		AnimationScene.AddAnimationSceneManagers(level);

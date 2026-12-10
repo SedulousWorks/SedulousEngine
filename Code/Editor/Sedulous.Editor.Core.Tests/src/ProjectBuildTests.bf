@@ -174,6 +174,61 @@ class ProjectBuildTests
 		Test.Assert(exe.StartsWith(scope $"{bed.ProjectDir}/.cache/build/build/Debug_{BuildLayout.HostPlatformName}/NativeGamePlayer/NativeGamePlayer"), exe);
 	}
 
+	/// An engine plugin's manifest in the checkout's Code/Plugins/<folder>: its Engine part, on
+	/// this host's platform.
+	private static void OfficialPlugin(Bed bed, StringView folder, StringView id)
+	{
+		let manifest = scope PluginManifest();
+		manifest.Id.Set(id);
+		manifest.Name.Set(id);
+		manifest.Version.Set("0.1.0");
+		manifest.EngineVersion.Set("0.1");
+		let part = new PluginManifestPart();
+		part.Kind.Set("Engine");
+		manifest.Parts.Add(part);
+		let platform = new PluginPlatform();
+		platform.Platform.Set(PluginHost.HostPlatform);
+		manifest.Platforms.Add(platform);
+		Bed.Write(bed.Checkout, scope $"Code/Plugins/{folder}/Plugin.xml", manifest.Write(.. scope .()));
+	}
+
+	/// The player links the engine's plugins the project enables on this platform and no other,
+	/// so a game that leaves physics off carries no Jolt; the editor's startup links them all.
+	[Test]
+	public static void ThePlayerLinksOnlyTheEnginesPluginsTheProjectEnablesHere()
+	{
+		let bed = scope Bed();
+		OfficialPlugin(bed, "Physics", "physics");
+		OfficialPlugin(bed, "PhysicsJolt", "physics_jolt");
+		OfficialPlugin(bed, "Particles", "particles");
+		OfficialPlugin(bed, "Terrain", "terrain");
+		for (let id in StringView[3]("physics_jolt", "physics", "particles"))
+		{
+			let entry = new EnabledPlugin();
+			entry.Id.Set(id);
+			bed.Settings.Plugins.Add(entry);
+		}
+		// Particles on another platform alone.
+		bed.Settings.FindPlugin("particles").Platforms.Add(new .((PluginHost.HostPlatform == "Web") ? "Linux64" : "Web"));
+		let error = scope String();
+		Test.Assert(ProjectBuild.Generate(bed.ProjectDir, bed.Settings, bed.Checkout, error) case .Ok, error);
+
+		let player = bed.Read("NativeGamePlayer/BeefProj.toml", .. scope .());
+		Test.Assert(player.Contains("\"Physics.Engine\" = \"*\"") && player.Contains("\"PhysicsJolt.Engine\" = \"*\""), player);
+		Test.Assert(!player.Contains("Particles.Engine"), "enabled elsewhere, not here");
+		Test.Assert(!player.Contains("Terrain.Engine"), "not enabled");
+		Test.Assert(player.Contains("\"NativeGame.Engine\" = \"*\""), "the project's own package either way");
+		let editor = bed.Read("NativeGameEditor/BeefProj.toml", .. scope .());
+		Test.Assert(!editor.Contains("Physics.Engine"), "the editor's startup links every plugin");
+
+		// None enabled: the player links none of the engine's.
+		let parts = scope List<String>();
+		defer { ClearAndDeleteItems!(parts); }
+		let none = scope ProjectSettings();
+		ProjectBuild.EnginePluginParts(bed.Checkout, none, parts);
+		Test.Assert(parts.IsEmpty);
+	}
+
 	/// A project opened by a relative path (`--project Data/SampleProjects/NativeSample`) still
 	/// names its packages' parts by absolute path: the workspace resolves a relative one against
 	/// its own folder, under the project's .cache, where no part is.

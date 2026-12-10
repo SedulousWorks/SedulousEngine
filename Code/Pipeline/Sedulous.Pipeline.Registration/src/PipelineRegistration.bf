@@ -11,7 +11,6 @@ using Sedulous.Image.Resource;
 using Sedulous.Input.Resource;
 using Sedulous.Materials.Resource;
 using Sedulous.Model.Resource;
-using Sedulous.Physics.Resource;
 using Sedulous.Engine.Animation;
 using Sedulous.Engine.Audio;
 using Sedulous.Engine.Render;
@@ -32,7 +31,6 @@ using Sedulous.Image.Pipeline;
 using Sedulous.Input.Pipeline;
 using Sedulous.Materials.Pipeline;
 using Sedulous.ModelImporter;
-using Sedulous.Physics.Pipeline;
 using Sedulous.Render.Pipeline;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
@@ -68,11 +66,11 @@ static class PipelineRegistration
 	/// Render Quality's builder added, and a script project's builder and importer; 32 with the
 	/// sequence's; 33 with the Native Behavior's; 28 and 11 with the particle effect's, the
 	/// terrain's three and their two importers, and the navigation zone's builders their plugins'.
-	public const int cBuilderCount = 28 + cGuiAssetKinds;
+	public const int cBuilderCount = 26 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins
 	public const int cImporterCount = 11;
 	/// The creators every build has; the scripts add three per language with a cook on top, and
 	/// a project creator for each whose classes build together (ScriptCreators.CountFor).
-	public const int cCreatorCount = 28 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'
+	public const int cCreatorCount = 26 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'; 26: the collision shape and the physical material physics'
 
 	/// The pipeline surface the script cooks compile against, made by the type registration
 	/// and released by Teardown.
@@ -97,7 +95,6 @@ static class PipelineRegistration
 		InputResources.RegisterAll();
 		MaterialResources.RegisterAll();
 		ModelResources.RegisterAll();
-		PhysicsResources.RegisterAll();
 		PropertyAnimationResources.RegisterAll();
 		SequenceResources.RegisterAll();
 		RenderProfileResources.RegisterAll();
@@ -121,7 +118,6 @@ static class PipelineRegistration
 		InputPipeline.RegisterAll();
 		MaterialsPipeline.RegisterAll();
 		ModelImporterPipeline.RegisterAll();
-		PhysicsPipeline.RegisterAll();
 		PropertyAnimationPipeline.RegisterAll();
 		SequencePipeline.RegisterAll();
 		RenderPipeline.RegisterAll();
@@ -174,8 +170,6 @@ static class PipelineRegistration
 		registry.Register(new ShaderAssetBuilder(dataRoot));
 		registry.Register(new InputMapAssetBuilder());
 		registry.Register(new ModelManifestAssetBuilder());
-		registry.Register(new CollisionShapeAssetBuilder());
-		registry.Register(new PhysicalMaterialAssetBuilder());
 		registry.Register(new EnvironmentProfileAssetBuilder());
 		registry.Register(new PostProcessProfileAssetBuilder());
 		registry.Register(new RenderQualityAssetBuilder());
@@ -212,7 +206,6 @@ static class PipelineRegistration
 		PropertyAnimationCreators.Register(registry);
 		SequenceCreators.Register(registry);
 		GeometryCreators.Register(registry);
-		PhysicsCreators.Register(registry);
 		RenderCreators.Register(registry);
 		AudioCreators.Register(registry);
 		GuiCreators.Register(registry);

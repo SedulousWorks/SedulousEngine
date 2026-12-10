@@ -24,7 +24,7 @@ static class EngineSceneCompositionTests
 	{
 		let composition = EngineSceneComposition.Build();
 		defer delete composition;
-		Test.Assert(composition.ModuleCount == 10, scope $"{composition.ModuleCount} modules"); // particles, terrain and navigation: their plugins'
+		Test.Assert(composition.ModuleCount == 9, scope $"{composition.ModuleCount} modules"); // particles, terrain, navigation and physics: their plugins'
 
 		let scratch = scope Scene("surface");
 		EngineSceneComposition.AddAllSceneManagers(scratch);
@@ -64,7 +64,7 @@ static class EngineSceneCompositionTests
 				if (!(type.GetCustomAttribute<Sedulous.Core.DescriptionAttribute>() case .Ok(let description)) || String.IsNullOrEmpty(description.Text))
 					missing.AppendF("{} ", type.GetName(.. scope .()));
 			});
-		Test.Assert(components >= 30, scope $"{components} component types");
+		Test.Assert(components >= 28, scope $"{components} component types"); // physics' four are its plugin's
 		Test.Assert(missing.IsEmpty, scope $"no description: {missing}");
 	}
 }

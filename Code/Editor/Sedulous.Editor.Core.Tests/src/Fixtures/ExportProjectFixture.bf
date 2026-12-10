@@ -48,7 +48,7 @@ class ExportProjectFixture
 		GeometryPipeline.RegisterAll();
 
 		// No script language: the staging templates' player links none.
-		Test.Assert(EditorProject.Create(ProjectDir, "Export", Span<StringView>()) case .Ok);
+		Test.Assert(EditorProject.Create(ProjectDir, "Export", Span<StringView>(), Span<StringView>()) case .Ok); // no language and no plugin: the fake template has none
 		Project = EditorProject.Open(ProjectDir);
 		Test.Assert(Project != null);
 		let meshes = Project.SourceDb.RootGroup.CreateGroup("Meshes");

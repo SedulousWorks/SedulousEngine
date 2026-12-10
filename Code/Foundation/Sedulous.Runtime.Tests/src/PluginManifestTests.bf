@@ -20,6 +20,7 @@ class PluginManifestTests
 		manifest.EngineVersion.Set("0.1");
 		manifest.DependsOn.Add(Dependency("online", "0.1"));
 		manifest.DependsOn.Add(Dependency("other_thing", "2.0.1"));
+		manifest.DependsOn.Add(SlotDependency("physics.backend"));
 		manifest.Provides.Add(new .("online.backend"));
 		for (int i < PluginPartKind.Count)
 			manifest.Parts.Add(Part(((PluginPartKind)i).ToString(.. scope .())));
@@ -47,6 +48,13 @@ class PluginManifestTests
 		let dependency = new PluginDependency();
 		dependency.Id.Set(id);
 		dependency.Version.Set(version);
+		return dependency;
+	}
+
+	private static PluginDependency SlotDependency(StringView slot)
+	{
+		let dependency = new PluginDependency();
+		dependency.Slot.Set(slot);
 		return dependency;
 	}
 
@@ -79,9 +87,13 @@ class PluginManifestTests
 		Test.Assert(read.Name == "Every Part");
 		Test.Assert(read.Version == "1.2.3");
 		Test.Assert(read.EngineVersion == "0.1");
-		Test.Assert(read.DependsOn.Count == 2);
+		Test.Assert(read.DependsOn.Count == 3);
 		Test.Assert(read.DependsOn[1].Id == "other_thing");
 		Test.Assert(read.DependsOn[1].Version == "2.0.1");
+		Test.Assert(!read.DependsOn[1].IsSlot);
+		Test.Assert(read.DependsOn[2].IsSlot);
+		Test.Assert(read.DependsOn[2].Slot == "physics.backend");
+		Test.Assert(read.DependsOn[2].Id.IsEmpty);
 		Test.Assert((read.Provides.Count == 1) && (read.Provides[0] == "online.backend"));
 		for (int i < PluginPartKind.Count)
 			Test.Assert(read.HasPart((PluginPartKind)i));
@@ -139,6 +151,7 @@ class PluginManifestTests
 		Test.Assert(read.Id == "probe");
 		Test.Assert(read.Version == "0.2.0");
 		Test.Assert((read.DependsOn.Count == 1) && (read.DependsOn[0].Id == "probe_base"));
+		Test.Assert(!read.DependsOn[0].IsSlot, "a version 1 manifest, from before slots, names ids");
 		Test.Assert(read.Provides.IsEmpty);
 		Test.Assert(read.HasPart(.Engine) && read.HasPart(.Editor) && !read.HasPart(.Pipeline));
 		Test.Assert(read.FindPlatform("Linux64") != null);
@@ -283,6 +296,37 @@ class PluginManifestTests
 			Valid(badVersion);
 			badVersion.DependsOn.Add(Dependency("online", "soon"));
 			Test.Assert(Refuses(badVersion, "0.1.0", "version 'soon'"));
+		}
+		{
+			// A slot dependency is a slot's name alone, and not one the plugin provides.
+			let slot = scope PluginManifest();
+			Valid(slot);
+			slot.DependsOn.Add(SlotDependency("physics.backend"));
+			Test.Assert(slot.Check("0.1.0", scope .()));
+			let both = scope PluginManifest();
+			Valid(both);
+			both.DependsOn.Add(SlotDependency("physics.backend"));
+			both.DependsOn[0].Id.Set("physics_jolt");
+			Test.Assert(Refuses(both, "0.1.0", "also names a plugin or a version"));
+			let versioned = scope PluginManifest();
+			Valid(versioned);
+			versioned.DependsOn.Add(SlotDependency("physics.backend"));
+			versioned.DependsOn[0].Version.Set("0.1");
+			Test.Assert(Refuses(versioned, "0.1.0", "also names a plugin or a version"));
+			for (let name in StringView[5]("Physics.Backend", "physics.", ".backend", "physics..backend", "physics backend"))
+			{
+				let bad = scope PluginManifest();
+				Valid(bad);
+				bad.DependsOn.Add(SlotDependency(name));
+				Test.Assert(Refuses(bad, "0.1.0", "is not dot-separated lower case names"), scope String(name));
+			}
+			Test.Assert(PluginManifest.IsValidSlotName("online.backend"));
+			Test.Assert(PluginManifest.IsValidSlotName("physics"));
+			let own = scope PluginManifest();
+			Valid(own);
+			own.Provides.Add(new .("physics.backend"));
+			own.DependsOn.Add(SlotDependency("physics.backend"));
+			Test.Assert(Refuses(own, "0.1.0", "which it provides itself"));
 		}
 	}
 }

@@ -16,6 +16,8 @@ using Sedulous.Materials;
 using Sedulous.Model.Resource;
 using Sedulous.Resource;
 using Sedulous.Animation.Pipeline;
+using Sedulous.Engine.Physics;
+using Sedulous.Physics.Pipeline;
 
 namespace Sedulous.Editor.Scene.Tests;
 
@@ -65,6 +67,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AManifestBecomesASpawnablePrefabAndRegenerationReusesTheInstance()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_test_db");
 		let meshStatic = G(0x51, 1);
 		let meshSkinned = G(0x52, 2);
@@ -163,6 +166,7 @@ class ModelPrefabTests
 	[Test]
 	public static void TheAnimatorStartsOnTheModelsIdle()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_resting_clip_db");
 		let group = fx.Database.RootGroup.CreateGroup("Hero");
 		let manifest = group.CreateInstance("Hero", typeof(ModelManifestAsset).GetFullName(.. scope .()));
@@ -191,6 +195,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ARiggedModelWithoutClipsGetsAnAnimatorWithNoClip()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_rest_pose_db");
 		let meshSkinned = G(0x52, 1);
 		let skeleton = G(0x71, 3);
@@ -244,6 +249,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AnUnskinnedMeshUnderABoneGetsAnAttachmentOnThatBonesNode()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_bone_attachment_db");
 		AnimationPipeline.RegisterAll(fx.Serializables);
 		let group = fx.Database.RootGroup.CreateGroup("Knight");
@@ -308,6 +314,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ASkinnedMeshSitsAtIdentityUnderTheSkeletonsParentNode()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_skeleton_space_db");
 		var generation = 0;
 		// Generates and spawns the model with `skeletonParentNode`; answers the skinned mesh.
@@ -402,6 +409,7 @@ class ModelPrefabTests
 	[Test]
 	public static void ASlottedMeshBindsOnlyItsOwnMaterials()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_prefab_slot_db");
 		let meshNarrow = G(0x53, 1);
 		let meshWhole = G(0x54, 2);
@@ -463,6 +471,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AManifestBecomesAStandaloneSceneAndRegenerationReusesTheInstance()
 	{
+		PhysicsAsLoaded.Enable();
 		let fx = scope Fixture("scratch_model_scene_test_db");
 		let meshStatic = G(0x51, 1);
 		let matA = G(0x61, 1);
@@ -524,6 +533,7 @@ class ModelPrefabTests
 	[Test]
 	public static void AMeshBindsItsOwnMaterialSlotsTheWholeListOnlyWhenTheManifestRecordsNone()
 	{
+		PhysicsAsLoaded.Enable();
 		let manifest = scope ModelManifestSource();
 		let a = Guid(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 		let b = Guid(2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -558,5 +568,102 @@ class ModelPrefabTests
 		ids.Clear();
 		ModelPrefab.BindMeshMaterials(manifest, 1, ids);
 		Test.Assert((ids.Count == 3) && (ids[0].Id == a));
+	}
+
+	// The prefab's colliders and bodies, spawned into a level: how many, the one collider's shape
+	// and node, and whether the body is the root's and static.
+	private static void SpawnPhysics(Instance manifest, out int colliderCount, out int bodyCount, out Guid colliderShape,
+		String outColliderNode, out bool bodyOnRoot)
+	{
+		colliderCount = 0;
+		bodyCount = 0;
+		colliderShape = .();
+		bodyOnRoot = false;
+		let generated = ModelPrefab.GenerateModelPrefab(manifest);
+		Test.Assert(generated.Instance != null);
+		let payload = generated.Instance.ReadData("scene");
+		Test.Assert(payload != null);
+		defer delete payload;
+		let level = scope Scene("level");
+		level.AddSystem<MeshComponentManager>();
+		let colliders = level.AddSystem<ColliderComponentManager>();
+		let bodies = level.AddSystem<RigidBodyComponentManager>();
+		let root = PrefabSpawn.Spawn(level, payload, generated.Instance.Id);
+		Test.Assert(root.IsAssigned);
+		int colliderSeen = 0;
+		Guid shapeSeen = .();
+		colliders.ForEach(scope [&] (c, e) =>
+			{
+				colliderSeen++;
+				shapeSeen = c.CollisionShape.Id;
+				outColliderNode.Set(level.GetEntityName(e));
+			});
+		int bodySeen = 0;
+		bool staticRoot = false;
+		bodies.ForEach(scope [&] (b, e) =>
+			{
+				bodySeen++;
+				staticRoot = (e == root) && (b.Motion == .Static);
+			});
+		colliderCount = colliderSeen;
+		colliderShape = shapeSeen;
+		bodyCount = bodySeen;
+		bodyOnRoot = staticRoot;
+	}
+
+	/// What a contributor recorded becomes what it builds; a record of one not registered (a
+	/// plugin turned off) is left out of the prefab and kept in the manifest.
+	[Test]
+	public static void AContributorsRecordsBecomeWhatItBuildsOneNotRegisteredIsLeftOutAndKept()
+	{
+		PhysicsAsLoaded.Enable();
+		let fx = scope Fixture("scratch_model_prefab_contributors_db");
+		let group = fx.Database.RootGroup.CreateGroup("Crate");
+		Test.Assert(group != null);
+		// Three static meshes: the first and the third with a collision shape, the second with a
+		// record of a contributor that is not registered.
+		let shapeA = G(0x91, 1);
+		let shapeC = G(0x93, 3);
+		let asset = scope ModelManifestAsset();
+		for (int i < 3)
+		{
+			asset.Manifest.MeshGuid.Add(G(0x51, (uint8)(i + 1)));
+			asset.Manifest.MeshSkinned.Add(false);
+			asset.Manifest.MeshMaterial.Add(-1);
+		}
+		asset.Manifest.AddExtra(PhysicsModelContributors.cId, 0, shapeA);
+		asset.Manifest.AddExtra("test.absent", 1, G(0x92, 2));
+		asset.Manifest.AddExtra(PhysicsModelContributors.cId, 2, shapeC);
+		AddNode(asset, "Root", -1, -1, .(0, 0, 0));
+		AddNode(asset, "A", 0, 0, .(0, 0, 0));
+		AddNode(asset, "B", 0, 1, .(0, 0, 0));
+		AddNode(asset, "C", 0, 2, .(0, 0, 0));
+		let manifest = group.CreateInstance("Crate", typeof(ModelManifestAsset).GetFullName(.. scope .()));
+		Test.Assert((manifest != null) && (manifest.WriteObject(asset) case .Ok));
+
+		let node = scope String();
+		// Without physics (whatever ran before registered it): nothing of it in the prefab, and the
+		// manifest keeps its records.
+		PhysicsModelContributors.Unregister();
+		SpawnPhysics(manifest, var colliderCount, var bodyCount, var colliderShape, node, var bodyOnRoot);
+		Test.Assert(colliderCount == 0);
+		Test.Assert(bodyCount == 0);
+		{
+			let object = manifest.ReadObject();
+			defer delete object;
+			let kept = object as ModelManifestAsset;
+			Test.Assert((kept != null) && (kept.Manifest.ExtraCount == 3));
+		}
+
+		// With physics: each node drawing a shape's mesh gets a collider of it, built once, and the
+		// root one static body; the other contributor's record is still left alone.
+		PhysicsModelContributors.Register();
+		SpawnPhysics(manifest, out colliderCount, out bodyCount, out colliderShape, node..Clear(), out bodyOnRoot);
+		PhysicsModelContributors.Unregister();
+		Test.Assert(colliderCount == 2);
+		Test.Assert(colliderShape == shapeC, "the last collider seen: C's");
+		Test.Assert(node == "C");
+		Test.Assert(bodyCount == 1);
+		Test.Assert(bodyOnRoot);
 	}
 }

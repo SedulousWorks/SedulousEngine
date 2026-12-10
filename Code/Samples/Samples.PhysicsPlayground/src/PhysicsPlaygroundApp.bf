@@ -65,16 +65,17 @@ class PhysicsPlaygroundApp : DefaultApplication
 
 	public override void Configure(IApplicationHost host)
 	{
-		// Physics, input and UI all come from the base. Registering them again would leave
-		// two instances ticking the same scene.
+		// Input and UI come from the base. Registering them again would leave two instances
+		// ticking the same scene.
 		base.Configure(host);
 
-		// Dear ImGui is a plugin: this process's host enables it, and it adds its own subsystem
-		// from what the app offers (its graphics device and data mount).
+		// Physics, its Jolt backend and Dear ImGui are plugins: this process's host enables them,
+		// and each adds its own subsystem from what the app offers (physics its managers and the
+		// scene's world, Dear ImGui the graphics device and data mount).
 		if (let plugins = CreatePluginHost(.Player))
 		{
 			plugins.AddRegistered().IgnoreError();
-			plugins.Load(scope StringView[]("imgui"), scope .());
+			plugins.Load(scope StringView[]("physics_jolt", "physics", "imgui"), scope .());
 		}
 		mOverlay = host.Subsystems.GetSubsystem<ImguiSubsystem>();
 	}

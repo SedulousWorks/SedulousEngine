@@ -58,7 +58,7 @@ static class NavigationEditorTests
 		PathJoin(System.IO.Directory.GetCurrentDirectory(.. scope .()), "scratch_plugins_navigation_editor", dir);
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "Navigation Tools") case .Ok);
+		Test.Assert(EditorProject.Create(dir, "Navigation Tools", EditorProject.NewProjectLanguages, Span<StringView>()) case .Ok); // navigation's tools alone
 		{
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);

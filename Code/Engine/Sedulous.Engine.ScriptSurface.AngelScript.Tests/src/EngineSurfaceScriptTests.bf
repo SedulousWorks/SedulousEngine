@@ -6,6 +6,7 @@ using Sedulous.Scene;
 using Sedulous.Script;
 using AngelScript;
 using Sedulous.Engine.Composition;
+using Sedulous.Engine.Physics; // PhysicsScriptSurface
 
 namespace Sedulous.Engine.Composition.AngelScript.Tests;
 
@@ -56,19 +57,23 @@ static class EngineSurfaceScriptTests
 		Path.GetAbsolutePath("../../build/engine-script-api-angelscript.txt", Directory.GetCurrentDirectory(.. scope .()), apiPath);
 		File.WriteAllText(apiPath, text).IgnoreError();
 		// One bound type per surface type but one: the facades, the components, the values they
-		// pass, the globals. 164 against EngineScriptSurfaceTests' 165.
-		Test.Assert(api.Count == 164, scope $"{api.Count} bound types");
+		// pass, the globals. 154 against EngineScriptSurfaceTests' 155.
+		Test.Assert(api.Count == 154, scope $"{api.Count} bound types");
 		// Spot checks of the spelling at the engine's scale.
 		var scene = (ScriptApiType)null;
 		for (let t in api)
 			if (t.ScriptName == "Scene")
 				scene = t;
 		Test.Assert(scene != null);
+		bool animation = false;
 		bool physics = false;
 		for (let m in scene.Members)
-			if (m.Signature == "PhysicsFacade@ Scene.Physics")
-				physics = true;
-		Test.Assert(physics, "the scene's system property");
+		{
+			animation = animation || (m.Signature == "AnimationFacade@ Scene.Animation");
+			physics = physics || (m.Signature == "PhysicsFacade@ Scene.Physics");
+		}
+		Test.Assert(animation, "the scene's system property");
+		Test.Assert(!physics, "physics' is its plugin's");
 		// The math a game script reaches for, beside Lerp: Min, Max and Clamp by value.
 		let globals = scope String();
 		for (let t in api)
@@ -88,6 +93,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -116,6 +123,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -157,6 +166,8 @@ static class EngineSurfaceScriptTests
 
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("date", "date.as", """
@@ -177,6 +188,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -238,6 +251,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -270,6 +285,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -312,6 +329,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -373,6 +392,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -423,6 +444,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -471,6 +494,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -522,6 +547,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -558,6 +585,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -607,6 +636,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -665,6 +696,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -740,6 +773,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -780,6 +815,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 		let ok = vm.Compile("game", "game.as", """
@@ -840,6 +877,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -891,6 +930,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -936,6 +977,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -975,6 +1018,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 
@@ -1028,6 +1073,8 @@ static class EngineSurfaceScriptTests
 	{
 		let s = scope ScriptSurface();
 		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
 		let vm = scope AngelScriptRuntime();
 		vm.Bind(s);
 

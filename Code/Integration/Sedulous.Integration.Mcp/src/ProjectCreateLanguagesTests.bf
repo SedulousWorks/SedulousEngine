@@ -47,17 +47,19 @@ static class ProjectCreateLanguagesTests
 		let plain = Scratch("mcp_create_languages_default", .. scope .());
 		defer RemoveDirectoryRecursive(plain);
 		delete CallOk(server, "project_create", With(With(Obj(), "directory", plain), "name", "Default"));
-		Test.Assert(Enables(plain, "angelscript", let count) && (count == 1), "AngelScript by default");
+		// Physics and its Jolt backend come with every new project, beside its languages.
+		Test.Assert(Enables(plain, "angelscript", let count) && (count == 3), "AngelScript by default");
+		Test.Assert(Enables(plain, "physics", ?) && Enables(plain, "physics_jolt", ?));
 
 		let none = Scratch("mcp_create_languages_none", .. scope .());
 		defer RemoveDirectoryRecursive(none);
 		delete CallOk(server, "project_create", Create(none, "None", Span<StringView>()));
-		Test.Assert(!Enables(none, "angelscript", let noneCount) && (noneCount == 0), "[] is none");
+		Test.Assert(!Enables(none, "angelscript", let noneCount) && (noneCount == 2), "[] is none; physics as ever");
 
 		let named = Scratch("mcp_create_languages_named", .. scope .());
 		defer RemoveDirectoryRecursive(named);
 		delete CallOk(server, "project_create", Create(named, "Named", scope StringView[]("angelscript")));
-		Test.Assert(Enables(named, "angelscript", let namedCount) && (namedCount == 1));
+		Test.Assert(Enables(named, "angelscript", let namedCount) && (namedCount == 3));
 
 		let wrong = Scratch("mcp_create_languages_wrong", .. scope .());
 		defer RemoveDirectoryRecursive(wrong);

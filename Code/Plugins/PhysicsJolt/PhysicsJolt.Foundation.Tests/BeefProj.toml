@@ -1,0 +1,13 @@
+FileVersion = 1
+
+[Project]
+Name = "PhysicsJolt.Foundation.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Physics.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"joltc-Beef" = "*"
+"Sedulous.Physics" = "*"
+"PhysicsJolt.Foundation" = "*"

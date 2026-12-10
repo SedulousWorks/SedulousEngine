@@ -108,7 +108,7 @@ static class AssetWriteTools
 		defer { if (options != null) delete options; }
 		if (options != null)
 			importer.InitializeOptions(source, options); // as the window would start them
-		let settings = scope List<FieldInfo>();
+		let settings = scope List<ImportSetting>();
 		if (options != null)
 			options.GetSettings(settings);
 		if (let asked = arguments.Get("options"))
@@ -126,7 +126,7 @@ static class AssetWriteTools
 			{
 				let key = asked.KeyAt(i);
 				let value = asked.Get(key);
-				FieldInfo found = default;
+				ImportSetting found = default;
 				if ((options == null) || !options.FindSetting(key, out found))
 				{
 					outError.AppendF("the {} importer has no option '{}'; its options are: ", importer.Label, key);
@@ -136,12 +136,12 @@ static class AssetWriteTools
 					{
 						if (t > 0)
 							outError.Append(", ");
-						ImportOptions.SettingLabel(settings[t], outError);
+						ImportOptions.SettingLabel(settings[t].Field, outError);
 					}
 					return .Failed;
 				}
-				let address = SettingAt(options, found);
-				let type = found.FieldType;
+				let address = found.Address;
+				let type = found.Field.FieldType;
 				if (type == typeof(bool))
 				{
 					if (!value.IsBool)
@@ -169,7 +169,7 @@ static class AssetWriteTools
 						if (value.IsString && (name == value.AsString()))
 						{
 							named = true;
-							SettingFields.WriteChoice(options, found, data);
+							SettingFields.WriteChoice(found.Owner, found.Field, data);
 						}
 					}
 					if (!named)
@@ -184,7 +184,7 @@ static class AssetWriteTools
 					return .Failed;
 				}
 				if (pass == 0)
-					importer.SettingChanged(options, found);
+					importer.SettingChanged(options, found.Field);
 			}
 		}
 
@@ -258,16 +258,17 @@ static class AssetWriteTools
 			let applied = JsonValue.MakeObject();
 			for (let setting in settings)
 			{
-				let label = ImportOptions.SettingLabel(setting, .. scope .());
-				let address = SettingAt(options, setting);
-				if (setting.FieldType == typeof(bool))
+				let label = ImportOptions.SettingLabel(setting.Field, .. scope .());
+				let address = setting.Address;
+				let type = setting.Field.FieldType;
+				if (type == typeof(bool))
 					applied.Set(label, JsonValue.MakeBool(*(bool*)address));
-				else if (setting.FieldType == typeof(float))
+				else if (type == typeof(float))
 					applied.Set(label, JsonValue.MakeNumber(*(float*)address));
-				else if (setting.FieldType.IsEnum)
+				else if (type.IsEnum)
 				{
 					let name = scope String();
-					Enum.EnumToString(setting.FieldType, name, SettingFields.ReadChoice(options, setting));
+					Enum.EnumToString(type, name, SettingFields.ReadChoice(setting.Owner, setting.Field));
 					applied.Set(label, JsonValue.MakeString(name));
 				}
 			}
@@ -283,10 +284,6 @@ static class AssetWriteTools
 		}
 		return true;
 	}
-
-	/// A bool setting's value in `options`, where it lives.
-	private static void* SettingAt(ImportOptions options, FieldInfo setting)
-		=> (uint8*)Internal.UnsafeCastToPtr(options) + setting.MemberOffset;
 
 	private static void AppendLabels(List<IFileImporter> importers, IFileImporter except, String outText)
 	{

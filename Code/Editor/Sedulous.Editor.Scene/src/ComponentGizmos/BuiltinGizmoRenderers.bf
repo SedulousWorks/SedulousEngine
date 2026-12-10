@@ -10,10 +10,6 @@ static class BuiltinGizmoRenderers
 		registry.Register(new CameraGizmoRenderer());
 		registry.Register(new DecalGizmoRenderer());
 		registry.Register(new LodOverlayGizmoRenderer());
-		registry.Register(new PhysicsColliderGizmoRenderer());
-		registry.Register(new ChildColliderGizmoRenderer());
-		registry.Register(new CharacterColliderGizmoRenderer());
-		registry.Register(new JointGizmoRenderer());
 		registry.Register(new SplineGizmoRenderer());
 		registry.Register(new TwoBoneIkGizmoRenderer());
 		registry.Register(new AimIkGizmoRenderer());

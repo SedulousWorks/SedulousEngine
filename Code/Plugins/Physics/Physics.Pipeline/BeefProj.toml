@@ -1,0 +1,24 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Pipeline"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Physics.Pipeline.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Geometry.Pipeline" = "*"
+"Sedulous.Geometry.Resource" = "*"
+"Sedulous.Physics" = "*"
+"Physics.Foundation" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Model" = "*"
+"Sedulous.ModelImporter" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Scene.Pipeline" = "*"
+"Physics.Engine" = "*"

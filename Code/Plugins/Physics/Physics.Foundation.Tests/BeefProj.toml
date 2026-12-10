@@ -1,0 +1,17 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Foundation.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Physics.Resource.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"joltc-Beef" = "*"
+"Sedulous.Physics" = "*"
+"PhysicsJolt.Foundation" = "*"
+"Physics.Foundation" = "*"

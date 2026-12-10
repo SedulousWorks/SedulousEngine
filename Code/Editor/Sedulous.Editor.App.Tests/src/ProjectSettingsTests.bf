@@ -94,7 +94,7 @@ class ProjectSettingsTests
 		public this()
 		{
 			RemoveDirectoryRecursive(cDir);
-			Test.Assert(EditorProject.Create(cDir, "Settings", Span<StringView>()) case .Ok); // no plugin: the sections are the settings'
+			Test.Assert(EditorProject.Create(cDir, "Settings", Span<StringView>(), Span<StringView>()) case .Ok); // no plugin: the sections are the settings'
 			Project = EditorProject.Open(cDir);
 			Test.Assert(Project != null);
 			let scene = Project.SourceDb.RootGroup.CreateInstance("Level", typeof(Sedulous.Scene.Resource.SceneDocument).GetFullName(.. scope .()));

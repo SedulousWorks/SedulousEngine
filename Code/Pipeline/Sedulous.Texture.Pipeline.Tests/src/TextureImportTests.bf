@@ -98,22 +98,22 @@ class TextureImportTests
 		Test.Assert(options.FindSetting("Usage", let usage));
 		Test.Assert(options.FindSetting("Mipmaps", let mipmaps));
 		options.Usage = .Mask;
-		importer.SettingChanged(options, usage);
+		importer.SettingChanged(options, usage.Field);
 		Test.Assert(options.ColorSpace == .Linear, "a mask is data");
 		Test.Assert(options.GenerateMipmaps);
 		Test.Assert(options.Wrap == .Repeat);
 		options.Usage = .HDR;
-		importer.SettingChanged(options, usage);
+		importer.SettingChanged(options, usage.Field);
 		Test.Assert(options.ColorSpace == .Linear);
 		Test.Assert(!options.GenerateMipmaps);
 		Test.Assert(options.Wrap == .ClampToEdge);
 		options.Usage = .Color;
-		importer.SettingChanged(options, usage);
+		importer.SettingChanged(options, usage.Field);
 		Test.Assert(options.ColorSpace == .Srgb);
 		Test.Assert(options.GenerateMipmaps);
 		// Another setting changed brings nothing along.
 		options.ColorSpace = .Linear;
-		importer.SettingChanged(options, mipmaps);
+		importer.SettingChanged(options, mipmaps.Field);
 		Test.Assert(options.ColorSpace == .Linear);
 	}
 
@@ -137,24 +137,24 @@ class TextureImportTests
 		Test.Assert(options.GenerateMipmaps);
 		let effect = scope String();
 		let reason = scope String();
-		importer.DescribeSetting("/somewhere/rock_nor_gl.png", options, null, usage, effect, reason);
+		importer.DescribeSetting("/somewhere/rock_nor_gl.png", options, null, usage.Field, effect, reason);
 		Test.Assert(effect == "Its name has \"_nor\"", scope String(effect));
 		Test.Assert(reason.IsEmpty);
 		// Another usage chosen: the note says what the name suggested.
 		options.Usage = .Mask;
-		importer.DescribeSetting("/somewhere/rock_nor_gl.png", options, null, usage, effect..Clear(), reason);
+		importer.DescribeSetting("/somewhere/rock_nor_gl.png", options, null, usage.Field, effect..Clear(), reason);
 		Test.Assert(effect == "Its name suggests Normal", scope String(effect));
 		// A plain name: Color, sRGB, and nothing to say.
 		importer.InitializeOptions("/somewhere/brick.png", options);
 		Test.Assert(options.Usage == .Color);
 		Test.Assert(options.ColorSpace == .Srgb);
-		importer.DescribeSetting("/somewhere/brick.png", options, null, usage, effect..Clear(), reason);
+		importer.DescribeSetting("/somewhere/brick.png", options, null, usage.Field, effect..Clear(), reason);
 		Test.Assert(effect.IsEmpty);
 		// An .hdr: an environment, said so.
 		importer.InitializeOptions("/somewhere/dusk.hdr", options);
 		Test.Assert(options.Usage == .HDR);
 		Test.Assert(!options.GenerateMipmaps);
-		importer.DescribeSetting("/somewhere/dusk.hdr", options, null, usage, effect..Clear(), reason);
+		importer.DescribeSetting("/somewhere/dusk.hdr", options, null, usage.Field, effect..Clear(), reason);
 		Test.Assert(effect == "An .hdr is an environment");
 
 		// The import takes what is set: a mask with no mipmaps, clamped.

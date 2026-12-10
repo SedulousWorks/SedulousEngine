@@ -16,7 +16,6 @@ using Sedulous.Editor.Heightfield;
 using Sedulous.Editor.Texture;
 using Sedulous.Editor.Fonts;
 using Sedulous.Editor.Geometry;
-using Sedulous.Editor.Physics;
 using Sedulous.Editor.Materials;
 using Sedulous.Editor.Render;
 using Sedulous.Editor.Audio;
@@ -39,11 +38,12 @@ namespace Sedulous.Editor.Main;
 static class EditorRegistration
 {
 	/// The thumbnail generators the domains fold in: four drawn from an image (heightfield,
-	/// texture, font, audio clip), seven staged in a scene (mesh, material, prefab, scene,
-	/// skeleton, model manifest, collision shape). A plugin's come with it when a project enables
-	/// it (the splat map's from the terrain plugin, the particle effect's from the particles one).
+	/// texture, font, audio clip), six staged in a scene (mesh, material, prefab, scene,
+	/// skeleton, model manifest). A plugin's come with it when a project enables it (the splat
+	/// map's from the terrain plugin, the particle effect's from the particles one, the collision
+	/// shape's from the physics one).
 	private const int cThumbnailGenerators = 4;
-	private const int cSceneThumbnailGenerators = 7;
+	private const int cSceneThumbnailGenerators = 6;
 
 	/// `meshScenes`: plain meshes drawn from retained mesh scenes (false: --no-mesh-scene).
 	public static void RegisterEditors(EditorApplication app, IApplicationHost host, bool meshScenes = true)
@@ -78,7 +78,6 @@ static class EditorRegistration
 		TextureEditor.Register(context, pageServices); // and its thumbnails
 		FontEditor.Register(context, pageServices); // and its thumbnails
 		MeshEditor.Register(context, pageServices); // static and skinned
-		CollisionShapeEditor.Register(context, pageServices); // and its thumbnails
 		MaterialEditor.Register(context, pageServices);
 		SettingsProfileEditor.Register(context, pageServices); // every profile asset
 		AudioEditor.Register(context, pageServices); // the clip and the cue, and the clip's thumbnails

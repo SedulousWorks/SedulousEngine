@@ -119,6 +119,7 @@ class SceneMcpEditToolsTests
 	[Test]
 	public static void AnAgentBuildsALevelOneUndoStepAtATime()
 	{
+		PhysicsAsLoaded.Enable();
 		let context = scope EditorContext();
 		let page = (EditablePage)context.AdoptPage(new EditablePage(Guid.Create()));
 		context.SetActivePage(page);

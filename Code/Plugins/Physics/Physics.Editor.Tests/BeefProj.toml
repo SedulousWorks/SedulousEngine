@@ -1,0 +1,27 @@
+FileVersion = 1
+
+[Project]
+Name = "Physics.Editor.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Editor.Physics.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Resource" = "*"
+"Physics.Foundation" = "*"
+"Physics.Pipeline" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Editor.Core" = "*"
+"Physics.Editor" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Editor.Project" = "*"
+"Sedulous.Editor.App" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Toolkit" = "*"
+"Sedulous.Editor.Scene" = "*"
+"Sedulous.Physics" = "*"
+"Physics.Engine" = "*"
+"Sedulous.Render" = "*"

@@ -1,7 +1,6 @@
 using System;
 using Sedulous.Core;
 using Sedulous.Editor.Core;
-using Sedulous.Engine.Physics;
 using Sedulous.Engine.Behavior;
 using Sedulous.Engine.Animation; // PropertyAnimatorComponent (its Edit Clip)
 using Sedulous.Engine.Sequence; // SequenceComponent (its Edit Sequence)
@@ -11,19 +10,14 @@ namespace Sedulous.Editor.Scene;
 // The inspector's extras for the engine's own components and settings blocks, registered by type
 // into the inspector's registry by
 // SceneEditor.Register:
-//   - a rigid body whose shape is Cooked with no collision shape set has no collider: said under
-//     its header while it is so (it follows an edit, not only a rebuild);
 //   - a behavior component's behaviours, a source of their own (BehaviorsSource);
 //   - a navigation zone's Bake: the in-zone static geometry baked and written into the zone's
 //     asset, the outcome said. It runs at once on the main thread, as the bake's interface is one
 //     call; a bake as a job waits for that call to be split (collect here, bake on a worker);
-//   - the physics block's collision groups and the scene behavior block's level properties, sources
-//     of their own (SettingsExtraSources);
+//   - the scene behavior block's level properties, a source of its own (SettingsExtraSources);
 //   - a property animator's Edit Clip: its clip in the page's animation panel, animating its entity.
 static class BuiltinInspectorExtras
 {
-	public const String cNoColliderText = "Shape is Cooked but no collision shape is set - this body has no collider. Assign one (import a mesh with Generate collision, or create a Collision Shape asset).";
-
 	private static bool sRegistered = false;
 
 	/// Registers them once (the registry is the editor's one, a test's host asks again).
@@ -32,9 +26,7 @@ static class BuiltinInspectorExtras
 		if (sRegistered)
 			return;
 		sRegistered = true;
-		InspectorExtrasRegistry.Register(typeof(RigidBodyComponent), new (extras) => { AddNoCollider(extras); });
 		InspectorExtrasRegistry.Register(typeof(BehaviorComponent), new (extras) => { AddBehaviors(extras); });
-		InspectorExtrasRegistry.Register(typeof(PhysicsSceneSettings), new (extras) => { AddCollisionGroups(extras); });
 		InspectorExtrasRegistry.Register(typeof(SceneBehaviorSettings), new (extras) => { AddLevelProperties(extras); });
 		InspectorExtrasRegistry.Register(typeof(PropertyAnimatorComponent), new (extras) => { AddEditClip(extras); });
 		InspectorExtrasRegistry.Register(typeof(SequenceComponent), new (extras) => { AddEditSequence(extras); });
@@ -44,13 +36,6 @@ static class BuiltinInspectorExtras
 	private static void AddBehaviors(InspectorExtras extras)
 	{
 		let source = new BehaviorsSource(extras.Edit, extras.Context, extras.Entities);
-		extras.AddSection(source, new [=source] () => { source.Refresh(); });
-	}
-
-	// The physics block's collision groups (reflection does not show them).
-	private static void AddCollisionGroups(InspectorExtras extras)
-	{
-		let source = new CollisionGroupsSource(extras.Edit);
 		extras.AddSection(source, new [=source] () => { source.Refresh(); });
 	}
 
@@ -98,25 +83,6 @@ static class BuiltinInspectorExtras
 				let handle = edit.Resolve(entity);
 				let component = ((components != null) && handle.IsAssigned) ? components.Get(handle) : null;
 				page.EditSequence((component != null) ? component.Sequence.Id : .Empty, entity);
-			});
-	}
-
-	private static void AddNoCollider(InspectorExtras extras)
-	{
-		extras.AddNotice("Collision", new [=extras] (outMessage) =>
-			{
-				let edit = extras.Edit;
-				let bodies = edit.Scene.GetSystem<RigidBodyComponentManager>();
-				for (let id in extras.Entities)
-				{
-					let e = edit.Resolve(id);
-					let body = ((bodies != null) && e.IsAssigned) ? bodies.Get(e) : null;
-					if ((body != null) && (body.Shape == .Cooked) && body.CollisionShape.Id.IsNil)
-					{
-						outMessage.Set(cNoColliderText);
-						return;
-					}
-				}
 			});
 	}
 }
