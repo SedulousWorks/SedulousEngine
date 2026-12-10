@@ -204,6 +204,7 @@ class CookPlanTests
 		let fixture = scope CookFixture("scratch_cook_held_back");
 		let glass = fixture.AddWidget("heldGlass", 1);
 		var lonely = fixture.AddWidget("heldLonely", 1);
+		let named = fixture.AddWidget("heldNamed", 1); // nothing refers to it; a setting names it
 		let lamp = fixture.AddChain("lamp", .Empty, glass); // the project's own, referring to the plugin's glass
 
 		let driver = fixture.MakeDriver();
@@ -211,12 +212,15 @@ class CookPlanTests
 		driver.SetHeldBack(new (instance) => instance.Name.StartsWith("held"));
 		uint64 salt = 1;
 		driver.SetRecipeSalt(new [&salt] (instance) => instance.Name.StartsWith("held") ? salt : 0);
+		var namedRoot = named;
+		driver.SetHeldBackRoots(.(&namedRoot, 1));
 
 		let first = scope CookPlan();
 		driver.Plan(first);
 		Test.Assert(Planned(first, lamp));
 		Test.Assert(Planned(first, glass), "reached through the lamp's reference");
 		Test.Assert(!Planned(first, lonely));
+		Test.Assert(Planned(first, named), "a root of the held-back plan");
 		Test.Assert(first.HeldBack == 1);
 		driver.Execute(first, scope CookStats());
 		Test.Assert(fixture.CookedValue(glass) == 1);
@@ -231,7 +235,7 @@ class CookPlanTests
 		driver.Plan(settled);
 		Test.Assert(settled.Dirty.IsEmpty);
 		Test.Assert(settled.HeldBack == 0);
-		Test.Assert(settled.UpToDate == 3);
+		Test.Assert(settled.UpToDate == 4);
 
 		// A new plugin version cooks its content again, and nothing of the project's.
 		salt = 2;
@@ -245,8 +249,9 @@ class CookPlanTests
 		// The plugin turned off: its records leave the sources, and their products are swept.
 		Test.Assert(fixture.SourceDb.DeleteInstance(glass) case .Ok);
 		Test.Assert(fixture.SourceDb.DeleteInstance(lonely) case .Ok);
+		Test.Assert(fixture.SourceDb.DeleteInstance(named) case .Ok);
 		let off = scope CookPlan();
 		driver.Plan(off);
-		Test.Assert(off.Orphans.Count == 2);
+		Test.Assert(off.Orphans.Count == 3);
 	}
 }

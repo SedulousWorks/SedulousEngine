@@ -51,6 +51,8 @@ class CookDriver
 	private Monitor mRecordLock = new .() ~ delete _;
 	/// SetHeldBack; null: nothing held back. OWNED.
 	private delegate bool(Instance instance) mHeldBack ~ delete _;
+	/// SetHeldBackRoots.
+	private List<Guid> mHeldBackRoots = new .() ~ delete _;
 	/// SetRecipeSalt; null: nothing folded. OWNED.
 	private delegate uint64(Instance instance) mRecipeSalt ~ delete _;
 	public this(ContentDatabase sourceDb, ContentDatabase cookedDb, BuilderRegistry builders,
@@ -77,6 +79,14 @@ class CookDriver
 	{
 		delete mHeldBack;
 		mHeldBack = heldBack;
+	}
+
+	/// Records a held-back Plan treats as reached though nothing it plans refers to them (what the
+	/// project's or a plugin's settings name), with what they reach in turn. Copied.
+	public void SetHeldBackRoots(Span<Guid> roots)
+	{
+		mHeldBackRoots.Clear();
+		mHeldBackRoots.AddRange(roots);
 	}
 
 	/// A value folded into each record's recipe (a plugin's version, for its content), so a change
@@ -150,6 +160,7 @@ class CookDriver
 			// rest waits until the dependencies of what planned reach it.
 			let waiting = scope Dictionary<Guid, Instance>();
 			let queue = scope List<Guid>();
+			queue.AddRange(mHeldBackRoots);
 			for (let instance in instances)
 			{
 				if (mHeldBack(instance) && (mDb.Find(instance.Id) == null))

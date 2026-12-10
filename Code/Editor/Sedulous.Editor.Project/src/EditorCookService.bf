@@ -138,6 +138,10 @@ class EditorCookService
 	/// reads the source database's structure and packs cooked files from its worker, so
 	/// mutations and new cooks hold off exactly as during a cook.
 	public delegate bool() ExternalMutationLock ~ delete _;
+	/// Adds the assets the project's settings and its loaded plugins' settings name (set by the
+	/// session): a plugin's content they name cooks though no record refers to it. Asked on the
+	/// main thread before each whole cook. OWNED.
+	public delegate void(List<Guid> outIds) SettingsAssets ~ delete _;
 
 	public ~this()
 	{
@@ -252,6 +256,12 @@ class EditorCookService
 		}
 		JoinWorker();
 		FollowPluginLinks();
+		if (SettingsAssets != null)
+		{
+			let named = scope List<Guid>();
+			SettingsAssets(named);
+			mDriver.SetHeldBackRoots(named);
+		}
 		mPlanRoots.Clear();
 		mPlanForce = force;
 		StartPlan();
