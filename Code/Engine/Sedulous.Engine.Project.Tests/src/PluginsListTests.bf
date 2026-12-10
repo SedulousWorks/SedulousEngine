@@ -97,7 +97,7 @@ class PluginsListTests
 		RemoveDirectoryRecursive(kScratch);
 	}
 
-	private static String Manifest(StringView id, StringView platform, StringView engineVersion = "0.1")
+	public static String Manifest(StringView id, StringView platform, StringView engineVersion = "0.1")
 	{
 		let manifest = scope PluginManifest();
 		manifest.Id.Set(id);

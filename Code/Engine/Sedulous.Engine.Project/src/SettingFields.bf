@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using Sedulous.Core;
 using Sedulous.Settings;
+using Sedulous.Runtime;
 
 namespace Sedulous.Engine.Project;
 
@@ -181,6 +182,27 @@ static class SettingFields
 				for (let id in *(List<Guid>*)Address(record, field))
 					visit(key, id);
 			}
+		}
+	}
+
+	/// Every asset the settings of the plugins `host` loaded name, each with its plugin's id and
+	/// the setting's key; unset (nil) ones are skipped. A plugin that is not loaded is skipped: its
+	/// settings are bytes no type here reads. Export roots, asset_uses and project_health walk this
+	/// beside the project's own, so an asset a plugin's setting names reaches all three.
+	public static void ForEachPluginAsset(PluginHost host, delegate void(StringView pluginId, StringView key, Guid id) visit)
+	{
+		if (host == null)
+			return;
+		for (let id in host.Loaded)
+		{
+			let settings = host.Settings(id);
+			if (settings == null)
+				continue;
+			ForEachAsset(settings, scope [&] (key, named) =>
+				{
+					if (named.IsSet)
+						visit(id, key, named);
+				});
 		}
 	}
 
