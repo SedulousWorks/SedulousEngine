@@ -668,7 +668,9 @@ call and the export refuse it.
 - `scene_validate` warnings mean component records of a type the engine does not know; they
   would be SKIPPED on load. Treat a warning as breakage to fix, not noise.
 - `asset_uses` reports DIRECT users only; re-run on a user to walk the chain. An empty
-  result plus empty `projectSettingsUses` is the "safe to touch" signal.
+  result plus empty `projectSettingsUses` is the "safe to touch" signal. That list, the
+  settings `asset_delete` refuses over and `project_health`'s `projectSettingsDangling` name a
+  loaded plugin's setting as `<plugin>.<setting>` (`dialogue.cast`).
 - `asset_delete` refuses while anything uses the asset (the same scan as `asset_uses`, and
   the refusal names the users); change those first, or pass `force` and fix the dangling
   references after. It removes the asset, not the original file an import copied under

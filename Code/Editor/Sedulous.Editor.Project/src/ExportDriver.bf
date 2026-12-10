@@ -57,9 +57,11 @@ static class ExportDriver
 
 	// ---- the reachable closure ----
 
-	/// The seeds: the manifest's guid fields, the Always Export instances and the members of
-	/// the Always Export groups, deduplicated by guid. The caller owns the roots.
-	public static void CollectExportRoots(EditorProject project, List<ExportRoot> outRoots)
+	/// The seeds: the manifest's guid fields, the assets named by the settings of the plugins
+	/// `plugins` loaded that the project enables on `platform` (none without a host), the Always
+	/// Export instances and the members of the Always Export groups, deduplicated by guid. The
+	/// caller owns the roots.
+	public static void CollectExportRoots(EditorProject project, PluginHost plugins, StringView platform, List<ExportRoot> outRoots)
 	{
 		let seen = scope HashSet<Guid>();
 		void Add(Guid id, ExportRootReason reason)
@@ -89,6 +91,17 @@ static class ExportDriver
 		for (let id in settings.QualityLevelIds)
 			Add(id, .ManifestDefault);
 		Add(settings.DefaultQualityId, .ManifestDefault);
+		// A plugin's settings live in its entry in the manifest, and the plugin binds what they
+		// name at startup just the same (the audio's bus layout, the dialogue's cast). A plugin the
+		// project does not enable on the platform is not in the game there, so its assets are not
+		// either.
+		SettingFields.ForEachPluginAsset(plugins, scope [&] (plugin, key, id) =>
+			{
+				let entry = settings.FindPlugin(plugin);
+				let manifest = plugins.Manifest(plugin);
+				if ((entry != null) && (manifest != null) && (entry.EnablementOn(manifest, platform) == .Enabled))
+					Add(id, .ManifestDefault);
+			});
 		for (let id in project.ExportRoots.Instances)
 			Add(id, .Flag);
 		for (let groupPath in project.ExportRoots.Groups)
@@ -664,7 +677,7 @@ static class ExportDriver
 		{
 			let seeds = scope List<ExportRoot>();
 			defer { ClearAndDeleteItems(seeds); }
-			CollectExportRoots(project, seeds);
+			CollectExportRoots(project, plugins, preset.Platform, seeds);
 			let planRoots = scope List<Guid>();
 			if (precomputedReachableRoots != null)
 				planRoots.AddRange(precomputedReachableRoots);

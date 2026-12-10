@@ -320,7 +320,27 @@ class EditorExport
 			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs.Resources, refs.Prefabs); };
 			let seeds = scope List<ExportRoot>();
 			defer ClearAndDeleteItems(seeds); // the caller owns the roots
-			ExportDriver.CollectExportRoots(project, seeds);
+			// One reachable set serves every preset the job exports, so it starts from the roots
+			// of each pruning preset's platform (a plugin's assets go where it is enabled).
+			let platformRoots = scope List<ExportRoot>();
+			defer ClearAndDeleteItems(platformRoots);
+			for (let p in mPresets.Presets)
+			{
+				if (!p.PruneToReachable || (!all && (p.Name != presetName)))
+					continue;
+				ExportDriver.CollectExportRoots(project, context.Plugins, p.Platform, platformRoots);
+				for (let root in platformRoots)
+				{
+					bool known = false;
+					for (let seen in seeds)
+						known = known || (seen.Id == root.Id);
+					if (known)
+						delete root;
+					else
+						seeds.Add(root);
+				}
+				platformRoots.Clear();
+			}
 			ExportDriver.ExpandReachableRoots(project, seeds, adapter, mReachableRoots);
 			mReachableValid = true;
 		}

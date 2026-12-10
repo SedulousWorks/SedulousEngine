@@ -89,13 +89,14 @@ static class AssetUsesTool
 			usedBy.Add(entry);
 		}
 
-		// The manifest's own references: a scene can be in use by the project itself.
+		// The manifest's own references (a scene can be in use by the project itself), then the
+		// loaded plugins' settings, each as `<plugin>.<setting>`.
 		let settingsUses = JsonValue.MakeArray();
-		SettingFields.ForEachAsset(session.Project.Settings, scope [&](key, settingId) =>
-			{
-				if (settingId == id)
-					settingsUses.Add(JsonValue.MakeString(key));
-			});
+		let named = scope List<String>();
+		defer { ClearAndDeleteItems!(named); }
+		SettingsUsesOf(session, id, named);
+		for (let name in named)
+			settingsUses.Add(JsonValue.MakeString(name));
 
 		outResult.Set("guid", McpTools.GuidToJson(target.Id));
 		outResult.Set("name", JsonValue.MakeString(target.Name));
@@ -119,10 +120,29 @@ static class AssetUsesTool
 		Collect(db.RootGroup, scope String(), id, db, builders, sourcesMount, uses);
 		for (let use in uses)
 			outUsers.Add(use.Group.IsEmpty ? new String(use.User.Name) : new $"{use.Group}/{use.User.Name}");
+		SettingsUsesOf(session, id, outSettings);
+	}
+
+	/// The settings naming `id`: the project's, each by the setting's name as project_info and
+	/// project_settings_set know it, then those of the plugins the session loaded, each as
+	/// `<plugin>.<setting>` (plugin_list's id and the name plugin_settings_set takes). A list setting
+	/// is named once. The names are the caller's.
+	public static void SettingsUsesOf(ProjectSession session, Guid id, List<String> outNames)
+	{
+		void Name(StringView name)
+		{
+			if (outNames.IsEmpty || (outNames.Back != name))
+				outNames.Add(new String(name));
+		}
 		SettingFields.ForEachAsset(session.Project.Settings, scope [&](key, settingId) =>
 			{
 				if (settingId == id)
-					outSettings.Add(new String(key));
+					Name(key);
+			});
+		SettingFields.ForEachPluginAsset(session.Plugins, scope [&](plugin, key, settingId) =>
+			{
+				if (settingId == id)
+					Name(scope $"{plugin}.{key}");
 			});
 	}
 
