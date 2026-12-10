@@ -134,7 +134,11 @@ class PlayerApplication : DefaultApplication
 		// own player's packages), after the base startup so a part finds the engine's subsystems,
 		// and before the first scene, whose components may be theirs.
 		if (let plugins = CreatePluginHost(.Player))
+		{
 			ProjectPlugins.Load(plugins, mSettings, scope .());
+			// The loaded project packages' Data/ over the data mount, off again with the plugin host.
+			LayProjectPluginData(mOptions.ProjectDir, mSettings.Plugins);
+		}
 	}
 
 	/// Opens whichever layout the project directory actually is. False means the run cannot

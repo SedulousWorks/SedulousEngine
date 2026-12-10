@@ -250,7 +250,7 @@ static class EditorWindowTests
 		let window = scope EditorWindow();
 		let look = scope EditorLook();
 		look.Density.Set("comfortable");
-		Test.Assert(!window.Open(host, "unused", look));
+		Test.Assert(!window.Open(host, scope NativeFileSystem("unused"), "unused", look));
 		Test.Assert(!window.IsOpen);
 		Test.Assert(window.Host == null);
 		Test.Assert(window.Root == null);

@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Plugins: a package may carry data files in a `Data/` folder beside its manifest (shaders under
+  `Data/Engine/Shaders`, editor files under `Data/Editor`). They are read at the paths they would
+  have under the engine's data root: in a source checkout every linked plugin's package is laid
+  over it, and a project's own package while its plugin is loaded. A package holding a path the
+  data root or another package already holds is not laid, and the log names both.
 - Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
   `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
   the dependent is refused, saying a provider is needed. Manifests are written at data version 2;

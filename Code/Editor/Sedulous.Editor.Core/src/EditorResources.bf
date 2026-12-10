@@ -38,7 +38,10 @@ class EditorResources : IResourceProvider
 		public SVGDocument Document ~ delete _;
 	}
 
-	private NativeFileSystem mFs ~ delete _;
+	/// Over a folder: the mount it reads, owned.
+	private NativeFileSystem mOwn ~ delete _;
+	/// What it reads through: mOwn, or the data mount it was given (borrowed).
+	private IFileSystem mFs;
 	private List<ImageEntry> mImages = new .() ~ DeleteContainerAndItems!(_);
 	private List<SvgEntry> mSvgs = new .() ~ DeleteContainerAndItems!(_);
 	/// Replaced while the GUI may still borrow them: freed with the provider.
@@ -47,14 +50,38 @@ class EditorResources : IResourceProvider
 	private List<String> mLastChanged = new .() ~ DeleteContainerAndItems!(_);
 	private Observable mChanged = new .() ~ delete _;
 
-	/// Over the folder `root` (the one holding Editor/ and Assets/): paths are relative to it
-	/// ("Editor/Icons/save.svg"). The folder `watched` under it (empty: the whole of it) is
-	/// tracked for changes from here on. A sweep walks every file there, so the editor watches
-	/// its own folder: the data root also holds the sample projects, thousands of files.
+	/// Over the folder `root` (the theme folder): paths are relative to it. The folder `watched`
+	/// under it (empty: the whole of it) is tracked for changes from here on.
 	public this(StringView root, StringView watched = default)
 	{
-		mFs = new NativeFileSystem(root);
-		mFs.ChangeSource.Track(watched);
+		mOwn = new NativeFileSystem(root);
+		mFs = mOwn;
+		Track(watched);
+	}
+
+	/// Over the mount `data` (the data mount, which holds Editor/ with the plugins' Data/ laid over
+	/// it), BORROWED: paths are relative to it ("Editor/Icons/save.svg"). The folder `watched`
+	/// under it is tracked for changes from here on. A sweep walks every file there, so the editor
+	/// watches its own folder: the data root also holds the sample projects, thousands of files.
+	public this(IFileSystem data, StringView watched = default)
+	{
+		mFs = data;
+		Track(watched);
+	}
+
+	private IChangeSource ChangeSource
+	{
+		get
+		{
+			let watchable = mFs as IWatchableFileSystem;
+			return (watchable != null) ? watchable.ChangeSource : null;
+		}
+	}
+
+	private void Track(StringView watched)
+	{
+		if (let source = ChangeSource)
+			source.Track(watched);
 	}
 
 	// ---- IResourceProvider ----
@@ -130,7 +157,8 @@ class EditorResources : IResourceProvider
 	{
 		let changed = scope List<String>();
 		defer { ClearAndDeleteItems(changed); }
-		if (!mFs.ChangeSource.Poll(changed) || changed.IsEmpty)
+		let source = ChangeSource;
+		if ((source == null) || !source.Poll(changed) || changed.IsEmpty)
 			return false;
 		for (let path in changed)
 			Forget(path);

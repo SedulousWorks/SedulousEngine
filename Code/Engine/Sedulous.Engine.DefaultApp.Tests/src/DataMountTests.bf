@@ -6,7 +6,8 @@ using Sedulous.VFS;
 namespace Sedulous.Engine.DefaultApp.Tests;
 
 /// The engine data's mount: found by the data root's discovery walk, or handed over by a host
-/// whose data is not a folder (an Android app's, in its APK), in which case no root is resolved.
+/// whose data is not a folder (an Android app's, in its APK), in which case no root is resolved;
+/// either way laid under a layered mount the plugin packages' Data/ goes over.
 class DataMountTests
 {
 	[Test]
@@ -22,7 +23,9 @@ class DataMountTests
 		app.SetDataRoot(root);
 		app.SetDataFileSystem(mount); // the app owns it from here
 		app.Configure(host);
-		Test.Assert(app.DataFileSystem === mount);
+		// Wrapped so plugin packages can lay their Data/ over it.
+		let layered = app.DataFileSystem as LayeredFileSystem;
+		Test.Assert((layered != null) && (layered.Base === mount));
 		Test.Assert(app.DataRoot.IsEmpty);
 
 		host.Subsystems.Startup();
@@ -38,7 +41,8 @@ class DataMountTests
 		let host = scope StubHost();
 		let app = scope DefaultApplication();
 		app.Configure(host);
-		Test.Assert(app.DataFileSystem is NativeFileSystem);
+		let layered = app.DataFileSystem as LayeredFileSystem;
+		Test.Assert((layered != null) && (layered.Base is NativeFileSystem));
 		Test.Assert(!app.DataRoot.IsEmpty);
 		Test.Assert(app.DataFileSystem.Exists(".dataroot"));
 

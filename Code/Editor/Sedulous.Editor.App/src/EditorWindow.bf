@@ -162,8 +162,6 @@ class EditorWindow
 	private GraphicsDevice mDevice = null;
 	/// Borrowed (the runtime host's).
 	private Sedulous.Graphics.RenderWindow mWindow = null;
-	/// The shaders' mount.
-	private NativeFileSystem mData = null ~ delete _;
 	private VgShaderLibrary mShaders = null ~ delete _;
 	private TrueTypeFontService mFonts = null ~ delete _;
 	private EditorResources mResources = null ~ delete _;
@@ -192,7 +190,9 @@ class EditorWindow
 	/// frame and the sheet, with the user's theme overrides from `themeFolder` (made if it is not
 	/// there; empty: none). `look` is copied. False (logged, and nothing kept) when the window, the
 	/// device, the shaders or the frame are missing; the editor then runs with no interface.
-	public bool Open(IApplicationHost host, StringView dataRoot, EditorLook look, StringView themeFolder = default)
+	/// `data` is the data mount (the plugins' Data/ laid over the data root), BORROWED: the caller
+	/// keeps it while the window is open; `dataRoot` is the folder, for the fonts the sheets name.
+	public bool Open(IApplicationHost host, IFileSystem data, StringView dataRoot, EditorLook look, StringView themeFolder = default)
 	{
 		Close(); // opened again: the last GUI goes first
 		let window = host.MainRenderWindow;
@@ -204,9 +204,8 @@ class EditorWindow
 		mWindow = window;
 		mDevice = host.Graphics;
 		mDataRoot.Set(dataRoot);
-		mData = new NativeFileSystem(dataRoot);
 		mShaders = new VgShaderLibrary();
-		if (!mShaders.Load(mDevice.Raw, mData))
+		if (!mShaders.Load(mDevice.Raw, data))
 		{
 			GlobalLog(.Error, "Editor: the GUI's shaders did not load from '{}'", dataRoot);
 			Close();
@@ -221,7 +220,7 @@ class EditorWindow
 		HarfBuzzShaping.Install();
 		BidiAlgorithm.Install();
 		mFonts = new TrueTypeFontService();
-		mResources = new EditorResources(dataRoot, cEditorFolder);
+		mResources = new EditorResources(data, cEditorFolder);
 		if (!themeFolder.IsEmpty)
 		{
 			// A place for the file the user writes (the data folder first, should it be new).
@@ -511,7 +510,6 @@ class EditorWindow
 		DeleteAndNullify!(mResources);
 		DeleteAndNullify!(mFonts);
 		DeleteAndNullify!(mShaders);
-		DeleteAndNullify!(mData);
 		mWindow = null;
 		mDevice = null;
 		mSinceSweep = 0.0f;

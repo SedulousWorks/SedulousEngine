@@ -10,6 +10,7 @@ using Sedulous.Fonts.DistanceField.Baker;
 using Sedulous.Runtime;
 using Sedulous.Runtime.Client;
 using Sedulous.Engine.DefaultApp;
+using Sedulous.VFS;
 using Sedulous.Render;
 using Sedulous.Content;
 using Sedulous.Resource;
@@ -55,6 +56,10 @@ class EditorApplication : IApplication
 	/// through it (FontAtlasBakerFactory.Bake), so an unchanged font's atlas loads instead of
 	/// running msdfgen again.
 	private FontAtlasDiskCache mFontAtlasCache = null ~ delete _;
+	/// The data mount: the data root with the plugins' Data/ laid over it, which the editor's own
+	/// files and the embedded application both read (made in OnStartup). Declared before what
+	/// borrows it, so it goes after them.
+	private LayeredFileSystem mDataMount = null ~ delete _;
 
 	// The embedded runtime: gameplay subsystems and all scene hosting live here. The application
 	// registers subsystems it OWNS (render, audio, input, UI) into the context, so the context is
@@ -649,7 +654,9 @@ class EditorApplication : IApplication
 		ReportStartup("Preparing the interface", 0.30f);
 		let look = scope EditorLook();
 		look.ReadFrom(mEditorSettings.Find<EditorUiSettings>());
-		if (mWindow.Open(host, mConfig.DataRoot, look, PathJoin(GetUserDataDirectory(.. scope .()), EditorWindow.cThemeFolder, .. scope .())))
+		mDataMount = new LayeredFileSystem(new NativeFileSystem(mConfig.DataRoot), "the data root");
+		PluginData.LayLinked(mDataMount);
+		if (mWindow.Open(host, mDataMount, mConfig.DataRoot, look, PathJoin(GetUserDataDirectory(.. scope .()), EditorWindow.cThemeFolder, .. scope .())))
 		{
 			OpenDock();
 			// Back from another window (where a pull or another tool changed the project's files):
@@ -839,6 +846,7 @@ class EditorApplication : IApplication
 		mEmbeddedHost.SetExitHandler(mEmbeddedExitHandler);
 		mEmbeddedApp = new DefaultApplication();
 		mEmbeddedApp.SetDataRoot(mConfig.DataRoot); // the editor's root, not a re-walk
+		mEmbeddedApp.SetDataLayers(mDataMount); // the editor's data mount, shared
 		mEmbeddedApp.Configure(mEmbeddedHost);
 		// Un-bound input never reaches scene-tier game UI here: editing and Simulate HUDs render
 		// as they will but do not take input; the Game tab is the interactive surface.

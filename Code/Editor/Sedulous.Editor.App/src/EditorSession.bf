@@ -155,6 +155,8 @@ class EditorSession
 		context.ExportHooks = mExportHooks;
 		let parts = (mServices.PluginParts != null) ? (Span<PluginPart>)mServices.PluginParts : PluginRegistry.Parts;
 		ProjectPlugins.Load(plugins, parts, project.Settings, scope .());
+		// The loaded packages' Data/ over the data mount, off again with the plugin host.
+		app.LayProjectPluginData(project.Directory, project.Settings.Plugins);
 		context.Plugins = plugins;
 	}
 
