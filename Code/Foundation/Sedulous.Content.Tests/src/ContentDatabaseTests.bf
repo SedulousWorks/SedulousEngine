@@ -1085,4 +1085,106 @@ class ContentDatabaseTests
 		Test.Assert(database.RenameInstance(stone.Id, "rOCK") case .Err(.AlreadyExists));
 		Test.Assert(database.RenameInstance(rock.Id, "ROCK") case .Ok); // its own name in another case
 	}
+
+	/// A leading header factory reads the envelopes' headers without parsing their payloads: each
+	/// payload is cut off after the header, which a whole parse refuses and a header read never
+	/// reaches; the scan tells its count as it reads.
+	[Test]
+	public static void ALeadingHeaderFactoryReadsTheHeadersWithoutParsingThePayloads()
+	{
+		TestSerializables.RegisterAll();
+		let typeName = "Sedulous.Content.Tests.SourcedRecord";
+		let fixture = scope ContentFixture("scratch_content_leading_header", true);
+		let ids = scope List<Guid>();
+		{
+			let database = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset");
+			let records = database.RootGroup.CreateGroup("records");
+			for (int i < 3)
+			{
+				let record = records.CreateInstance(scope $"r{i}", typeName);
+				let value = scope SourcedRecord();
+				value.File.Set(scope $"Art/r{i}.png");
+				Test.Assert(record.WriteObject(value) case .Ok);
+				ids.Add(record.Id);
+			}
+		}
+		for (int i < 3)
+		{
+			let path = scope $"records/r{i}.asset";
+			let text = EnvelopeText(fixture, path, .. scope String());
+			let payload = text.IndexOf("<array name=\"dataVersions\"");
+			Test.Assert(payload > 0, text);
+			let cut = scope String(text, 0, payload);
+			cut.Append("<array name=\"dataVersions\" count=\"1\"><broken");
+			Test.Assert(fixture.Mount.Save(path, .((uint8*)cut.Ptr, cut.Length)) case .Ok);
+		}
+		{
+			let whole = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset");
+			Test.Assert(whole.GetInstance(ids[0]) == null, "a whole parse refuses the cut file");
+		}
+
+		let leading = Sedulous.Xml.Serialization.XmlLeadingSerializerFactory(ContentDatabase.cHeaderKeyCount);
+		defer delete leading;
+		let told = scope List<int>();
+		var options = ContentScanOptions();
+		options.HeaderFactory = leading;
+		options.OnScanned = scope [&told] (scanned) => { told.Add(scanned); };
+		let database = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset", options);
+		for (int i < 3)
+		{
+			let record = database.GetInstance(ids[i]);
+			Test.Assert(record != null);
+			Test.Assert(record.Name == scope $"r{i}");
+			Test.Assert(record.TypeName == typeName);
+			Test.Assert(record.SourceName == scope $"Art/r{i}.png");
+		}
+		Test.Assert((told.Count == 3) && (told[0] == 1) && (told[2] == 3));
+	}
+
+	/// A leading header factory reads a header past its first piece, and one from before the header
+	/// named its source (its third key the payload's), whose source is learnt from the payload on
+	/// asking.
+	[Test]
+	public static void ALeadingHeaderFactoryReadsALongHeaderAndOneWithoutASource()
+	{
+		TestSerializables.RegisterAll();
+		let typeName = "Sedulous.Content.Tests.SourcedRecord";
+		let fixture = scope ContentFixture("scratch_content_leading_long", true);
+		Guid longId;
+		Guid oldId;
+		{
+			let database = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset");
+			// A source name longer than the first piece the reader takes.
+			let value = scope SourcedRecord();
+			for (int i < 600)
+				value.File.Append("Folder/");
+			value.File.Append("art.png");
+			let longRecord = database.RootGroup.CreateInstance("long", typeName);
+			Test.Assert(longRecord.WriteObject(value) case .Ok);
+			longId = longRecord.Id;
+			value.File.Set("Art/old.png");
+			let oldRecord = database.RootGroup.CreateInstance("old", typeName);
+			Test.Assert(oldRecord.WriteObject(value) case .Ok);
+			oldId = oldRecord.Id;
+		}
+		let text = EnvelopeText(fixture, "old.asset", .. scope String());
+		let old = scope String(text);
+		old.Replace("<string name=\"source\">Art/old.png</string>", "");
+		Test.Assert(old != text);
+		Test.Assert(fixture.Mount.Save("old.asset", .((uint8*)old.Ptr, old.Length)) case .Ok);
+
+		let leading = Sedulous.Xml.Serialization.XmlLeadingSerializerFactory(ContentDatabase.cHeaderKeyCount);
+		defer delete leading;
+		var options = ContentScanOptions();
+		options.HeaderFactory = leading;
+		let database = scope ContentDatabase(fixture.Mount, fixture.Factory, "asset", options);
+		let longRecord = database.GetInstance(longId);
+		Test.Assert(longRecord != null);
+		Test.Assert((longRecord.SourceName.Length > 4096) && longRecord.SourceName.EndsWith("/art.png"));
+		SourcedRecord.Reads = 0;
+		let oldRecord = database.GetInstance(oldId);
+		Test.Assert(oldRecord != null);
+		Test.Assert(oldRecord.SourceName == "Art/old.png", "learnt from the payload, on asking");
+		Test.Assert(SourcedRecord.Reads == 1);
+	}
 }
