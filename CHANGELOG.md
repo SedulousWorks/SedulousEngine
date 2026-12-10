@@ -18,6 +18,14 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   the dialogue, particle and audio pages, the icons of the plugins' types, and the AngelScript and
   dialogue code definitions moved from `Data/` to `Code/Plugins/<Name>/Data/`, at the same paths
   under it. An export's shader pack takes the shaders of the plugins the project enables.
+- Plugins: a package may carry assets in `Content/` (and the files they import from in
+  `Sources/`). An enabled plugin's assets are the group `Plugins/<id>` of the project's assets, read,
+  cooked and referred to as the project's own, and gone when the plugin is turned off. An edit to
+  one writes into the package; an official plugin's are read-only in an editor distribution. The
+  group cannot be renamed, moved or deleted, a plugin with assets is not enabled while the project
+  has a group of its own named `Plugins`, and of two records with one guid the project's answers.
+  `project_health` lists `pluginIdClashes` and `pluginReferences` (a plugin's asset referring to one
+  outside its plugin and the plugins it depends on).
 - Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
   `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
   the dependent is refused, saying a provider is needed. Manifests are written at data version 2;

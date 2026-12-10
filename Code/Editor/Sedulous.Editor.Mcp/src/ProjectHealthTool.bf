@@ -8,6 +8,7 @@ using Sedulous.VFS;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Cook;
 using Sedulous.Engine.Project;
+using Sedulous.Runtime;
 
 namespace Sedulous.Editor.Mcp;
 
@@ -52,6 +53,9 @@ static class ProjectHealthTool
 		public List<Warning> Warnings = new .() ~ DeleteContainerAndItems!(_);
 		/// No registered builder; scenes and prefabs excluded, they stage rather than cook.
 		public int Unbuildable = 0;
+		/// Every edge from a plugin's asset (one under Plugins/<id>), for the check of what it may
+		/// reach.
+		public List<(Instance from, Guid to)> PluginEdges = new .() ~ delete _;
 	}
 
 	public static void Register(McpServer server, ProjectSession session, BuilderRegistry builders)
@@ -61,7 +65,7 @@ static class ProjectHealthTool
 		context.Builders = builders;
 		server.RegisterTool("project_health",
 			"""
-			Full project soundness sweep: dangling references (any asset/scene/settings edge whose target is missing from the source database), sources that no longer deserialize, scenes/prefabs that no longer load, plus the cook state (dirty vs up-to-date, orphaned products, sources with no builder, last-cook failures). Also lists warnings (without flipping sound): what an asset's builder flags as a likely mistake though it cooks, such as a sound cue with no clip. Returns sound=true only when nothing is broken; a dirty count alone is normal - run asset_cook to clear it. Call after destructive changes (delete/rename) or before an export to catch breakage early; fix dangling refs by re-pointing or restoring the missing asset (asset_uses on the missing guid's users shows impact).
+			Full project soundness sweep: dangling references (any asset/scene/settings edge whose target is missing from the source database), sources that no longer deserialize, scenes/prefabs that no longer load, plus the cook state (dirty vs up-to-date, orphaned products, sources with no builder, last-cook failures). Also lists warnings (without flipping sound): what an asset's builder flags as a likely mistake though it cooks, such as a sound cue with no clip. Returns sound=true only when nothing is broken; a dirty count alone is normal - run asset_cook to clear it. A plugin's content (Plugins/<id>) adds pluginIdClashes, a guid its record shares with another (answering: the one a reference reaches), and pluginReferences, its asset referring to one outside its plugin and those it depends on. Call after destructive changes (delete/rename) or before an export to catch breakage early; fix dangling refs by re-pointing or restoring the missing asset (asset_uses on the missing guid's users shows impact).
 			""",
 			scope SchemaBuilder().Build(), .ReadOnly,
 			new (arguments, outResult, outError) => Health(context, outResult, outError),
@@ -120,9 +124,46 @@ static class ProjectHealthTool
 			entry.Set("edge", JsonValue.MakeString(d.Edge));
 			dangling.Add(entry);
 		}
+		// The plugins' content: a guid a plugin's record shares with the project or another plugin
+		// (the one that answers named first), and a plugin's asset referring to one neither its own
+		// plugin nor one it depends on holds.
+		let idClashes = JsonValue.MakeArray();
+		for (let duplicate in db.DuplicateIds)
+		{
+			if (!ContentPluginOf(duplicate.Answering, ?) && !ContentPluginOf(duplicate.Other, ?))
+				continue;
+			let entry = JsonValue.MakeObject();
+			entry.Set("guid", McpTools.GuidToJson(duplicate.Id));
+			entry.Set("answering", JsonValue.MakeString(duplicate.Answering));
+			entry.Set("other", JsonValue.MakeString(duplicate.Other));
+			idClashes.Add(entry);
+		}
+		let pluginReferences = JsonValue.MakeArray();
+		for (let edge in sweep.PluginEdges)
+		{
+			let target = db.GetInstance(edge.to);
+			if (target == null)
+				continue; // dangling, said above
+			ContentPluginOf(edge.from.GetPath(.. scope .()), let from);
+			let toPlugin = ContentPluginOf(target.GetPath(.. scope .()), let to) ? to : StringView();
+			if (PluginMayReach(session.Plugins, from, toPlugin))
+				continue;
+			let entry = JsonValue.MakeObject();
+			entry.Set("from", McpTools.InstanceToJson(edge.from));
+			entry.Set("to", McpTools.InstanceToJson(target));
+			entry.Set("plugin", JsonValue.MakeString(from));
+			let reason = scope String();
+			if (toPlugin.IsEmpty)
+				reason.AppendF("plugin '{}' refers to the project's own asset", from);
+			else
+				reason.AppendF("plugin '{}' refers to plugin '{}', which it does not depend on", from, toPlugin);
+			entry.Set("reason", JsonValue.MakeString(reason));
+			pluginReferences.Add(entry);
+		}
+
 		let sound = sweep.DanglingRefs.IsEmpty && sweep.Undeserializable.IsEmpty
 			&& sweep.UnreadableScenes.IsEmpty && (settingsDangling.Count == 0)
-			&& plan.Orphans.IsEmpty && (failedCooks == 0);
+			&& plan.Orphans.IsEmpty && (failedCooks == 0) && (idClashes.Count == 0) && (pluginReferences.Count == 0);
 
 		outResult.Set("sound", JsonValue.MakeBool(sound));
 		outResult.Set("danglingRefs", dangling);
@@ -142,7 +183,57 @@ static class ProjectHealthTool
 		outResult.Set("orphans", JsonValue.MakeNumber((double)plan.Orphans.Count));
 		outResult.Set("unbuildable", JsonValue.MakeNumber((double)sweep.Unbuildable));
 		outResult.Set("failedCooks", JsonValue.MakeNumber((double)failedCooks));
+		outResult.Set("pluginIdClashes", idClashes);
+		outResult.Set("pluginReferences", pluginReferences);
 		return true;
+	}
+
+	/// The plugin whose linked content holds the record at `path` (Plugins/<id>/...), into
+	/// `outPlugin`; false for one of the project's own.
+	private static bool ContentPluginOf(StringView path, out StringView outPlugin)
+	{
+		outPlugin = default;
+		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest) || rest.IsEmpty)
+			return false;
+		let slash = rest.IndexOf('/');
+		if (slash < 0)
+			return false;
+		outPlugin = StringView(rest, 0, slash);
+		return true;
+	}
+
+	/// Whether plugin `from`'s assets may refer to plugin `to`'s (empty: the project's own): its
+	/// own, and those of the plugins it depends on (by id, or as a provider of a slot it depends
+	/// on).
+	private static bool PluginMayReach(PluginHost plugins, StringView from, StringView to)
+	{
+		if (from == to)
+			return true;
+		let manifest = (plugins != null) ? plugins.Manifest(from) : null;
+		let target = (plugins != null) ? plugins.Manifest(to) : null;
+		if ((manifest == null) || to.IsEmpty)
+			return false;
+		for (let dependency in manifest.DependsOn)
+		{
+			if (!dependency.IsSlot && (dependency.Id == to))
+				return true;
+			if (dependency.IsSlot && (target != null))
+			{
+				for (let slot in target.Provides)
+					if (slot == dependency.Slot)
+						return true;
+			}
+		}
+		return false;
+	}
+
+	private static void AppendPluginEdges(Instance from, List<Guid> targets, Sweep sweep)
+	{
+		if (!ContentPluginOf(from.GetPath(.. scope .()), ?))
+			return;
+		for (let id in targets)
+			if (id.IsSet)
+				sweep.PluginEdges.Add((from, id));
 	}
 
 	private static JsonValue Instances(List<Instance> instances)
@@ -186,6 +277,8 @@ static class ProjectHealthTool
 				}
 				AppendDangling(instance, resources, "scene-resource", db, sweep);
 				AppendDangling(instance, prefabs, "prefab-instance", db, sweep);
+				AppendPluginEdges(instance, resources, sweep);
+				AppendPluginEdges(instance, prefabs, sweep);
 				continue;
 			}
 			let builder = builders.FindByTypeName(instance.TypeName);
@@ -219,6 +312,8 @@ static class ProjectHealthTool
 			builder.ScanDependencies(asset, scanContext, deps);
 			AppendDangling(instance, deps.Reads, "reads", db, sweep);
 			AppendDangling(instance, deps.References, "references", db, sweep);
+			AppendPluginEdges(instance, deps.Reads, sweep);
+			AppendPluginEdges(instance, deps.References, sweep);
 		}
 		for (let child in group.Groups)
 			SweepGroup(child, db, builders, sourcesMount, sweep);
