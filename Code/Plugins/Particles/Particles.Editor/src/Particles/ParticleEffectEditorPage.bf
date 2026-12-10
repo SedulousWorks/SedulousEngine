@@ -71,7 +71,7 @@ class ParticleTreeModel : TreeModel
 	}
 }
 
-/// A particle effect on the GUI from its markup (Data/Editor/ParticleEffectPage.xml). The effect's
+/// A particle effect on the GUI from its markup (the package's Data/Editor/ParticleEffectPage.xml). The effect's
 /// systems a tree (each its emitter, its initializers
 /// and its behaviors), the live preview beside it, and the grid showing the chosen system by its
 /// fields (FieldPropertySource, the user's ruling): its options, each shown where its render mode

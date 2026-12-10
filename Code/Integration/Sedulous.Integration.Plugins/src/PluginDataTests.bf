@@ -42,6 +42,11 @@ class PluginDataTests
 			let laid = data.AddLayer(PathFilename(package, .. scope .()), new NativeFileSystem(folder), refusal);
 			Test.Assert(laid case .Ok, refusal);
 		}
+
+		// The dialogue plugin's page markup is in its package, read at the path it had under the
+		// data root.
+		Test.Assert(!FileExists(PathJoin(dataRoot, "Editor/Dialogue/CastPage.xml", .. scope .())));
+		Test.Assert(data.Exists("Editor/Dialogue/CastPage.xml"));
 	}
 
 	[Test]

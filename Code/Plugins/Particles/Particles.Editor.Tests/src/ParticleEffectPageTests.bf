@@ -13,7 +13,7 @@ using Sedulous.Runtime;
 
 namespace Particles.Tests;
 
-/// The particle effect page over its markup (Data/Editor/ParticleEffectPage.xml) and a scratch
+/// The particle effect page over its markup (in the package's Data/Editor/ParticleEffectPage.xml) and a scratch
 /// project, without a host (no preview): the default system the seed and Add System share; the
 /// systems and their modules a tree; the chosen system's rows from its fields, each shown where its
 /// render mode uses it, its modules added by type from what derives from the list's base, a curve one

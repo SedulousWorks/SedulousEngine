@@ -14,6 +14,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   have under the engine's data root: in a source checkout every linked plugin's package is laid
   over it, and a project's own package while its plugin is loaded. A package holding a path the
   data root or another package already holds is not laid, and the log names both.
+- The official plugins' data files are in their packages: the particle, terrain and Imgui shaders,
+  the dialogue, particle and audio pages, the icons of the plugins' types, and the AngelScript and
+  dialogue code definitions moved from `Data/` to `Code/Plugins/<Name>/Data/`, at the same paths
+  under it. An export's shader pack takes the shaders of the plugins the project enables.
 - Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
   `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
   the dependent is refused, saying a provider is needed. Manifests are written at data version 2;

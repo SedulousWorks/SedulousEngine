@@ -13,7 +13,7 @@ using Sedulous.Editor.App;
 
 namespace Sedulous.Editor.Audio;
 
-/// The audition page of an AudioClipAsset, on the GUI from its markup (Data/Editor/AudioClipPage.xml).
+/// The audition page of an AudioClipAsset, on the GUI from its markup (the package's Data/Editor/AudioClipPage.xml).
 /// The clip's peak waveform (decoded from its source file,
 /// the bytes the cook writes through) with the kit's transport over it: Play, Stop and Restart are
 /// the playback actions over the page, auditioned through the RUNTIME context's AudioSubsystem (the

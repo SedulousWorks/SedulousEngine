@@ -12,7 +12,7 @@ using Sedulous.Editor.App;
 
 namespace Sedulous.Editor.Audio;
 
-/// A sound cue on the GUI from its markup (Data/Editor/SoundCuePage.xml). The cue on the grid: how
+/// A sound cue on the GUI from its markup (the package's Data/Editor/SoundCuePage.xml). The cue on the grid: how
 /// it picks (at random never the same twice running, at
 /// random, or in order), its pitch and volume ranges, then its variants, a list as every page's (the
 /// count with Add, each element under it, removed and moved from its menu; eight at most), each a
