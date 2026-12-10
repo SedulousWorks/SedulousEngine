@@ -506,6 +506,7 @@ class EditorSession
 		let builders = mServices.Builders;
 		cook.Initialize(mProject, builders);
 		cook.SetImporters(context.Importers); // new code under Code/ is imported as it appears
+		cook.SetTasks(context.Tasks, context.WatchLane); // the watchers' sweeps off the frame
 		// Pages request re-cooks after saving builder-backed assets.
 		delete context.OnCookRequested;
 		context.OnCookRequested = new [=cook](rebuild) => { cook.RequestCook(rebuild); };

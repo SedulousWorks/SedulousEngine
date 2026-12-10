@@ -282,6 +282,13 @@ class EditorSessionTests
 		Test.Assert(session.Project.Name == "Fresh");
 		Test.Assert(bench.EventsAre("opened"));
 		Test.Assert(bench.Cook.IsIdle, "no seed: no cook asked for");
+		// The cook's looks for outside changes run on the context's task pool, off the frame, and
+		// are taken in as it pumps.
+		bench.Cook.PollSoon();
+		bench.Cook.Update();
+		Test.Assert(bench.Cook.IsSweeping, "swept on the context's pool");
+		bench.Context.Tasks.Finish();
+		Test.Assert(!bench.Cook.IsSweeping, "taken in as it pumped");
 		Test.Assert(session.Project.Settings.DefaultScene.IsEmpty);
 		Test.Assert(bench.Last == scope $"Project: Fresh  ({bare})");
 		Test.Assert(bench.Count("Project created with starter content.") == 0);
