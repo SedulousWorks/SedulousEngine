@@ -10,6 +10,16 @@ namespace Sedulous.Editor.App;
 // keeping the groups above it so two of one name read apart. Its key is the group's place:
 // "Content", or "Content/" and its path.
 
+/// A group's icon: a folder, and a linked folder for a link's group (a plugin's content,
+/// Plugins/<id>), so it is told from the project's own at a glance.
+static class GroupIcons
+{
+	public const String cFolder = "Editor/Icons/folder.svg";
+	public const String cLinkedFolder = "Editor/Icons/folder-link.svg";
+
+	public static StringView Of(Group group) => group.Database.IsLinked(group) ? cLinkedFolder : cFolder;
+}
+
 /// The group picker's request, and the group a key names: Picker opens it.
 static class GroupPicker
 {
@@ -74,7 +84,7 @@ static class GroupPicker
 	{
 		let key = KeyOf(group, .. scope .());
 		let item = request.Add(key, (group.Parent == null) ? (StringView)cTop : group.Name);
-		item.Glyph.Set("Editor/Icons/folder.svg");
+		item.Glyph.Set(GroupIcons.Of(group));
 		item.Depth = depth;
 		for (let child in group.Groups)
 			Collect(child, depth + 1, request);
