@@ -399,7 +399,7 @@ static class ScriptAssemblyPipelineTests
 			return outText;
 		}
 		let sourcesMount = scope NativeFileSystem(bed.Src);
-		sourcesMount.MapFolder(SourceGroups.Code, code);
+		sourcesMount.Link(SourceGroups.Code, code);
 		let made = ScriptCreators.CreateProject(.(null, bed.SourceDb.RootGroup, sourcesMount, "Made"), cLanguage, "siproj");
 		Test.Assert(made != null);
 		Test.Assert(made.TypeName == ScriptAssemblies.cAssetType);

@@ -432,7 +432,7 @@ class EditorProject
 	/// sources are read through (the cook, an export, the tools) is given it.
 	public void AddCodeFolder(NativeFileSystem sources)
 	{
-		sources.MapFolder(SourceGroups.Code, CodeRoot(.. scope .()));
+		sources.Link(SourceGroups.Code, CodeRoot(.. scope .()));
 	}
 	/// Per user editor state: the dock layout, the open pages.
 	public void EditorStateRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.EditorDir, outPath);

@@ -260,7 +260,7 @@ class NativeFileSystemTests
 		Test.Assert(disk.Save("scratch_vfs_map/Sources/Code/Old.cs", .(&hidden[0], 1)) case .Ok);
 
 		let project = scope NativeFileSystem(sources);
-		project.MapFolder("Code", code);
+		project.Link("Code", code);
 		Test.Assert(project.Exists("Models/a.bin"));
 		Test.Assert(project.Exists("Code/Weapon.cs"));
 		Test.Assert(!project.Exists("Code/Old.cs"), "the folder of that name under Sources/ is hidden");
@@ -311,5 +311,113 @@ class NativeFileSystemTests
 		Test.Assert(sawNew);
 
 		Test.Assert(RemoveDirectoryRecursive(root));
+	}
+
+	/// `files` written with one byte each under `root`.
+	private static void WriteLinkTree(StringView root, params StringView[] files)
+	{
+		let disk = scope NativeFileSystem(root);
+		uint8[1] one = .(1);
+		for (let file in files)
+			Test.Assert(disk.Save(file, .(&one[0], 1)) case .Ok);
+	}
+
+	/// A plugin's content is linked into a project's sources at Plugins/<id>: the mount reads,
+	/// lists, writes and renames through the link as through its own folders, shows Plugins though
+	/// nothing is on disk for it, and forgets the link's files when it is taken away.
+	[Test]
+	public static void ALinkAtANestedPathIsReadListedWrittenAndRenamedThroughAndLeavesWithUnlink()
+	{
+		let root = "scratch_vfs_link";
+		RemoveDirectoryRecursive(root);
+		defer RemoveDirectoryRecursive(root);
+		WriteLinkTree("scratch_vfs_link/Sources", "Models/a.bin");
+		WriteLinkTree("scratch_vfs_link/Lamp/Content", "Shades/red.xasset");
+
+		let sources = scope NativeFileSystem("scratch_vfs_link/Sources");
+		sources.Link("Plugins/lamp", "scratch_vfs_link/Lamp/Content");
+		Test.Assert(sources.Exists("Plugins"));
+		Test.Assert(sources.Exists("Plugins/lamp"));
+		Test.Assert(sources.Exists("Plugins/lamp/Shades/red.xasset"));
+		let stream = sources.Open("Plugins/lamp/Shades/red.xasset", .Read);
+		Test.Assert(stream != null);
+		delete stream;
+
+		{
+			let top = scope List<DirEntry>();
+			defer { for (var entry in ref top) entry.Dispose(); }
+			Test.Assert(sources.Enumerate("", top) case .Ok);
+			int plugins = 0;
+			for (let entry in top)
+				plugins += ((entry.Name == "Plugins") && entry.IsDirectory) ? 1 : 0;
+			Test.Assert(plugins == 1);
+			let links = scope List<DirEntry>();
+			defer { for (var entry in ref links) entry.Dispose(); }
+			Test.Assert(sources.Enumerate("Plugins", links) case .Ok, "nothing on disk for Plugins itself");
+			Test.Assert((links.Count == 1) && (links[0].Name == "lamp"));
+		}
+
+		// Writes and a rename land in the linked folder.
+		uint8[2] two = .(2, 2);
+		Test.Assert(sources.Save("Plugins/lamp/Shades/blue.xasset", .(&two[0], 2)) case .Ok);
+		Test.Assert(FileExists("scratch_vfs_link/Lamp/Content/Shades/blue.xasset"));
+		Test.Assert(sources.Move("Plugins/lamp/Shades/blue.xasset", "Plugins/lamp/Shades/green.xasset") case .Ok);
+		Test.Assert(FileExists("scratch_vfs_link/Lamp/Content/Shades/green.xasset"));
+		Test.Assert(!FileExists("scratch_vfs_link/Sources/Plugins/lamp/Shades/green.xasset"));
+
+		// The link's own folder and the one above it are the link's, not the mount's.
+		Test.Assert(sources.DeleteDirectory("Plugins/lamp") case .Err(.NotSupported));
+		Test.Assert(sources.Move("Plugins", "Other") case .Err(.NotSupported));
+		Test.Assert(sources.CreateDirectory("Plugins") case .Ok, "there already: nothing to make");
+
+		// A watch of the root sees a file added through the link.
+		let changes = sources.ChangeSource;
+		changes.Track("");
+		WriteLinkTree("scratch_vfs_link/Lamp/Content", "Shades/new.xasset");
+		let changed = scope List<String>();
+		defer { ClearAndDeleteItems!(changed); }
+		changes.Poll(changed);
+		bool sawNew = false;
+		for (let path in changed)
+			sawNew |= (path == "Plugins/lamp/Shades/new.xasset");
+		Test.Assert(sawNew);
+
+		Test.Assert(sources.Unlink("Plugins/lamp"));
+		Test.Assert(!sources.Unlink("Plugins/lamp"));
+		Test.Assert(!sources.Exists("Plugins/lamp/Shades/red.xasset"));
+		Test.Assert(!sources.Exists("Plugins"));
+		Test.Assert(FileExists("scratch_vfs_link/Lamp/Content/Shades/red.xasset"), "the files stay where they are");
+	}
+
+	[Test]
+	public static void AReadOnlyLinkRefusesEveryWriteThroughItAndReadsAsAnyOther()
+	{
+		let root = "scratch_vfs_readonly";
+		RemoveDirectoryRecursive(root);
+		defer RemoveDirectoryRecursive(root);
+		WriteLinkTree("scratch_vfs_readonly/Sources", "Models/a.bin");
+		WriteLinkTree("scratch_vfs_readonly/Lamp", "red.xasset");
+
+		let sources = scope NativeFileSystem("scratch_vfs_readonly/Sources");
+		sources.Link("Plugins/lamp", "scratch_vfs_readonly/Lamp", true);
+		Test.Assert(sources.IsReadOnly("Plugins/lamp/red.xasset"));
+		Test.Assert(!sources.IsReadOnly("Models/a.bin"));
+		let stream = sources.Open("Plugins/lamp/red.xasset", .Read);
+		Test.Assert(stream != null);
+		delete stream;
+
+		uint8[2] two = .(2, 2);
+		Test.Assert(sources.Save("Plugins/lamp/red.xasset", .(&two[0], 2)) case .Err(.ReadOnly));
+		Test.Assert(sources.Save("Plugins/lamp/blue.xasset", .(&two[0], 2)) case .Err(.ReadOnly));
+		Test.Assert(sources.Delete("Plugins/lamp/red.xasset") case .Err(.ReadOnly));
+		Test.Assert(sources.Move("Plugins/lamp/red.xasset", "Models/red.xasset") case .Err(.ReadOnly));
+		Test.Assert(sources.Move("Models/a.bin", "Plugins/lamp/a.bin") case .Err(.ReadOnly));
+		Test.Assert(sources.CreateDirectory("Plugins/lamp/More") case .Err(.ReadOnly));
+		Test.Assert(!FileExists("scratch_vfs_readonly/Lamp/blue.xasset"));
+		Test.Assert(FileExists("scratch_vfs_readonly/Lamp/red.xasset"));
+		Test.Assert(FileExists("scratch_vfs_readonly/Sources/Models/a.bin"));
+
+		// The rest of the mount writes as before.
+		Test.Assert(sources.Save("Models/b.bin", .(&two[0], 2)) case .Ok);
 	}
 }

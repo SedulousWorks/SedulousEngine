@@ -22,5 +22,7 @@ enum ErrorCode
 	/// No longer matches what it serves (a swap chain its surface outgrew): make it again.
 	OutOfDate,
 	/// What it needs is not here (a plugin not loaded): not done, and no fault of its own.
-	Unavailable
+	Unavailable,
+	/// Where it would write is read-only (a plugin's content in a distribution): nothing written.
+	ReadOnly
 }
