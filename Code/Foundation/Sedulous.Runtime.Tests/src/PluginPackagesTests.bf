@@ -45,4 +45,39 @@ class PluginPackagesTests
 		Test.Assert(CreateDirectory(outside));
 		Test.Assert(PluginPackages.PackagesRootOf(outside, .. scope .()).IsEmpty);
 	}
+
+	/// A plugin's data files are in its package in a source checkout, and in the copy an editor
+	/// distribution keeps under its data root, where no package folder is.
+	[Test]
+	public static void APluginsDataFolderIsItsPackagesDataElseTheDistributionsCopy()
+	{
+		let root = PathJoin(GetCurrentDirectory(.. scope .()), "scratch_runtime_plugin_data", .. scope .());
+		RemoveDirectoryRecursive(root);
+		defer RemoveDirectoryRecursive(root);
+		Test.Assert(CreateDirectory(PathJoin(root, "Code/Plugins/Lamp/Data/Engine", .. scope .())));
+		Test.Assert(CreateDirectory(PathJoin(root, "Data/Plugins/torch/Data/Editor", .. scope .())));
+		Test.Assert(CreateDirectory(PathJoin(root, "Code/Plugins/Bare", .. scope .())));
+		let data = PathJoin(root, "Data", .. scope .());
+
+		let listed = scope List<LinkedPluginFolder>();
+		defer { ClearAndDeleteItems!(listed); }
+		void AddListed(StringView id, StringView name)
+		{
+			let folder = new LinkedPluginFolder();
+			folder.Id.Set(id);
+			PathJoin(root, scope $"Code/Plugins/{name}", folder.PackageDir);
+			listed.Add(folder);
+		}
+		AddListed("lamp", "Lamp");
+		AddListed("bare", "Bare");
+		let found = scope String();
+		PluginPackages.FindPluginDataFolder(data, "lamp", listed, found);
+		Test.Assert(found == PathJoin(root, "Code/Plugins/Lamp/Data", .. scope .()), found);
+		PluginPackages.FindPluginDataFolder(data, "torch", listed, found);
+		Test.Assert(found == PathJoin(data, "Plugins/torch/Data", .. scope .()), found);
+		PluginPackages.FindPluginDataFolder(data, "bare", listed, found);
+		Test.Assert(found.IsEmpty, "a package with no Data/");
+		PluginPackages.FindPluginDataFolder("", "torch", listed, found);
+		Test.Assert(found.IsEmpty, "no data root: no copy");
+	}
 }

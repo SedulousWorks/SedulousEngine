@@ -655,7 +655,7 @@ class EditorApplication : IApplication
 		let look = scope EditorLook();
 		look.ReadFrom(mEditorSettings.Find<EditorUiSettings>());
 		mDataMount = new LayeredFileSystem(new NativeFileSystem(mConfig.DataRoot), "the data root");
-		PluginData.LayLinked(mDataMount);
+		PluginData.LayOwn(mDataMount, mConfig.DataRoot);
 		if (mWindow.Open(host, mDataMount, mConfig.DataRoot, look, PathJoin(GetUserDataDirectory(.. scope .()), EditorWindow.cThemeFolder, .. scope .())))
 		{
 			OpenDock();

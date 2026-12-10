@@ -302,8 +302,8 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		{
 			if (entry.Path.IsEmpty || !mPlugins.IsLoaded(entry.Id) || mDataLayers.HasLayer(entry.Id))
 				continue;
-			let packageDir = PathJoin(projectDir, entry.Path, .. scope .());
-			if (PluginData.Lay(mDataLayers, entry.Id, packageDir) && mDataLayers.HasLayer(entry.Id))
+			let folder = PathJoin(PathJoin(projectDir, entry.Path, .. scope .()), "Data", .. scope .());
+			if (PluginData.Lay(mDataLayers, entry.Id, folder) && mDataLayers.HasLayer(entry.Id))
 				mProjectDataLayers.Add(new .(entry.Id));
 		}
 	}
@@ -421,7 +421,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 			// Plugin packages lay their Data/ over the root: in a source checkout each linked
 			// plugin's package.
 			let layered = new LayeredFileSystem(mDataMount, "the data root");
-			PluginData.LayLinked(layered);
+			PluginData.LayOwn(layered, mDataRoot);
 			mDataMount = layered;
 			mDataLayers = layered;
 		}

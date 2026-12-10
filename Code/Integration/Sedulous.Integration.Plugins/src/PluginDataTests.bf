@@ -50,7 +50,7 @@ class PluginDataTests
 		let dataRoot = FindDataRoot(.. scope .());
 		Test.Assert(!dataRoot.IsEmpty);
 		let data = scope LayeredFileSystem(new NativeFileSystem(dataRoot), "the data root");
-		PluginData.LayLinked(data);
+		PluginData.LayOwn(data, dataRoot);
 		let folders = scope List<LinkedPluginFolder>();
 		defer { ClearAndDeleteItems!(folders); }
 		PluginPackages.OwnPackageFolders(folders);
