@@ -52,7 +52,7 @@ static class ExportPlugins
 		}
 		if (template.IsHost)
 		{
-			ExportTemplates.FindPackage(template.PackagesRoot, entry.Id, outDir);
+			PluginPackages.FindPackage(template.PackagesRoot, entry.Id, outDir);
 			return;
 		}
 		let carried = PathJoin(PathJoin(template.Directory, ExportTemplates.cPluginsDir, .. scope .()), entry.Id, .. scope .());
