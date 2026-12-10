@@ -23,6 +23,12 @@ class PluginContentLinksTests
 		Test.Assert(CreateDirectory(PathJoin(data, "Plugins/torch/Sources", .. scope .())));
 		Test.Assert(CreateDirectory(PathJoin(data, "Plugins/plain", .. scope .()))); // no content
 		Test.Assert(CreateDirectory(PathJoin(project, "Plugins/Lamp/Content", .. scope .())));
+		{
+			let manifest = scope PluginManifest();
+			manifest.Id.Set("lamp");
+			manifest.Version.Set("2.1.0");
+			Test.Assert(System.IO.File.WriteAllText(PathJoin(project, scope $"Plugins/Lamp/{PluginManifest.cFileName}", .. scope .()), manifest.Write(.. scope .())) case .Ok);
+		}
 
 		let settings = scope ProjectSettings();
 		for (let id in StringView[?]("torch", "plain", "lamp"))
@@ -48,6 +54,9 @@ class PluginContentLinksTests
 		Test.Assert(links[1].Content == PathJoin(project, "Plugins/Lamp/Content", .. scope .()));
 		Test.Assert(links[1].Sources.IsEmpty);
 		Test.Assert(!links[1].ReadOnly);
+		Test.Assert(links[0].Official);
+		Test.Assert(!links[1].Official);
+		Test.Assert(links[1].Version == "2.1.0", "from the package's manifest; its cook key takes it");
 
 		// In a distribution the official plugin's content is read-only; the project's own package
 		// stays editable.

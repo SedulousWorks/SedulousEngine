@@ -81,6 +81,9 @@ class NativeFileSystem : IFileSystem, IEnumerableFileSystem, IWritableFileSystem
 		return false;
 	}
 
+	/// Takes every link away (what follows a changed set links it again).
+	public void UnlinkAll() => ClearAndDeleteItems!(mLinks);
+
 	/// Whether a write to `path` is refused: it is under a read-only link.
 	public bool IsReadOnly(StringView path)
 	{

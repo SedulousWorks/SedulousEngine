@@ -20,6 +20,10 @@ class PluginContentLink
 	/// The package's Sources/, on disk; empty when it has none.
 	public String Sources = new .() ~ delete _;
 	public bool ReadOnly;
+	/// The plugin's, from its manifest (empty when that does not read).
+	public String Version = new .() ~ delete _;
+	/// The engine's, not a project package: its content cooks per engine version too.
+	public bool Official;
 }
 
 static class PluginContentLinks
@@ -27,7 +31,8 @@ static class PluginContentLinks
 	/// The content links of the plugins `settings` enables, for the project at `projectDir`,
 	/// appended to `outLinks` (the caller's to delete): a project package's from its folder, an
 	/// official plugin's from its package in this binary's checkout, else from the copy the editor
-	/// distribution at `dataRoot` keeps. A plugin with no Content/ has none.
+	/// distribution at `dataRoot` keeps. A plugin with no Content/ has none. Each carries its
+	/// plugin's version, read from the package's manifest.
 	public static void Find(StringView projectDir, ProjectSettings settings, StringView dataRoot, List<PluginContentLink> outLinks)
 	{
 		let listed = scope List<LinkedPluginFolder>();
@@ -55,6 +60,10 @@ static class PluginContentLinks
 			if (DirectoryExists(sources))
 				link.Sources.Set(sources);
 			link.ReadOnly = official && distribution;
+			link.Official = official;
+			let manifest = scope PluginManifest();
+			if (PluginManifest.Load(package, manifest) case .Ok)
+				link.Version.Set(manifest.Version);
 			outLinks.Add(link);
 		}
 	}

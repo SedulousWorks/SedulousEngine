@@ -9,6 +9,7 @@ using Sedulous.VFS;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.Cook;
+using Sedulous.Engine.Project;
 
 namespace Sedulous.Editor.Project;
 
@@ -64,6 +65,11 @@ class EditorCookService
 	private NativeFileSystem mCache = null;
 	private JobSystem mJobs = null;
 	private CookDriver mDriver = null;
+	/// Each linked plugin's recipe salt, by id (its version, and the engine's for an official
+	/// one), read by the plan on the worker and changed only while no cook runs.
+	private Dictionary<String, uint64> mPluginSalts = new .() ~ DeleteDictionaryAndKeys!(_);
+	/// The project's PluginLinksRevision, as last followed.
+	private uint64 mPluginLinksRevision = uint64.MaxValue;
 	private Thread mWorker = null;
 	private int32 mCooking = 0;
 	private int32 mFinishedPending = 0;
@@ -153,6 +159,20 @@ class EditorCookService
 		mCache = new NativeFileSystem(project.CacheRoot(.. scope .()));
 		mJobs = new JobSystem();
 		mDriver = new CookDriver(project.SourceDb, project.CookedDb, builders, mSources, mCache, mJobs);
+		// A plugin's content cooks when the project's reaches it, when it is shown (a page or a
+		// thumbnail asks for it) or once it has cooked; and again when its plugin's version changes.
+		mPluginLinksRevision = uint64.MaxValue;
+		FollowPluginLinks();
+		mDriver.SetHeldBack(new (instance) => PluginOfContent(instance.GetPath(.. scope .()), ?));
+		mDriver.SetRecipeSalt(new (instance) =>
+			{
+				if (!PluginOfContent(instance.GetPath(.. scope .()), let plugin))
+					return 0;
+				for (let entry in mPluginSalts)
+					if (entry.key == plugin)
+						return entry.value;
+				return 0;
+			});
 		// Sources/ watched for external edits: a stat sweep, throttled from Update.
 		mWatcher = mSources.ChangeSource;
 		if (mWatcher != null)
@@ -231,6 +251,7 @@ class EditorCookService
 			return;
 		}
 		JoinWorker();
+		FollowPluginLinks();
 		mPlanRoots.Clear();
 		mPlanForce = force;
 		StartPlan();
@@ -255,10 +276,45 @@ class EditorCookService
 			return;
 		}
 		JoinWorker();
+		FollowPluginLinks();
 		mPlanRoots.Clear();
 		mPlanRoots.AddRange(roots);
 		mPlanForce = force;
 		StartPlan();
+	}
+
+	/// The plugin whose linked content holds the record at `path` (Plugins/<id>/...), into
+	/// `outPlugin`; false for one of the project's own.
+	private static bool PluginOfContent(StringView path, out StringView outPlugin)
+	{
+		outPlugin = default;
+		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
+			return false;
+		let slash = rest.IndexOf('/');
+		if (slash < 0)
+			return false;
+		outPlugin = StringView(rest, 0, slash);
+		return true;
+	}
+
+	/// Takes the project's plugin content links again when they changed: the sources mount's links
+	/// and the plugins' recipe salts. Main thread, while no cook runs.
+	private void FollowPluginLinks()
+	{
+		if ((mProject == null) || (mProject.PluginLinksRevision == mPluginLinksRevision))
+			return;
+		mPluginLinksRevision = mProject.PluginLinksRevision;
+		mSources.UnlinkAll();
+		mProject.LinkSourceFolders(mSources);
+		DeleteDictionaryAndKeys!(mPluginSalts);
+		mPluginSalts = new .();
+		for (let link in mProject.PluginLinks)
+		{
+			let key = scope String(link.Version);
+			if (link.Official)
+				key.AppendF("|{}", EngineVersion.String);
+			mPluginSalts[new .(link.Id)] = HashBytes(key.Ptr, key.Length);
+		}
 	}
 
 	/// Phase 1, the plan on the worker.

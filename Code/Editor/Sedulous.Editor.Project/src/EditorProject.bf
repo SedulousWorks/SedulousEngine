@@ -64,6 +64,8 @@ class EditorProject
 	/// with one guid, the project's own answers, then the plugin listed first (mKeepsIdentity).
 	private List<String> mIdentityOrder = new .() ~ DeleteContainerAndItems!(_);
 	private delegate bool(StringView heldPath, StringView claimingPath) mKeepsIdentity ~ delete _;
+	/// PluginLinksRevision.
+	private uint64 mPluginLinksRevision = 0;
 	private SerializerFactory mCookedFactory ~ delete _;
 	private ContentDatabase mSourceDb ~ delete _;
 	private ContentDatabase mCookedDb ~ delete _;
@@ -460,6 +462,10 @@ class EditorProject
 	/// The enabled plugins' content, linked into the source database as Plugins/<id>.
 	public Span<PluginContentLink> PluginLinks => mPluginLinks;
 
+	/// Counts the changes to the plugin content links: what keeps a copy of them (a sources mount,
+	/// the cook's keys) takes them again when it moves.
+	public uint64 PluginLinksRevision => mPluginLinksRevision;
+
 	/// Brings the plugin content links in line with the plugins the manifest enables now (one
 	/// turned on links its content, one turned off unlinks it), and the source database with them:
 	/// the records that came and went, into `outChanges`.
@@ -484,6 +490,8 @@ class EditorProject
 			mContentMount.Link(link.Path, link.Content, link.ReadOnly);
 			CollectEnvelopeFiles(link.Path, paths);
 		}
+		if (!paths.IsEmpty || (now.Count != mPluginLinks.Count))
+			mPluginLinksRevision++;
 		ClearAndDeleteItems!(mPluginLinks);
 		mPluginLinks.AddRange(now);
 		now.Clear(); // the links are mPluginLinks' now
