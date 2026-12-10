@@ -48,4 +48,11 @@ interface IWritableFileSystem
 	{
 		return false;
 	}
+
+	/// Whether the folder `path` is a link: another folder on disk shown at that path (a plugin's
+	/// content). Default: none is.
+	bool IsLink(StringView path)
+	{
+		return false;
+	}
 }

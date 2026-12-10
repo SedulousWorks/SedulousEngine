@@ -31,6 +31,8 @@ class Group
 
 	public StringView Name => mName;
 	public Group Parent => mParent;
+	/// The database it is in.
+	public ContentDatabase Database => mDatabase;
 	public List<Group> Groups => mGroups;
 	public List<Instance> Instances => mInstances;
 

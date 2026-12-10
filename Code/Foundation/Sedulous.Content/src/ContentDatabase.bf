@@ -100,6 +100,30 @@ class ContentDatabase : IContentDatabase
 
 	public Group RootGroup => mRoot;
 
+	/// Whether `group` is a link: its folder is another folder on disk (a plugin's content,
+	/// Plugins/<id>), which stays where it is.
+	public bool IsLinked(Group group)
+	{
+		let writable = mMount as IWritableFileSystem;
+		return (writable != null) && (group.Parent != null) && writable.IsLink(group.GetPath(.. scope .()));
+	}
+
+	/// Whether `group` keeps its place: a link's group, or the one above links (Plugins), which no
+	/// rename, move or delete through the database touches.
+	public bool IsFixed(Group group)
+	{
+		let writable = mMount as IWritableFileSystem;
+		return (writable != null) && (group.Parent != null) && writable.IsFixed(group.GetPath(.. scope .()));
+	}
+
+	/// Whether nothing under `group` may change (a read-only link's content: an official plugin's
+	/// in an editor distribution).
+	public bool IsReadOnly(Group group)
+	{
+		let writable = mMount as IWritableFileSystem;
+		return (writable == null) || writable.IsReadOnly(group.GetPath(.. scope .()));
+	}
+
 	/// Counts the changes to the tree's shape: a group or an instance added, removed, renamed
 	/// or moved. A view of the tree (the asset browser) builds again when it moves, however
 	/// the change came (a page, an import, an agent's write). An instance's content being
