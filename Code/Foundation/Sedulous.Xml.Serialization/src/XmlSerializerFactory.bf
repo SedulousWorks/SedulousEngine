@@ -15,4 +15,13 @@ static
 	{
 		return new (stream, mode) => new XmlSerializerContext(stream, mode);
 	}
+
+	/// An XML factory whose readers read only the root's first `rootElements` elements (nought: all
+	/// of them), so a reader asking for a key after those finds none. For reading a file's leading
+	/// keys, such as an envelope's header, without parsing the rest. Writers write whole. THE
+	/// CALLER OWNS the delegate, and owns each context the delegate returns.
+	public static SerializerFactory XmlLeadingSerializerFactory(uint32 rootElements)
+	{
+		return new [=rootElements] (stream, mode) => new XmlSerializerContext(stream, mode, rootElements);
+	}
 }

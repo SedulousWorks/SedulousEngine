@@ -18,7 +18,14 @@ class XmlSerializerContext : SerializerContext
 	private XmlDocument mDocument ~ delete _;
 	private XmlSerializer mSerializer ~ delete _;
 
-	public this(IStream stream, SerializeMode mode)
+	/// The first read of a document read for its leading elements: enough for an envelope's
+	/// header, which sits in its first lines.
+	public const int cLeadingRead = 4096;
+
+	/// A read with a `rootElementLimit` reads the stream a piece at a time until the root's first
+	/// that many elements parse, so the rest of a large file is neither read nor parsed; nought
+	/// reads it whole.
+	public this(IStream stream, SerializeMode mode, uint32 rootElementLimit = 0)
 	{
 		if (mode == .Write)
 		{
@@ -28,22 +35,39 @@ class XmlSerializerContext : SerializerContext
 
 		mDocument = new XmlDocument();
 
+		var settings = XmlParseSettings.Default;
+		settings.RootElementLimit = rootElementLimit;
 		let size = stream.Size();
+		let total = (size > 0) ? (int)size : 0;
 		let text = scope String();
 		bool whole = size >= 0;
-		if (size > 0)
+		var parsed = XmlResult.UnexpectedEndOfFile;
+		int want = (rootElementLimit == 0) ? total : Math.Min(total, cLeadingRead);
+		while (whole)
 		{
-			let raw = text.PrepareBuffer((int)size);
-			let read = stream.Read(.((uint8*)raw, (int)size));
-			// A short read leaves the string sized for what was asked rather than what
-			// arrived, so the tail would be uninitialised.
-			if (read < (int)size)
+			let have = text.Length;
+			if (want > have)
 			{
-				text.Length = read;
-				whole = false;
+				let raw = text.PrepareBuffer(want - have);
+				let read = stream.Read(.((uint8*)raw, want - have));
+				// A short read leaves the string sized for what was asked rather than what
+				// arrived, so the tail would be uninitialised.
+				if (read < (want - have))
+				{
+					text.Length = have + Math.Max(read, 0);
+					whole = false;
+					break;
+				}
 			}
+			parsed = mDocument.Parse(text, settings);
+			// A piece that parses short of the limit may still have more after it (another root,
+			// say) for the whole read to check.
+			if ((want >= total) || ((parsed == .Ok) && mDocument.StoppedAtLimit))
+				break;
+			want = Math.Min(total, want * 4);
 		}
-		let parsed = whole ? mDocument.Parse(text) : XmlResult.UnexpectedEndOfFile;
+		if (!whole)
+			parsed = .UnexpectedEndOfFile;
 
 		// Built after the parse: the serializer starts its read at the document's root.
 		mSerializer = new XmlSerializer(mDocument);
