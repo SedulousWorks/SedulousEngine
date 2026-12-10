@@ -1,0 +1,16 @@
+/* The dialogue plugin's conversation box sheet, a project's stockBoxSheet to start from: a
+   parchment card with a brown edge, the speaker's name in red, the answers as wooden tags. It styles
+   the box alone (DialogueBox's classes), so it is a sheet of its own, not the project's GUI sheet. */
+.dialogue-screen { flex-grow: 1; flex-direction: column; justify-content: end; align-items: center; padding: 24px; }
+.dialogue-box { flex-direction: row; align-items: start; gap: 18px; width: 100%; max-width: 900px; padding: 18px 22px;
+                background-color: rgba(242, 226, 194, 0.96); border: 3px solid #7A5230; border-radius: 14px; }
+.dialogue-box.portrait-right { flex-direction: row-reverse; }
+.dialogue-portrait { width: 110px; height: 110px; border-radius: 10px; }
+.dialogue-words { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0px; gap: 8px; }
+.dialogue-name { font-size: 22px; color: #A3362A; }
+.dialogue-text { font-size: 21px; color: #2A1A0E; white-space: normal; }
+.dialogue-answers { flex-direction: column; gap: 6px; margin-top: 4px; }
+button.dialogue-answer { height: 40px; font-size: 19px; color: #F2E2C2; background-color: #6A4428;
+                         border: 2px solid #4A2E18; border-radius: 8px; justify-content: start; padding: 0px 14px; }
+button.dialogue-answer:hover { background-color: #7E5232; border: 2px solid #D8B070; }
+button.dialogue-answer:focus-visible { border: 3px solid #F6D27A; }

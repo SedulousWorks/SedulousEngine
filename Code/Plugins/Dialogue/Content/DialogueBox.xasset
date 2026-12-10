@@ -1,0 +1,14 @@
+<root>
+	<string name="guid">58075d28-2c02-2042-9b33-057f2cb977e4</string>
+	<string name="typeName">Sedulous.GUI.Pipeline.GuiDocumentAsset</string>
+	<string name="source">Plugins/dialogue/DialogueBox.xml</string>
+	<array name="dataVersions" count="1">
+		<u64 name="type">13358085703002792026</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName">Plugins/dialogue/DialogueBox.xml</string>
+		</object>
+	</object>
+</root>

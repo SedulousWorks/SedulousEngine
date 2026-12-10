@@ -1,0 +1,15 @@
+<root>
+	<string name="guid">13790ddf-30a5-c643-bef7-623dadf7c7dd</string>
+	<string name="typeName">Sedulous.GUI.Pipeline.GuiStyleSheetAsset</string>
+	<string name="source">Plugins/dialogue/DialogueBoxSheet.css</string>
+	<array name="dataVersions" count="1">
+		<u64 name="type">5871759161733652681</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName">Plugins/dialogue/DialogueBoxSheet.css</string>
+			<string name="previewMarkup"/>
+		</object>
+	</object>
+</root>

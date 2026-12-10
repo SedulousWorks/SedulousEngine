@@ -32,6 +32,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   rename, move, duplicate or delete the plugins' groups or a read-only plugin's assets cannot take
   is refused saying why, and `asset_list` and `asset_info` give a plugin's asset its `plugin` and
   `readOnly`.
+- Dialogue: the plugin's content holds a conversation box, a document (`DialogueBox`) and a sheet
+  (`DialogueBoxSheet`) under `Plugins/dialogue`, which a project names in the new Stock box document
+  and Stock box sheet settings to start from. An import into a plugin's group copies its file into
+  the plugin's package.
 - Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
   `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
   the dependent is refused, saying a provider is needed. Manifests are written at data version 2;

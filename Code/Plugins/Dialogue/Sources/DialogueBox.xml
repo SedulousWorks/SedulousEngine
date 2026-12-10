@@ -1,0 +1,13 @@
+<!-- The dialogue plugin's conversation box, a project's stockBoxDocument to start from: the element
+     ids are the box's, which the plugin fills (dialogue-box, dialogue-portrait, dialogue-name,
+     dialogue-text, dialogue-answers); the classes are what its sheet styles. -->
+<Screen class="dialogue-screen" blocks="false" back="none">
+  <Panel id="dialogue-box" class="dialogue-box">
+    <Image id="dialogue-portrait" class="dialogue-portrait"/>
+    <Panel class="dialogue-words">
+      <Label id="dialogue-name" class="dialogue-name" text=""/>
+      <Label id="dialogue-text" class="dialogue-text" text=""/>
+      <Panel id="dialogue-answers" class="dialogue-answers"/>
+    </Panel>
+  </Panel>
+</Screen>
