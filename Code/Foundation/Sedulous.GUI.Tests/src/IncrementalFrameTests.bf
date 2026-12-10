@@ -196,6 +196,42 @@ class IncrementalFrameTests
 		Test.Assert(RestyledByPanelHover("panel:focus label { opacity: 0.5; }") == 1); // another state
 	}
 
+	/// The root is not a widget, so no selector matches it or walks through it. Its own hover or
+	/// press (the pointer entering the window, any click, which is :active on every ancestor) must
+	/// restyle nothing below it, even when a rule reads that state through an ancestor: it restyled
+	/// every widget in the GUI, a tenth of a second in the editor at every click.
+	[Test]
+	public static void TheRootsOwnHoverAndPressRestyleNothingBelowItTheRootBeingNoWidgetARuleReads()
+	{
+		let root = SceneFixtures.NewScene(400.0f, 400.0f);
+		defer root.ReleaseRef();
+		let panel = AddWidget(root, "panel");
+		panel.Size = .(100.0f, 100.0f);
+		for (int i = 0; i < 4; i++)
+		{
+			let label = AddWidget(panel, "label");
+			label.Position = .(0.0f, 200.0f + (float)i * 10.0f);
+		}
+		let styles = scope StyleManager();
+		UseSheet(styles, "panel:hover label { opacity: 0.5; } panel:active label { opacity: 0.25; }");
+		let events = root.EventDispatcher;
+		events.InjectMouseMove(.(500.0f, 500.0f)); // outside the window
+		Frame(root, styles);
+		events.InjectMouseMove(.(390.0f, 390.0f)); // into the window, over nothing: the root's hover
+		Frame(root, styles);
+		Test.Assert(styles.LastRestyleCount == 0, scope $"{styles.LastRestyleCount} restyled by the root's hover");
+		events.InjectMouseDown(.(390.0f, 390.0f), .Left); // the root's :active
+		Frame(root, styles);
+		Test.Assert(styles.LastRestyleCount == 0, scope $"{styles.LastRestyleCount} restyled by the root's press");
+		events.InjectMouseUp(.(390.0f, 390.0f), .Left);
+		Frame(root, styles);
+		Test.Assert(styles.LastRestyleCount == 0);
+		// The panel's own hover still reaches what reads it.
+		events.InjectMouseMove(.(10.0f, 10.0f));
+		Frame(root, styles);
+		Test.Assert(styles.LastRestyleCount == 5, scope $"{styles.LastRestyleCount} restyled by the panel's hover");
+	}
+
 	private struct JoinRun
 	{
 		public uint32 Restyled;

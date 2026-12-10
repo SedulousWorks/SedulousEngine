@@ -445,6 +445,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   at once too, as it did Content/.
 - Profiler: the editor's long work shows on its worker's lane by name ("Content sweep", "Loading a
   thumbnail", "Reading Rider.glb"), not as "Job"; the job system's jobs are still "Job".
+- GUI: a click, or the pointer entering the window, no longer restyles the whole GUI. The root took
+  :hover and :active like any ancestor, and when a sheet read a state through an ancestor
+  (`.row:hover .icon`), its change restyled every widget below it, though no rule can match the
+  root: a tenth of a second at each click in the editor.
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a
