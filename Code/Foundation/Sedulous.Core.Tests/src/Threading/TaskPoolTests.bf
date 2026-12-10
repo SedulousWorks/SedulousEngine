@@ -333,4 +333,45 @@ class TaskPoolTests
 		let count = TaskPool.DefaultWorkerCount();
 		Test.Assert((count >= 1) && (count <= 4));
 	}
+
+	private static List<String> sTaskNames = null;
+	private static int sTaskEnds = 0;
+	private static int sJobBegins = 0;
+	/// What BeginTask answers: true opened a scope.
+	private static bool sTaskAnswer = true;
+
+	/// The job hooks bracket each task by its name, and end only what they opened: how the
+	/// profiler shows a task, as a scope named for it, not as a nameless job.
+	[Test]
+	public static void TheJobHooksBracketEachTaskByItsNameAndEndOnlyWhatTheyOpened()
+	{
+		let names = scope List<String>();
+		defer { ClearAndDeleteItems!(names); }
+		sTaskNames = names;
+		sTaskEnds = 0;
+		sJobBegins = 0;
+		sTaskAnswer = true;
+		let hooks = scope JobHooks(
+			() => { sJobBegins++; return true; },
+			() => { sTaskEnds++; },
+			(name) => { sTaskNames.Add(new String(name)); return sTaskAnswer; });
+		JobHooks.Set(hooks);
+		defer { JobHooks.Set(null); sTaskNames = null; }
+		{
+			let pool = scope TaskPool(0); // tasks run here, in Finish
+			pool.Submit("Content sweep", new (context) => { return .Ok; });
+			pool.Submit("Reading Rider.glb", new (context) => { return .Ok; });
+			pool.Finish();
+			Test.Assert(names.Count == 2);
+			Test.Assert((names[0] == "Content sweep") && (names[1] == "Reading Rider.glb"));
+			Test.Assert(sTaskEnds == 2);
+			Test.Assert(sJobBegins == 0, "a task is not a job");
+
+			sTaskAnswer = false; // a begin that opened nothing is not ended
+			pool.Submit("Thumbnail", new (context) => { return .Ok; });
+			pool.Finish();
+			Test.Assert(names.Count == 3);
+			Test.Assert(sTaskEnds == 2);
+		}
+	}
 }

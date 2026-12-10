@@ -509,11 +509,11 @@ class TaskPool
 		return null;
 	}
 
-	/// Runs `task`'s work on this thread, with the profiler's hooks around it.
+	/// Runs `task`'s work on this thread, with the profiler's hooks around it, by its name.
 	private static Result<void, ErrorCode> Run(TaskHandle task)
 	{
 		let hooks = JobHooks.Current;
-		let began = (hooks != null) && (hooks.Begin != null) && hooks.Begin();
+		let began = (hooks != null) && (hooks.BeginTask != null) && hooks.BeginTask(task.Name);
 		let context = scope TaskContext(task);
 		let result = task.[Friend]mWork(context);
 		DeleteAndNullify!(task.[Friend]mWork); // what it captured goes here, on the thread that ran it

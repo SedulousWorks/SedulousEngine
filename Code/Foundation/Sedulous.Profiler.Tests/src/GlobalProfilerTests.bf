@@ -150,6 +150,61 @@ class GlobalProfilerTests
 		Test.Assert(JobHooks.Current == null);
 	}
 
+	/// Every task a task pool runs shows as a scope named for it on the lane of the worker that ran
+	/// it, with its own scopes nested inside, and none as a nameless "Job".
+	[Test]
+	public static void ATaskPoolsTasksShowOnTheirWorkersLanesByTheirNames()
+	{
+		let profiler = scope Profiler();
+		profiler.Arm();
+		InitGlobalProfiler(profiler);
+		defer ShutdownGlobalProfiler();
+
+		ProfileFrameBegin();
+		{
+			let tasks = scope TaskPool(2);
+			for (int i < 6)
+			{
+				tasks.Submit("Content sweep", new (context) =>
+					{
+						using (ProfileScope("Inside a task"))
+							Spin();
+						return .Ok;
+					});
+			}
+			tasks.Finish();
+		}
+		ProfileFrameEnd();
+
+		let frame = profiler.LatestFrame;
+		Test.Assert(frame != null);
+		var taskScopes = 0;
+		var insideScopes = 0;
+		var jobScopes = 0;
+		for (let thread in frame.Threads)
+		{
+			for (let recorded in thread.Scopes)
+			{
+				let name = profiler.NameOf(recorded.Name);
+				if (name == "Content sweep")
+				{
+					taskScopes++;
+					Test.Assert(recorded.Depth == 0);
+				}
+				if (name == "Inside a task")
+				{
+					insideScopes++;
+					Test.Assert(recorded.Depth == 1);
+				}
+				if (name == "Job")
+					jobScopes++;
+			}
+		}
+		Test.Assert(taskScopes == 6, scope $"{taskScopes} task scopes");
+		Test.Assert(insideScopes == 6, scope $"{insideScopes} scopes inside tasks");
+		Test.Assert(jobScopes == 0);
+	}
+
 	/// Busy until the tick counter moves, so a scope has a duration it can see.
 	private static void Spin()
 	{

@@ -41,10 +41,12 @@ static
 	private static bool sOwnsGlobalProfiler;
 
 	/// The job system's hooks: every job a JobSystem runs shows as a "Job" scope on its
-	/// worker's lane, under which its own scopes nest.
+	/// worker's lane, and every task a TaskPool runs as a scope named for the task ("Content
+	/// sweep"), under which their own scopes nest.
 	private static JobHooks sJobHooks = new .(
 		() => (sGlobalProfiler != null) && sGlobalProfiler.BeginScope("Job"),
-		() => { if (sGlobalProfiler != null) sGlobalProfiler.EndScope(); }) ~ delete _;
+		() => { if (sGlobalProfiler != null) sGlobalProfiler.EndScope(); },
+		(name) => (sGlobalProfiler != null) && sGlobalProfiler.BeginScope(name)) ~ delete _;
 
 	/// Installs the global profiler, replacing and, if owned, deleting any previous one; every
 	/// job system's jobs show in it from then on.

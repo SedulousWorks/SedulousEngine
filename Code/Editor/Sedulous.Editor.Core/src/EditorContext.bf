@@ -69,6 +69,9 @@ class EditorContext : IAssetEditSink
 	/// Short side work that must never wait behind the build lane (thumbnails, a font page's bake),
 	/// one at a time.
 	private TaskLane mLightLane = mTasks.CreateLane("Light");
+	/// The cook's sweeps of Sources/ and Content/ for changes made outside, one at a time, never
+	/// waiting behind the build lane or a batch of thumbnails.
+	private TaskLane mWatchLane = mTasks.CreateLane("Watch");
 	private AssetCreatorRegistry mCreators = new .() ~ delete _;
 	private List<EditorSettingsContribution> mSettingsContributions = new .() ~ DeleteContainerAndItems!(_);
 	private List<delegate void(McpServer server)> mMcpToolContributions = new .() ~ DeleteContainerAndItems!(_);
@@ -222,6 +225,8 @@ class EditorContext : IAssetEditSink
 	public TaskLane BuildLane => mBuildLane;
 	/// The light lane of Tasks: side work, one at a time, never behind the build lane.
 	public TaskLane LightLane => mLightLane;
+	/// The watch lane of Tasks: the cook's sweeps for outside changes, one at a time.
+	public TaskLane WatchLane => mWatchLane;
 
 	/// The app's thumbnail service, borrowed; null in a headless context.
 	public ThumbnailService Thumbnails
