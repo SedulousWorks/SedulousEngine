@@ -331,4 +331,45 @@ class ParserTests
 		let wide = scope XmlDocument();
 		Test.Assert(wide.Parse(siblings) == .Ok);
 	}
+
+	/// A root element limit keeps the leading elements and leaves the rest unread: a reader that
+	/// needs only a document's first elements need not parse, or even have, the rest.
+	[Test]
+	public static void ARootElementLimitKeepsTheLeadingElementsAndLeavesTheRestUnread()
+	{
+		var settings = XmlParseSettings.Default;
+		settings.RootElementLimit = 2;
+
+		// The text stops in the middle of the third element: what follows the limit is never read.
+		// Only the root's own children count, not those nested in them.
+		let cut = scope XmlDocument();
+		Test.Assert(cut.Parse("<root>\n  <a><x/><y/>1</a>\n  <!-- between -->\n  <b x=\"2\"><c/></b>\n  <payload><never", settings) == .Ok);
+		Test.Assert(cut.StoppedAtLimit);
+		let root = cut.RootElement;
+		Test.Assert(root != null);
+		int elements = 0;
+		for (let child in root.Children)
+		{
+			if (child.NodeType == .Element)
+				elements++;
+		}
+		Test.Assert(elements == 2);
+		Test.Assert(root.GetFirstChildElement("b") != null);
+		Test.Assert(root.GetFirstChildElement("payload") == null);
+
+		// A document with fewer elements than the limit parses whole, and is checked whole.
+		let small = scope XmlDocument();
+		settings.RootElementLimit = 5;
+		Test.Assert(small.Parse("<root><a/><b/></root>", settings) == .Ok);
+		Test.Assert(!small.StoppedAtLimit);
+		Test.Assert(small.Parse("<root><a/><b/>", settings) == .UnexpectedEndOfFile);
+
+		// An error before the limit is still an error.
+		settings.RootElementLimit = 2;
+		Test.Assert(small.Parse("<root><a></b><c/></root>", settings) == .TagMismatch);
+
+		// No limit (the default) parses everything.
+		let whole = scope XmlDocument();
+		Test.Assert(whole.Parse("<root><a/><b/><payload><never") != .Ok);
+	}
 }
