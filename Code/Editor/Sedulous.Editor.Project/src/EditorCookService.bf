@@ -114,7 +114,10 @@ class EditorCookService
 	private TaskHandle mSourcesSweep = null;
 	private List<String> mSourcesFound = null;
 	private TaskHandle mContentSweep = null;
-	private Dictionary<String, ContentWatcher.Look> mContentFound = null;
+	private ContentWatcher.Found mContentFound = null;
+	/// What was taken in, held read only while the content sweep compares with it, so the watcher
+	/// copies it only if it changes it meanwhile; released on the main thread when the sweep ends.
+	private ContentWatcher.Snapshot mContentBaseline = null;
 
 	/// Fired on the main thread, from Update, when a cook finishes.
 	public delegate void() OnCookFinished ~ delete _;
@@ -502,25 +505,30 @@ class EditorCookService
 	{
 		mContentPollSoon = false;
 		mLastContentPoll = Stopwatch.GetTimestamp();
-		let found = new Dictionary<String, ContentWatcher.Look>();
+		let found = new ContentWatcher.Found();
 		mContentFound = found;
+		let baseline = mContentWatcher.Baseline;
+		baseline.AddRef();
+		mContentBaseline = baseline;
 		let mount = mContentWatcher.Mount;
 		mContentSweep = mTasks.Submit("Content sweep",
-			new [=mount, =found] (context) =>
+			new [=mount, =found, =baseline] (context) =>
 			{
-				ContentWatcher.Sweep(mount, "", found);
+				ContentWatcher.Sweep(mount, "", found.Files);
+				ContentWatcher.Compare(baseline.Files, found);
 				return .Ok;
 			},
 			new (result) =>
 			{
 				mContentSweep.ReleaseRef();
 				mContentSweep = null;
+				mContentBaseline.ReleaseRef(); // the work has ended
+				mContentBaseline = null;
 				// A reader that took the databases meanwhile: this look goes, and the next one
 				// after it is done sees the same.
 				if ((mContentWatcher != null) && !MutationLocked)
 					TakeInContent(mContentFound);
-				DeleteDictionaryAndKeys!(mContentFound);
-				mContentFound = null;
+				DeleteAndNullify!(mContentFound);
 			},
 			mWatchLane);
 		mContentSweep.AddRef();
@@ -557,8 +565,9 @@ class EditorCookService
 		{
 			mContentSweep.ReleaseRef();
 			mContentSweep = null;
-			DeleteDictionaryAndKeys!(mContentFound);
-			mContentFound = null;
+			mContentBaseline.ReleaseRef();
+			mContentBaseline = null;
+			DeleteAndNullify!(mContentFound);
 		}
 	}
 
@@ -573,15 +582,15 @@ class EditorCookService
 			return false;
 		mContentPollSoon = false;
 		mLastContentPoll = Stopwatch.GetTimestamp();
-		let found = scope Dictionary<String, ContentWatcher.Look>();
-		defer { for (let key in found.Keys) delete key; }
-		ContentWatcher.Sweep(mContentWatcher.Mount, "", found);
+		let found = scope ContentWatcher.Found();
+		ContentWatcher.Sweep(mContentWatcher.Mount, "", found.Files);
+		ContentWatcher.Compare(mContentWatcher.Baseline.Files, found);
 		return TakeInContent(found);
 	}
 
 	/// What a Content/ sweep found, taken in: the source database refreshed, OnContentChanged
 	/// told, a cook asked for when what changed cooks.
-	private bool TakeInContent(Dictionary<String, ContentWatcher.Look> found)
+	private bool TakeInContent(ContentWatcher.Found found)
 	{
 		if (!mContentWatcher.Apply(found, mContentChanges))
 			return false;

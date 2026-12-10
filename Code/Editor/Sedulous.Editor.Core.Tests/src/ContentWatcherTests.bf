@@ -255,9 +255,9 @@ static class ContentWatcherTests
 		AssertQuiet(watcher, changes, "deleted");
 	}
 
-	/// A sweep made on a worker reads Content/ before the editor writes it and is taken in after:
-	/// the stale looks wait as pending and the next look, matching what the writes took in, drops
-	/// them.
+	/// A sweep made on a worker reads Content/ before the editor writes it and is taken in after.
+	/// It compares with what was taken in before the writes, which it holds while the watcher works
+	/// on a copy, so it reports none of them and leaves nothing waiting.
 	[Test]
 	public static void ASweepTakenInAfterTheEditorsWritesReportsNoneOfThem()
 	{
@@ -273,9 +273,17 @@ static class ContentWatcherTests
 		Test.Assert(gone.WriteObject(material) case .Ok);
 		AssertQuiet(watcher, changes, "written");
 
-		let stale = scope Dictionary<String, ContentWatcher.Look>();
-		defer { for (let key in stale.Keys) delete key; }
-		ContentWatcher.Sweep(watcher.Mount, "", stale);
+		// Nothing holds what was taken in: the watcher changes it where it is.
+		let unheld = watcher.Baseline;
+		material.Shininess = 9;
+		Test.Assert(kept.WriteObject(material) case .Ok);
+		AssertQuiet(watcher, changes, "written while nothing held the baseline");
+		Test.Assert(watcher.Baseline === unheld);
+
+		let baseline = watcher.Baseline; // as a sweep's work holds it
+		baseline.AddRef();
+		let stale = scope ContentWatcher.Found();
+		ContentWatcher.Sweep(watcher.Mount, "", stale.Files);
 		// After the sweep: one record changed, one made, one deleted.
 		material.Shininess = 4096;
 		Test.Assert(kept.WriteObject(material) case .Ok);
@@ -283,9 +291,17 @@ static class ContentWatcherTests
 		Test.Assert(made.WriteObject(material) case .Ok);
 		Test.Assert(db.DeleteInstance(gone.Id) case .Ok);
 
+		ContentWatcher.Compare(baseline.Files, stale);
+		Test.Assert(stale.Differing.IsEmpty && stale.Missing.IsEmpty, "as it was before the writes");
+
+		// Taken in while the sweep's work still holds the baseline (a look made here beside one
+		// out on a worker): the writes go to a copy, and the held one stays as the sweep saw it.
 		Test.Assert(!watcher.Apply(stale, changes));
 		Test.Assert(changes.IsEmpty);
-		Test.Assert(watcher.PendingCount == 3, "each stale look waits");
+		Test.Assert(watcher.PendingCount == 0);
+		Test.Assert(watcher.Baseline !== baseline);
+		Test.Assert(baseline.Files.ContainsKeyAlt("mine/gone.xasset"));
+		baseline.ReleaseRef(); // the work ends
 		AssertQuiet(watcher, changes, "the next looks match what the writes took in");
 	}
 
