@@ -80,6 +80,9 @@ class EditorExport
 	private List<Guid> mReachableRoots = new .() ~ delete _;
 	/// True when the pre-scan ran; otherwise no pruning this run.
 	private bool mReachableValid = false;
+	/// The running job's reach for presets that do not prune, in a project with plugin content.
+	private List<Guid> mContentReach = new .() ~ delete _;
+	private bool mContentReachValid = false;
 
 	/// TAKES OWNERSHIP of the services.
 	public this(EditorExportServices services)
@@ -345,6 +348,43 @@ class EditorExport
 			mReachableValid = true;
 		}
 		let reachableRoots = mReachableValid ? mReachableRoots : null;
+
+		// A preset that does not prune, in a project with plugin content, ships a plugin's content
+		// only where the project's own reaches it: that reach is found here too, from the roots of
+		// each such preset's platform.
+		mContentReach.Clear();
+		mContentReachValid = false;
+		if (!project.PluginLinks.IsEmpty && (context.SceneRefScanner != null))
+		{
+			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs.Resources, refs.Prefabs); };
+			let seeds = scope List<ExportRoot>();
+			defer ClearAndDeleteItems(seeds);
+			let platformRoots = scope List<ExportRoot>();
+			defer ClearAndDeleteItems(platformRoots);
+			for (let p in mPresets.Presets)
+			{
+				if (p.PruneToReachable || (!all && (p.Name != presetName)))
+					continue;
+				ExportDriver.ContentRoots(project, context.Plugins, p.Platform, platformRoots);
+				for (let root in platformRoots)
+				{
+					bool known = false;
+					for (let seen in seeds)
+						known = known || (seen.Id == root.Id);
+					if (known)
+						delete root;
+					else
+						seeds.Add(root);
+				}
+				platformRoots.Clear();
+			}
+			if (!seeds.IsEmpty)
+			{
+				ExportDriver.ExpandReachableRoots(project, seeds, adapter, mContentReach);
+				mContentReachValid = true;
+			}
+		}
+		let contentReach = mContentReachValid ? mContentReach : null;
 		let presets = mPresets;
 		let sceneStreams = mSceneStreams;
 		let hooks = context.ExportHooks;
@@ -364,7 +404,7 @@ class EditorExport
 		let revealRoot = new String(outRoot);
 
 		mServices.Tasks.Submit(all ? "Export All" : "Export",
-			new [=project, =builders, =toolDir, =templatesRoot, =dataRoot, =name, =all, =outRoot, =sceneStreams, =reachableRoots, =presets, =hooks, =plugins](task) =>
+			new [=project, =builders, =toolDir, =templatesRoot, =dataRoot, =name, =all, =outRoot, =sceneStreams, =reachableRoots, =contentReach, =presets, =hooks, =plugins](task) =>
 			{
 				let registry = scope TemplateRegistry();
 				registry.Refresh(templatesRoot, BuildLayout.PlayerDirectoryBeside(toolDir, .. scope .()));
@@ -376,13 +416,13 @@ class EditorExport
 				if (all)
 				{
 					return ExportDriver.ExportAll(project, presets.Presets, registry, builders, outRoot, dataRoot,
-						false, onProgress, false, sceneStreams, null, reachableRoots, hooks, plugins);
+						false, onProgress, false, sceneStreams, null, reachableRoots, hooks, plugins, contentReach);
 				}
 				let preset = presets.Find(name);
 				if (preset == null)
 					return .Err(.NotFound);
 				return ExportDriver.ExportOne(project, preset, registry, builders, outRoot, dataRoot,
-					false, null, onProgress, false, sceneStreams, null, reachableRoots, hooks, plugins);
+					false, null, onProgress, false, sceneStreams, null, reachableRoots, hooks, plugins, false, contentReach);
 			} ~ { delete toolDir; delete templatesRoot; delete dataRoot; delete name; delete outRoot; },
 			new [=revealRoot, =this](result) => // main thread
 			{

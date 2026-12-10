@@ -15,6 +15,9 @@ enum ExportRootReason
 	case Group;
 	/// A manifest default reference: input map, bus layout, UI font, loading screen.
 	case ManifestDefault;
+	/// A record of the project's own: an export that does not prune ships them all, and a
+	/// plugin's content only when they reach it.
+	case Own;
 
 	public StringView Name
 	{
@@ -27,6 +30,7 @@ enum ExportRootReason
 			case .Flag: return "always-export";
 			case .Group: return "always-export-group";
 			case .ManifestDefault: return "manifest-default";
+			case .Own: return "own";
 			}
 		}
 	}

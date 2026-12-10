@@ -105,6 +105,9 @@ class EditorProjectOperations : IProjectOperations
 		public Dictionary<Guid, List<uint8>> SceneStreams = new .() ~ { for (let entry in _) delete entry.value; delete _; };
 		public List<Guid> ReachableRoots = new .() ~ delete _;
 		public bool ReachableValid = false;
+		/// A preset that does not prune, with plugin content: the reach a plugin's content ships by.
+		public List<Guid> ContentReach = new .() ~ delete _;
+		public bool ContentReachValid = false;
 		public ExportResult Result = new .() ~ delete _;
 		public bool JobDone = false;
 		public bool JobOk = true;
@@ -372,7 +375,8 @@ class EditorProjectOperations : IProjectOperations
 				// and the reachable set were computed on the main thread.
 				return ExportDriver.ExportOne(project, shared.Preset, templates, builders, shared.OutRoot, dataRoot,
 					false, shared.Result, onProgress, false, shared.SceneStreams, null,
-					shared.ReachableValid ? shared.ReachableRoots : null, hooks, plugins);
+					shared.ReachableValid ? shared.ReachableRoots : null, hooks, plugins, false,
+					shared.ContentReachValid ? shared.ContentReach : null);
 			} ~ { shared.ReleaseRef(); delete playerDir; delete templatesRoot; delete dataRoot; },
 			new [=shared](result) =>
 			{
@@ -494,6 +498,16 @@ class EditorProjectOperations : IProjectOperations
 				ExportDriver.CollectExportRoots(project, context.Plugins, export.Shared.Preset.Platform, seeds);
 				ExportDriver.ExpandReachableRoots(project, seeds, adapter, export.Shared.ReachableRoots);
 				export.Shared.ReachableValid = true;
+			}
+			// Not pruning, with plugin content: the reach a plugin's content ships by.
+			if (!export.Shared.Preset.PruneToReachable && !project.PluginLinks.IsEmpty && (context != null) && (context.SceneRefScanner != null))
+			{
+				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
+				let seeds = scope List<ExportRoot>();
+				defer ClearAndDeleteItems(seeds);
+				ExportDriver.ContentRoots(project, context.Plugins, export.Shared.Preset.Platform, seeds);
+				ExportDriver.ExpandReachableRoots(project, seeds, adapter, export.Shared.ContentReach);
+				export.Shared.ContentReachValid = true;
 			}
 			export.Phase = .Running;
 			SubmitExportJob(export.Shared);

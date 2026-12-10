@@ -113,6 +113,37 @@ static class ExportDriver
 		}
 	}
 
+	/// The roots of an export that does not prune, in a project with plugin content: every record
+	/// of the project's own (Own), then the export roots, so all of the project's content ships and
+	/// a plugin's only where something reaches it. The caller owns the roots.
+	public static void ContentRoots(EditorProject project, PluginHost plugins, StringView platform, List<ExportRoot> outRoots)
+	{
+		let seen = scope HashSet<Guid>();
+		let records = scope List<Instance>();
+		ExportStaging.CollectAllInstances(project.SourceDb.RootGroup, records);
+		for (let record in records)
+		{
+			let path = record.GetPath(.. scope .());
+			if (SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, ?))
+				continue; // a plugin's: only when reached
+			seen.Add(record.Id);
+			let root = new ExportRoot();
+			root.Id = record.Id;
+			root.Name.Set(path);
+			root.Reason = .Own;
+			outRoots.Add(root);
+		}
+		let exportRoots = scope List<ExportRoot>();
+		CollectExportRoots(project, plugins, platform, exportRoots);
+		for (let root in exportRoots)
+		{
+			if (seen.Add(root.Id))
+				outRoots.Add(root);
+			else
+				delete root;
+		}
+	}
+
 	/// The seeds and everything a scene or prefab among them references, transitively.
 	public static void ExpandReachableRoots(EditorProject project, List<ExportRoot> seeds, SceneReferenceScanner scanner, List<Guid> outRoots)
 	{
@@ -348,7 +379,9 @@ static class ExportDriver
 			ExportStaging.CollectAllInstances(project.CookedDb.RootGroup, cooked);
 			for (let product in cooked)
 			{
-				if (reachable.Contains(product.Id))
+				// A product whose source is gone (a plugin turned off, before a cook swept it) does not
+				// ship, though a reference to it is kept as written.
+				if (reachable.Contains(product.Id) && (project.SourceDb.GetInstance(product.Id) != null))
 				{
 					reachablePaths.Add(product.GetPath(.. new String()));
 					keptProducts++;
@@ -545,7 +578,7 @@ static class ExportDriver
 		BuilderRegistry builders, StringView outRoot, StringView dataRoot, bool rebuild, ExportResult outResult = null,
 		ExportProgress onProgress = null, bool cook = true, Dictionary<Guid, List<uint8>> sceneStreams = null,
 		SceneReferenceScanner scanner = null, List<Guid> precomputedReachableRoots = null, ExportPluginServices hooks = null,
-		PluginHost plugins = null, bool contentOnly = false)
+		PluginHost plugins = null, bool contentOnly = false, List<Guid> contentReach = null)
 	{
 		let template = contentOnly ? null : templates.Resolve(preset);
 		if ((template == null) && !contentOnly)
@@ -668,19 +701,33 @@ static class ExportDriver
 			GlobalLog(.Warning, "Export: preset '{}' requests pruning but no scene-reference scanner or precomputed root set was supplied - exporting everything", preset.Name);
 			prune = false;
 		}
+		// A project with plugin content ships, when it does not prune, all of its own content and a
+		// plugin's only where something reaches it (or it is flagged): the same reach, from every
+		// record of its own. Without the scenes' references (no scanner, nothing found for it)
+		// nothing is dropped, and that is said.
+		var reachPlugins = !prune && !project.PluginLinks.IsEmpty;
+		if (reachPlugins && (scanner == null) && (contentReach == null))
+		{
+			GlobalLog(.Warning, "Export: preset '{}': the plugins' content ships whole - no scene-reference scanner or reach was supplied to leave out what the game does not use", preset.Name);
+			reachPlugins = false;
+		}
 		let variants = scope List<ContentVariant>();
 		defer { ClearAndDeleteItems(variants); }
 		VariantsForPlatform(project, preset.Platform, variants);
 
 		Result<void, ErrorCode> contentStatus = .Ok;
-		if (prune)
+		if (prune || reachPlugins)
 		{
 			let seeds = scope List<ExportRoot>();
 			defer { ClearAndDeleteItems(seeds); }
-			CollectExportRoots(project, plugins, preset.Platform, seeds);
+			if (prune)
+				CollectExportRoots(project, plugins, preset.Platform, seeds);
+			else
+				ContentRoots(project, plugins, preset.Platform, seeds);
+			let precomputed = prune ? precomputedReachableRoots : contentReach;
 			let planRoots = scope List<Guid>();
-			if (precomputedReachableRoots != null)
-				planRoots.AddRange(precomputedReachableRoots);
+			if (precomputed != null)
+				planRoots.AddRange(precomputed);
 			else
 				ExpandReachableRoots(project, seeds, scanner, planRoots);
 			let reachableList = scope List<Guid>();
@@ -692,7 +739,8 @@ static class ExportDriver
 				let reachable = scope HashSet<Guid>();
 				for (let g in reachableList)
 					reachable.Add(g);
-				contentStatus = ExportContent(project, contentDir, result.Content, onProgress, sceneStreams, reachable, seeds, result.Pruning, variants, preset.IncludeShaderSource);
+				contentStatus = ExportContent(project, contentDir, result.Content, onProgress, sceneStreams, reachable, prune ? seeds : null,
+					prune ? result.Pruning : null, variants, preset.IncludeShaderSource);
 			}
 		}
 		else if (cook)
@@ -847,7 +895,8 @@ static class ExportDriver
 	public static Result<void, ErrorCode> ExportAll(EditorProject project, List<ExportPreset> presets, TemplateRegistry templates,
 		BuilderRegistry builders, StringView outRoot, StringView dataRoot, bool rebuild, ExportProgress onProgress = null,
 		bool cook = true, Dictionary<Guid, List<uint8>> sceneStreams = null, SceneReferenceScanner scanner = null,
-		List<Guid> precomputedReachableRoots = null, ExportPluginServices hooks = null, PluginHost plugins = null)
+		List<Guid> precomputedReachableRoots = null, ExportPluginServices hooks = null, PluginHost plugins = null,
+		List<Guid> contentReach = null)
 	{
 		int ok = 0;
 		let n = presets.Count;
@@ -861,7 +910,8 @@ static class ExportDriver
 						onProgress(scope $"{preset.Name}: {step}", ((float)index + fraction) / (float)n);
 				};
 			let result = scope ExportResult();
-			if (ExportOne(project, preset, templates, builders, outRoot, dataRoot, rebuild, result, scoped, cook, sceneStreams, scanner, precomputedReachableRoots, hooks, plugins) case .Ok)
+			if (ExportOne(project, preset, templates, builders, outRoot, dataRoot, rebuild, result, scoped, cook, sceneStreams, scanner,
+				precomputedReachableRoots, hooks, plugins, false, contentReach) case .Ok)
 			{
 				ok++;
 				GlobalLog(.Information, "Export: exported '{}' -> {} ({} files staged)", preset.Name, result.OutputDir, result.FilesStaged);
