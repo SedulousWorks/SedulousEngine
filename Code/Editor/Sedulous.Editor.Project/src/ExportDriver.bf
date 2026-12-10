@@ -320,9 +320,11 @@ static class ExportDriver
 		let stagingMount = scope NativeFileSystem(stagingDir);
 		let droppedScenes = scope List<String>();
 		defer { ClearAndDeleteItems(droppedScenes); }
-		// Cooked products replaced by a staged, stripped copy.
-		let strippedShaders = scope HashSet<String>();
-		defer { for (let path in strippedShaders) delete path; }
+		// Cooked products whose files are not packed: a shader replaced by a staged, stripped copy,
+		// and a product whose source is gone (a plugin turned off, before a cook swept it), which
+		// does not ship though a reference to it is kept as written.
+		let leftOut = scope HashSet<String>();
+		defer { for (let path in leftOut) delete path; }
 		{
 			SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 			let staging = scope ContentDatabase(stagingMount, binary, ProjectLayout.CookedAssetExtension);
@@ -353,6 +355,11 @@ static class ExportDriver
 			ExportStaging.CollectAllInstances(project.CookedDb.RootGroup, products);
 			for (let product in products)
 			{
+				if (project.SourceDb.GetInstance(product.Id) == null)
+				{
+					leftOut.Add(product.GetPath(.. new String()));
+					continue;
+				}
 				if ((product.TypeName != shaderType) || ((reachable != null) && !reachable.Contains(product.Id)))
 					continue;
 				stats.Shaders.Add(product.Id);
@@ -363,7 +370,7 @@ static class ExportDriver
 					GlobalLog(.Error, "Export: failed to stage shader '{}'", product.GetPath(.. scope .()));
 					return .Err(.Internal);
 				}
-				strippedShaders.Add(product.GetPath(.. new String()));
+				leftOut.Add(product.GetPath(.. new String()));
 			}
 		}
 
@@ -379,8 +386,6 @@ static class ExportDriver
 			ExportStaging.CollectAllInstances(project.CookedDb.RootGroup, cooked);
 			for (let product in cooked)
 			{
-				// A product whose source is gone (a plugin turned off, before a cook swept it) does not
-				// ship, though a reference to it is kept as written.
 				if (reachable.Contains(product.Id) && (project.SourceDb.GetInstance(product.Id) != null))
 				{
 					reachablePaths.Add(product.GetPath(.. new String()));
@@ -410,7 +415,7 @@ static class ExportDriver
 		{
 			let pak = scope PakBuilder();
 			let cookedMount = scope NativeFileSystem(variant.CookedDir);
-			if (!ExportStaging.PackTree(cookedMount, "", pak, ref stats.FilesPacked, reachablePaths, strippedShaders)
+			if (!ExportStaging.PackTree(cookedMount, "", pak, ref stats.FilesPacked, reachablePaths, leftOut)
 				|| !ExportStaging.PackTree(stagingMount, "", pak, ref stats.FilesPacked, null))
 			{
 				GlobalLog(.Error, "Export: packing failed for variant '{}'", variant.PakName);

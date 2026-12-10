@@ -1383,8 +1383,9 @@ static class ExportDriverTests
 		fx.Project.RelinkPluginContent(scope ContentChanges());
 		Test.Assert(fx.Project.SourceDb.GetInstance(glass) == null);
 		// Its product is still among the cooked until a cook sweeps it: an export that does not cook
-		// (the editor's, after its cook service) leaves it out though its guid is flagged.
+		// (the editor's, after its cook service) leaves it out, pruning or not, flagged or not.
 		Test.Assert(fx.Project.CookedDb.GetInstance(glass) != null);
+		Test.Assert(!Shipped("Plugins/lamp/glass", false));
 		fx.Project.ExportRoots.SetInstance(glass, true);
 		Test.Assert(!Shipped("Plugins/lamp/glass", false, true));
 		fx.Project.ExportRoots.SetInstance(glass, false);
