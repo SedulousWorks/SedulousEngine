@@ -300,30 +300,6 @@ static class ExportDriverTests
 		Test.Assert((roots[2].Id == fx.ReferencedMeshId) && (roots[2].Reason == .ManifestDefault), "the GUI's loading screen");
 	}
 
-	/// What an enabled plugin's settings name (the audio plugin's bus layout) the player binds at
-	/// startup as it does the manifest's own: a pruned export keeps them as seeds. A guid there that
-	/// names no asset of the project, and a disabled plugin's, seed nothing.
-	[Test]
-	public static void CollectExportRootsSeedsWhatAnEnabledPluginsSettingsName()
-	{
-		let fx = scope ExportProjectFixture("scratch_export_plugin_roots");
-		let audio = new EnabledPlugin();
-		audio.Id.Set("audio");
-		let xml = scope $"<string name=\"defaultBusLayoutId\">{fx.UnreferencedMeshId.ToString(.. scope .(), 'D')}</string><string name=\"other\">00000000-0000-0000-0000-0000000000bb</string>";
-		audio.Settings.AddRange(Span<uint8>((uint8*)xml.Ptr, xml.Length));
-		fx.Project.Settings.Plugins.Add(audio);
-		let off = new EnabledPlugin();
-		off.Id.Set("dialogue");
-		let offXml = scope $"<string name=\"cast\">{fx.ReferencedMeshId.ToString(.. scope .(), 'D')}</string>";
-		off.Settings.AddRange(Span<uint8>((uint8*)offXml.Ptr, offXml.Length));
-		fx.Project.Settings.DisabledPlugins.Add(off);
-		let roots = scope List<ExportRoot>();
-		defer { ClearAndDeleteItems(roots); }
-		ExportDriver.CollectExportRoots(fx.Project, roots);
-		Test.Assert(roots.Count == 2, scope $"{roots.Count} roots");
-		Test.Assert((roots[1].Id == fx.UnreferencedMeshId) && (roots[1].Reason == .ManifestDefault), "the bus layout");
-	}
-
 	/// The quality levels are the manifest's: no scene names them, so a pruned export keeps them
 	/// as seeds, the default once.
 	[Test]

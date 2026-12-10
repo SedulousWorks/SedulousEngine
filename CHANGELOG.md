@@ -230,8 +230,6 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   plugin's setting now, in Project Settings under the plugin, moved there as an older project is
   read. Dialogue depends on audio. The interface a backend implements and the decoding stay in the
   engine: a backend is handed decoded sound, streams included.
-- Export: the assets an enabled plugin's settings name (the audio plugin's bus layout, the
-  dialogue cast) ship in a pruned export, as the project settings' own do.
 - Physics is two official plugins: `physics` (the components, the scene's world, `scene.Physics`,
   the collision assets, physics' part of a model import and its editor pages, gizmos and notes) and
   `physics_jolt`, the Jolt backend, which provides the `physics.backend` slot physics depends on.

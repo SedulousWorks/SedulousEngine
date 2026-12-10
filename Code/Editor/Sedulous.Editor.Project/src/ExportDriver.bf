@@ -89,13 +89,6 @@ static class ExportDriver
 		for (let id in settings.QualityLevelIds)
 			Add(id, .ManifestDefault);
 		Add(settings.DefaultQualityId, .ManifestDefault);
-		// What the enabled plugins' settings name (the audio plugin's bus layout, the dialogue
-		// cast): the player binds them at startup as it does the manifest's own.
-		let named = scope List<Guid>();
-		for (let plugin in settings.Plugins)
-			PluginSettingsAssets(plugin.Settings, project.SourceDb, named);
-		for (let id in named)
-			Add(id, .ManifestDefault);
 		for (let id in project.ExportRoots.Instances)
 			Add(id, .Flag);
 		for (let groupPath in project.ExportRoots.Groups)
@@ -104,32 +97,6 @@ static class ExportDriver
 			ExportRootsFile.CollectGroupInstances(project.SourceDb, groupPath, members);
 			for (let id in members)
 				Add(id, .Group);
-		}
-	}
-
-	/// The assets a plugin's settings payload names, into `outIds`: each element's text that reads
-	/// as a guid of an instance in `db`. A payload is its type's XML elements, with no schema here,
-	/// so an asset field is known by its value.
-	public static void PluginSettingsAssets(Span<uint8> settings, ContentDatabase db, List<Guid> outIds)
-	{
-		let text = StringView((char8*)settings.Ptr, settings.Length);
-		int at = 0;
-		while (at < text.Length)
-		{
-			let open = text.IndexOf('>', at);
-			if (open < 0)
-				break;
-			let close = text.IndexOf('<', open + 1);
-			if (close < 0)
-				break;
-			var value = StringView(text, open + 1, close - open - 1);
-			value.Trim();
-			if (value.Length == 36)
-			{
-				if ((Guid.Parse(value) case .Ok(let id)) && id.IsSet && (db.GetInstance(id) != null))
-					outIds.Add(id);
-			}
-			at = close + 1;
 		}
 	}
 
