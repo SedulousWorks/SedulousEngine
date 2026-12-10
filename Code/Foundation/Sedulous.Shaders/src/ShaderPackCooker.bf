@@ -17,7 +17,8 @@ static class ShaderPackCooker
 	/// How deep an `#include` chain is followed when expanding for the lint.
 	private const uint32 cMaxIncludeDepth = 8;
 
-	/// Fills `pack` from every stage file under the shader directory.
+	/// Fills `pack` from every stage file under the shader directory and each plugin shader
+	/// folder.
 	///
 	/// On any error the pack is left PARTIALLY filled and success is false. That is
 	/// deliberate: the caller can inspect what did cook, and a shipped build must refuse a
@@ -25,31 +26,49 @@ static class ShaderPackCooker
 	public static void CookEngineShaders(ShaderCompiler compiler, ShaderCookOptions options,
 		CookedShaderPack pack, ShaderCookReport report)
 	{
-		let files = scope List<String>();
-		defer { ClearAndDeleteItems!(files); }
+		// The effects' tables, from the includes that declare them.
+		CookShaderEffects(options.ShaderDirectory, pack, report);
 
-		if (!ListDirectory(options.ShaderDirectory, scope (name, isDirectory) =>
-			{
-				if (!isDirectory)
-					files.Add(new String(name));
-			}))
+		let translator = scope WgslTranslator(compiler, options.ScratchDirectory);
+		translator.SetValidateWithTint(options.ValidateWgsl);
+		ConfigureTools(translator);
+
+		// The engine's folder, then each plugin's, its own folder first on the include path.
+		if (!CookShaderFolder(compiler, translator, options.ShaderDirectory, options, pack, report))
 		{
 			report.AddError(options.ShaderDirectory, "could not list the shader directory");
 			return;
 		}
+		for (let folder in options.PluginShaderDirectories)
+		{
+			if (!CookShaderFolder(compiler, translator, folder, options, pack, report))
+				report.AddError(folder, "could not list the plugin shader directory");
+		}
+
+		report.Success = report.Errors.IsEmpty;
+	}
+
+	/// Cooks every stage file in `folder` into `pack`, with `folder` and then the engine's shader
+	/// folder on the include path. False when the folder cannot be listed.
+	private static bool CookShaderFolder(ShaderCompiler compiler, WgslTranslator translator, StringView folder,
+		ShaderCookOptions options, CookedShaderPack pack, ShaderCookReport report)
+	{
+		let files = scope List<String>();
+		defer { ClearAndDeleteItems!(files); }
+
+		if (!ListDirectory(folder, scope (name, isDirectory) =>
+			{
+				if (!isDirectory)
+					files.Add(new String(name));
+			}))
+			return false;
 
 		// The directory yields filesystem order, so it is SORTED here: the pack's entry
 		// order, and therefore its bytes, must be reproducible across hosts and runs.
 		files.Sort(scope (a, b) => String.Compare(a, b, false));
 
-		// The effects' tables, from the includes that declare them.
-		CookShaderEffects(options.ShaderDirectory, pack, report);
-
-		StringView[1] includePaths = .(options.ShaderDirectory);
-
-		let translator = scope WgslTranslator(compiler, options.ScratchDirectory);
-		translator.SetValidateWithTint(options.ValidateWgsl);
-		ConfigureTools(translator);
+		StringView[2] ownFolder = .(folder, options.ShaderDirectory);
+		let includePaths = Span<StringView>(&ownFolder[0], (folder == options.ShaderDirectory) ? 1 : 2);
 
 		for (let fileName in files)
 		{
@@ -59,7 +78,7 @@ static class ShaderPackCooker
 				continue; // an .hlsli include, or something that is not a shader
 
 			let source = scope String();
-			if (!ReadStageSource(options.ShaderDirectory, fileName, source))
+			if (!ReadStageSource(folder, fileName, source))
 			{
 				report.AddError(fileName, "could not read the source");
 				continue;
@@ -69,7 +88,7 @@ static class ShaderPackCooker
 			// expanded text: the flag conditionals live in the shared .hlsli bodies, and a
 			// stage file is often just the directive plus one include.
 			let directive = ShaderVariants.ParseVariantDirective(source);
-			if (!LintIsClean(options.ShaderDirectory, source, directive.Mask, fileName, report))
+			if (!LintIsClean(includePaths, source, directive.Mask, fileName, report))
 				continue;
 
 			report.FilesCooked++;
@@ -77,8 +96,7 @@ static class ShaderPackCooker
 			CookShaderStage(compiler, translator, stem, stage, source, ShaderCorpus.EntryPoint, directive.Mask, fileName,
 				options, includePaths, pack, report);
 		}
-
-		report.Success = report.Errors.IsEmpty;
+		return true;
 	}
 
 	/// Every .hlsli under `shaderDirectory` and its subfolders, as an include names it
@@ -274,13 +292,13 @@ static class ShaderPackCooker
 	}
 
 	/// Runs the drift lint over the include expanded source, reporting every undeclared flag.
-	private static bool LintIsClean(StringView shaderDirectory, StringView source,
+	private static bool LintIsClean(Span<StringView> includeDirectories, StringView source,
 		ShaderFlags declared, StringView fileName, ShaderCookReport report)
 	{
 		let expanded = scope String();
 		let visited = scope List<String>();
 		defer { ClearAndDeleteItems!(visited); }
-		AppendExpandedSource(shaderDirectory, source, 0, visited, expanded);
+		AppendExpandedSource(includeDirectories, source, 0, visited, expanded);
 
 		let undeclared = scope List<StringView>();
 		ShaderVariants.FindUndeclaredFlagUses(expanded, declared, undeclared);
@@ -298,14 +316,15 @@ static class ShaderPackCooker
 		return false;
 	}
 
-	/// Inlines `#include "file"` against the shader root so the lint sees the .hlsli bodies.
+	/// Inlines `#include "file"` against the include folders, the first that holds it, so the
+	/// lint sees the .hlsli bodies.
 	///
 	/// Linting only a stage file's own text would pass a cook that silently strips a used
 	/// flag, because the conditionals usually live in the include. Quote includes only, since
 	/// the corpus has no angle includes, depth limited and de-duplicated. An unreadable
 	/// include is skipped rather than reported: DXC reports it properly during the real
 	/// compile, and duplicating that here would report it once per variant.
-	private static void AppendExpandedSource(StringView shaderDirectory, StringView source,
+	private static void AppendExpandedSource(Span<StringView> includeDirectories, StringView source,
 		uint32 depth, List<String> visited, String outExpanded)
 	{
 		let length = source.Length;
@@ -319,7 +338,7 @@ static class ShaderPackCooker
 				lineEnd++;
 
 			let line = source.Substring(lineStart, lineEnd - lineStart);
-			if (!TryExpandInclude(shaderDirectory, line, depth, visited, outExpanded))
+			if (!TryExpandInclude(includeDirectories, line, depth, visited, outExpanded))
 			{
 				outExpanded.Append(line);
 				outExpanded.Append("\n");
@@ -332,7 +351,7 @@ static class ShaderPackCooker
 	}
 
 	/// Whether the line was an include this consumed, expanded or already seen.
-	private static bool TryExpandInclude(StringView shaderDirectory, StringView line,
+	private static bool TryExpandInclude(Span<StringView> includeDirectories, StringView line,
 		uint32 depth, List<String> visited, String outExpanded)
 	{
 		if (depth >= cMaxIncludeDepth)
@@ -362,13 +381,23 @@ static class ShaderPackCooker
 		}
 		visited.Add(new String(includeName));
 
-		let path = scope String();
-		PathJoin(shaderDirectory, includeName, path);
 		let bytes = scope List<uint8>();
-		if (ReadFile(path, bytes) case .Err)
+		bool read = false;
+		for (let directory in includeDirectories)
+		{
+			let path = scope String();
+			PathJoin(directory, includeName, path);
+			bytes.Clear();
+			if (ReadFile(path, bytes) case .Ok)
+			{
+				read = true;
+				break;
+			}
+		}
+		if (!read)
 			return false;
 
-		AppendExpandedSource(shaderDirectory, StringView((char8*)bytes.Ptr, bytes.Count),
+		AppendExpandedSource(includeDirectories, StringView((char8*)bytes.Ptr, bytes.Count),
 			depth + 1, visited, outExpanded);
 		return true;
 	}

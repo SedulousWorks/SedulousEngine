@@ -427,4 +427,45 @@ class ShaderPackCookerTests
 		Test.Assert(errors.Count == 1);
 		Test.Assert(errors[0].Contains("b.hlsli:1"), errors[0]);
 	}
+
+	/// A plugin package carries its shaders in its own folder; they cook into the pack beside the
+	/// engine's, under their own names, and include the engine's library as well as their own files.
+	[Test]
+	public static void APluginsShaderFolderCooksBesideTheEnginesIncludingFromBoth()
+	{
+		let compiler = MakeCompiler();
+		if (compiler == null) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		defer delete compiler;
+
+		let engine = MakeCorpusDirectory("plugin_engine", .. scope String());
+		let plugin = MakeCorpusDirectory("plugin_lamp", .. scope String());
+		defer { RemoveDirectoryRecursive(engine); RemoveDirectoryRecursive(plugin); }
+		WriteShader(engine, "shade.hlsli", "float4 Shade(float4 c) { return c * 0.5; }\n");
+		WriteShader(engine, "plain.ps.hlsl", "#include \"shade.hlsli\"\nfloat4 main() : SV_Target0 { return Shade(float4(1,1,1,1)); }\n");
+		WriteShader(plugin, "glow.hlsli", "float4 Glow(float4 c) { return c + 0.25; }\n");
+		WriteShader(plugin, "lamp.ps.hlsl",
+			"#include \"shade.hlsli\"\n#include \"glow.hlsli\"\nfloat4 main() : SV_Target0 { return Glow(Shade(float4(1,0,0,1))); }\n");
+
+		CookedShaderFormat[1] formats = .(.SpirV);
+		StringView[1] plugins = .(plugin);
+		var options = SpirvOnly(engine, engine, formats);
+		options.PluginShaderDirectories = plugins;
+		let pack = scope CookedShaderPack();
+		let report = scope ShaderCookReport();
+		ShaderPackCooker.CookEngineShaders(compiler, options, pack, report);
+		for (let error in report.Errors)
+			Console.WriteLine(scope $"cook error: {error}");
+		Test.Assert(report.Success);
+		Test.Assert(report.FilesCooked == 2);
+		Test.Assert(pack.Find("plain", .Fragment, .None, .SpirV) case .Ok);
+		Test.Assert(pack.Find("lamp", .Fragment, .None, .SpirV) case .Ok);
+
+		// Without the plugin's folder its shader is not in the pack.
+		options.PluginShaderDirectories = default;
+		let engineOnly = scope CookedShaderPack();
+		let engineReport = scope ShaderCookReport();
+		ShaderPackCooker.CookEngineShaders(compiler, options, engineOnly, engineReport);
+		Test.Assert(engineReport.Success);
+		Test.Assert(engineOnly.Find("lamp", .Fragment, .None, .SpirV) case .Err);
+	}
 }

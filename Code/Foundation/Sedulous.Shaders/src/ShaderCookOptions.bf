@@ -7,6 +7,10 @@ struct ShaderCookOptions
 {
 	/// The source root, which doubles as the include path for shared .hlsli.
 	public StringView ShaderDirectory = default;
+	/// Plugin packages' shader folders (<package>/Data/Engine/Shaders): their stage files cook as
+	/// the engine's do, each with its own folder and then ShaderDirectory on the include path. The
+	/// pack holds them at the names they have under Engine/Shaders, as the data mount reads them.
+	public Span<StringView> PluginShaderDirectories = default;
 	/// Where the WGSL translator writes its intermediates. Must exist and be writable.
 	public StringView ScratchDirectory = default;
 	/// Which backend blobs to emit.
