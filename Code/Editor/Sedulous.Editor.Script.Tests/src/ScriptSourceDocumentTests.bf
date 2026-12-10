@@ -1,6 +1,9 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.IO;
+using Sedulous.Pipeline.Core;
+using Sedulous.VFS;
 using Sedulous.Script;
 using AngelScript;
 using Sedulous.Engine.Composition;
@@ -50,11 +53,46 @@ class ScriptSourceDocumentTests
 	public static void AScriptInALanguageWhosePluginIsNotLoadedNamesThePluginToEnable()
 	{
 		let doc = scope ScriptSourceDocument();
-		doc.Bind("", "lost.lost", "lostlang");
+		doc.Bind(null, "lost.lost", "lostlang");
 		doc.SetSource("anything\n");
 		Test.Assert(!doc.Validate());
 		Test.Assert(doc.Errors.Count == 1);
 		Test.Assert(doc.Errors[0].Message == "written in lostlang, whose plugin is not loaded here - enable plugin 'lostlang' to check it", doc.Errors[0].Message);
+	}
+
+	/// A script's file named Code/... is read and saved where its mount lays the code folder, not
+	/// under the sources folder; a document bound to no mount refuses both.
+	[Test]
+	public static void ADocumentReadsAndSavesItsFileThroughTheSourcesMount()
+	{
+		let root = PathJoin(GetCurrentDirectory(.. scope .()), "scratch_scriptdoc_mount", .. scope .());
+		RemoveDirectoryRecursive(root);
+		defer RemoveDirectoryRecursive(root);
+		let sources = PathJoin(root, "Sources", .. scope .());
+		let code = PathJoin(root, "Code", .. scope .());
+		Test.Assert(CreateDirectory(sources));
+		Test.Assert(CreateDirectory(code));
+		let hero = PathJoin(code, "Hero.as", .. scope .());
+		let first = "first\n";
+		Test.Assert(WriteFile(hero, .((uint8*)first.Ptr, first.Length)) case .Ok);
+
+		let mount = scope NativeFileSystem(sources);
+		mount.MapFolder(SourceGroups.Code, code);
+		let doc = scope ScriptSourceDocument();
+		doc.Bind(mount, "Code/Hero.as", "angelscript");
+		Test.Assert(doc.Load() case .Ok);
+		Test.Assert(doc.Source == first);
+		doc.SetSource("second\n");
+		Test.Assert(doc.Save() case .Ok);
+		let saved = scope List<uint8>();
+		Test.Assert(ReadFile(hero, saved) case .Ok);
+		Test.Assert(StringView((char8*)saved.Ptr, saved.Count) == "second\n");
+		Test.Assert(!FileExists(PathJoin(sources, "Code/Hero.as", .. scope .())));
+
+		let unbound = scope ScriptSourceDocument();
+		unbound.Bind(null, "Code/Hero.as", "angelscript");
+		Test.Assert(unbound.Load() case .Err);
+		Test.Assert(unbound.Save() case .Err);
 	}
 
 	/// The page's check, a moment after each edit: it compiles, runs nothing, and an error
@@ -64,7 +102,7 @@ class ScriptSourceDocumentTests
 	{
 		EnsureCook();
 		let doc = scope ScriptSourceDocument();
-		doc.Bind("", "mover.as", "angelscript");
+		doc.Bind(null, "mover.as", "angelscript");
 		// This initializer faults when run; the check never runs it.
 		doc.SetSource("""
 			int Zero() { return 0; }

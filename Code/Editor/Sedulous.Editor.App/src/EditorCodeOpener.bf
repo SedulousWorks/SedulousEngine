@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
+using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
@@ -91,7 +92,7 @@ class EditorCodeOpener
 	/// Whether the asset's file is code (it lives in the project's Code/ folder).
 	public static bool IsCode(Instance instance)
 	{
-		return SourcePath.AfterFolder(instance.SourceName, SourcePath.CodeFolder, let rest) && !rest.IsEmpty;
+		return SourcePath.AfterFolder(instance.SourceName, SourceGroups.Code, let rest) && !rest.IsEmpty;
 	}
 
 	private EditorCodeEditorSettings Preference()
@@ -137,7 +138,7 @@ class EditorCodeOpener
 		if ((instance != null) && (mServices.OpenPage != null))
 			page = mServices.OpenPage(instance);
 		else if ((instance == null) && (mServices.OpenFile != null) &&
-			SourcePath.AfterFolder(name, SourcePath.CodeFolder, let inCode) && !inCode.IsEmpty && FileExists(file))
+			SourcePath.AfterFolder(name, SourceGroups.Code, let inCode) && !inCode.IsEmpty && FileExists(file))
 			page = mServices.OpenFile(file);
 		if (page == null)
 		{
@@ -159,7 +160,7 @@ class EditorCodeOpener
 		code.Replace('\\', '/');
 		if (SourcePath.AfterFolder(path, code, let codeRest) && !codeRest.IsEmpty)
 		{
-			PathJoin(SourcePath.CodeFolder, codeRest, outName);
+			PathJoin(SourceGroups.Code, codeRest, outName);
 			return;
 		}
 		let sources = project.SourcesRoot(.. scope .());

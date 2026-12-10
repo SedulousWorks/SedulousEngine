@@ -4,6 +4,7 @@ using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Mcp;
+using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
 
 namespace Sedulous.Editor.App;
@@ -206,7 +207,7 @@ static class EditorPageTools
 				let file = scope String();
 				if (byGuid || byPath)
 				{
-					if (!SourcePath.AfterFolder(source, SourcePath.CodeFolder, let rest) || rest.IsEmpty || source.Contains(".."))
+					if (!SourcePath.AfterFolder(source, SourceGroups.Code, let rest) || rest.IsEmpty || source.Contains(".."))
 					{
 						outError.AppendF("'{}' is not in the project's Code folder", source);
 						return false;
@@ -224,7 +225,7 @@ static class EditorPageTools
 					return false;
 				}
 				outResult.Set("opened", JsonValue.MakeBool(true));
-				outResult.Set("file", JsonValue.MakeString((byGuid || byPath) ? StringView(source) : SourcePath.CodeFolder));
+				outResult.Set("file", JsonValue.MakeString((byGuid || byPath) ? StringView(source) : SourceGroups.Code));
 				return true;
 			});
 	}

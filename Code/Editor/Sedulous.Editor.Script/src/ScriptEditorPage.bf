@@ -58,14 +58,7 @@ class ScriptEditorPage : CodeAssetPage
 		HideAssetRows(); // the code is the page: no grid
 		if (let asset = ObjectAs<ScriptClassAsset>())
 		{
-			let sourcesRoot = scope String();
-			let codeRoot = scope String();
-			if (context.Project != null)
-			{
-				context.Project.SourcesRoot(sourcesRoot);
-				context.Project.CodeRoot(codeRoot);
-			}
-			mDoc.Bind(sourcesRoot, asset.FileName.Value, asset.Language, codeRoot);
+			mDoc.Bind((context.Project != null) ? context.Project.SourcesMount : null, asset.FileName.Value, asset.Language);
 		}
 		mSurface.SetLanguage(mDoc.Language);
 		mSurface.SetSurface(surface);

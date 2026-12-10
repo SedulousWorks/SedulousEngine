@@ -191,8 +191,6 @@ static class ExportPlugins
 		let instances = scope List<Instance>();
 		ExportStaging.CollectAllInstances(project.SourceDb.RootGroup, instances);
 		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
-		let sources = project.SourcesRoot(.. scope .());
-		let code = project.CodeRoot(.. scope .());
 		for (let instance in instances)
 		{
 			if (instance.TypeName != scriptType)
@@ -210,7 +208,7 @@ static class ExportPlugins
 			defer { ClearAndDeleteItems!(problems); }
 			let className = scope String();
 			if (cook.Check(StringView((char8*)bytes.Ptr, bytes.Count), script.FileName.Value, className, problems, (Span<StringView>)views,
-				scope FolderIncludeReader(sources, code)))
+				scope SourcesIncludeReader(project.SourcesMount)))
 				continue;
 			outWhy.AppendF("script '{}' cannot run on {}, where plugin(s) {} are not enabled", script.FileName.Value, platform, absent);
 			if (!problems.IsEmpty)

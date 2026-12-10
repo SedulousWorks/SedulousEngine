@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core.IO;
 using Sedulous.Pipeline.Importer;
+using Sedulous.VFS;
 
 namespace Sedulous.Pipeline.Importer.Tests;
 
@@ -26,7 +27,7 @@ class CopyIntoSourcesTests
 		Test.Assert(WriteFile(cLoose, payload) case .Ok);
 		defer DeleteFile(cLoose);
 
-		let context = scope ImportContext(sourcesRoot);
+		let context = scope ImportContext(scope NativeFileSystem(sourcesRoot));
 		let name = scope String();
 		Test.Assert(ImportPaths.CopyIntoSources(context, cLoose, name) case .Ok);
 		Test.Assert(name == cLoose);
@@ -58,7 +59,7 @@ class CopyIntoSourcesTests
 		Test.Assert(CreateDirectory(sourcesRoot));
 		defer RemoveDirectoryRecursive(cRoot);
 
-		let context = scope ImportContext(sourcesRoot);
+		let context = scope ImportContext(scope NativeFileSystem(sourcesRoot));
 		let first = scope List<uint8>() { 1, 2, 3 };
 		Test.Assert(WriteFile(cLoose, first) case .Ok);
 		defer DeleteFile(cLoose);

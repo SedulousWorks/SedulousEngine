@@ -161,16 +161,17 @@ static class ScriptClassCookTests
 		let problems = scope List<String>();
 		defer { ClearAndDeleteItems(problems); }
 		let missing = scope BehaviorClassSource();
-		Test.Assert(!cook.Cook("#include \"lib/Nope.as\"\nclass Player {}\n", "scripts/Player.as", missing, problems, scope FolderIncludeReader(root)));
+		Test.Assert(!cook.Cook("#include \"lib/Nope.as\"\nclass Player {}\n", "scripts/Player.as", missing, problems, scope SourcesIncludeReader(scope NativeFileSystem(root))));
 		Test.Assert(!problems.IsEmpty && problems.Back.Contains("scripts/lib/Nope.as"), problems.IsEmpty ? "" : problems.Back);
-		Test.Assert(!cook.Cook("#include \"../../outside.as\"\nclass Player {}\n", "scripts/Player.as", missing, problems, scope FolderIncludeReader(root)));
+		Test.Assert(!cook.Cook("#include \"../../outside.as\"\nclass Player {}\n", "scripts/Player.as", missing, problems, scope SourcesIncludeReader(scope NativeFileSystem(root))));
 		Test.Assert(problems.Back.Contains("leaves"), problems.Back);
 	}
 
-	/// A folder reader reads an include starting Code/ from the project's code folder, and any
-	/// other from its sources folder; with no code folder given, Code/ is a folder of the sources.
+	/// A sources reader reads an include starting Code/ from where its mount lays the code folder,
+	/// and any other from the sources folder; through a mount with no code folder laid in, Code/ is
+	/// a folder of the sources; with no mount it reads nothing.
 	[Test]
-	public static void AFolderReaderReadsACodePathFromTheCodeFolder()
+	public static void ASourcesReaderReadsACodePathThroughItsMount()
 	{
 		let root = "scratch_scriptpipe_code_includes";
 		RemoveDirectoryRecursive(root);
@@ -184,13 +185,17 @@ static class ScriptClassCookTests
 		Test.Assert(File.WriteAllText(PathJoin(sources, "Data.as", .. scope .()), "data") case .Ok);
 
 		let text = scope String();
-		let withCode = scope FolderIncludeReader(sources, code);
+		let codeMount = scope NativeFileSystem(sources);
+		codeMount.MapFolder(SourceGroups.Code, code);
+		let withCode = scope SourcesIncludeReader(codeMount);
 		Test.Assert(withCode.Read("Code/lib/Util.as", text) && (text == "code"), text);
 		text.Clear();
 		Test.Assert(withCode.Read("Data.as", text) && (text == "data"), text);
 		text.Clear();
-		let plain = scope FolderIncludeReader(sources);
+		let plain = scope SourcesIncludeReader(scope NativeFileSystem(sources));
 		Test.Assert(plain.Read("Code/lib/Util.as", text) && (text == "sources"), text);
+		text.Clear();
+		Test.Assert(!scope SourcesIncludeReader(null).Read("Data.as", text) && text.IsEmpty);
 	}
 
 	[Test]
@@ -480,8 +485,9 @@ static class ScriptClassCookTests
 		SerializerFactory serializers = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		let sourceDb = scope ContentDatabase(mount, serializers, "asset");
 		let group = sourceDb.RootGroup;
-		let context = scope Sedulous.Pipeline.Importer.ImportContext(sources);
-		context.CodeRoot.Set(code);
+		let importMount = scope NativeFileSystem(sources);
+		importMount.MapFolder(SourceGroups.Code, code);
+		let context = scope Sedulous.Pipeline.Importer.ImportContext(importMount);
 		Sedulous.Pipeline.Importer.ImportPaths.ImportLedgerPath(PathJoin(root, ".cache", .. scope .()), context.LedgerPath);
 		let importer = scope ScriptFileImporter();
 
@@ -493,7 +499,7 @@ static class ScriptClassCookTests
 			return asset;
 		}
 		let sourcesMount = scope NativeFileSystem(sources);
-		sourcesMount.MapFolder(SourcePath.CodeFolder, code);
+		sourcesMount.MapFolder(SourceGroups.Code, code);
 		let cookedMount = scope NativeFileSystem(PathJoin(root, "cooked", .. scope .()));
 		CreateDirectory(PathJoin(root, "cooked", .. scope .()));
 		let cooked = scope ContentDatabase(cookedMount, serializers, "rasset");

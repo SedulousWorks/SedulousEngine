@@ -4,6 +4,7 @@ using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.Logging;
 using Sedulous.Pipeline.Importer;
+using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
 
 namespace Sedulous.Script.Pipeline;
@@ -46,7 +47,7 @@ class ScriptAssemblyFileImporter : IFileImporter
 		let fileName = scope String();
 		// A project file is code: in the project's Code/ folder, in its group's folder there.
 		let claimed = ImportPaths.ClaimSingleAsset(context, group, options, sourcePath, ScriptAssemblies.cAssetType, fileName, null,
-			SourcePath.CodeFolder);
+			SourceGroups.Code);
 		if (claimed case .Err(let claimError))
 			return .Err(claimError);
 		let instance = claimed.Value;

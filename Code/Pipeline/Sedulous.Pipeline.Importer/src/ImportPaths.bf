@@ -433,7 +433,7 @@ static class ImportPaths
 		ImportOptions options, StringView sourcePath, StringView typeName, String outFileName, ImportClash outClash = null,
 		StringView under = default)
 	{
-		let inGroup = scope ImportContext(context.SourcesRoot);
+		let inGroup = scope ImportContext(context.Sources);
 		inGroup.CopyFrom(context);
 		GroupFolder(group, under, inGroup.Folder);
 		let stem = StemOf(FileNameOf(sourcePath));

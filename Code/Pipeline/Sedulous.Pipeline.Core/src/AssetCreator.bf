@@ -1,6 +1,7 @@
 using System;
 using Sedulous.Content;
 using Sedulous.Core.IO;
+using Sedulous.VFS;
 
 namespace Sedulous.Pipeline.Core;
 
@@ -47,10 +48,10 @@ class AssetCreator
 		return this;
 	}
 
-	/// Runs the creator with its default group in the context: what every host calls.
-	/// `codeRoot` is the project's Code/ folder, where a script's file goes.
-	public Instance Create(Group picked, Group root, StringView sourcesRoot, StringView name = default, StringView codeRoot = default) =>
-		Run(.(picked, root, sourcesRoot, name, DefaultGroup, codeRoot));
+	/// Runs the creator with its default group in the context: what every host calls. `sources` is
+	/// the project's sources mount, its code folder laid in as Code/, where a script's file goes.
+	public Instance Create(Group picked, Group root, NativeFileSystem sources, StringView name = default) =>
+		Run(.(picked, root, sources, name, DefaultGroup));
 
 	/// The group a creation lands in, WITHOUT making it: the picked group, else the default
 	/// group if it exists, else the root; null when the default group does not exist yet

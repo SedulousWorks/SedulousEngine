@@ -54,8 +54,7 @@ static class HeadlessCookTests
 			""").IgnoreError();
 		let importer = importers.FindFor("as");
 		Test.Assert(importer != null, "an importer claims .as");
-		let context = scope ImportContext(project.SourcesRoot(.. scope .()));
-		project.CodeRoot(context.CodeRoot); // a script lands in the project's Code/ folder
+		let context = scope ImportContext(project.SourcesMount); // a script lands in the project's Code/ folder
 		let imported = importer.Import(dropped, context, project.SourceDb.RootGroup, null, null, null);
 		Test.Assert(imported case .Ok, "imported");
 		let assetId = imported.Value.Id;

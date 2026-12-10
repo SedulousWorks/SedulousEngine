@@ -56,6 +56,7 @@ class ShaderCreatorTests
 		defer { RemoveDirectoryRecursive(db); RemoveDirectoryRecursive(sources); }
 
 		let mount = scope NativeFileSystem(db);
+		let sourcesMount = scope NativeFileSystem(sources);
 		SerializerFactory serializers = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		let database = scope ContentDatabase(mount, serializers, "rasset");
 		let creators = scope AssetCreatorRegistry();
@@ -63,8 +64,8 @@ class ShaderCreatorTests
 		let creator = creators.FindByLabel("Low-Level Shader");
 		Test.Assert((creator != null) && (creator.Category == "Materials"));
 
-		let first = creator.Create(null, database.RootGroup, sources, "Lava");
-		let second = creator.Create(null, database.RootGroup, sources, "Lava");
+		let first = creator.Create(null, database.RootGroup, sourcesMount, "Lava");
+		let second = creator.Create(null, database.RootGroup, sourcesMount, "Lava");
 		Test.Assert((first != null) && (second != null));
 		Test.Assert(database.RootGroup.GetGroup("Shaders") != null, "its default folder");
 
@@ -101,7 +102,7 @@ class ShaderCreatorTests
 		let importer = scope ShaderFileImporter();
 		Test.Assert(importer.Accepts("hlsl"));
 		Test.Assert(!importer.Accepts("hlsli"), "a library include is not a shader");
-		let context = scope ImportContext(sources);
+		let context = scope ImportContext(scope NativeFileSystem(sources));
 		let imported = importer.Import(loose, context, database.RootGroup, null, null, null);
 		Test.Assert(imported case .Ok(let instance));
 		let asset = ReadAsset(instance);

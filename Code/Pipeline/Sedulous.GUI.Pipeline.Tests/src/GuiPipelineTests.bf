@@ -239,6 +239,7 @@ static class GuiPipelineTests
 		let dbRoot = PathJoin(root, "db", .. scope .());
 		Test.Assert(CreateDirectory(root) && CreateDirectory(sources) && CreateDirectory(dbRoot));
 		let mount = scope NativeFileSystem(dbRoot);
+		let sourcesMount = scope NativeFileSystem(sources);
 		SerializerFactory factory = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		let db = scope ContentDatabase(mount, factory, "asset");
 		let a = db.RootGroup.CreateGroup("A");
@@ -246,17 +247,17 @@ static class GuiPipelineTests
 
 		// Each in its group's folder; a file already in B's (edited, of no asset) is kept, the
 		// creation taking the next free name.
-		Test.Assert(document.Create(a, db.RootGroup, sources, "Menu") != null);
+		Test.Assert(document.Create(a, db.RootGroup, sourcesMount, "Menu") != null);
 		Test.Assert(FileExists(PathJoin(sources, "A/Menu.xml", .. scope .())));
 		let first = PathJoin(sources, "B/Menu.xml", .. scope .());
 		Test.Assert(CreateDirectory(PathJoin(sources, "B", .. scope .())));
 		Write(first, "<edited/>");
 
-		Test.Assert(document.Create(b, db.RootGroup, sources, "Menu") != null);
+		Test.Assert(document.Create(b, db.RootGroup, sourcesMount, "Menu") != null);
 		Test.Assert(ReadText(first, .. scope .()) == "<edited/>", "the file there is kept");
 		Test.Assert(FileExists(PathJoin(sources, "B/Menu.2.xml", .. scope .())));
 
-		Test.Assert(document.Create(b, db.RootGroup, sources, "../Escape") == null);
+		Test.Assert(document.Create(b, db.RootGroup, sourcesMount, "../Escape") == null);
 		Test.Assert(!FileExists(PathJoin(root, "Escape.xml", .. scope .())));
 	}
 
@@ -309,7 +310,7 @@ static class GuiPipelineTests
 		let sourceDb = scope ContentDatabase(mount, factory, "asset");
 		let group = sourceDb.RootGroup;
 		IFileImporter importer = scope GuiFileImporter();
-		let context = scope ImportContext(sources);
+		let context = scope ImportContext(scope NativeFileSystem(sources));
 		ImportPaths.ImportLedgerPath(PathJoin(root, ".cache", .. scope .()), context.LedgerPath);
 
 		Instance firstInstance = null;
@@ -404,7 +405,7 @@ static class GuiPipelineTests
 		let sourceDb = scope ContentDatabase(mount, factory, "asset");
 		let group = sourceDb.RootGroup;
 		IFileImporter importer = scope GuiFileImporter();
-		let context = scope ImportContext(sources);
+		let context = scope ImportContext(scope NativeFileSystem(sources));
 		ImportPaths.ImportLedgerPath(PathJoin(root, ".cache", .. scope .()), context.LedgerPath);
 
 		Test.Assert(importer.Import(first, context, group, null, null, null) case .Ok);

@@ -36,8 +36,9 @@ class CodeFolderTests
 		let two = PathJoin(dir, "two", .. scope .());
 		for (let folder in scope StringView[](sources, code, one, two))
 			Test.Assert(CreateDirectory(folder));
-		let context = scope ImportContext(sources);
-		context.CodeRoot.Set(code);
+		let sourcesMount = scope NativeFileSystem(sources);
+		sourcesMount.MapFolder(SourceGroups.Code, code);
+		let context = scope ImportContext(sourcesMount);
 		ImportPaths.ImportLedgerPath(PathJoin(dir, ".cache", .. scope .()), context.LedgerPath);
 		context.Folder.Set("Code");
 
@@ -57,7 +58,7 @@ class CodeFolderTests
 		Test.Assert(FileExists(PathJoin(code, "Hero.2.as", .. scope .())));
 
 		// In a group's folder: the name carries it, the file lands under it (made when missing).
-		let inGroup = scope ImportContext(sources);
+		let inGroup = scope ImportContext(sourcesMount);
 		inGroup.CopyFrom(context);
 		inGroup.Folder.Set("Code/Heroes/Melee");
 		let grouped = scope String();
@@ -65,12 +66,12 @@ class CodeFolderTests
 		Test.Assert(grouped == "Code/Heroes/Melee/Hero.as", grouped);
 		Test.Assert(FileExists(PathJoin(code, "Heroes/Melee/Hero.as", .. scope .())));
 		Test.Assert(context.Folder == "Code", "a copy leaves the context it was made from as it was");
-		let artGroup = scope ImportContext(sources);
+		let artGroup = scope ImportContext(sourcesMount);
 		artGroup.Folder.Set("Textures/UI");
 		Test.Assert(artGroup.InFolder("x.png", .. scope .()) == "Textures/UI/x.png");
 
 		// A copy with no folder still lands in Sources.
-		let plain = scope ImportContext(sources);
+		let plain = scope ImportContext(sourcesMount);
 		plain.CopyFrom(context);
 		plain.Folder.Clear();
 		let c = scope String();
@@ -102,8 +103,9 @@ class CodeFolderTests
 		let database = scope ContentDatabase(mount, factory, "asset");
 		let ui = database.RootGroup.CreateGroup("Textures").CreateGroup("UI");
 		let typeName = "Sedulous.Pipeline.Importer.Tests.SourcedAsset";
-		let context = scope ImportContext(sources);
-		context.CodeRoot.Set(code);
+		let sourcesMount = scope NativeFileSystem(sources);
+		sourcesMount.MapFolder(SourceGroups.Code, code);
+		let context = scope ImportContext(sourcesMount);
 		ImportPaths.ImportLedgerPath(PathJoin(dir, ".cache", .. scope .()), context.LedgerPath);
 
 		let png = Write(outside, "icon.png", "png", .. scope .());
@@ -132,12 +134,12 @@ class CodeFolderTests
 		// Code: under Code/, in the group's folder there; at the root group, Code/ itself.
 		let script = Write(outside, "Hero.as", "class Hero {}", .. scope .());
 		let scriptName = scope String();
-		Test.Assert(ImportPaths.ClaimSingleAsset(context, ui, null, script, typeName, scriptName, null, SourcePath.CodeFolder) case .Ok);
+		Test.Assert(ImportPaths.ClaimSingleAsset(context, ui, null, script, typeName, scriptName, null, SourceGroups.Code) case .Ok);
 		Test.Assert(scriptName == "Code/Textures/UI/Hero.as", scriptName);
 		Test.Assert(FileExists(PathJoin(code, "Textures/UI/Hero.as", .. scope .())));
 		let tool = Write(outside, "Tool.as", "class Tool {}", .. scope .());
 		let toolName = scope String();
-		Test.Assert(ImportPaths.ClaimSingleAsset(context, database.RootGroup, null, tool, typeName, toolName, null, SourcePath.CodeFolder) case .Ok);
+		Test.Assert(ImportPaths.ClaimSingleAsset(context, database.RootGroup, null, tool, typeName, toolName, null, SourceGroups.Code) case .Ok);
 		Test.Assert(toolName == "Code/Tool.as", toolName);
 		Test.Assert(FileExists(PathJoin(code, "Tool.as", .. scope .())));
 	}

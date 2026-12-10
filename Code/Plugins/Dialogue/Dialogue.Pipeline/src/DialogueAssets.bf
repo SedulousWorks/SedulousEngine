@@ -567,7 +567,7 @@ static class DialogueCreators
 	static Instance CreateDialogueFile(AssetCreationContext context, DialogueSettings settings)
 	{
 		let target = context.Target;
-		if ((target == null) || context.SourcesRoot.IsEmpty)
+		if ((target == null) || (context.Sources == null))
 			return null;
 		let name = target.UniqueInstanceName(context.NameOr("Dialogue"), .. scope .());
 		let fileName = scope String();

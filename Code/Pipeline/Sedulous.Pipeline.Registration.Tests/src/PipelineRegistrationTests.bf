@@ -171,24 +171,25 @@ static class PipelineRegistrationTests
 		CreateDirectory(content);
 		CreateDirectory(sources);
 		let contentFs = scope NativeFileSystem(content);
+		let sourcesMount = scope NativeFileSystem(sources);
 		SerializerFactory factory = new (stream, mode) => new BinarySerializerContext(stream, mode);
 		defer delete factory;
 		let db = scope ContentDatabase(contentFs, factory, "xasset");
 
 		for (let creator in creators)
 		{
-			let instance = creator.Create(null, db.RootGroup, sources);
+			let instance = creator.Create(null, db.RootGroup, sourcesMount);
 			Test.Assert(instance != null, scope $"'{creator.Label}' created nothing");
 			Test.Assert(instance.TypeName == creator.TypeName, scope $"'{creator.Label}' made a {instance.TypeName}");
 		}
 
 		// A picked group wins over a creator's default folder.
 		let picked = db.RootGroup.CreateGroup("Picked");
-		let material = creators.FindByLabel("PBR Material").Create(picked, db.RootGroup, sources);
+		let material = creators.FindByLabel("PBR Material").Create(picked, db.RootGroup, sourcesMount);
 		Test.Assert((material != null) && (material.OwningGroup == picked));
 
 		// A file backed creator refuses without a sources folder rather than write nowhere.
-		Test.Assert(creators.FindByLabel("GUI Document").Create(null, db.RootGroup, "") == null);
+		Test.Assert(creators.FindByLabel("GUI Document").Create(null, db.RootGroup, null) == null);
 
 		// A type with several creators has no single one; a type with one does.
 		Test.Assert(creators.FindByType(typeof(Sedulous.Materials.Pipeline.MaterialAsset).GetFullName(.. scope .())) == null);

@@ -57,7 +57,7 @@ extension EditorProject
 			let entry = new PlacedFile();
 			entry.Instance = instance;
 			entry.File.Set(asset.FileName.Value);
-			ImportPaths.GroupFolder(instance.OwningGroup, asset.IsCode ? StringView(SourcePath.CodeFolder) : StringView(), entry.Folder);
+			ImportPaths.GroupFolder(instance.OwningGroup, asset.IsCode ? StringView(SourceGroups.Code) : StringView(), entry.Folder);
 			asset.CompanionFiles(SourceFile(entry.File, .. scope .()), entry.Companions);
 			placed.Add(entry);
 		}
@@ -197,7 +197,7 @@ extension EditorProject
 	/// assets naming files in it follow. Nothing to do once every file is in place.
 	private static void PlaceFilesAtOpen(EditorProject project)
 	{
-		let code = SourcePath.CodeFolder;
+		let code = SourceGroups.Code;
 		let sourcesRoot = project.SourcesRoot(.. scope .());
 		let instances = scope List<Instance>();
 		ExportStaging.CollectAllInstances(project.SourceDb.RootGroup, instances);
@@ -274,7 +274,7 @@ extension EditorProject
 	private void RemoveEmptyFolders(StringView folder)
 	{
 		let at = scope String(folder);
-		while (!at.IsEmpty && (at != SourcePath.CodeFolder))
+		while (!at.IsEmpty && (at != SourceGroups.Code))
 		{
 			let full = SourceFile(at, .. scope .());
 			var empty = true;
@@ -330,7 +330,7 @@ extension EditorProject
 		defer { if (named != null) DeleteContainerAndItems!(named); }
 		for (let path in changed)
 		{
-			if (!SourcePath.AfterFolder(path, SourcePath.CodeFolder, let rest) || rest.IsEmpty)
+			if (!SourcePath.AfterFolder(path, SourceGroups.Code, let rest) || rest.IsEmpty)
 				continue;
 			// Written here for an outside editor (a language's declarations, whose extension a
 			// code importer may take): not the project's code.
@@ -369,8 +369,7 @@ extension EditorProject
 				if (!part.IsEmpty)
 					group = group.CreateGroup(part);
 			}
-			let context = scope ImportContext(SourcesRoot(.. scope .()));
-			CodeRoot(context.CodeRoot);
+			let context = scope ImportContext(mSourcesMount);
 			ImportPaths.ImportLedgerPath(CacheRoot(.. scope .()), context.LedgerPath);
 			// Its copy is itself (the import's target in its group's folder is where it lies), so
 			// nothing is written but its asset.

@@ -11,12 +11,10 @@ namespace Sedulous.Pipeline.Importer;
 /// consume and keeps its project model to itself.
 class ImportContext
 {
-	/// The absolute path of the project's sources tree.
-	public String SourcesRoot = new .() ~ delete _;
-
-	/// The absolute path of the project's Code/ folder, which a source name starting Code/ names
-	/// (SourcePath.CodeFolder). Empty: such a name is a folder under the sources tree.
-	public String CodeRoot = new .() ~ delete _;
+	/// The project's sources, its code folder laid in as Code/ (SourceGroups.Code): what the
+	/// import's copies are written through and its names resolve against. Borrowed: it outlives
+	/// the context.
+	public NativeFileSystem Sources;
 
 	/// The folder under the sources this import's copies go in: its asset group's folder (a
 	/// model's own group, Models/Crate), under Code/ for code. Empty: the sources' root.
@@ -32,24 +30,23 @@ class ImportContext
 	/// another file of the same name. Empty: none is kept, and a file name alone decides.
 	public String LedgerPath = new .() ~ delete _;
 
-	public this(StringView sourcesRoot)
+	public this(NativeFileSystem sources)
 	{
-		SourcesRoot.Set(sourcesRoot);
+		Sources = sources;
 	}
 
 	/// Takes every setting of `other`: a copy an import narrows (its own folder) without
 	/// touching the caller's.
 	public void CopyFrom(ImportContext other)
 	{
-		SourcesRoot.Set(other.SourcesRoot);
-		CodeRoot.Set(other.CodeRoot);
+		Sources = other.Sources;
 		Folder.Set(other.Folder);
 		OnConflict = other.OnConflict;
 		LedgerPath.Set(other.LedgerPath);
 	}
 
 	/// The file on disk a name under the sources (an asset's file name) is, into `outPath`.
-	public void FileOf(StringView sourcesName, String outPath) => SourcePath.FileOnDisk(SourcesRoot, CodeRoot, sourcesName, outPath);
+	public void FileOf(StringView sourcesName, String outPath) => Sources.FullPath(sourcesName, outPath);
 
 	/// `file` (a name relative to the import, a .gltf's sidecar uri) as a name under the sources,
 	/// in the import's folder, into `outName`.
