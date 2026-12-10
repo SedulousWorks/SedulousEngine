@@ -53,6 +53,9 @@ class PlayerApplication : DefaultApplication
 	// Project mode only.
 	private NativeFileSystem mContentMount = null ~ delete _;
 	private NativeFileSystem mCookedMount = null ~ delete _;
+	/// Of two records with one guid, which keeps it (the project's own over a plugin's).
+	private ContentIdentityOrder mIdentityOrder = null ~ delete _;
+	private delegate bool(StringView heldPath, StringView claimingPath) mKeepsIdentity = null ~ delete _;
 
 	/// Project mode: the authored scenes.
 	private ContentDatabase mSourceDb = null ~ delete _;
@@ -214,13 +217,26 @@ class PlayerApplication : DefaultApplication
 		let contentPath = scope String();
 		PathJoin(mOptions.ProjectDir, ProjectLayout.ContentDir, contentPath);
 		mContentMount = new NativeFileSystem(contentPath);
+		// The enabled plugins' content, linked in as the editor links it (Plugins/<id>), so what the
+		// game refers to of it is there; the player writes none of it.
+		{
+			let links = scope List<PluginContentLink>();
+			defer { ClearAndDeleteItems!(links); }
+			PluginContentLinks.Find(mOptions.ProjectDir, mSettings, FindDataRoot(.. scope .()), links);
+			for (let link in links)
+				mContentMount.Link(link.Path, link.Content, true);
+		}
 
 		let cookedPath = scope String();
 		PathJoin(mOptions.ProjectDir, ProjectLayout.CookedDir, cookedPath);
 		mCookedMount = new NativeFileSystem(cookedPath);
 
+		mIdentityOrder = new ContentIdentityOrder(mSettings);
+		mKeepsIdentity = new (held, claiming) => mIdentityOrder.Keeps(held, claiming);
+		var scan = ContentScanOptions();
+		scan.KeepsIdentity = mKeepsIdentity; // the project's own record answers
 		mSourceDb = new ContentDatabase(mContentMount, MakeXmlFactory(),
-			ProjectLayout.SourceAssetExtension);
+			ProjectLayout.SourceAssetExtension, scan);
 		mContentDb = new ContentDatabase(mCookedMount, MakeBinaryFactory(),
 			ProjectLayout.CookedAssetExtension);
 		// Read once, at start: the player is not an editor, and nothing here changes them.

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core.IO;
 using Sedulous.Runtime;
+using Sedulous.VFS;
 
 namespace Sedulous.Engine.Project;
 
@@ -66,5 +67,36 @@ static class PluginContentLinks
 				link.Version.Set(manifest.Version);
 			outLinks.Add(link);
 		}
+	}
+}
+
+/// Of two records with one guid, the one that keeps it (ContentScanOptions.KeepsIdentity, by their
+/// paths): the project's own over a plugin's (Plugins/<id>), and of two plugins' the one the
+/// settings list first; two of one rank, the first read keeps it, as with no rule. The editor and
+/// a player run from a project folder both scan by it.
+class ContentIdentityOrder
+{
+	/// The enabled plugins' ids, in the manifest's order.
+	private List<String> mOrder = new .() ~ DeleteContainerAndItems!(_);
+
+	public this(ProjectSettings settings)
+	{
+		for (let entry in settings.Plugins)
+			mOrder.Add(new .(entry.Id));
+	}
+
+	/// Whether the record at `heldPath` keeps its guid when the one at `claimingPath` claims it.
+	public bool Keeps(StringView heldPath, StringView claimingPath) => Rank(heldPath) <= Rank(claimingPath);
+
+	/// The project's own first (0), then the plugins in the settings' order, then any other
+	/// plugin's.
+	private int Rank(StringView path)
+	{
+		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
+			return 0;
+		for (int i < mOrder.Count)
+			if (SourcePath.AfterFolder(rest, mOrder[i], let inPlugin))
+				return i + 1;
+		return mOrder.Count + 1;
 	}
 }

@@ -60,9 +60,9 @@ class EditorProject
 	private SerializerFactory mSourceHeaderFactory ~ delete _;
 	/// The plugins' content, linked into the mounts.
 	private List<PluginContentLink> mPluginLinks = new .() ~ DeleteContainerAndItems!(_);
-	/// The enabled plugins' ids, in the manifest's order when the project opened: of two records
-	/// with one guid, the project's own answers, then the plugin listed first (mKeepsIdentity).
-	private List<String> mIdentityOrder = new .() ~ DeleteContainerAndItems!(_);
+	/// Of two records with one guid, the project's own answers, then the plugin listed first when
+	/// the project opened (mKeepsIdentity).
+	private ContentIdentityOrder mIdentityOrder ~ delete _;
 	private delegate bool(StringView heldPath, StringView claimingPath) mKeepsIdentity ~ delete _;
 	/// PluginLinksRevision.
 	private uint64 mPluginLinksRevision = 0;
@@ -276,9 +276,8 @@ class EditorProject
 		var scan = ContentScanOptions();
 		scan.HeaderFactory = mSourceHeaderFactory;
 		scan.OnScanned = onScanned;
-		for (let entry in settings.Plugins)
-			mIdentityOrder.Add(new .(entry.Id));
-		mKeepsIdentity = new (held, claiming) => IdentityRank(held) <= IdentityRank(claiming); // one rank: the first keeps it, as with none
+		mIdentityOrder = new ContentIdentityOrder(settings);
+		mKeepsIdentity = new (held, claiming) => mIdentityOrder.Keeps(held, claiming);
 		scan.KeepsIdentity = mKeepsIdentity;
 		mSourceDb = new ContentDatabase(mContentMount, mSourceFactory, ProjectLayout.SourceAssetExtension, scan);
 		mCookedDb = new ContentDatabase(mCookedMount, mCookedFactory, ProjectLayout.CookedAssetExtension);
@@ -536,18 +535,6 @@ class EditorProject
 			return;
 		outWhy.AppendF("plugin '{}' has content, which is shown in the group '{}', and the project has a group of its own named '{}': rename it first",
 			id, ProjectLayout.PluginContentGroup, ProjectLayout.PluginContentGroup);
-	}
-
-	/// Where a record's path ranks for its guid: the project's own first (0), then the plugins in
-	/// the manifest's order, then any other plugin's.
-	private int IdentityRank(StringView path)
-	{
-		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
-			return 0;
-		for (int i < mIdentityOrder.Count)
-			if (SourcePath.AfterFolder(rest, mIdentityOrder[i], let inPlugin))
-				return i + 1;
-		return mIdentityOrder.Count + 1;
 	}
 
 	private static bool SameLink(PluginContentLink a, PluginContentLink b) =>
