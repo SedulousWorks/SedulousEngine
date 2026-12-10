@@ -49,7 +49,7 @@ class InlineProjectOperations : IProjectOperations
 		// Second mounts on Sources/ and .cache/: the cook driver hashes source files and
 		// persists its records through these; the source and cooked databases are open already.
 		let sourcesMount = scope NativeFileSystem(project.SourcesRoot(.. scope .()));
-		project.AddCodeFolder(sourcesMount);
+		project.LinkSourceFolders(sourcesMount);
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		// The driver fans its asset batch out over these, and hands them to every build
 		// through the context so a texture's block rows and mip rows split too.

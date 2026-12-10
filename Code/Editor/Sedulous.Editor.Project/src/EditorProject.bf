@@ -38,6 +38,10 @@ class ProjectQualityLevel
 /// The cooker, the exporter and the headless MCP host open a project through this without
 /// an editor around it.
 ///
+/// Each enabled plugin with content has its Content/ linked into the source database's mount as
+/// the group Plugins/<id>, and its Sources/ into every sources mount at the same path, so its
+/// records are read, cooked and referred to as the project's own.
+///
 /// The project's explicit "Always Export" set is a separate committed sidecar,
 /// export_roots.xml, loaded on Open: absent is the empty set, the common case, and a present
 /// but unreadable file leaves the set empty rather than blocking the open, so an export then
@@ -54,6 +58,12 @@ class EditorProject
 	private SerializerFactory mSourceFactory ~ delete _;
 	/// The sources' scan reads each envelope's header alone, not the payload after it.
 	private SerializerFactory mSourceHeaderFactory ~ delete _;
+	/// The plugins' content, linked into the mounts.
+	private List<PluginContentLink> mPluginLinks = new .() ~ DeleteContainerAndItems!(_);
+	/// The enabled plugins' ids, in the manifest's order when the project opened: of two records
+	/// with one guid, the project's own answers, then the plugin listed first (mKeepsIdentity).
+	private List<String> mIdentityOrder = new .() ~ DeleteContainerAndItems!(_);
+	private delegate bool(StringView heldPath, StringView claimingPath) mKeepsIdentity ~ delete _;
 	private SerializerFactory mCookedFactory ~ delete _;
 	private ContentDatabase mSourceDb ~ delete _;
 	private ContentDatabase mCookedDb ~ delete _;
@@ -251,7 +261,11 @@ class EditorProject
 		mDirectory.Set(directory);
 		mSettings = settings;
 
+		PluginLinksFor(directory, settings, mPluginLinks);
 		mContentMount = new NativeFileSystem(PathJoin(directory, ProjectLayout.ContentDir, .. scope .()));
+		// The plugins' content, linked in before the database scans the mount.
+		for (let link in mPluginLinks)
+			mContentMount.Link(link.Path, link.Content, link.ReadOnly);
 		mContentMount.OnWritten = new (path) => NoteContentWrite(path);
 		mCookedMount = new NativeFileSystem(PathJoin(directory, ProjectLayout.CookedDir, .. scope .()));
 		mSourceFactory = XmlSerializerFactory();
@@ -260,11 +274,15 @@ class EditorProject
 		var scan = ContentScanOptions();
 		scan.HeaderFactory = mSourceHeaderFactory;
 		scan.OnScanned = onScanned;
+		for (let entry in settings.Plugins)
+			mIdentityOrder.Add(new .(entry.Id));
+		mKeepsIdentity = new (held, claiming) => IdentityRank(held) <= IdentityRank(claiming); // one rank: the first keeps it, as with none
+		scan.KeepsIdentity = mKeepsIdentity;
 		mSourceDb = new ContentDatabase(mContentMount, mSourceFactory, ProjectLayout.SourceAssetExtension, scan);
 		mCookedDb = new ContentDatabase(mCookedMount, mCookedFactory, ProjectLayout.CookedAssetExtension);
 		mResourceDb = new LayeredContentDatabase(mCookedDb, mSourceDb);
 		mSourcesMount = new NativeFileSystem(PathJoin(directory, ProjectLayout.SourcesDir, .. scope .()));
-		AddCodeFolder(mSourcesMount);
+		LinkSourceFolders(mSourcesMount);
 
 		let root = scope NativeFileSystem(directory);
 		ExportRootsFile.Load(root, mExportRoots).IgnoreError();
@@ -420,19 +438,165 @@ class EditorProject
 
 	/// Raw import sources, mounted as the build context's sources at cook time.
 	public void SourcesRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.SourcesDir, outPath);
-	/// The project's code folder, read through the sources mount as its code group (AddCodeFolder).
+	/// The project's code folder, read through the sources mount as its code group (LinkSourceFolders).
 	public void CodeRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.CodeDir, outPath);
 	/// The file on disk a source path names (an asset's file name), into `outPath`: under Code/
 	/// when it starts with Code/, else under Sources/.
 	public void SourceFile(StringView sourceName, String outPath) => mSourcesMount.FullPath(sourceName, outPath);
-	/// The project's sources, its code folder laid in as their code group (AddCodeFolder): what an
-	/// import, a creator or a script page writes and reads a source file through.
+	/// The project's sources, its code folder laid in as their code group (LinkSourceFolders): what
+	/// an import, a creator or a script page writes and reads a source file through.
 	public NativeFileSystem SourcesMount => mSourcesMount;
-	/// Makes a mount of SourcesRoot read the code folder as its code group: every mount the
-	/// sources are read through (the cook, an export, the tools) is given it.
-	public void AddCodeFolder(NativeFileSystem sources)
+	/// Makes a mount of SourcesRoot read the code folder as its code group and each linked plugin's
+	/// Sources/ at Plugins/<id>: every mount the sources are read through (the cook, an export, the
+	/// tools) is given them.
+	public void LinkSourceFolders(NativeFileSystem sources)
 	{
 		sources.Link(SourceGroups.Code, CodeRoot(.. scope .()));
+		for (let link in mPluginLinks)
+			if (!link.Sources.IsEmpty)
+				sources.Link(link.Path, link.Sources, link.ReadOnly);
+	}
+
+	/// The enabled plugins' content, linked into the source database as Plugins/<id>.
+	public Span<PluginContentLink> PluginLinks => mPluginLinks;
+
+	/// Brings the plugin content links in line with the plugins the manifest enables now (one
+	/// turned on links its content, one turned off unlinks it), and the source database with them:
+	/// the records that came and went, into `outChanges`.
+	public void RelinkPluginContent(ContentChanges outChanges)
+	{
+		let now = scope List<PluginContentLink>();
+		defer { ClearAndDeleteItems!(now); }
+		PluginLinksFor(mDirectory, mSettings, now);
+		let paths = scope List<String>();
+		defer { ClearAndDeleteItems!(paths); }
+		for (let old in mPluginLinks)
+		{
+			if (HoldsLink(now, old))
+				continue;
+			CollectEnvelopes(old.Path, paths); // the records it showed, gone once it is unlinked
+			mContentMount.Unlink(old.Path);
+		}
+		for (let link in now)
+		{
+			if (HoldsLink(mPluginLinks, link))
+				continue;
+			mContentMount.Link(link.Path, link.Content, link.ReadOnly);
+			CollectEnvelopeFiles(link.Path, paths);
+		}
+		ClearAndDeleteItems!(mPluginLinks);
+		mPluginLinks.AddRange(now);
+		now.Clear(); // the links are mPluginLinks' now
+		if (paths.IsEmpty)
+			return;
+		let views = scope List<StringView>();
+		for (let path in paths)
+			views.Add(path);
+		mSourceDb.Refresh(views, outChanges);
+	}
+
+	/// Why plugin `id` may not be enabled in this project, into `outWhy` (empty when it may): its
+	/// content would be linked as Plugins/<id>, and the project has a content group of its own
+	/// named Plugins, which must be renamed first (nothing is moved for the user). `packagePath`
+	/// is a project package's folder, empty for an official plugin.
+	public void PluginEnableRefusal(StringView id, StringView packagePath, String outWhy)
+	{
+		outWhy.Clear();
+		if (!HasOwnPluginContentGroup(mDirectory))
+			return;
+		let probe = scope ProjectSettings();
+		let entry = new EnabledPlugin();
+		entry.Id.Set(id);
+		entry.Path.Set(packagePath);
+		probe.Plugins.Add(entry);
+		let links = scope List<PluginContentLink>();
+		defer { ClearAndDeleteItems!(links); }
+		Sedulous.Engine.Project.PluginContentLinks.Find(mDirectory, probe, FindDataRoot(.. scope .()), links);
+		if (links.IsEmpty)
+			return;
+		outWhy.AppendF("plugin '{}' has content, which is shown in the group '{}', and the project has a group of its own named '{}': rename it first",
+			id, ProjectLayout.PluginContentGroup, ProjectLayout.PluginContentGroup);
+	}
+
+	/// Where a record's path ranks for its guid: the project's own first (0), then the plugins in
+	/// the manifest's order, then any other plugin's.
+	private int IdentityRank(StringView path)
+	{
+		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
+			return 0;
+		for (int i < mIdentityOrder.Count)
+			if (SourcePath.AfterFolder(rest, mIdentityOrder[i], let inPlugin))
+				return i + 1;
+		return mIdentityOrder.Count + 1;
+	}
+
+	private static bool SameLink(PluginContentLink a, PluginContentLink b) =>
+		(a.Path == b.Path) && (a.Content == b.Content) && (a.Sources == b.Sources) && (a.ReadOnly == b.ReadOnly);
+
+	private static bool HoldsLink(List<PluginContentLink> links, PluginContentLink link)
+	{
+		for (let other in links)
+			if (SameLink(other, link))
+				return true;
+		return false;
+	}
+
+	/// Whether the project's Content/ has a folder of its own named Plugins, where the plugins'
+	/// content would be shown.
+	private static bool HasOwnPluginContentGroup(StringView directory) =>
+		DirectoryExists(PathJoin(PathJoin(directory, ProjectLayout.ContentDir, .. scope .()), ProjectLayout.PluginContentGroup, .. scope .()));
+
+	/// The content links of the plugins `settings` enables, into `outLinks`; none while the project
+	/// has its own Plugins group (an older project), which is said once.
+	private static void PluginLinksFor(StringView directory, ProjectSettings settings, List<PluginContentLink> outLinks)
+	{
+		Sedulous.Engine.Project.PluginContentLinks.Find(directory, settings, FindDataRoot(.. scope .()), outLinks);
+		if (!outLinks.IsEmpty && HasOwnPluginContentGroup(directory))
+		{
+			GlobalLog(.Warning, "Project: the plugins' content is not linked: the project has a content group of its own named '{}' (rename it to see the plugins' content there)",
+				ProjectLayout.PluginContentGroup);
+			ClearAndDeleteItems!(outLinks);
+		}
+	}
+
+	/// The envelope paths of the records the database holds under the group at `path`.
+	private void CollectEnvelopes(StringView path, List<String> outPaths)
+	{
+		var group = mSourceDb.RootGroup;
+		for (let part in path.Split('/'))
+		{
+			if (group == null)
+				break;
+			group = group.GetGroup(part);
+		}
+		if (group != null)
+			CollectGroupEnvelopes(group, outPaths);
+	}
+
+	private static void CollectGroupEnvelopes(Group group, List<String> outPaths)
+	{
+		for (let instance in group.Instances)
+			outPaths.Add(instance.EnvelopePath(.. new .()));
+		for (let child in group.Groups)
+			CollectGroupEnvelopes(child, outPaths);
+	}
+
+	/// The envelope files on disk under `folder` of the Content/ mount.
+	private void CollectEnvelopeFiles(StringView folder, List<String> outPaths)
+	{
+		let entries = scope List<DirEntry>();
+		defer { for (var entry in ref entries) entry.Dispose(); }
+		if (mContentMount.Enumerate(folder, entries) case .Err)
+			return;
+		let envelopeSuffix = scope $".{ProjectLayout.SourceAssetExtension}";
+		for (let entry in entries)
+		{
+			let path = scope $"{folder}/{entry.Name}";
+			if (entry.IsDirectory)
+				CollectEnvelopeFiles(path, outPaths);
+			else if (path.EndsWith(envelopeSuffix))
+				outPaths.Add(new .(path));
+		}
 	}
 	/// Per user editor state: the dock layout, the open pages.
 	public void EditorStateRoot(String outPath) => PathJoin(mDirectory, ProjectLayout.EditorDir, outPath);
