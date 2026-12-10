@@ -15,7 +15,8 @@ namespace Sedulous.Editor.Core.Tests;
 /// The Content/ watcher: a file written outside the editor taken in only once it has settled, a
 /// burst one refresh with each record told once, settled paths held back only so long by one that
 /// keeps changing, the editor's own writes never reported, a deleted record reported with where it
-/// lived, an unreadable envelope tried again until it reads; the cook service polling it, held off
+/// lived, an unreadable envelope tried again until it reads, a sweep taken in after the editor's
+/// writes reporting none of them; the cook service polling it, held off
 /// while a reader has the databases and at once when the window comes back; and an open page of a
 /// deleted asset kept, told, and written back by its save.
 static class ContentWatcherTests
@@ -252,6 +253,40 @@ static class ContentWatcherTests
 
 		Test.Assert(db.DeleteInstance(id) case .Ok);
 		AssertQuiet(watcher, changes, "deleted");
+	}
+
+	/// A sweep made on a worker reads Content/ before the editor writes it and is taken in after:
+	/// the stale looks wait as pending and the next look, matching what the writes took in, drops
+	/// them.
+	[Test]
+	public static void ASweepTakenInAfterTheEditorsWritesReportsNoneOfThem()
+	{
+		let bed = scope Bed("scratch_content_watch_stale");
+		let watcher = scope ContentWatcher(bed.Project);
+		let changes = scope ContentChanges();
+		let db = bed.Project.SourceDb;
+
+		let material = scope TestMaterial();
+		let kept = db.RootGroup.CreateGroup("mine").CreateInstance("kept", bed.TypeName);
+		let gone = db.RootGroup.GetGroup("mine").CreateInstance("gone", bed.TypeName);
+		Test.Assert(kept.WriteObject(material) case .Ok);
+		Test.Assert(gone.WriteObject(material) case .Ok);
+		AssertQuiet(watcher, changes, "written");
+
+		let stale = scope Dictionary<String, ContentWatcher.Look>();
+		defer { for (let key in stale.Keys) delete key; }
+		ContentWatcher.Sweep(watcher.Mount, "", stale);
+		// After the sweep: one record changed, one made, one deleted.
+		material.Shininess = 4096;
+		Test.Assert(kept.WriteObject(material) case .Ok);
+		let made = db.RootGroup.GetGroup("mine").CreateInstance("made", bed.TypeName);
+		Test.Assert(made.WriteObject(material) case .Ok);
+		Test.Assert(db.DeleteInstance(gone.Id) case .Ok);
+
+		Test.Assert(!watcher.Apply(stale, changes));
+		Test.Assert(changes.IsEmpty);
+		Test.Assert(watcher.PendingCount == 3, "each stale look waits");
+		AssertQuiet(watcher, changes, "the next looks match what the writes took in");
 	}
 
 	[Test]
