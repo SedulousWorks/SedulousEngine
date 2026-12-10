@@ -12,7 +12,7 @@ namespace Sedulous.Profiler.GUI.Tests;
 /// axis fitting the source and following it until a zoom or a pan; a column a frame, or the frames
 /// sharing a pixel as one showing the longest; the budget's scale; a click choosing a frame, a drag a
 /// range, a double click fitting again; the name chosen drawn as its share of each frame; a counter's
-/// value each frame.
+/// value each frame; and each frame's totals taken once and kept.
 class FrameStripTests
 {
 	private static bool Near(double a, double b, double epsilon = 1e-4) => Math.Abs(a - b) <= epsilon;
@@ -280,5 +280,41 @@ class FrameStripTests
 			Test.Assert(table.GetPartStyle(hue).HasBackground);
 			Test.Assert(detail.GetPartStyle(hue).HasBackground);
 		}
+	}
+
+	/// What the strip and the plots draw of a frame is taken from its records once and kept, so a
+	/// draw does not go through every scope of every frame again: a change to a kept frame's scopes
+	/// is not read, until another name is chosen; GPU times are taken until they arrive; a record of
+	/// other ticks under the same number (a capture cleared or reloaded) is read afresh.
+	[Test]
+	public static void AFramesTotalsAreTakenFromItsRecordsOnceAndKept()
+	{
+		let bed = scope Bed();
+		let totals = bed.Axis.Totals;
+		let update = ChosenName(bed.Update, false);
+		Test.Assert(totals.Of(bed.Source, 20, update, let first));
+		Test.Assert(Near(first.CpuMs, 50.0) && Near(first.ChosenMs, 30.0) && !first.Gpu);
+		Test.Assert(!totals.Of(bed.Source, 40, update, ?), "no such frame");
+
+		// Kept: the frame's scopes change in place and the kept time stands.
+		let frame = bed.Source.Frame(20);
+		frame.Threads[0].Scopes.Clear();
+		Test.Assert(totals.Of(bed.Source, 20, update, let kept) && Near(kept.ChosenMs, 30.0));
+		// Another name chosen: taken again, from the records as they are now.
+		let render = ChosenName(bed.Source.Name("Render"), false);
+		KnownSource.AddScope(frame, render.Name, 0, 0, 12);
+		Test.Assert(totals.Of(bed.Source, 20, render, let rendered) && Near(rendered.ChosenMs, 12.0));
+		Test.Assert(totals.Of(bed.Source, 20, update, let again) && (again.ChosenMs == 0.0f));
+
+		// The frame's GPU times arrive after it: taken once they have.
+		KnownSource.AddPass(frame, bed.Source.Name("forward"), 2, 9);
+		Test.Assert(totals.Of(bed.Source, 20, update, let gpu) && gpu.Gpu && Near(gpu.GpuMs, 7.0));
+
+		Test.Assert(totals.CounterOf(bed.Source, 3, bed.Draws, let value) && (value == 103.0));
+		Test.Assert(!totals.CounterOf(bed.Source, 3, 5, ?));
+
+		// Another record under the same number: read afresh.
+		frame.EndTick += 10;
+		Test.Assert(totals.Of(bed.Source, 20, update, let fresh) && Near(fresh.CpuMs, 60.0));
 	}
 }

@@ -396,6 +396,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Profiler: the profiler's frame graph and counter tracks no longer slow the editor as a capture
+  grows. Each draw went through every frame's records again, every scope of each when a scope was
+  chosen, so frames took longer the longer it recorded; each frame's totals are now worked out once.
 - GUI: a scene's billboards take the pointer under a canvas. The box that holds a canvas fills the
   view and caught the pointer itself, so a billboard beneath was neither hovered nor clicked.
 - GUI: a click lands where it was made, in the editor and in a game. The GUI read the mouse once a
