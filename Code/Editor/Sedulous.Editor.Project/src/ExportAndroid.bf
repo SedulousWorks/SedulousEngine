@@ -103,9 +103,11 @@ static class ExportAndroid
 	/// staged/ what the app carries: the player as jniLibs/arm64-v8a/libmain.so, the exported game
 	/// (`contentDir`: its packs and player.xml) in assets/Game, its shader pack and the engine's
 	/// other data (from `dataRoot`) in assets/Data, the template's notices in assets, and the
-	/// preset's icon as res/mipmap-xxxhdpi/ic_launcher.png.
+	/// preset's icon as res/mipmap-xxxhdpi/ic_launcher.png. The player is the template's, or
+	/// `builtPlayer` when the game has its own (Build Project's), with the libraries beside it
+	/// (lib*.so) in jniLibs too, under their own names.
 	public static Result<void, ErrorCode> StageApp(EditorProject project, ExportPreset preset, ExportTemplate template,
-		StringView contentDir, StringView dataRoot, StringView workDir)
+		StringView contentDir, StringView dataRoot, StringView workDir, StringView builtPlayer = "")
 	{
 		let gradleProject = PathJoin(workDir, "project", .. scope .());
 		let staged = PathJoin(workDir, "staged", .. scope .());
@@ -130,9 +132,33 @@ static class ExportAndroid
 			}
 		}
 
-		// The player, as the library the app's activity loads.
-		if (!ExportTemplates.CopyFile(template.Directory, template.PlayerBinary, PathJoin(staged, "jniLibs/arm64-v8a", .. scope .()), "libmain.so"))
-			return .Err(.NotFound);
+		// The player, as the library the app's activity loads: the template's, or the game's own
+		// with the libraries built beside it, which the app carries under their own names.
+		let libraries = PathJoin(staged, "jniLibs/arm64-v8a", .. scope .());
+		if (builtPlayer.IsEmpty)
+		{
+			if (!ExportTemplates.CopyFile(template.Directory, template.PlayerBinary, libraries, "libmain.so"))
+				return .Err(.NotFound);
+		}
+		else
+		{
+			let playerDir = PathParent(builtPlayer, .. scope .());
+			let playerName = PathFilename(builtPlayer, .. scope .());
+			if (!ExportTemplates.CopyFile(playerDir, playerName, libraries, "libmain.so"))
+				return .Err(.NotFound);
+			let beside = scope List<String>();
+			defer { ClearAndDeleteItems!(beside); }
+			ListDirectory(playerDir, scope [&](name, isDirectory) =>
+				{
+					if (!isDirectory && name.StartsWith("lib") && name.EndsWith(".so") && (name != playerName))
+						beside.Add(new .(name));
+				});
+			for (let name in beside)
+			{
+				if (!ExportTemplates.CopyFile(playerDir, name, libraries, name))
+					return .Err(.NotFound);
+			}
+		}
 
 		// The game (its packs and player.xml) in assets/Game; the shader pack the content export
 		// staged and the engine's other data in assets/Data, where the player reads them in place.

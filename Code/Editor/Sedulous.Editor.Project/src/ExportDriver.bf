@@ -621,16 +621,17 @@ static class ExportDriver
 		// The player this dist runs, and whether the project's plugins let the export go ahead.
 		let choice = scope PlayerChoice();
 		if (template != null)
-			ExportPlugins.ChoosePlayer(project, template, preset.Platform, choice);
+			ExportPlugins.ChoosePlayer(project, template, preset.Platform, choice, preset.Kind == .Native,
+				ExportPlugins.EnginePackages(dataRoot, .. scope .()));
 		// The preset says which kind of export it is: a template export ships the template's player,
 		// so a project that needs its own is refused and told so; a native export always ships the
-		// game's own, which is built for the host's platform alone.
+		// game's own, which is built for the host's platform, and for Android (an app's library).
 		if (choice.Refusal.IsEmpty && (preset.Kind == .Template) && choice.OwnPlayer)
 			choice.Refusal.AppendF("{}, so the game needs its own player: make '{}' a native export", choice.Reason, preset.Name);
 		if (choice.Refusal.IsEmpty && (preset.Kind == .Native) && !contentOnly)
 		{
-			if (preset.Platform != BuildLayout.HostPlatformName)
-				choice.Refusal.AppendF("a native export ships the game's own player, which is built for {} alone", BuildLayout.HostPlatformName);
+			if ((preset.Platform != BuildLayout.HostPlatformName) && !ExportAndroid.IsAndroidPlatform(preset.Platform))
+				choice.Refusal.AppendF("a native export ships the game's own player, which is built for {} and Android alone", BuildLayout.HostPlatformName);
 			else if (!choice.OwnPlayer)
 			{
 				choice.OwnPlayer = true;
@@ -644,11 +645,11 @@ static class ExportDriver
 			return .Err(.InvalidArgument);
 		}
 		// An Android app: what its preset gives the app and what its build needs, before any cook.
+		// The game's own player is the library Build Project links for the app.
 		let android = ExportAndroid.IsAndroidPlatform(preset.Platform) && !contentOnly;
 		if (android)
 		{
-			if (ExportAndroid.CheckExport(project, preset, template, result.Refusal) && choice.OwnPlayer)
-				result.Refusal.Set("a game with its own native packages does not export to Android yet: the project's player is not built for it");
+			ExportAndroid.CheckExport(project, preset, template, result.Refusal);
 			if (!result.Refusal.IsEmpty)
 			{
 				GlobalLog(.Error, "Export: preset '{}': {}", preset.Name, result.Refusal);
@@ -662,9 +663,9 @@ static class ExportDriver
 		if (choice.OwnPlayer)
 		{
 			let config = ProjectBuild.BuildConfigFor(preset.Config, .. scope .());
-			if (ProjectBuild.FreshPlayer(project.Directory, project.Settings, config, ownPlayer) case .Err(let err))
+			if (ProjectBuild.FreshPlayer(project.Directory, project.Settings, config, ownPlayer, android) case .Err(let err))
 			{
-				result.Refusal.AppendF("the project's own player for {} is {}: Build Project first", config,
+				result.Refusal.AppendF("the project's own {}player for {} is {}: Build Project first", android ? "Android " : "", config,
 					(err == .NotFound) ? "not built" : "older than the project's packages");
 				GlobalLog(.Error, "Export: preset '{}': {}", preset.Name, result.Refusal);
 				return .Err(err);
@@ -788,7 +789,7 @@ static class ExportDriver
 			GlobalLog(.Information, "Export: the app's shader pack has {} variants", shaderVariants);
 			if (onProgress != null)
 				onProgress("Staging the Android app...", 0.9f);
-			if (ExportAndroid.StageApp(project, preset, template, contentDir, dataRoot, workDir) case .Err(let staged))
+			if (ExportAndroid.StageApp(project, preset, template, contentDir, dataRoot, workDir, ownPlayer) case .Err(let staged))
 				return .Err(staged);
 			if (onProgress != null)
 				onProgress("Building the Android app with Gradle (this can take a while)...", 0.92f);

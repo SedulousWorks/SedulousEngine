@@ -628,7 +628,7 @@ plugins: one using a type of a plugin the project does not enable there refuses 
 naming the script, the plugin and the problem; `script_validate` with `platform` makes the same
 check for an agent (its `absentPlugins` says what was left out). A preset's `kind` is how the
 export makes its player: `Template` ships the template's prebuilt player, `Native` the game's own
-build's (Project > Build Project), with its native parts linked in, for the host platform alone.
+build's (Project > Build Project), with its native parts linked in, for the host platform or Android.
 A template export of a project that needs its own player (a package of its own enabled on the
 host platform) is refused, saying to make the preset native. A template export ships the
 template's player when it carries every plugin enabled on the preset's platform at a version at
@@ -646,7 +646,10 @@ package (APK, App Bundle or both) and release keystore, and the dist holds the `
 the game inside. The export runs the template's Gradle project, so this machine needs the Android SDK
 (`ANDROID_HOME`), a JDK 17 and, the first time, the network; a keystore's password comes from
 `ANDROID_KEYSTORE_PASSWORD` (and `ANDROID_KEY_PASSWORD` when the key's own differs), never a preset.
-A project with its own native packages does not export to Android yet.
+A game with native packages of its own exports to Android through a `Native` preset: Build Project
+links its player for the app (in each config an Android preset exports with) through the Android NDK
+(`ANDROID_NDK_HOME`, else the newest under the SDK's `ndk/` folder), and the app carries that library
+with the ones built beside it. Without an NDK, Build Project is refused, saying how to get one.
 
 `export_presets` lists the project's presets, each its fields by the names
 `export_preset_set` takes, and the templates this machine can export them with;
