@@ -44,6 +44,8 @@ static class ProjectBuild
 	public const String cEditorStartup = "Sedulous.Editor.Main";
 	public const String cPlayerStartup = "Sedulous.Engine.Player.DesktopMain";
 	public const String cAndroidPlayerStartup = "Sedulous.Engine.Player.AndroidMain";
+	/// The engine's own Android app, which only an Android build has a use for.
+	public const String cAndroidEngineApp = "Sedulous.Engine.Player.Android";
 	/// The Android player's library, as the app's activity loads it (SDL's libmain.so).
 	public const String cAndroidPlayerLibrary = "libmain.so";
 	/// The NDK's CMake toolchain file, which marks a folder as an NDK.
@@ -284,8 +286,10 @@ static class ProjectBuild
 	/// player too), then every [Configs.*] section of the engine's (its macros, SHIPPING among them,
 	/// and its project selections, less any leaving a package's part out). An Android section also
 	/// leaves out the editor, the desktop player and the parts a player does not load, as the
-	/// engine's leave out its editor: a build for Android compiles the player's tree alone. The
-	/// engine's [Workspace] and [WorkspaceFolders] are its IDE's and stay out.
+	/// engine's leave out its editor: a build for Android compiles the player's tree alone. Every
+	/// other section leaves out the Android player, the Android startup and the engine's Android
+	/// app, which a desktop build has no use for. The engine's [Workspace] and [WorkspaceFolders]
+	/// are its IDE's and stay out.
 	public static Result<void> WorkspaceText(StringView engineSpace, StringView checkout, StringView game, List<ProjectPackage> packages, String outText,
 		bool android = false)
 	{
@@ -294,6 +298,11 @@ static class ProjectBuild
 		outText.AppendF("StartupProject = \"{}{}\"\n\n[Projects]\n", game, cEditorSuffix);
 		let configs = scope String();
 		let section = scope String();
+		// The projects only an Android build has a use for, as the workspace holds them.
+		let androidOnly = scope List<String>();
+		defer { ClearAndDeleteItems!(androidOnly); }
+		if (android)
+			androidOnly.Add(new $"{game}{cAndroidPlayerSuffix}");
 		for (let rawLine in engineSpace.Split('\n'))
 		{
 			var line = rawLine;
@@ -321,6 +330,8 @@ static class ProjectBuild
 				name.Trim('"');
 				if (IsPart(packages, name))
 					continue;
+				if ((name == cAndroidPlayerStartup) || (name == cAndroidEngineApp))
+					androidOnly.Add(new .(name));
 				let start = marker + 9;
 				let path = line.Substring(start, line.Length - 2 - start);
 				outText.AppendF("{}{{Path = \"{}/{}\"}}\n", line.Substring(0, marker), code, path);
@@ -350,6 +361,19 @@ static class ProjectBuild
 							if (!HostRole.Player.Loads(kind))
 								left.AppendF("\"{}.{}\" = {{Enabled = false}}, ", package.Name, kind);
 						}
+					}
+					kept.Insert("ConfigSelections = {".Length, left);
+					if (kept.EndsWith(", }"))
+						kept.Remove(kept.Length - 3, 2);
+				}
+				else if (kept.StartsWith("ConfigSelections = {"))
+				{
+					let left = scope String();
+					for (let name in androidOnly)
+					{
+						let disable = scope $"\"{name}\" = {{Enabled = false}}";
+						if (!kept.Contains(disable))
+							left.AppendF("{}, ", disable);
 					}
 					kept.Insert("ConfigSelections = {".Length, left);
 					if (kept.EndsWith(", }"))
