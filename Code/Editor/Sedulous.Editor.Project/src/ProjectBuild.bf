@@ -37,9 +37,19 @@ static class ProjectBuild
 	public const String cBuildDir = ".cache/build";
 	public const String cEditorSuffix = "Editor";
 	public const String cPlayerSuffix = "Player";
+	/// The player an Android app loads, built when a preset exports to Android: the same packages
+	/// over the Android startup, linked through the NDK into the library the app's activity loads.
+	public const String cAndroidPlayerSuffix = "AndroidPlayer";
 	/// The library each executable's Main calls, and its call.
 	public const String cEditorStartup = "Sedulous.Editor.Main";
 	public const String cPlayerStartup = "Sedulous.Engine.Player.DesktopMain";
+	public const String cAndroidPlayerStartup = "Sedulous.Engine.Player.AndroidMain";
+	/// The engine's own Android app, which only an Android build has a use for.
+	public const String cAndroidEngineApp = "Sedulous.Engine.Player.Android";
+	/// The Android player's library, as the app's activity loads it (SDL's libmain.so).
+	public const String cAndroidPlayerLibrary = "libmain.so";
+	/// The NDK's CMake toolchain file, which marks a folder as an NDK.
+	public const String cNdkToolchain = "build/cmake/android.toolchain.cmake";
 	/// The stock editor's project, whose post-build steps (naga and tint beside the executable)
 	/// the project's editor takes over.
 	public const String cStockEditorProject = "Tools/Sedulous.Tools.Editor/BeefProj.toml";
@@ -97,6 +107,16 @@ static class ProjectBuild
 		PathJoin(PathJoin(workspace, build, .. scope .()), file, outPath);
 	}
 
+	/// Where Build Project links the project's Android player for `config`:
+	/// <workspace>/build/<Config>_aarch64-linux-android33/<Game>AndroidPlayer/libmain.so, beside the
+	/// static archive BeefBuild makes of its program.
+	public static void AndroidPlayerPath(StringView projectDir, StringView gameName, StringView config, String outPath)
+	{
+		let workspace = Directory(projectDir, .. scope .());
+		let build = scope $"build/{config}_{BuildLayout.cAndroidBuildPlatform}/{gameName}{cAndroidPlayerSuffix}";
+		PathJoin(PathJoin(workspace, build, .. scope .()), cAndroidPlayerLibrary, outPath);
+	}
+
 	/// The project's packages: each entry with a path, its manifest read from the folder. A
 	/// folder without a manifest of the entry's id, or a part the manifest lists without its
 	/// project, is a problem in `outProblems`, and the package is left out.
@@ -147,7 +167,11 @@ static class ProjectBuild
 	/// The Engine parts' projects of the engine's own plugins (the checkout's Code/Plugins) that
 	/// `settings` enables on this host's platform, sorted, appended: what the project's player links
 	/// beside the stock startup. A project's own package is not one of them.
-	public static void EnginePluginParts(StringView checkout, ProjectSettings settings, List<String> outParts)
+	public static void EnginePluginParts(StringView checkout, ProjectSettings settings, List<String> outParts) =>
+		EnginePluginParts(checkout, settings, PluginHost.HostPlatform, outParts);
+
+	/// The same on `platform`: the Android player's are those the project enables on Android64.
+	public static void EnginePluginParts(StringView checkout, ProjectSettings settings, StringView platform, List<String> outParts)
 	{
 		let plugins = PathJoin(checkout, "Code/Plugins", .. scope .());
 		if (!DirectoryExists(plugins))
@@ -168,12 +192,12 @@ static class ProjectBuild
 			if (!entry.Platforms.IsEmpty)
 			{
 				bool here = false;
-				for (let platform in entry.Platforms)
-					here = here || (platform == PluginHost.HostPlatform);
+				for (let named in entry.Platforms)
+					here = here || (named == platform);
 				if (!here)
 					continue;
 			}
-			if (manifest.FindPlatform(PluginHost.HostPlatform) == null)
+			if (manifest.FindPlatform(platform) == null)
 				continue;
 			outParts.Add(new $"{folder}.Engine");
 		}
@@ -181,11 +205,12 @@ static class ProjectBuild
 	}
 
 	/// Writes the project's build workspace under `projectDir`: its BeefSpace.toml (the engine's
-	/// projects by absolute path into `checkout`, the packages' parts, the two executables, the
-	/// engine's configs) and <Game>Editor and <Game>Player. A file whose content is unchanged is
-	/// left alone, so a build after a generate that changed nothing rebuilds nothing. Refused,
-	/// with why in `outError`, for a problem with a package or a checkout it cannot read.
-	public static Result<void, ErrorCode> Generate(StringView projectDir, ProjectSettings settings, StringView checkout, String outError)
+	/// projects by absolute path into `checkout`, the packages' parts, the executables, the
+	/// engine's configs) and <Game>Editor and <Game>Player, and with `android` <Game>AndroidPlayer.
+	/// A file whose content is unchanged is left alone, so a build after a generate that changed
+	/// nothing rebuilds nothing. Refused, with why in `outError`, for a problem with a package or a
+	/// checkout it cannot read.
+	public static Result<void, ErrorCode> Generate(StringView projectDir, ProjectSettings settings, StringView checkout, String outError, bool android = false)
 	{
 		let packages = scope List<ProjectPackage>();
 		defer { ClearAndDeleteItems!(packages); }
@@ -214,7 +239,7 @@ static class ProjectBuild
 		let game = GameName(settings.Name, .. scope .());
 		let workspace = Directory(projectDir, .. scope .());
 		let space = scope String();
-		if (WorkspaceText(engineSpace, checkout, game, packages, space) case .Err)
+		if (WorkspaceText(engineSpace, checkout, game, packages, space, android) case .Err)
 		{
 			outError.Set("the engine workspace's [Projects] is not one `Name = {Path = \"...\"}` a line");
 			return .Err(.InvalidArgument);
@@ -226,6 +251,14 @@ static class ProjectBuild
 		EnginePluginParts(checkout, settings, engineParts);
 		let player = scope String();
 		ExecutableProject(game, false, packages, "", player, engineParts);
+		let androidPlayer = scope String();
+		if (android)
+		{
+			let androidParts = scope List<String>();
+			defer { ClearAndDeleteItems!(androidParts); }
+			EnginePluginParts(checkout, settings, BuildLayout.cAndroidPlatform, androidParts);
+			AndroidPlayerProject(game, packages, androidParts, androidPlayer);
+		}
 
 		let editorDir = PathJoin(workspace, scope $"{game}{cEditorSuffix}", .. scope .());
 		let playerDir = PathJoin(workspace, scope $"{game}{cPlayerSuffix}", .. scope .());
@@ -238,21 +271,38 @@ static class ProjectBuild
 			outError.Set(scope $"could not write the build workspace in '{workspace}'");
 			return .Err(.Internal);
 		}
+		let androidDir = PathJoin(workspace, scope $"{game}{cAndroidPlayerSuffix}", .. scope .());
+		if (android && ((WriteIfChanged(PathJoin(androidDir, "BeefProj.toml", .. scope .()), androidPlayer) case .Err)
+			|| (WriteIfChanged(PathJoin(androidDir, "src/Program.bf", .. scope .()), AndroidProgramText(game, .. scope .())) case .Err)))
+		{
+			outError.Set(scope $"could not write the build workspace in '{workspace}'");
+			return .Err(.Internal);
+		}
 		return .Ok;
 	}
 
 	/// The workspace: the engine's [Projects], each path made absolute (less any that is one of the
-	/// packages' parts), then the packages' parts and the two executables, then every [Configs.*]
-	/// section of the engine's (its macros, SHIPPING among them, and its project selections, less
-	/// any leaving a package's part out). The engine's [Workspace] and [WorkspaceFolders] are its
-	/// IDE's and stay out.
-	public static Result<void> WorkspaceText(StringView engineSpace, StringView checkout, StringView game, List<ProjectPackage> packages, String outText)
+	/// packages' parts), then the packages' parts and the executables (with `android`, the Android
+	/// player too), then every [Configs.*] section of the engine's (its macros, SHIPPING among them,
+	/// and its project selections, less any leaving a package's part out). An Android section also
+	/// leaves out the editor, the desktop player and the parts a player does not load, as the
+	/// engine's leave out its editor: a build for Android compiles the player's tree alone. Every
+	/// other section leaves out the Android player, the Android startup and the engine's Android
+	/// app, which a desktop build has no use for. The engine's [Workspace] and [WorkspaceFolders]
+	/// are its IDE's and stay out.
+	public static Result<void> WorkspaceText(StringView engineSpace, StringView checkout, StringView game, List<ProjectPackage> packages, String outText,
+		bool android = false)
 	{
 		let code = Slashed(PathJoin(checkout, "Code", .. scope .()), .. scope .());
 		outText.Append("FileVersion = 1\n\n[Workspace]\n");
 		outText.AppendF("StartupProject = \"{}{}\"\n\n[Projects]\n", game, cEditorSuffix);
 		let configs = scope String();
 		let section = scope String();
+		// The projects only an Android build has a use for, as the workspace holds them.
+		let androidOnly = scope List<String>();
+		defer { ClearAndDeleteItems!(androidOnly); }
+		if (android)
+			androidOnly.Add(new $"{game}{cAndroidPlayerSuffix}");
 		for (let rawLine in engineSpace.Split('\n'))
 		{
 			var line = rawLine;
@@ -280,6 +330,8 @@ static class ProjectBuild
 				name.Trim('"');
 				if (IsPart(packages, name))
 					continue;
+				if ((name == cAndroidPlayerStartup) || (name == cAndroidEngineApp))
+					androidOnly.Add(new .(name));
 				let start = marker + 9;
 				let path = line.Substring(start, line.Length - 2 - start);
 				outText.AppendF("{}{{Path = \"{}/{}\"}}\n", line.Substring(0, marker), code, path);
@@ -298,6 +350,35 @@ static class ProjectBuild
 						kept.Replace(scope $"\"{package.Name}.{kind}\" = {{Enabled = false}}", "");
 					}
 				}
+				if (section.Contains(BuildLayout.cAndroidBuildPlatform) && kept.StartsWith("ConfigSelections = {"))
+				{
+					let left = scope String();
+					left.AppendF("\"{0}{1}\" = {{Enabled = false}}, \"{0}{2}\" = {{Enabled = false}}, ", game, cEditorSuffix, cPlayerSuffix);
+					for (let package in packages)
+					{
+						for (let kind in package.Parts)
+						{
+							if (!HostRole.Player.Loads(kind))
+								left.AppendF("\"{}.{}\" = {{Enabled = false}}, ", package.Name, kind);
+						}
+					}
+					kept.Insert("ConfigSelections = {".Length, left);
+					if (kept.EndsWith(", }"))
+						kept.Remove(kept.Length - 3, 2);
+				}
+				else if (kept.StartsWith("ConfigSelections = {"))
+				{
+					let left = scope String();
+					for (let name in androidOnly)
+					{
+						let disable = scope $"\"{name}\" = {{Enabled = false}}";
+						if (!kept.Contains(disable))
+							left.AppendF("{}, ", disable);
+					}
+					kept.Insert("ConfigSelections = {".Length, left);
+					if (kept.EndsWith(", }"))
+						kept.Remove(kept.Length - 3, 2);
+				}
 				configs.AppendF("{}\n", kept);
 			}
 		}
@@ -311,6 +392,8 @@ static class ProjectBuild
 		}
 		outText.AppendF("\"{0}{1}\" = {{Path = \"{0}{1}\"}}\n", game, cEditorSuffix);
 		outText.AppendF("\"{0}{1}\" = {{Path = \"{0}{1}\"}}\n", game, cPlayerSuffix);
+		if (android)
+			outText.AppendF("\"{0}{1}\" = {{Path = \"{0}{1}\"}}\n", game, cAndroidPlayerSuffix);
 		outText.Append(configs);
 		return .Ok;
 	}
@@ -376,6 +459,35 @@ static class ProjectBuild
 			game, editor ? cEditorSuffix : cPlayerSuffix, call);
 	}
 
+	/// The Android player's project: the Android startup, the engine's plugin parts the project
+	/// enables on Android (`engineParts`) and every part of the project's packages a player loads.
+	/// A console application, as the stock Android player is: BeefBuild makes each project a static
+	/// archive for Android, and the NDK links them into the app's library.
+	public static void AndroidPlayerProject(StringView game, List<ProjectPackage> packages, List<String> engineParts, String outText)
+	{
+		let name = scope $"{game}{cAndroidPlayerSuffix}";
+		outText.AppendF("FileVersion = 1\n\n[Project]\nName = \"{}\"\nTargetType = \"BeefConsoleApplication\"\n", name);
+		outText.AppendF("StartupObject = \"{}.Program\"\n\n[Dependencies]\ncorlib = \"*\"\n", name);
+		outText.AppendF("\"{}\" = \"*\"\n", cAndroidPlayerStartup);
+		for (let part in engineParts)
+			outText.AppendF("\"{}\" = \"*\"\n", part);
+		for (let package in packages)
+		{
+			for (let kind in package.Parts)
+			{
+				if (HostRole.Player.Loads(kind))
+					outText.AppendF("\"{}.{}\" = \"*\"\n", package.Name, kind);
+			}
+		}
+	}
+
+	/// The Android player's Main: one call into the Android startup.
+	public static void AndroidProgramText(StringView game, String outText)
+	{
+		outText.AppendF("namespace {}{};\n\nclass Program\n{{\n\tpublic static int Main(System.String[] args) => Sedulous.Engine.Player.AndroidMain.AndroidPlayerMain.Run(args);\n}}\n",
+			game, cAndroidPlayerSuffix);
+	}
+
 	/// The build config a preset's template config names: a Release template is a ShippingRelease
 	/// build and a Profile one a Release build (BuildLayout.TemplateConfigFor, inverted); Debug and
 	/// Test are themselves.
@@ -404,6 +516,96 @@ static class ProjectBuild
 				listed |= existing == config;
 			if (!listed)
 				outConfigs.Add(new .(config));
+		}
+	}
+
+	/// The configs Build Project makes the Android player in: each one a preset for Android
+	/// exports with, once each in the order the presets name them; none without such a preset.
+	public static void AndroidPlayerConfigs(ExportPresetSet presets, List<String> outConfigs)
+	{
+		for (let preset in presets.Presets)
+		{
+			if (preset.Platform != BuildLayout.cAndroidPlatform)
+				continue;
+			let config = BuildConfigFor(preset.Config, .. scope .());
+			bool listed = false;
+			for (let existing in outConfigs)
+				listed |= existing == config;
+			if (!listed)
+				outConfigs.Add(new .(config));
+		}
+	}
+
+	/// The Android NDK the Android player is linked with, into `outNdk`: `ndkHome`
+	/// (ANDROID_NDK_HOME) when it holds one, else the newest version under `sdk`'s ndk/ folder,
+	/// compared by its numbers (27.10 after 27.9); empty when there is none. A folder is an NDK when
+	/// it holds the NDK's CMake toolchain file.
+	public static void FindAndroidNdk(StringView ndkHome, StringView sdk, String outNdk)
+	{
+		outNdk.Clear();
+		if (!ndkHome.IsEmpty && FileExists(PathJoin(ndkHome, cNdkToolchain, .. scope .())))
+		{
+			outNdk.Set(ndkHome);
+			return;
+		}
+		if (sdk.IsEmpty)
+			return;
+		let folder = PathJoin(sdk, "ndk", .. scope .());
+		let versions = scope List<String>();
+		defer { ClearAndDeleteItems!(versions); }
+		ListDirectory(folder, scope [&](name, isDirectory) =>
+			{
+				if (isDirectory)
+					versions.Add(new .(name));
+			});
+		String best = null;
+		for (let version in versions)
+		{
+			let candidate = PathJoin(folder, version, .. scope .());
+			if (FileExists(PathJoin(candidate, cNdkToolchain, .. scope .())) && ((best == null) || NewerVersion(version, best)))
+				best = version;
+		}
+		if (best != null)
+			PathJoin(folder, best, outNdk);
+	}
+
+	/// The NDK this machine names: ANDROID_NDK_HOME, else the newest under ANDROID_HOME's ndk/.
+	public static void FindAndroidNdk(String outNdk)
+	{
+		let ndkHome = scope String();
+		let sdk = scope String();
+		Environment.GetEnvironmentVariable("ANDROID_NDK_HOME", ndkHome).IgnoreError();
+		Environment.GetEnvironmentVariable("ANDROID_HOME", sdk).IgnoreError();
+		FindAndroidNdk(ndkHome, sdk, outNdk);
+	}
+
+	/// Whether version `a` is newer than `b`, number by number ("27.10" after "27.9"), the longer
+	/// newer when one runs out first.
+	private static bool NewerVersion(StringView a, StringView b)
+	{
+		let left = scope List<uint64>();
+		let right = scope List<uint64>();
+		VersionNumbers(a, left);
+		VersionNumbers(b, right);
+		for (int i = 0; (i < left.Count) && (i < right.Count); i++)
+		{
+			if (left[i] != right[i])
+				return left[i] > right[i];
+		}
+		return left.Count > right.Count;
+	}
+
+	private static void VersionNumbers(StringView version, List<uint64> outNumbers)
+	{
+		for (let part in version.Split('.'))
+		{
+			uint64 value = 0;
+			for (let c in part.RawChars)
+			{
+				if (c.IsDigit)
+					value = value * 10 + (uint64)(c - '0');
+			}
+			outNumbers.Add(value);
 		}
 	}
 
@@ -452,12 +654,16 @@ static class ProjectBuild
 	}
 
 	/// The project's player for `config`, when it is built and newer than every file of the
-	/// project's packages: what an export of a project with packages ships. NotFound for a player
-	/// never built, InvalidArgument for one older than a file of a package.
-	public static Result<void, ErrorCode> FreshPlayer(StringView projectDir, ProjectSettings settings, StringView config, String outPath)
+	/// project's packages: what an export of a project with packages ships (with `android`, the
+	/// library the Android app loads). NotFound for a player never built, InvalidArgument for one
+	/// older than a file of a package.
+	public static Result<void, ErrorCode> FreshPlayer(StringView projectDir, ProjectSettings settings, StringView config, String outPath, bool android = false)
 	{
 		let game = GameName(settings.Name, .. scope .());
-		ExecutablePath(projectDir, game, false, config, outPath);
+		if (android)
+			AndroidPlayerPath(projectDir, game, config, outPath..Clear());
+		else
+			ExecutablePath(projectDir, game, false, config, outPath);
 		if (!FileStat(outPath, let size, let built))
 			return .Err(.NotFound);
 		for (let entry in settings.Plugins)
@@ -496,8 +702,9 @@ static class ProjectBuild
 	}
 
 	/// The first executable a build of `game` should have made and has not, in `outPath`: the
-	/// editor in Debug, then the player in each of `playerConfigs`. False when all are there.
-	public static bool FindUnbuilt(StringView projectDir, StringView game, List<String> playerConfigs, String outPath)
+	/// editor in Debug, then the player in each of `playerConfigs`, then the Android player in each
+	/// of `androidConfigs`. False when all are there.
+	public static bool FindUnbuilt(StringView projectDir, StringView game, List<String> playerConfigs, String outPath, List<String> androidConfigs = null)
 	{
 		ExecutablePath(projectDir, game, true, "Debug", outPath..Clear());
 		if (!FileExists(outPath))
@@ -508,15 +715,26 @@ static class ProjectBuild
 			if (!FileExists(outPath))
 				return true;
 		}
+		if (androidConfigs != null)
+		{
+			for (let config in androidConfigs)
+			{
+				AndroidPlayerPath(projectDir, game, config, outPath..Clear());
+				if (!FileExists(outPath))
+					return true;
+			}
+		}
 		outPath.Clear();
 		return false;
 	}
 
 	/// Build Project: generates the workspace, then runs BeefBuild over it once per executable
-	/// and config (the editor in Debug, the player in PlayerConfigs), one at a time, each run's
-	/// output to the log. Refused, with why in `outError`, outside an engine checkout (`dataRoot`
-	/// is in none), for a project with no package of its own, without BeefBuild on PATH, at the
-	/// first run that fails, or when a run said it built and an executable is not there.
+	/// and config (the editor in Debug, the player in PlayerConfigs, and the Android player in
+	/// AndroidPlayerConfigs, each linked through the NDK into the app's library), one at a time,
+	/// each run's output to the log. Refused, with why in `outError`, outside an engine checkout
+	/// (`dataRoot` is in none), for a project with no package of its own, without BeefBuild on
+	/// PATH, for an Android preset without the Android NDK (before anything builds), at the first
+	/// run that fails, or when a run said it built and an executable is not there.
 	/// Blocking: run it on the build lane.
 	///
 	/// Each step is logged, and the end is the line "Build Project: built": it runs for minutes
@@ -536,13 +754,26 @@ static class ProjectBuild
 			outError.Set("the project has no package of its own (Add Native Code makes one)");
 			return .Err(.NotFound);
 		}
+		let androidConfigs = scope List<String>();
+		defer { ClearAndDeleteItems!(androidConfigs); }
+		AndroidPlayerConfigs(presets, androidConfigs);
+		let ndk = scope String();
+		if (!androidConfigs.IsEmpty)
+		{
+			FindAndroidNdk(ndk);
+			if (ndk.IsEmpty)
+			{
+				outError.Set(scope $"a preset exports to Android, and the game's player for the app is built with the Android NDK: {cNdkAdvice}");
+				return .Err(.NotFound);
+			}
+		}
 		let beefBuild = scope String();
 		if (!FindBeefBuild(beefBuild))
 		{
 			outError.Set("BeefBuild is not on PATH");
 			return .Err(.NotFound);
 		}
-		if (Generate(projectDir, settings, checkout, outError) case .Err(let err))
+		if (Generate(projectDir, settings, checkout, outError, !androidConfigs.IsEmpty) case .Err(let err))
 			return .Err(err);
 
 		let game = GameName(settings.Name, .. scope .());
@@ -558,10 +789,18 @@ static class ProjectBuild
 			if (RunBeefBuild(beefBuild, workspace, scope $"{game}{cPlayerSuffix}", config, outError) case .Err(let playerErr))
 				return .Err(playerErr);
 		}
+		for (let config in androidConfigs)
+		{
+			let program = scope $"{game}{cAndroidPlayerSuffix}";
+			if (RunBeefBuild(beefBuild, workspace, program, config, outError, BuildLayout.cAndroidBuildPlatform) case .Err(let androidErr))
+				return .Err(androidErr);
+			if (LinkAndroidPlayer(checkout, ndk, projectDir, game, config, outError) case .Err(let linkErr))
+				return .Err(linkErr);
+		}
 		// BeefBuild's exit alone is not the word on it: a run can end well with nothing built
 		// (a project it did not find), so the executables themselves are checked.
 		let unbuilt = scope String();
-		if (FindUnbuilt(projectDir, game, configs, unbuilt))
+		if (FindUnbuilt(projectDir, game, configs, unbuilt, androidConfigs))
 		{
 			outError.Set(scope $"BeefBuild ended without building '{unbuilt}'");
 			return .Err(.NotFound);
@@ -570,13 +809,15 @@ static class ProjectBuild
 		return .Ok;
 	}
 
-	/// One BeefBuild run over the workspace, its output to the log line by line.
-	private static Result<void, ErrorCode> RunBeefBuild(StringView beefBuild, StringView workspace, StringView project, StringView config, String outError)
+	/// One BeefBuild run over the workspace for `platform` (BeefBuild's name; empty: this host's),
+	/// its output to the log line by line.
+	private static Result<void, ErrorCode> RunBeefBuild(StringView beefBuild, StringView workspace, StringView project, StringView config, String outError,
+		StringView platform = "")
 	{
 		GlobalLog(.Information, "Build Project: {} ({})", project, config);
 		let workspaceArg = scope $"-workspace={workspace}";
 		let configArg = scope $"-config={config}";
-		let platformArg = scope $"-platform={BuildLayout.HostPlatformName}";
+		let platformArg = scope $"-platform={platform.IsEmpty ? BuildLayout.HostPlatformName : platform}";
 		let projectArg = scope $"-project={project}";
 		let result = scope ProcessResult();
 		Process.Run(beefBuild, scope StringView[](workspaceArg, configArg, platformArg, projectArg), result);
@@ -588,6 +829,152 @@ static class ProjectBuild
 		if (result.ExitCode != 0)
 		{
 			outError.Set(scope $"BeefBuild failed building {project} ({config}), exit {result.ExitCode}");
+			return .Err(.Internal);
+		}
+		return .Ok;
+	}
+
+	/// Links the Android player BeefBuild compiled for `config` into the library the app loads, as
+	/// the stock player's is linked: the native entry (the program's native/AndroidMain.c, which
+	/// hands SDL's activity to Beef's main), SDL whole, the program's archive first, then every other
+	/// archive of the build and the engine's native libraries for Android in one group, and Beef's
+	/// runtime. The library keeps its debug information beside it (libmain.so.debug, which a
+	/// symbolizer reads) and libmain.so is the stripped copy an app carries.
+	public static Result<void, ErrorCode> LinkAndroidPlayer(StringView checkout, StringView ndk, StringView projectDir, StringView game, StringView config,
+		String outError)
+	{
+		let platform = BuildLayout.cAndroidBuildPlatform;
+		let tools = PathJoin(ndk, cNdkTools, .. scope .());
+		let clang = PathJoin(tools, scope $"{platform}-clang{cNdkScriptSuffix}", .. scope .());
+		let clangxx = PathJoin(tools, scope $"{platform}-clang++{cNdkScriptSuffix}", .. scope .());
+		let strip = PathJoin(tools, BuildLayout.ExecutableName("llvm-strip", .. scope .()), .. scope .());
+		let deps = PathJoin(checkout, "Dependencies", .. scope .());
+		let build = PathJoin(Directory(projectDir, .. scope .()), scope $"build/{config}_{platform}", .. scope .());
+		let program = scope $"{game}{cAndroidPlayerSuffix}";
+		let programDir = PathJoin(build, program, .. scope .());
+		let start = PathJoin(programDir, scope $"{program}.a", .. scope .());
+		if (!FileExists(start))
+		{
+			outError.Set(scope $"BeefBuild ended without building '{start}'");
+			return .Err(.NotFound);
+		}
+		GlobalLog(.Information, "Build Project: linking {} ({}) with the NDK in '{}'", cAndroidPlayerLibrary, config, ndk);
+
+		let entry = PathJoin(programDir, "AndroidMain.o", .. scope .());
+		let source = PathJoin(checkout, "Code/Engine/Sedulous.Engine.Player.Android/native/AndroidMain.c", .. scope .());
+		let sdlInclude = scope $"-I{deps}/SDL3-Beef/SDL/include";
+		if (RunTool(clang, scope StringView[]("-c", "-fPIC", sdlInclude, source, "-o", entry), "compiling the native entry", outError) case .Err(let compileErr))
+			return .Err(compileErr);
+
+		let archives = scope List<String>();
+		defer { ClearAndDeleteItems!(archives); }
+		CollectArchives(build, archives);
+		let ownArchives = scope List<String>();
+		defer { ClearAndDeleteItems!(ownArchives); }
+		for (let archive in archives)
+		{
+			if (archive != start)
+				ownArchives.Add(new .(archive));
+		}
+		let native = scope List<String>();
+		defer { ClearAndDeleteItems!(native); }
+		let libraries = scope List<String>();
+		defer { ClearAndDeleteItems!(libraries); }
+		ListDirectory(deps, scope [&](name, isDirectory) =>
+			{
+				if (isDirectory && (name != "SDL3-Beef") && (name != "BeefRT-Android"))
+					libraries.Add(new .(name));
+			});
+		libraries.Sort(scope (a, b) => a <=> b);
+		for (let library in libraries)
+			CollectArchives(PathJoin(deps, scope $"{library}/dist/Release-Android64", .. scope .()), native);
+
+		let full = scope $"{programDir}/{cAndroidPlayerLibrary}.debug";
+		let args = scope List<StringView>();
+		args.Add("-shared");
+		args.Add("-o");
+		args.Add(full);
+		args.Add(entry);
+		args.Add("-Wl,--whole-archive");
+		args.Add(scope:: $"{deps}/SDL3-Beef/dist/Release-Android64/libSDL3.a");
+		args.Add("-Wl,--no-whole-archive");
+		args.Add(start);
+		args.Add("-Wl,--start-group");
+		for (let archive in ownArchives)
+			args.Add(archive);
+		for (let archive in native)
+			args.Add(archive);
+		args.Add(scope:: $"{deps}/BeefRT-Android/dist/Release-Android64/libBeefRT.a");
+		args.Add("-Wl,--end-group");
+		for (let flag in StringView[?]("-static-libstdc++", "-landroid", "-llog", "-lm", "-ldl", "-lGLESv2", "-lEGL", "-lOpenSLES", "-laaudio",
+			"-pthread", "-Wl,--no-undefined"))
+			args.Add(flag);
+		if (RunTool(clangxx, args, "linking the player", outError) case .Err(let linkErr))
+			return .Err(linkErr);
+		let library = PathJoin(programDir, cAndroidPlayerLibrary, .. scope .());
+		if (RunTool(strip, scope StringView[]("--strip-debug", "-o", library, full), "stripping the player", outError) case .Err(let stripErr))
+			return .Err(stripErr);
+		return .Ok;
+	}
+
+	/// The NDK's compilers, under the NDK: the host's prebuilt LLVM.
+#if BF_PLATFORM_WINDOWS
+	private const String cNdkTools = "toolchains/llvm/prebuilt/windows-x86_64/bin";
+	private const String cNdkScriptSuffix = ".cmd";
+#elif BF_PLATFORM_MACOS
+	private const String cNdkTools = "toolchains/llvm/prebuilt/darwin-x86_64/bin";
+	private const String cNdkScriptSuffix = "";
+#else
+	private const String cNdkTools = "toolchains/llvm/prebuilt/linux-x86_64/bin";
+	private const String cNdkScriptSuffix = "";
+#endif
+
+	/// What a refusal for a missing NDK tells the user to do.
+	public const String cNdkAdvice = "install it with the SDK Manager (under the Android SDK's ndk/ folder) or set ANDROID_NDK_HOME";
+
+	/// Every static archive (.a) under `dir`, sorted by path, appended.
+	private static void CollectArchives(StringView dir, List<String> outArchives)
+	{
+		let found = scope List<String>();
+		defer { ClearAndDeleteItems!(found); }
+		CollectArchivesUnder(dir, found);
+		found.Sort(scope (a, b) => a <=> b);
+		for (let archive in found)
+			outArchives.Add(new .(archive));
+	}
+
+	private static void CollectArchivesUnder(StringView dir, List<String> outArchives)
+	{
+		let names = scope List<String>();
+		defer { ClearAndDeleteItems!(names); }
+		let directories = scope List<String>();
+		defer { ClearAndDeleteItems!(directories); }
+		ListDirectory(dir, scope [&](name, isDirectory) =>
+			{
+				if (isDirectory)
+					directories.Add(new .(name));
+				else if (name.EndsWith(".a"))
+					names.Add(new .(name));
+			});
+		for (let name in names)
+			outArchives.Add(PathJoin(dir, name, .. new .()));
+		for (let sub in directories)
+			CollectArchivesUnder(PathJoin(dir, sub, .. scope .()), outArchives);
+	}
+
+	/// Runs one of the NDK's tools, its output to the log; refused with what it was doing.
+	private static Result<void, ErrorCode> RunTool(StringView tool, Span<StringView> arguments, StringView doing, String outError)
+	{
+		let result = scope ProcessResult();
+		Process.Run(tool, arguments, result);
+		for (let line in result.Output.Split('\n'))
+		{
+			if (!line.IsWhiteSpace)
+				GlobalLog(.Information, "Build Project: {}", line);
+		}
+		if (result.ExitCode != 0)
+		{
+			outError.Set(scope $"the NDK failed {doing} ({tool}), exit {result.ExitCode}");
 			return .Err(.Internal);
 		}
 		return .Ok;

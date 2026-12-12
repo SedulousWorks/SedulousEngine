@@ -40,13 +40,22 @@ class ProjectBuildTests
 				Bulkan = {Path = "../Dependencies/Bulkan"}
 				"Sedulous.Core" = {Path = "Foundation/Sedulous.Core"}
 				"NativeGame.Engine" = {Path = "../Data/SampleProjects/NativeGame/Plugins/NativeGame/NativeGame.Engine"}
+				"Sedulous.Engine.Player.Android" = {Path = "Engine/Sedulous.Engine.Player.Android"}
+				"Sedulous.Engine.Player.AndroidMain" = {Path = "Engine/Sedulous.Engine.Player.AndroidMain"}
 
 				[WorkspaceFolders]
 				"Sedulous/Foundation" = ["Sedulous.Core"]
 
+				[Configs.Debug.Linux64]
+				ConfigSelections = {"Sedulous.Engine.Player.Android" = {Enabled = false}}
+
 				[Configs.ShippingRelease.Linux64]
 				PreprocessorMacros = ["SHIPPING"]
 				ConfigSelections = {"NativeGame.Engine" = {Enabled = false}, "Samples.Web" = {Enabled = false}}
+
+				[Configs.Debug."aarch64-linux-android33"]
+				AllocType = "CRT"
+				ConfigSelections = {"NativeGame.Engine" = {Enabled = false}, "Sedulous.Editor.Main" = {Enabled = false}}
 				""");
 			Write(Checkout, "Code/Tools/Sedulous.Tools.Editor/BeefProj.toml",
 				"FileVersion = 1\n\n[Project]\nName = \"Sedulous.Tools.Editor\"\n\n[Configs.Debug.Linux64]\nPostBuildCmds = [\"CopyToTarget(\\\"$(WorkspaceDir)/../Bin/Naga/bin/linux-x86_64/naga\\\")\"]\n");
@@ -132,6 +141,24 @@ class ProjectBuildTests
 		Test.Assert(!ProjectBuild.FindCheckout("", found));
 	}
 
+	/// An export finds an engine plugin's package in the checkout its data root is in, which the
+	/// game's own player is built from, not beside the binary running the export (a project's
+	/// editor runs from the project's build); away from a checkout, beside the binary.
+	[Test]
+	public static void TheEnginesPackagesAreThoseOfTheDataRootsCheckout()
+	{
+		let bed = scope Bed();
+		OfficialPlugin(bed, "Meter", "meter");
+		let packages = ExportPlugins.EnginePackages(PathJoin(bed.Checkout, "Data", .. scope .()), .. scope .());
+		Test.Assert(packages == PathJoin(bed.Checkout, "Code/Plugins", .. scope .()), packages);
+		let found = scope String();
+		Test.Assert(PluginPackages.FindPackage(packages, "meter", found) && (found == PathJoin(packages, "Meter", .. scope .())), found);
+
+		let beside = ExportPlugins.EnginePackages(PathJoin(bed.ProjectDir, "Data", .. scope .()), .. scope .());
+		Test.Assert(beside == PluginPackages.PackagesRootOf(GetExecutableDirectory(.. scope .()), .. scope .()), beside);
+		Test.Assert(!beside.IsEmpty && (beside != packages));
+	}
+
 	/// The workspace names the engine's projects by absolute path into the checkout, then the
 	/// package's parts and the two executables, and keeps the engine's configs but not its IDE
 	/// sections; the editor links every part, the player the Engine part alone, and each Main is
@@ -153,7 +180,7 @@ class ProjectBuildTests
 		Test.Assert(space.Contains("\"NativeGamePlayer\" = {Path = \"NativeGamePlayer\"}"), space);
 		Test.Assert(space.Contains("\"NativeGameEditor\" = {Path = \"NativeGameEditor\"}"), "beside the package's Editor part, not over it");
 		Test.Assert(space.Contains("[Configs.ShippingRelease.Linux64]\nPreprocessorMacros = [\"SHIPPING\"]"), space);
-		Test.Assert(space.Contains("ConfigSelections = {\"Samples.Web\" = {Enabled = false}}"), "the engine's selection kept, the package's part's dropped");
+		Test.Assert(space.Contains("ConfigSelections = {\"Sedulous.Engine.Player.Android\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "the engine's selection kept, the package's part's dropped");
 		Test.Assert(!space.Contains("WorkspaceFolders") && !space.Contains("Samples.GUISandbox"), space);
 
 		let editor = bed.Read("NativeGameEditor/BeefProj.toml", .. scope .());
@@ -402,5 +429,142 @@ class ProjectBuildTests
 		System.Threading.Thread.Sleep(50);
 		Bed.Write(bed.ProjectDir, "Plugins/NativeGame/NativeGame.Engine/src/Part.bf", "// changed\n");
 		Test.Assert(ProjectBuild.FreshPlayer(bed.ProjectDir, bed.Settings, "Debug", player) case .Err(.InvalidArgument));
+	}
+
+	/// The Android NDK is ANDROID_NDK_HOME's when it holds one, else the newest version under the
+	/// SDK's ndk/ folder by its numbers (27.10 after 27.9), a folder without the NDK's toolchain
+	/// passed over; none without either.
+	[Test]
+	public static void TheAndroidNdkIsTheEnvironmentsElseTheNewestInTheSdk()
+	{
+		let bed = scope Bed();
+		let sdk = PathJoin(bed.Root, "sdk", .. scope .());
+		for (let version in StringView[3]("26.1.10909125", "27.9.1", "27.10.0"))
+			Bed.Write(sdk, scope $"ndk/{version}/{ProjectBuild.cNdkToolchain}", "");
+		Bed.MakeDirectories(PathJoin(sdk, "ndk/28.0.1", .. scope .()));
+		let found = scope String();
+		ProjectBuild.FindAndroidNdk("", sdk, found);
+		Test.Assert(found == PathJoin(sdk, "ndk/27.10.0", .. scope .()), found);
+		let home = PathJoin(bed.Root, "home-ndk", .. scope .());
+		ProjectBuild.FindAndroidNdk(home, sdk, found);
+		Test.Assert(found == PathJoin(sdk, "ndk/27.10.0", .. scope .()), "a home without the toolchain is passed over");
+		Bed.Write(home, ProjectBuild.cNdkToolchain, "");
+		ProjectBuild.FindAndroidNdk(home, sdk, found);
+		Test.Assert(found == home, found);
+		ProjectBuild.FindAndroidNdk("", "", found);
+		Test.Assert(found.IsEmpty, found);
+		ProjectBuild.FindAndroidNdk("", bed.Root, found);
+		Test.Assert(found.IsEmpty, "an SDK with no ndk/ folder");
+	}
+
+	/// The Android player is built in each config an Android preset exports with, once each; none
+	/// without one.
+	[Test]
+	public static void TheAndroidPlayerIsBuiltInEachAndroidPresetsConfig()
+	{
+		let presets = scope ExportPresetSet();
+		let configs = scope List<String>();
+		defer { ClearAndDeleteItems!(configs); }
+		ProjectBuild.AndroidPlayerConfigs(presets, configs);
+		Test.Assert(configs.IsEmpty);
+		StringView[4] platforms = .("Android64", BuildLayout.HostPlatformName, "Android64", "Android64");
+		StringView[4] presetConfigs = .("Release", "Debug", "Debug", "");
+		for (int i < 4)
+		{
+			let preset = new ExportPreset();
+			preset.Platform.Set(platforms[i]);
+			preset.Config.Set(presetConfigs[i]);
+			presets.Presets.Add(preset);
+		}
+		ProjectBuild.AndroidPlayerConfigs(presets, configs);
+		Test.Assert((configs.Count == 2) && (configs[0] == "ShippingRelease") && (configs[1] == "Debug"));
+	}
+
+	/// For an Android preset the workspace also holds the Android player: the Android startup, the
+	/// parts a player loads, and its Main a call into the startup. The workspace's Android sections
+	/// leave out the editor, the desktop player and the parts a player does not load, so a build for
+	/// Android compiles the player's tree alone; without an Android preset there is no Android player.
+	[Test]
+	public static void AnAndroidBuildsWorkspaceHoldsTheAndroidPlayerOverTheAndroidStartup()
+	{
+		let bed = scope Bed();
+		let error = scope String();
+		Test.Assert(ProjectBuild.Generate(bed.ProjectDir, bed.Settings, bed.Checkout, error) case .Ok, error);
+		let space = bed.Read("BeefSpace.toml", .. scope .());
+		Test.Assert(!space.Contains("NativeGameAndroidPlayer"), space);
+		Test.Assert(!DirectoryExists(PathJoin(ProjectBuild.Directory(bed.ProjectDir, .. scope .()), "NativeGameAndroidPlayer", .. scope .())));
+
+		Test.Assert(ProjectBuild.Generate(bed.ProjectDir, bed.Settings, bed.Checkout, error, true) case .Ok, error);
+		bed.Read("BeefSpace.toml", space..Clear());
+		Test.Assert(space.Contains("\"NativeGameAndroidPlayer\" = {Path = \"NativeGameAndroidPlayer\"}"), space);
+		Test.Assert(space.Contains("[Configs.Debug.\"aarch64-linux-android33\"]\nAllocType = \"CRT\"\nConfigSelections = {\"NativeGameEditor\" = {Enabled = false}, \"NativeGamePlayer\" = {Enabled = false}, \"NativeGame.Editor\" = {Enabled = false}, \"Sedulous.Editor.Main\" = {Enabled = false}}"), space);
+		Test.Assert(space.Contains("[Configs.ShippingRelease.Linux64]\nPreprocessorMacros = [\"SHIPPING\"]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Engine.Player.Android\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "a desktop section keeps its own and leaves out what only Android uses");
+		Test.Assert(space.Contains("[Configs.Debug.Linux64]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Sedulous.Engine.Player.Android\" = {Enabled = false}}"), "one it leaves out already is not left out twice");
+		let player = bed.Read("NativeGameAndroidPlayer/BeefProj.toml", .. scope .());
+		Test.Assert(player.Contains("StartupObject = \"NativeGameAndroidPlayer.Program\""), player);
+		Test.Assert(player.Contains("\"Sedulous.Engine.Player.AndroidMain\" = \"*\""), player);
+		Test.Assert(player.Contains("\"NativeGame.Engine\" = \"*\"") && !player.Contains("NativeGame.Editor"), "a player loads no Editor part");
+		Test.Assert(!player.Contains("DesktopMain"), player);
+		let program = bed.Read("NativeGameAndroidPlayer/src/Program.bf", .. scope .());
+		Test.Assert(program.Contains("namespace NativeGameAndroidPlayer;") && program.Contains("=> Sedulous.Engine.Player.AndroidMain.AndroidPlayerMain.Run(args);"), program);
+	}
+
+	/// The Android player's library is where Build Project links it, beside the program's archive:
+	/// a build is finished when it is there too, and the export ships it when it is newer than
+	/// every file of the packages.
+	[Test]
+	public static void TheAndroidPlayerIsFinishedAndFreshByItsLibrary()
+	{
+		let bed = scope Bed();
+		let library = ProjectBuild.AndroidPlayerPath(bed.ProjectDir, "NativeGame", "Release", .. scope .());
+		Test.Assert(library.EndsWith("build/Release_aarch64-linux-android33/NativeGameAndroidPlayer/libmain.so"), library);
+		let editor = ProjectBuild.ExecutablePath(bed.ProjectDir, "NativeGame", true, "Debug", .. scope .());
+		let desktop = ProjectBuild.ExecutablePath(bed.ProjectDir, "NativeGame", false, "Debug", .. scope .());
+		Bed.Write(bed.ProjectDir, editor.Substring(bed.ProjectDir.Length + 1), "#!editor\n");
+		Bed.Write(bed.ProjectDir, desktop.Substring(bed.ProjectDir.Length + 1), "#!player\n");
+		let configs = scope List<String>() { "Debug" };
+		let androidConfigs = scope List<String>() { "Release" };
+		let unbuilt = scope String();
+		Test.Assert(!ProjectBuild.FindUnbuilt(bed.ProjectDir, "NativeGame", configs, unbuilt), unbuilt);
+		Test.Assert(ProjectBuild.FindUnbuilt(bed.ProjectDir, "NativeGame", configs, unbuilt, androidConfigs) && (unbuilt == library), unbuilt);
+		let fresh = scope String();
+		Test.Assert(ProjectBuild.FreshPlayer(bed.ProjectDir, bed.Settings, "Release", fresh, true) case .Err(.NotFound));
+		System.Threading.Thread.Sleep(50);
+		Bed.Write(bed.ProjectDir, library.Substring(bed.ProjectDir.Length + 1), "ELF");
+		Test.Assert(!ProjectBuild.FindUnbuilt(bed.ProjectDir, "NativeGame", configs, unbuilt, androidConfigs), unbuilt);
+		Test.Assert((ProjectBuild.FreshPlayer(bed.ProjectDir, bed.Settings, "Release", fresh, true) case .Ok) && (fresh == library), fresh);
+		Test.Assert(ProjectBuild.FreshPlayer(bed.ProjectDir, bed.Settings, "Release", fresh) case .Err(.NotFound), "the desktop player is another");
+		System.Threading.Thread.Sleep(50);
+		Bed.Write(bed.ProjectDir, "Plugins/NativeGame/NativeGame.Engine/src/Part.bf", "// changed\n");
+		Test.Assert(ProjectBuild.FreshPlayer(bed.ProjectDir, bed.Settings, "Release", fresh, true) case .Err(.InvalidArgument));
+	}
+
+	/// Build Project for an Android preset needs the Android NDK: refused without one, before
+	/// anything is generated, saying how to get it.
+	[Test]
+	public static void BuildProjectForAnAndroidPresetNeedsTheNdk()
+	{
+		let bed = scope Bed();
+		let presets = scope ExportPresetSet();
+		let preset = new ExportPreset();
+		preset.Platform.Set("Android64");
+		presets.Presets.Add(preset);
+		let ndkWas = scope String();
+		let sdkWas = scope String();
+		let hadNdk = Environment.GetEnvironmentVariable("ANDROID_NDK_HOME", ndkWas) case .Ok;
+		let hadSdk = Environment.GetEnvironmentVariable("ANDROID_HOME", sdkWas) case .Ok;
+		Environment.SetEnvironmentVariable("ANDROID_NDK_HOME", "");
+		Environment.SetEnvironmentVariable("ANDROID_HOME", bed.Root);
+		defer
+		{
+			// Empty, not a default view: Beef hands a null pointer to setenv, which faults.
+			Environment.SetEnvironmentVariable("ANDROID_NDK_HOME", hadNdk ? StringView(ndkWas) : "");
+			Environment.SetEnvironmentVariable("ANDROID_HOME", hadSdk ? StringView(sdkWas) : "");
+		}
+		let error = scope String();
+		let dataRoot = PathJoin(bed.Checkout, "Data", .. scope .());
+		Test.Assert(ProjectBuild.Build(bed.ProjectDir, bed.Settings, presets, dataRoot, error) case .Err(.NotFound));
+		Test.Assert(error.Contains("built with the Android NDK") && error.Contains("ANDROID_NDK_HOME"), error);
+		Test.Assert(!DirectoryExists(ProjectBuild.Directory(bed.ProjectDir, .. scope .())), "nothing generated");
 	}
 }

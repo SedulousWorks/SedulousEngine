@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using Sedulous.Core;
 using Sedulous.Core.IO;
+using Sedulous.Runtime;
 using Sedulous.VFS;
 using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
@@ -344,6 +345,93 @@ static class ExportAndroidTests
 		Test.Assert(ReadFile(PathJoin(work, "staged/gradle-arguments.txt", .. scope .()), said) case .Ok);
 		let arguments = StringView((char8*)said.Ptr, said.Count);
 		Test.Assert(arguments.Contains("-PsedulousApplicationId=com.studio.sky") && arguments.Contains("assembleRelease") && arguments.Contains("--no-daemon"));
+	}
+
+	/// A game with a package of its own exports to Android natively: the app carries the player
+	/// Build Project linked for it (the library for the preset's config, newer than every file of
+	/// its packages) with the libraries beside it, and never its debug copy, whatever engine plugins
+	/// the template carries. A template preset is told to export natively, and an unbuilt player
+	/// refuses the export before it cooks.
+	[Test]
+	public static void AGamesOwnAndroidPlayerGoesInTheAppWithTheLibrariesBesideIt()
+	{
+		let fx = scope ExportProjectFixture("scratch_android_own_player");
+		fx.Project.Settings.Name.Set("Own Test");
+		let entry = new EnabledPlugin();
+		entry.Id.Set("owngame");
+		entry.Path.Set("Plugins/OwnGame");
+		fx.Project.Settings.Plugins.Add(entry);
+		Test.Assert(fx.Project.SaveSettings() case .Ok);
+		{
+			let package = scope PluginManifest();
+			package.Id.Set("owngame");
+			package.Version.Set("0.1.0");
+			package.EngineVersion.Set("0.1");
+			let platform = new PluginPlatform();
+			platform.Platform.Set("Android64");
+			package.Platforms.Add(platform);
+			Test.Assert(Directory.CreateDirectory(PathJoin(fx.ProjectDir, "Plugins/OwnGame", .. scope .())) case .Ok);
+			SaveText(fx.ProjectDir, "Plugins/OwnGame/Plugin.xml", package.Write(.. scope .()));
+		}
+		let sdk = Scratch("scratch_android_own_sdk", .. scope .());
+		let templates = Scratch("scratch_android_own_templates", .. scope .());
+		defer { RemoveDirectoryRecursive(sdk); RemoveDirectoryRecursive(templates); }
+		CreateDirectory(sdk);
+		let home = scope ScopedVariable("ANDROID_HOME", sdk);
+		Test.Assert(home != null);
+		let bundle = PathJoin(templates, "android-test", .. scope .());
+		FakeTemplate(scope ExportTemplate(), bundle, "Release", """
+			#!/bin/sh
+			for a in "$@"; do case "$a" in -PsedulousStaged=*) staged="${a#-PsedulousStaged=}";; esac; done
+			mkdir -p "$staged/gradle/app/outputs/apk/release"
+			echo apk > "$staged/gradle/app/outputs/apk/release/app-release.apk"
+
+			""");
+		Test.Assert(chmod(PathJoin(bundle, "android/gradlew", .. scope .()).CStr(), 493) == 0); // 0755
+		fx.Templates.Refresh(templates, fx.ToolDir);
+
+		let preset = scope ExportPreset();
+		preset.Name.Set("Phone");
+		preset.Platform.Set("Android64");
+		preset.OutputSubdir.Set("android");
+		preset.TemplateId.Set("android-test");
+		preset.AndroidApplicationId.Set("com.studio.own");
+		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
+		let template = scope ExportResult();
+		Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, template) case .Err(.InvalidArgument));
+		Test.Assert(template.Refusal.Contains("make 'Phone' a native export"), template.Refusal);
+		// An engine plugin the template does not carry: the game's own player is built from the
+		// checkout's package, so a native export reads its manifest there and asks nothing of the
+		// template.
+		let particles = new EnabledPlugin();
+		particles.Id.Set("particles");
+		fx.Project.Settings.Plugins.Add(particles);
+		Test.Assert(fx.Templates.FindById("android-test").FindPlugin("particles") == null);
+		preset.Kind = .Native;
+		let never = scope ExportResult();
+		Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, never) case .Err(.NotFound));
+		Test.Assert(never.Refusal.Contains("own Android player for ShippingRelease is not built: Build Project first"), never.Refusal);
+		Test.Assert(!DirectoryExists(PathJoin(fx.ProjectDir, "Cooked-android", .. scope .())), "refused before it cooks");
+
+		// What Build Project leaves beside the library: a library it links, its debug copy and the
+		// program's archive.
+		System.Threading.Thread.Sleep(50);
+		let player = ProjectBuild.AndroidPlayerPath(fx.ProjectDir, "OwnTest", "ShippingRelease", .. scope .());
+		let built = PathParent(player, .. scope .());
+		Test.Assert(Directory.CreateDirectory(built) case .Ok);
+		SaveText(built, "libmain.so", "OWN");
+		SaveText(built, "libextra.so", "EXTRA");
+		SaveText(built, "libmain.so.debug", "DEBUG");
+		SaveText(built, "OwnTestAndroidPlayer.a", "AR");
+		let result = scope ExportResult();
+		Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, result) case .Ok, result.Refusal);
+		Test.Assert(FileExists(PathJoin(result.OutputDir, "Own-Test.apk", .. scope .())));
+		let libraries = PathJoin(ExportAndroid.WorkDir(fx.Project, preset, .. scope .()), "staged/jniLibs/arm64-v8a", .. scope .());
+		let staged = scope List<uint8>();
+		Test.Assert(ReadFile(PathJoin(libraries, "libmain.so", .. scope .()), staged) case .Ok);
+		Test.Assert(StringView((char8*)staged.Ptr, staged.Count) == "OWN", "the game's player, not the template's");
+		Test.Assert(FileExists(PathJoin(libraries, "libextra.so", .. scope .())), "a library beside it goes with it");
+		Test.Assert(!FileExists(PathJoin(libraries, "libmain.so.debug", .. scope .())) && !FileExists(PathJoin(libraries, "OwnTestAndroidPlayer.a", .. scope .())));
 	}
 #endif
 }

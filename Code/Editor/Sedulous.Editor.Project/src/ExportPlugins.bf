@@ -30,19 +30,23 @@ class PlayerChoice
 static class ExportPlugins
 {
 	/// The manifest of the plugin `entry` names: its project package's, else the copy the template
-	/// carries (plugins/<id>/ in an imported one, the checkout's package for the host template).
-	/// False when there is none.
-	public static bool FindManifest(EditorProject project, ExportTemplate template, EnabledPlugin entry, PluginManifest outManifest)
+	/// carries (plugins/<id>/ in an imported one, the checkout's package for the host template),
+	/// else the engine's package under `enginePackages`. False when there is none.
+	public static bool FindManifest(EditorProject project, ExportTemplate template, EnabledPlugin entry, PluginManifest outManifest,
+		StringView enginePackages = "")
 	{
-		let dir = PackageDir(project, template, entry, .. scope .());
+		let dir = PackageDir(project, template, entry, .. scope .(), enginePackages);
 		if (dir.IsEmpty)
 			return false;
 		return (PluginManifest.Load(dir, outManifest) case .Ok) && (outManifest.Id == entry.Id);
 	}
 
 	/// Where `entry`'s plugin's files are for an export with `template`: the project's package, the
-	/// template's plugins/<id>/, or for the host template the checkout's package. Empty for none.
-	public static void PackageDir(EditorProject project, ExportTemplate template, EnabledPlugin entry, String outDir)
+	/// template's plugins/<id>/, the checkout's package for the host template, or for a plugin
+	/// another template does not carry the engine's package under `enginePackages` (EnginePackages:
+	/// what the game's own player is built from). Empty for none.
+	public static void PackageDir(EditorProject project, ExportTemplate template, EnabledPlugin entry, String outDir,
+		StringView enginePackages = "")
 	{
 		outDir.Clear();
 		if (!entry.Path.IsEmpty)
@@ -57,24 +61,51 @@ static class ExportPlugins
 		}
 		let carried = PathJoin(PathJoin(template.Directory, ExportTemplates.cPluginsDir, .. scope .()), entry.Id, .. scope .());
 		if (DirectoryExists(carried))
+		{
 			outDir.Set(carried);
+			return;
+		}
+		PluginPackages.FindPackage(enginePackages, entry.Id, outDir);
+	}
+
+	/// The engine's plugin packages, into `outRoot`: Code/Plugins of the checkout `dataRoot` is in,
+	/// which Build Project builds the game's own player from (a project's editor runs from the
+	/// project's build, not the checkout's); else the checkout's this binary was built in. Empty
+	/// outside a checkout.
+	public static void EnginePackages(StringView dataRoot, String outRoot)
+	{
+		outRoot.Clear();
+		let checkout = scope String();
+		if (ProjectBuild.FindCheckout(dataRoot, checkout))
+		{
+			let packages = PathJoin(checkout, "Code/Plugins", .. scope .());
+			if (DirectoryExists(packages))
+			{
+				outRoot.Set(packages);
+				return;
+			}
+		}
+		PluginPackages.PackagesRootOf(GetExecutableDirectory(.. scope .()), outRoot);
 	}
 
 	/// The player for `platform`'s dist, or why there is none: the project's own when a package of
-	/// its own is enabled there (a host platform's preset only: another platform's export takes a
-	/// template, and no template carries a project's package); else the template's, when it carries
+	/// its own is enabled there (a host platform's or Android's preset only: another platform's export
+	/// takes a template, and no template carries a project's package); else the template's, when it carries
 	/// every plugin enabled there at a version at least the one the plugin's manifest names. Refused
 	/// for an entry enabled on a platform its plugin does not support, a plugin in no package the
 	/// export can find, a plugin the template lacks or carries older, and a script in an official
-	/// language whose plugin the project does not enable on `platform`, each named.
-	public static void ChoosePlayer(EditorProject project, ExportTemplate template, StringView platform, PlayerChoice outChoice)
+	/// language whose plugin the project does not enable on `platform`, each named. With `native`
+	/// the dist ships the game's own player, so what the template carries is not asked; a plugin's
+	/// manifest is looked for under `enginePackages` (EnginePackages) last.
+	public static void ChoosePlayer(EditorProject project, ExportTemplate template, StringView platform, PlayerChoice outChoice,
+		bool native = false, StringView enginePackages = "")
 	{
 		for (let entry in project.Settings.Plugins)
 		{
 			let manifest = scope PluginManifest();
-			if (!FindManifest(project, template, entry, manifest))
+			if (!FindManifest(project, template, entry, manifest, enginePackages))
 			{
-				outChoice.Refusal.AppendF("plugin '{}' is in no package the export can find (the project's or the template's)", entry.Id);
+				outChoice.Refusal.AppendF("plugin '{}' is in no package the export can find (the project's, the template's or the engine's)", entry.Id);
 				return;
 			}
 			let enablement = entry.EnablementOn(manifest, platform);
@@ -88,7 +119,7 @@ static class ExportPlugins
 			outChoice.Enabled.Add(new .(entry.Id));
 			if (!entry.Path.IsEmpty)
 			{
-				if (platform != BuildLayout.HostPlatformName)
+				if ((platform != BuildLayout.HostPlatformName) && !ExportAndroid.IsAndroidPlatform(platform))
 				{
 					outChoice.Refusal.AppendF("the project's own package '{}' is enabled on {}, whose export takes a template, and a template carries no project package", entry.Id, platform);
 					return;
@@ -100,6 +131,8 @@ static class ExportPlugins
 				}
 				continue;
 			}
+			if (native)
+				continue;
 			let carried = template.FindPlugin(entry.Id);
 			if (carried == null)
 			{

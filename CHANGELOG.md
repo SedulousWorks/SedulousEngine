@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Android: a game with native packages of its own exports to Android. Build Project builds its player
+  for the app through the Android NDK (`ANDROID_NDK_HOME`, or one installed under the Android SDK)
+  when an Android preset is a native export, and the app carries it.
 - Plugins: a package may carry data files in a `Data/` folder beside its manifest (shaders under
   `Data/Engine/Shaders`, editor files under `Data/Editor`). They are read at the paths they would
   have under the engine's data root: in a source checkout every linked plugin's package is laid
