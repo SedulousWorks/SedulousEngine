@@ -62,7 +62,11 @@ class Scene : IScriptWeaklyHeld
 	/// entities to one scene on two branches do not mint the same id. SeedIds makes it repeat.
 	private Sedulous.Core.Random mRng = .FromSystemEntropy();
 
+	/// In the order instances were added, which is the order a scene saves them in.
 	private List<PrefabInstanceState> mPrefabInstances = new .() ~ DeleteContainerAndItems!(_);
+	/// Root guid -> its state, so a lookup per instance while a scene loads is not a scan per
+	/// instance. When two states share a root, it names the first, as a scan would. Borrowed.
+	private Dictionary<Guid, PrefabInstanceState> mPrefabInstanceByRoot = new .() ~ delete _;
 	private List<PendingPrefabInstance> mPendingPrefabs = new .() ~ DeleteContainerAndItems!(_);
 
 	private uint32 mAliveCount = 0;
@@ -403,7 +407,10 @@ class Scene : IScriptWeaklyHeld
 	public void AddPrefabInstance(PrefabInstanceState state)
 	{
 		if (state != null)
+		{
+			mPrefabInstanceByRoot.TryAdd(state.RootEntityId, state);
 			mPrefabInstances.Add(state);
+		}
 	}
 
 	/// Every instance's state, BORROWED under the same discipline as FindPrefabInstanceByRoot.
@@ -416,11 +423,8 @@ class Scene : IScriptWeaklyHeld
 	/// those and ask again. Same discipline as an entity: keep the id, not the pointer.
 	public PrefabInstanceState FindPrefabInstanceByRoot(Guid rootEntityId)
 	{
-		for (let state in mPrefabInstances)
-		{
-			if (state.RootEntityId == rootEntityId)
-				return state;
-		}
+		if (mPrefabInstanceByRoot.TryGetValue(rootEntityId, let state))
+			return state;
 		return null;
 	}
 
@@ -428,15 +432,34 @@ class Scene : IScriptWeaklyHeld
 	/// business: this is bookkeeping, not a destroy.
 	public void RemovePrefabInstance(Guid rootEntityId)
 	{
-		for (int i = 0; i < mPrefabInstances.Count; i++)
+		if (!mPrefabInstanceByRoot.TryGetValue(rootEntityId, let state))
+			return;
+		// The list keeps its order (the scene saves in it), so the removal is a scan.
+		let index = mPrefabInstances.IndexOf(state);
+		if (index < 0)
+			return;
+		UnindexPrefabInstance(state);
+		mPrefabInstances.RemoveAt(index);
+		delete state;
+	}
+
+	/// Drops `state` from the root index, pointing the root at the next state that shares it,
+	/// if any. `state` is still in the list when this is called.
+	private void UnindexPrefabInstance(PrefabInstanceState state)
+	{
+		if (!mPrefabInstanceByRoot.TryGetValue(state.RootEntityId, let indexed))
+			return;
+		if (indexed !== state)
+			return;
+		for (let other in mPrefabInstances)
 		{
-			if (mPrefabInstances[i].RootEntityId == rootEntityId)
+			if ((other !== state) && (other.RootEntityId == state.RootEntityId))
 			{
-				delete mPrefabInstances[i];
-				mPrefabInstances.RemoveAt(i);
+				mPrefabInstanceByRoot[state.RootEntityId] = other;
 				return;
 			}
 		}
+		mPrefabInstanceByRoot.Remove(state.RootEntityId);
 	}
 
 	/// Visits every instance whose ROOT still resolves, PRUNING as it goes: a state whose
@@ -449,6 +472,8 @@ class Scene : IScriptWeaklyHeld
 		{
 			if (!FindEntity(mPrefabInstances[i].RootEntityId).IsAssigned)
 			{
+				// Every state on this root is pruned too, so the root leaves the index.
+				mPrefabInstanceByRoot.Remove(mPrefabInstances[i].RootEntityId);
 				delete mPrefabInstances[i];
 				continue;
 			}
@@ -463,7 +488,11 @@ class Scene : IScriptWeaklyHeld
 	public int PrefabInstanceCount => mPrefabInstances.Count;
 
 	/// Drops ALL instance bookkeeping. Restoring a snapshot repopulates it from the stream.
-	public void ClearPrefabInstances() => ClearAndDeleteItems!(mPrefabInstances);
+	public void ClearPrefabInstances()
+	{
+		mPrefabInstanceByRoot.Clear();
+		ClearAndDeleteItems!(mPrefabInstances);
+	}
 
 	public void AddPendingPrefabInstance(PendingPrefabInstance pending)
 	{
