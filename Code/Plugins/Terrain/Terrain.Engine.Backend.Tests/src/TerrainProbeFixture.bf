@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Sedulous.Core;
 using Sedulous.VFS;
+using Sedulous.Runtime;
 using Sedulous.Core.IO;
 using Sedulous.RHI;
 using Sedulous.RHI.TestSupport;
@@ -22,7 +23,9 @@ namespace Terrain.Tests;
 class TerrainProbeFixture
 {
 	/// The data root mounted for this fixture, which is where the shaders come from.
-	public NativeFileSystem DataMount ~ delete _;
+	/// The data root with the official plugins' data laid over it (their packages beside it in the
+	/// checkout), as a host's data mount reads it: terrain's shaders are in its package.
+	public LayeredFileSystem DataMount ~ delete _;
 	public IBackend Backend;
 	public IDevice Device;
 	public ShaderSystemHost Host ~ delete _;
@@ -66,7 +69,14 @@ class TerrainProbeFixture
 		FindDataRoot(dataRoot);
 		if (dataRoot.IsEmpty)
 			return;
-		DataMount = new NativeFileSystem(dataRoot);
+		DataMount = new LayeredFileSystem(new NativeFileSystem(dataRoot), "the data root");
+		{
+			let plugins = scope System.Collections.List<PluginDataFolder>();
+			defer { ClearAndDeleteItems!(plugins); }
+			PluginPackages.FindSourcePluginDataFolders(PathParent(dataRoot, .. scope .()), plugins);
+			for (let plugin in plugins)
+				DataMount.AddLayer(plugin.Id, new NativeFileSystem(plugin.Folder)).IgnoreError();
+		}
 
 		Host = new ShaderSystemHost();
 		if (Host.Initialize(Device, DataMount) case .Err)

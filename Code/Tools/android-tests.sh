@@ -64,6 +64,14 @@ if [[ "${DATA:-1}" != "0" ]]; then
   for part in .dataroot Engine Tests Samples Editor; do
     "${adb[@]}" push --sync "$repo/Data/$part" "$remote/Data/" > /dev/null
   done
+  # The official plugins' data files live in their packages beside Data/, as in the checkout:
+  # each package's Data/ and manifest.
+  for package in "$repo"/Code/Plugins/*/; do
+    [ -d "$package/Data" ] || continue
+    name=$(basename "$package")
+    "${adb[@]}" shell mkdir -p "$remote/Code/Plugins/$name" > /dev/null
+    "${adb[@]}" push --sync "$package/Data" "$package/Plugin.xml" "$remote/Code/Plugins/$name/" > /dev/null
+  done
 fi
 
 failed=()

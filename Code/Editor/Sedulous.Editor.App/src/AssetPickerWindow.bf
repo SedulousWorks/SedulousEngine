@@ -624,7 +624,7 @@ class AssetPickerWindow
 	{
 		let name = (group.Parent == null) ? (StringView)AssetsView.cTopGroup : group.Name;
 		let node = mGroups.AddNode(parent, name);
-		AddSource(node, "Editor/Icons/folder.svg", name, group);
+		AddSource(node, GroupIcons.Of(group), name, group);
 		for (let child in group.Groups)
 			AddGroup(child, node);
 	}

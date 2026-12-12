@@ -49,6 +49,12 @@ class CookDriver
 		~ { for (let entry in _) DeleteContainerAndItems!(entry.value); delete _; };
 
 	private Monitor mRecordLock = new .() ~ delete _;
+	/// SetHeldBack; null: nothing held back. OWNED.
+	private delegate bool(Instance instance) mHeldBack ~ delete _;
+	/// SetHeldBackRoots.
+	private List<Guid> mHeldBackRoots = new .() ~ delete _;
+	/// SetRecipeSalt; null: nothing folded. OWNED.
+	private delegate uint64(Instance instance) mRecipeSalt ~ delete _;
 	public this(ContentDatabase sourceDb, ContentDatabase cookedDb, BuilderRegistry builders,
 		IFileSystem sourcesMount, IFileSystem cacheMount, JobSystem jobs = null)
 	{
@@ -64,6 +70,32 @@ class CookDriver
 	}
 
 	public CookDb Db => mDb;
+
+	/// Records a whole-project Plan holds back (a plugin's content in the editor): one is planned
+	/// only when the dependencies of what is planned reach it, or when it has a cook record (it
+	/// cooked before, reached or shown), which keeps it fresh. PlanFor plans what it is asked for
+	/// whatever this says. Null (the default), nothing is held back. CONSUMED.
+	public void SetHeldBack(delegate bool(Instance instance) heldBack)
+	{
+		delete mHeldBack;
+		mHeldBack = heldBack;
+	}
+
+	/// Records a held-back Plan treats as reached though nothing it plans refers to them (what the
+	/// project's or a plugin's settings name), with what they reach in turn. Copied.
+	public void SetHeldBackRoots(Span<Guid> roots)
+	{
+		mHeldBackRoots.Clear();
+		mHeldBackRoots.AddRange(roots);
+	}
+
+	/// A value folded into each record's recipe (a plugin's version, for its content), so a change
+	/// to it cooks the record again. Null (the default) folds nothing. CONSUMED.
+	public void SetRecipeSalt(delegate uint64(Instance instance) salt)
+	{
+		delete mRecipeSalt;
+		mRecipeSalt = salt;
+	}
 
 	/// The export target this driver cooks for.
 	///
@@ -117,8 +149,41 @@ class CookDriver
 		CollectInstances(mSourceDb.RootGroup, instances);
 
 		let levels = scope Dictionary<Guid, int32>();
-		for (let instance in instances)
-			PlanInstance(instance, force, outPlan, levels, null);
+		if (mHeldBack == null)
+		{
+			for (let instance in instances)
+				PlanInstance(instance, force, outPlan, levels, null);
+		}
+		else
+		{
+			// What is not held back plans, and so does a held-back record that cooked before; the
+			// rest waits until the dependencies of what planned reach it.
+			let waiting = scope Dictionary<Guid, Instance>();
+			let queue = scope List<Guid>();
+			queue.AddRange(mHeldBackRoots);
+			for (let instance in instances)
+			{
+				if (mHeldBack(instance) && (mDb.Find(instance.Id) == null))
+				{
+					waiting[instance.Id] = instance;
+					continue;
+				}
+				let deps = scope AssetDependencies();
+				PlanInstance(instance, force, outPlan, levels, deps);
+				queue.AddRange(deps.Reads);
+				queue.AddRange(deps.References);
+			}
+			for (int head = 0; (head < queue.Count) && !waiting.IsEmpty; head++)
+			{
+				if (!(waiting.GetAndRemove(queue[head]) case .Ok(let reached)))
+					continue;
+				let deps = scope AssetDependencies();
+				PlanInstance(reached.value, force, outPlan, levels, deps);
+				queue.AddRange(deps.Reads);
+				queue.AddRange(deps.References);
+			}
+			outPlan.HeldBack = waiting.Count;
+		}
 
 		SortByLevel(outPlan.Dirty);
 

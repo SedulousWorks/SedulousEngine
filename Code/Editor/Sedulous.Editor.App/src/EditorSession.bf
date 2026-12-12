@@ -155,6 +155,11 @@ class EditorSession
 		context.ExportHooks = mExportHooks;
 		let parts = (mServices.PluginParts != null) ? (Span<PluginPart>)mServices.PluginParts : PluginRegistry.Parts;
 		ProjectPlugins.Load(plugins, parts, project.Settings, scope .());
+		// The enabled plugins' content, linked into the source database (a plugin turned on or off
+		// since the project opened comes or goes with its records).
+		project.RelinkPluginContent(scope ContentChanges());
+		// The loaded packages' Data/ over the data mount, off again with the plugin host.
+		app.LayProjectPluginData(project.Directory, project.Settings.Plugins);
 		context.Plugins = plugins;
 	}
 
@@ -291,6 +296,7 @@ class EditorSession
 		context.Tasks.Finish();
 		DeleteAndNullify!(mServices.Cook.OnCookFinished); // it reaches this session
 		DeleteAndNullify!(mServices.Cook.OnContentChanged);
+		DeleteAndNullify!(mServices.Cook.SettingsAssets); // it reaches this session's context
 		DeleteAndNullify!(mThumbnailStage); // unstages and drops its GPU objects while the renderer lives
 		mServices.Thumbnails.Reset(); // in-flight slots outlive harmlessly; the entries drop
 		// What the views put in it as they closed (the open pages), the views not captured again:
@@ -538,6 +544,14 @@ class EditorSession
 		cook.ExternalMutationLock = new [=context]() => context.Tasks.IsLaneBusy(context.BuildLane);
 		delete cook.OnCookFinished;
 		cook.OnCookFinished = new () => { CookFinished(); };
+		// What the settings name cooks though no record refers to it (a plugin's box sheet).
+		delete cook.SettingsAssets;
+		cook.SettingsAssets = new [=context] (outIds) =>
+			{
+				if (let project = context.Project)
+					SettingFields.ForEachAsset(project.Settings, scope [&](key, id) => { if (id.IsSet) outIds.Add(id); });
+				SettingFields.ForEachPluginAsset(context.Plugins, scope [&](plugin, key, id) => { if (id.IsSet) outIds.Add(id); });
+			};
 		// What changed under Content/ outside the editor reaches the open pages, the thumbnails and
 		// the asset selection; the assets view follows the database's revision.
 		delete cook.OnContentChanged;

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Fonts;
 using Sedulous.VFS;
 using Sedulous.Xml;
@@ -52,15 +53,34 @@ static class CodeFixtures
 	public static bool Near(float a, float b, float epsilon = 1.2e-5f) =>
 		Math.Abs(a - b) < epsilon * (1.0f + Math.Max(Math.Abs(a), Math.Abs(b)));
 
-	/// One of the shared definitions (Data/Editor/Code, the editor's and the sandbox's), read as they read it,
+	/// One of the shared definitions (Editor/Code: the engine's under the data root, a script
+	/// language's in its plugin's package beside it), read as the editor and the sandbox read it,
 	/// into `out`.
 	public static bool LoadSandboxLanguage(StringView id, CodeLanguage @out)
 	{
 		let root = FindDataRoot(.. scope String());
 		let relative = scope String()..AppendF("Editor/Code/{}.xml", id);
-		let path = DataPath(root, relative, .. scope String());
+		let folders = scope List<String>();
+		defer { ClearAndDeleteItems!(folders); }
+		folders.Add(new .(root));
+		let plugins = PathJoin(PathParent(root, .. scope .()), "Code/Plugins", .. scope .());
+		ListDirectory(plugins, scope [&](name, isDirectory) =>
+			{
+				if (isDirectory)
+					folders.Add(PathJoin(PathJoin(plugins, name, .. scope .()), "Data", .. new .()));
+			});
 		let text = scope String();
-		if (File.ReadAllText(path, text, true) case .Err)
+		bool read = false;
+		for (let folder in folders)
+		{
+			if (File.ReadAllText(PathJoin(folder, relative, .. scope .()), text, true) case .Ok)
+			{
+				read = true;
+				break;
+			}
+			text.Clear();
+		}
+		if (!read)
 			return false;
 		let doc = scope XmlDocument();
 		if (doc.Parse(text) != .Ok)

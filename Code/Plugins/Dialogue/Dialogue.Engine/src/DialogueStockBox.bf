@@ -7,6 +7,13 @@ using Sedulous.Engine.GUI;
 
 namespace Dialogue;
 
+/// How the stock box looks: its markup (a GUI document's) and its sheet.
+class DialogueBoxLook
+{
+	public String Markup = new .() ~ delete _;
+	public String Css = new .() ~ delete _;
+}
+
 /// The plugin's own dialogue box, which a project turns on in the plugin's settings (`StockBox`) so
 /// a game has dialogue on screen before it builds a box of its own. It is a screen on the run's
 /// screen stack that blocks nothing under it: a portrait, the speaker's name, the line typed out at
@@ -90,11 +97,11 @@ class DialogueStockBox
 		Hide();
 	}
 
-	/// Shows `notice` in the box on `stack`, styled by `css` (`gui`'s style manager), typing it out
-	/// from the start. `speaker` is BORROWED, for the call.
-	public void ShowLine(GuiSubsystem gui, ScreenStack stack, StringView css, DialogueLineNotice notice, DialogueSpeaker speaker)
+	/// Shows `notice` in the box on `stack`, built from `look`'s markup and styled by its sheet
+	/// (`gui`'s style manager), typing it out from the start. `speaker` is BORROWED, for the call.
+	public void ShowLine(GuiSubsystem gui, ScreenStack stack, DialogueBoxLook look, DialogueLineNotice notice, DialogueSpeaker speaker)
 	{
-		if (!Ensure(gui, stack, css))
+		if (!Ensure(gui, stack, look))
 			return;
 		ClearAnswers();
 		mName.Text = notice.ShownName;
@@ -110,9 +117,9 @@ class DialogueStockBox
 	}
 
 	/// Shows the choice's answers under the line shown last, the first focused.
-	public void ShowChoice(GuiSubsystem gui, ScreenStack stack, StringView css, DialogueChoiceNotice notice)
+	public void ShowChoice(GuiSubsystem gui, ScreenStack stack, DialogueBoxLook look, DialogueChoiceNotice notice)
 	{
-		if (!Ensure(gui, stack, css))
+		if (!Ensure(gui, stack, look))
 			return;
 		ClearAnswers();
 		mTyped = (float)mLength; // the line above it, whole
@@ -222,14 +229,14 @@ class DialogueStockBox
 	public void PressBox() => mBoxPressed = true;
 	public Screen ScreenNode => mScreen;
 
-	// Makes the box on `stack` when it is not there, styled by `css`.
-	private bool Ensure(GuiSubsystem gui, ScreenStack stack, StringView css)
+	// Makes the box on `stack` when it is not there, built from `look`'s markup, styled by its sheet.
+	private bool Ensure(GuiSubsystem gui, ScreenStack stack, DialogueBoxLook look)
 	{
 		if ((mScreen != null) && (mScreen.Stack != null))
 			return true;
 		Hide();
 		let document = scope GuiDocument();
-		document.Markup.Set(cMarkup);
+		document.Markup.Set(look.Markup);
 		let tree = gui.BuildDocument(document);
 		let screen = tree as Screen;
 		if (screen == null)
@@ -254,7 +261,7 @@ class DialogueStockBox
 		stack.Push(screen);
 		// Once it is in the GUI: a subtree's sheet is kept by the tree's element reference.
 		let sheet = scope StyleSheet();
-		CSSParser.Parse(css, sheet);
+		CSSParser.Parse(look.Css, sheet);
 		mStyled = gui.Styles.SetSubtreeSheet(screen, sheet);
 		return true;
 	}

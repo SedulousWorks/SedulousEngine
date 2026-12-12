@@ -78,9 +78,14 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 	private String mDataRootOverride = new .() ~ delete _;
 	private String mDataRoot = new .() ~ delete _;
-	/// OWNED: resolved once in Configure, or given by the host (SetDataFileSystem), and handed
-	/// to every consumer of engine data.
+	/// OWNED: the layered mount over the data root, resolved once in Configure or given by the
+	/// host (SetDataFileSystem); null when the host gave its own layered mount (SetDataLayers).
 	private IFileSystem mDataMount = null ~ delete _;
+	/// The data mount every consumer of engine data is handed: the plugins' Data/ laid over the
+	/// data root. mDataMount's, or the host's (BORROWED then).
+	private LayeredFileSystem mDataLayers = null;
+	/// The project packages' layers, taken off with the plugin host.
+	private List<String> mProjectDataLayers = new .() ~ DeleteContainerAndItems!(_);
 	/// What CreatePluginHost hands the process's plugin host, which goes before them.
 	private ClientServices mClientServices = new .() ~ delete _;
 	private EnginePluginServices mEnginePluginServices = null ~ delete _;
@@ -227,14 +232,22 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		mDataMount = mount;
 	}
 
+	/// A layered data mount the host made and keeps (the editor reads its own files through the
+	/// same one), BORROWED: plugin packages are laid on it. Set it before Configure; no data root
+	/// is resolved then.
+	public void SetDataLayers(LayeredFileSystem mount) => mDataLayers = mount;
+
 	/// Where engine data was found, empty when it was not.
 	public StringView DataRoot => mDataRoot;
 	/// The engine facade surface every script in this app binds against; the editor's
 	/// script page browses and completes over it. Borrowed.
 	public ScriptSurface ScriptSurface => mScriptSurface;
 
-	/// The mount over that root, which is what every consumer of engine data is handed.
-	public IFileSystem DataFileSystem => mDataMount;
+	/// The mount over that root, the plugins' Data/ laid over it, which is what every consumer of
+	/// engine data is handed.
+	public IFileSystem DataFileSystem => mDataLayers;
+	/// The same mount, for laying a package over it.
+	public LayeredFileSystem DataLayers => mDataLayers;
 
 	/// The process's plugin host, for `role`: over this app's subsystem manager, checking plugins
 	/// against this engine's version, and given what this app offers its plugins (the client
@@ -250,7 +263,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		DestroyPluginHost(); // one per process
 		let plugins = new PluginHost(mHost.Subsystems, role, Sedulous.Engine.Project.EngineVersion.String);
 		mClientServices.Host = mHost;
-		mClientServices.Data = mDataMount;
+		mClientServices.Data = mDataLayers;
 		if (mEnginePluginServices == null)
 		{
 			mEnginePluginServices = new .();
@@ -269,6 +282,30 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 			return;
 		mPlugins.Unload();
 		DeleteAndNullify!(mPlugins);
+		for (let id in mProjectDataLayers)
+			if (mDataLayers != null)
+				mDataLayers.RemoveLayer(id);
+		ClearAndDeleteItems!(mProjectDataLayers);
+	}
+
+	/// Lays the `Data/` folder of each project package `enabled` names that the plugin host loaded
+	/// over the data mount, under the plugin's id, so a file it holds is read at the path it would
+	/// have under the data root. Called after the project's plugins load; they come off again with
+	/// the plugin host (DestroyPluginHost). The packages the binary links are laid in Configure. A
+	/// package whose Data/ holds a file already in the mount is not laid, and that is logged
+	/// naming both.
+	public void LayProjectPluginData(StringView projectDir, List<EnabledPlugin> enabled)
+	{
+		if ((mPlugins == null) || (mDataLayers == null) || projectDir.IsEmpty)
+			return;
+		for (let entry in enabled)
+		{
+			if (entry.Path.IsEmpty || !mPlugins.IsLoaded(entry.Id) || mDataLayers.HasLayer(entry.Id))
+				continue;
+			let folder = PathJoin(PathJoin(projectDir, entry.Path, .. scope .()), "Data", .. scope .());
+			if (PluginData.Lay(mDataLayers, entry.Id, folder) && mDataLayers.HasLayer(entry.Id))
+				mProjectDataLayers.Add(new .(entry.Id));
+		}
 	}
 
 	/// The process's plugin host, or null when none is made. BORROWED.
@@ -355,7 +392,12 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		// The data root is resolved ONCE, here, and mounted. Nothing below the application
 		// knows where it is, only what it reads relative to it. A mount the host gave is used
 		// as it is, with no root to resolve.
-		if (mDataMount != null)
+		if (mDataLayers != null)
+		{
+			GlobalLog(.Information, "DefaultApplication: data root: the layered mount the host gave");
+			ResolveDataRoot(mDataRootOverride, mDataRoot); // for DataPath; the mount is the host's
+		}
+		else if (mDataMount != null)
 		{
 			GlobalLog(.Information, "DefaultApplication: data root: the mount the host gave");
 		}
@@ -373,6 +415,15 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 				host.RequestExit(1);
 			}
 			mDataMount = new NativeFileSystem(mDataRoot);
+		}
+		if (mDataLayers == null)
+		{
+			// Plugin packages lay their Data/ over the root: in a source checkout each linked
+			// plugin's package.
+			let layered = new LayeredFileSystem(mDataMount, "the data root");
+			PluginData.LayOwn(layered, mDataRoot);
+			mDataMount = layered;
+			mDataLayers = layered;
 		}
 
 		EngineScriptSurface.Populate(mScriptSurface);
@@ -392,7 +443,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		let graphics = host.Graphics;
 		if ((graphics != null) && (graphics.Raw != null))
 		{
-			mRender = new RenderSubsystem(graphics.Raw, graphics.FramesInFlight, mDataMount);
+			mRender = new RenderSubsystem(graphics.Raw, graphics.FramesInFlight, mDataLayers);
 			host.Subsystems.RegisterSubsystem<RenderSubsystem>(mRender);
 			// Camera views draw plain meshes from retained mesh scenes (unless --no-mesh-scene),
 			// which see a reload through whichever resource manager the app has at the time.
@@ -438,7 +489,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 
 		// The engine's GUI: every game has it (its screen tier, its components, `Gui` in its
 		// scripts).
-		mGui = new GuiSubsystem(mDataMount);
+		mGui = new GuiSubsystem(mDataLayers);
 		host.Subsystems.RegisterSubsystem<GuiSubsystem>(mGui);
 		// Its prompts name the game's bindings: the primary instance's runtime, which the game runs on.
 		mGui.SetPromptRuntime(mInstance.InputRuntime);

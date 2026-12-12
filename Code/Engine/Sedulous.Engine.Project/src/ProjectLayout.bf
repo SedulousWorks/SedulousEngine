@@ -29,6 +29,9 @@ static class ProjectLayout
 	/// The project's own plugin packages (its game code, project-local plugins):
 	/// Plugins/<Name>/, each a Plugin.xml and its parts.
 	public const String PluginsDir = "Plugins";
+	/// The group a project's source database shows the enabled plugins' content in, one linked
+	/// group per plugin (Plugins/<id>), and the folder of the sources mount their Sources/ are at.
+	public const String PluginContentGroup = "Plugins";
 
 	/// Readable and diffable envelopes, against the binary ones a cook produces. Without
 	/// the dot, as a ContentDatabase takes them: it adds its own, and a dotted one here had

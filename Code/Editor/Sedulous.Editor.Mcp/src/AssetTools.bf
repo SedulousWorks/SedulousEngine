@@ -16,7 +16,7 @@ static class AssetTools
 		let listSchema = scope SchemaBuilder();
 		listSchema.Enum("database", cDatabases, "which content database (default: source)");
 		server.RegisterTool("asset_list",
-			"List the assets in the open project's content database (guid, name, type, group).",
+			"List the assets in the open project's content database (guid, name, type, group; a plugin's content, under Plugins/<id>, adds plugin and readOnly).",
 			listSchema.Build(), .ReadOnly,
 			new (arguments, outResult, outError) => List(session, arguments, outResult, outError));
 
@@ -24,7 +24,7 @@ static class AssetTools
 		infoSchema.Str("guid", "the asset guid (canonical 8-4-4-4-12 form)", true);
 		infoSchema.Enum("database", cDatabases, "which content database (default: source)");
 		server.RegisterTool("asset_info",
-			"Details about one asset in the open project, by guid.",
+			"Details about one asset in the open project, by guid (a plugin's adds plugin and readOnly).",
 			infoSchema.Build(), .ReadOnly,
 			new (arguments, outResult, outError) => Info(session, arguments, outResult, outError));
 	}
@@ -57,6 +57,7 @@ static class AssetTools
 			let entry = McpTools.InstanceToJson(instance);
 			if (!path.IsEmpty)
 				entry.Set("group", JsonValue.MakeString(path));
+			McpTools.SetContentPlugin(instance, entry);
 			outAssets.Add(entry);
 		}
 		for (let child in group.Groups)
@@ -89,6 +90,7 @@ static class AssetTools
 		outResult.Set("name", JsonValue.MakeString(instance.Name));
 		outResult.Set("type", JsonValue.MakeString(instance.TypeName));
 		outResult.Set("group", JsonValue.MakeString(McpTools.GroupPath(instance.OwningGroup, .. scope .())));
+		McpTools.SetContentPlugin(instance, outResult);
 		return true;
 	}
 }

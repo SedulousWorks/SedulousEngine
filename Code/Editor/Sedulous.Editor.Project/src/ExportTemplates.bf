@@ -79,7 +79,7 @@ static class ExportTemplates
 			outTemplate.Sidecars.Add(new String(BuildLayout.cThirdPartyNotices));
 		// The plugins it links, as its --plugins lists them, and where their packages are.
 		ClearAndDeleteItems(outTemplate.Plugins);
-		PackagesRootOf(playerDir, outTemplate.PackagesRoot);
+		PluginPackages.PackagesRootOf(playerDir, outTemplate.PackagesRoot);
 		HostPlugins(PathJoin(playerDir, outTemplate.PlayerBinary, .. scope .()), outTemplate.Plugins);
 	}
 
@@ -288,46 +288,6 @@ static class ExportTemplates
 		}
 	}
 
-	/// The engine checkout's plugin packages a player in its build directory was built from:
-	/// <checkout>/Code/Plugins, three folders above build/<Config>_<Platform>/<Player>. Empty when
-	/// there is none.
-	public static void PackagesRootOf(StringView playerDir, String outRoot)
-	{
-		outRoot.Clear();
-		let trimmed = scope String(playerDir);
-		while (trimmed.EndsWith("/") || trimmed.EndsWith("\\"))
-			trimmed.RemoveFromEnd(1);
-		let code = PathParent(PathParent(PathParent(trimmed, .. scope .()), .. scope .()), .. scope .());
-		let root = PathJoin(code, "Plugins", .. scope .());
-		if (!code.IsEmpty && DirectoryExists(root))
-			outRoot.Set(root);
-	}
-
-	/// The package folder under `packagesRoot` whose Plugin.xml is plugin `id`'s.
-	public static bool FindPackage(StringView packagesRoot, StringView id, String outDir)
-	{
-		if (packagesRoot.IsEmpty)
-			return false;
-		let names = scope List<String>();
-		defer { ClearAndDeleteItems!(names); }
-		ListDirectory(packagesRoot, scope [&](name, isDirectory) =>
-			{
-				if (isDirectory)
-					names.Add(new .(name));
-			});
-		for (let name in names)
-		{
-			let dir = PathJoin(packagesRoot, name, .. scope .());
-			let manifest = scope PluginManifest();
-			if ((PluginManifest.Load(dir, manifest) case .Ok) && (manifest.Id == id))
-			{
-				outDir.Set(dir);
-				return true;
-			}
-		}
-		return false;
-	}
-
 	/// Copies each of `template`'s plugins' Plugin.xml and its deploy files for the template's
 	/// platform from its package under `packagesRoot` into `bundleDir`/plugins/<id>/, so an export
 	/// has them with no engine checkout. A plugin with no package there is warned about and carries
@@ -337,7 +297,7 @@ static class ExportTemplates
 		for (let plugin in template.Plugins)
 		{
 			let package = scope String();
-			if (!FindPackage(packagesRoot, plugin.Id, package))
+			if (!PluginPackages.FindPackage(packagesRoot, plugin.Id, package))
 			{
 				GlobalLog(.Warning, "Template: the player links plugin '{}', whose package is not under '{}': its files are not carried", plugin.Id, packagesRoot);
 				continue;

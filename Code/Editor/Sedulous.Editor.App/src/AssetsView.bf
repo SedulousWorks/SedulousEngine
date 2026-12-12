@@ -737,7 +737,7 @@ class AssetsView
 	private void AddTreeGroup(Group group, int32 parent)
 	{
 		let node = mGroupModel.AddNode(parent, (group.Parent == null) ? (StringView)cTopGroup : group.Name);
-		mGroupModel.SetIcon(node, "Editor/Icons/folder.svg");
+		mGroupModel.SetIcon(node, GroupIcons.Of(group));
 		while (mTreeGroups.Count <= node)
 			mTreeGroups.Add(null);
 		mTreeGroups[node] = group;
@@ -917,7 +917,7 @@ class AssetsView
 		if (row.Group != null)
 		{
 			shown.Group = true;
-			shown.Glyph = "Editor/Icons/folder.svg";
+			shown.Glyph = GroupIcons.Of(row.Group);
 			shown.Name = row.Group.Name; // its folder says what it is
 			shown.AlwaysExported = (mServices.Operations != null) && mServices.Operations.IsAlwaysExported(row.Group);
 		}

@@ -61,7 +61,7 @@ static class HeadlessCookTests
 
 		// The cook: the CLI's body, on the project's own mounts.
 		let sources = scope NativeFileSystem(project.SourcesRoot(.. scope .()));
-		project.AddCodeFolder(sources);
+		project.LinkSourceFolders(sources);
 		let cache = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		let driver = scope CookDriver(project.SourceDb, project.CookedDb, builders, sources, cache);
 		let plan = scope CookPlan();

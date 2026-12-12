@@ -186,7 +186,7 @@ static class ScriptClassCookTests
 
 		let text = scope String();
 		let codeMount = scope NativeFileSystem(sources);
-		codeMount.MapFolder(SourceGroups.Code, code);
+		codeMount.Link(SourceGroups.Code, code);
 		let withCode = scope SourcesIncludeReader(codeMount);
 		Test.Assert(withCode.Read("Code/lib/Util.as", text) && (text == "code"), text);
 		text.Clear();
@@ -486,7 +486,7 @@ static class ScriptClassCookTests
 		let sourceDb = scope ContentDatabase(mount, serializers, "asset");
 		let group = sourceDb.RootGroup;
 		let importMount = scope NativeFileSystem(sources);
-		importMount.MapFolder(SourceGroups.Code, code);
+		importMount.Link(SourceGroups.Code, code);
 		let context = scope Sedulous.Pipeline.Importer.ImportContext(importMount);
 		Sedulous.Pipeline.Importer.ImportPaths.ImportLedgerPath(PathJoin(root, ".cache", .. scope .()), context.LedgerPath);
 		let importer = scope ScriptFileImporter();
@@ -499,7 +499,7 @@ static class ScriptClassCookTests
 			return asset;
 		}
 		let sourcesMount = scope NativeFileSystem(sources);
-		sourcesMount.MapFolder(SourceGroups.Code, code);
+		sourcesMount.Link(SourceGroups.Code, code);
 		let cookedMount = scope NativeFileSystem(PathJoin(root, "cooked", .. scope .()));
 		CreateDirectory(PathJoin(root, "cooked", .. scope .()));
 		let cooked = scope ContentDatabase(cookedMount, serializers, "rasset");

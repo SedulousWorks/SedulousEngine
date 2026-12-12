@@ -9,6 +9,33 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Plugins: a package may carry data files in a `Data/` folder beside its manifest (shaders under
+  `Data/Engine/Shaders`, editor files under `Data/Editor`). They are read at the paths they would
+  have under the engine's data root: in a source checkout every linked plugin's package is laid
+  over it, and a project's own package while its plugin is loaded. A package holding a path the
+  data root or another package already holds is not laid, and the log names both.
+- The official plugins' data files are in their packages: the particle, terrain and Imgui shaders,
+  the dialogue, particle and audio pages, the icons of the plugins' types, and the AngelScript and
+  dialogue code definitions moved from `Data/` to `Code/Plugins/<Name>/Data/`, at the same paths
+  under it. An export's shader pack takes the shaders of the plugins the project enables.
+- Plugins: a package may carry assets in `Content/` (and the files they import from in
+  `Sources/`). An enabled plugin's assets are the group `Plugins/<id>` of the project's assets, read
+  and referred to as the project's own, and gone when the plugin is turned off. The editor cooks one
+  when the project's assets reach it or a page or thumbnail shows it, keeps it cooked after, and
+  cooks it again when its plugin's version (an official one's, the engine's too) changes. An edit to
+  one writes into the package; an official plugin's are read-only in an editor distribution. The
+  group cannot be renamed, moved or deleted, a plugin with assets is not enabled while the project
+  has a group of its own named `Plugins`, and of two records with one guid the project's answers.
+  `project_health` lists `pluginIdClashes` and `pluginReferences` (a plugin's asset referring to one
+  outside its plugin and the plugins it depends on).
+- Editor: a plugin's content group shows a linked folder in the asset browser and the pickers. A
+  rename, move, duplicate or delete the plugins' groups or a read-only plugin's assets cannot take
+  is refused saying why, and `asset_list` and `asset_info` give a plugin's asset its `plugin` and
+  `readOnly`.
+- Dialogue: the plugin's content holds a conversation box, a document (`DialogueBox`) and a sheet
+  (`DialogueBoxSheet`) under `Plugins/dialogue`, which a project names in the new Stock box document
+  and Stock box sheet settings to start from. An import into a plugin's group copies its file into
+  the plugin's package.
 - Plugins: a dependency in `Plugin.xml` may name a slot instead of a plugin (`slot`, such as
   `physics.backend`): whichever enabled plugin provides the slot loads first, and with none enabled
   the dependent is refused, saying a provider is needed. Manifests are written at data version 2;

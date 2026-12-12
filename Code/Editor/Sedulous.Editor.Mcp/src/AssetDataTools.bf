@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Content;
+using Sedulous.Editor.Project;
 using Sedulous.Json;
 using Sedulous.Mcp;
 
@@ -69,9 +70,12 @@ static class AssetDataTools
 					return false;
 				}
 				defer delete object;
-				if (instance.WriteObject(object) case .Err)
+				if (instance.WriteObject(object) case .Err(let error))
 				{
-					outError.AppendF("could not write '{}'", instance.Name);
+					if (error == .ReadOnly)
+						EditorProject.ReadOnlyContent(instance, outError);
+					else
+						outError.AppendF("could not write '{}'", instance.Name);
 					return false;
 				}
 				if (session.OnAssetWritten != null)

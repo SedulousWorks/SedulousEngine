@@ -52,6 +52,25 @@ class AssetOperations
 
 	// === Renaming ===
 
+	// === A plugin's content ===
+
+	/// Why nothing in `group` may change, appended to `outWhy` (nothing when it may): it is a
+	/// plugin's content, read-only here (an official plugin's in an editor distribution).
+	public static void ReadOnlyRefusal(Group group, String outWhy)
+	{
+		if (group.Database.IsReadOnly(group))
+			outWhy.AppendF("{} is a plugin's content, read-only in this editor.", GroupPicker.ShownName(group, .. scope .()));
+	}
+
+	/// Why `group` may not be renamed, moved or deleted, appended to `outWhy` (nothing when it
+	/// may): it is a plugin's content group (Plugins/<id>) or the one that holds them, which follow
+	/// the plugins the project enables.
+	public static void FixedRefusal(Group group, String outWhy)
+	{
+		if (group.Database.IsFixed(group))
+			outWhy.AppendF("{} holds the plugins' content: it follows the plugins Project Settings enables.", GroupPicker.ShownName(group, .. scope .()));
+	}
+
 	/// Renames an asset: true when it was (or will be, after a cook), else false with why not
 	/// appended to `outWhy`. Its cooked product's name follows, and the default scene's path.
 	public bool Rename(Guid id, StringView name, String outWhy)
@@ -64,6 +83,9 @@ class AssetOperations
 		}
 		if (instance.Name == name)
 			return true;
+		ReadOnlyRefusal(instance.OwningGroup, outWhy);
+		if (!outWhy.IsEmpty)
+			return false;
 		AssetNames.Refusal(instance.OwningGroup, name, outWhy);
 		if (!outWhy.IsEmpty)
 			return false;
@@ -94,6 +116,11 @@ class AssetOperations
 		}
 		if (group.Name == name)
 			return true;
+		FixedRefusal(group, outWhy);
+		if (outWhy.IsEmpty)
+			ReadOnlyRefusal(group, outWhy);
+		if (!outWhy.IsEmpty)
+			return false;
 		GroupNameRefusal(group.Parent, name, outWhy);
 		if (!outWhy.IsEmpty)
 			return false;
@@ -140,6 +167,14 @@ class AssetOperations
 		let source = Find(id);
 		if (source == null)
 			return null;
+		{
+			let refused = ReadOnlyRefusal(source.OwningGroup, .. scope .());
+			if (!refused.IsEmpty)
+			{
+				Notify(.Warning, refused);
+				return null;
+			}
+		}
 		if (Locked)
 		{
 			Wait(new [=this, =id] () => { Duplicate(id); }, "Duplicate");
@@ -168,6 +203,20 @@ class AssetOperations
 		let project = CurrentProject;
 		if ((project == null) || (parent == null))
 			return null;
+		{
+			// Nothing new beside the plugins' groups, nor in a read-only one.
+			let aboveLinks = parent.Database.IsFixed(parent) && !parent.Database.IsLinked(parent);
+			let refused = scope String();
+			if (aboveLinks)
+				FixedRefusal(parent, refused);
+			else
+				ReadOnlyRefusal(parent, refused);
+			if (!refused.IsEmpty)
+			{
+				Notify(.Warning, refused);
+				return null;
+			}
+		}
 		if (Locked)
 		{
 			let parentPath = parent.GetPath(.. new .());
@@ -199,6 +248,14 @@ class AssetOperations
 	/// Borrows `ids`.
 	public bool CanMove(Span<Guid> ids, Group to, String outWhy)
 	{
+		ReadOnlyRefusal(to, outWhy);
+		if (!outWhy.IsEmpty)
+			return false;
+		if (to.Database.IsFixed(to) && !to.Database.IsLinked(to))
+		{
+			FixedRefusal(to, outWhy);
+			return false;
+		}
 		int moving = 0;
 		for (let id in ids)
 		{
@@ -253,6 +310,16 @@ class AssetOperations
 			{
 				Notify(.Warning, scope $"{instance.Name} stays: {shown} has one of that name.");
 				continue;
+			}
+			{
+				let refused = ReadOnlyRefusal(instance.OwningGroup, .. scope .());
+				if (refused.IsEmpty)
+					ReadOnlyRefusal(to, refused);
+				if (!refused.IsEmpty)
+				{
+					Notify(.Warning, scope $"{instance.Name} stays: {refused}");
+					continue;
+				}
 			}
 			let from = instance.GetPath(.. scope .());
 			if (project.SourceDb.MoveInstance(id, to) case .Err(let error))
@@ -332,6 +399,17 @@ class AssetOperations
 		{
 			delete whereNext;
 			return;
+		}
+		{
+			let refused = FixedRefusal(group, .. scope .());
+			if (refused.IsEmpty)
+				ReadOnlyRefusal(group, refused);
+			if (!refused.IsEmpty)
+			{
+				Notify(.Warning, refused);
+				delete whereNext;
+				return;
+			}
 		}
 		let job = new GroupDelete();
 		group.GetPath(job.Path);
@@ -557,6 +635,14 @@ class AssetOperations
 		let instance = Find(id);
 		if (instance == null)
 			return false;
+		{
+			let refused = ReadOnlyRefusal(instance.OwningGroup, .. scope .());
+			if (!refused.IsEmpty)
+			{
+				Notify(.Warning, scope $"{instance.Name} stays: {refused}");
+				return false;
+			}
+		}
 		let path = instance.GetPath(.. scope .());
 		if (mServices.ClosePages != null)
 			mServices.ClosePages(id);

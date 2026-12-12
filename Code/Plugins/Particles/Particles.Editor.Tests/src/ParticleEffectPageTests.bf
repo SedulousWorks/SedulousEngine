@@ -9,10 +9,11 @@ using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.Editor.Project;
 using Sedulous.Pipeline.Core;
+using Sedulous.Runtime;
 
 namespace Particles.Tests;
 
-/// The particle effect page over its markup (Data/Editor/ParticleEffectPage.xml) and a scratch
+/// The particle effect page over its markup (in the package's Data/Editor/ParticleEffectPage.xml) and a scratch
 /// project, without a host (no preview): the default system the seed and Add System share; the
 /// systems and their modules a tree; the chosen system's rows from its fields, each shown where its
 /// render mode uses it, its modules added by type from what derives from the list's base, a curve one
@@ -45,7 +46,9 @@ class ParticleEffectPageTests
 		let data = scope String();
 		Test.Assert(DataRoot(data));
 		let text = scope String();
-		Test.Assert(System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), text) case .Ok);
+		// In Data/, or in the plugin's package that holds it, as a host's data mount reads it.
+		let path = PluginPackages.FindSourceDataFile(PathParent(data, .. scope .()), relative, .. scope .());
+		Test.Assert(System.IO.File.ReadAllText(path, text) case .Ok, scope String(relative));
 		RegisterGuiElements();
 		RegisterToolkitElements();
 		let elements = ElementSet.All();

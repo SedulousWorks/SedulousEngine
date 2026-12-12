@@ -9,7 +9,7 @@ namespace Sedulous.Pipeline.Core;
 static class SourceGroups
 {
 	/// The top-level folder of the sources that holds code (scripts, script projects): Code/Weapon.cs
-	/// is a script's file. A project lays its own code folder there (NativeFileSystem.MapFolder).
+	/// is a script's file. A project lays its own code folder there (NativeFileSystem.Link).
 	public const String Code = "Code";
 }
 

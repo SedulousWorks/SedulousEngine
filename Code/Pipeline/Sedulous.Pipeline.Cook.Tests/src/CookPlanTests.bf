@@ -186,4 +186,72 @@ class CookPlanTests
 		Test.Assert(plan.Unreadable == 1, "bad: it has a builder, and would never cook");
 		Test.Assert(plan.Unbuildable == 1, "loose: nothing builds its type");
 	}
+
+	private static bool Planned(CookPlan plan, Guid id)
+	{
+		for (let item in plan.Dirty)
+			if (item.Source == id)
+				return true;
+		return false;
+	}
+
+	/// A plugin's content in the editor's cook: held back until what is planned reaches it, cooked
+	/// when shown (a scoped plan asks for it) and kept fresh after, cooked again when its salt (its
+	/// plugin's version) changes, and swept when it goes (the plugin turned off).
+	[Test]
+	public static void AHeldBackRecordCooksWhenReachedOrOnceShownAgainOnANewSaltAndIsSweptWhenGone()
+	{
+		let fixture = scope CookFixture("scratch_cook_held_back");
+		let glass = fixture.AddWidget("heldGlass", 1);
+		var lonely = fixture.AddWidget("heldLonely", 1);
+		let named = fixture.AddWidget("heldNamed", 1); // nothing refers to it; a setting names it
+		let lamp = fixture.AddChain("lamp", .Empty, glass); // the project's own, referring to the plugin's glass
+
+		let driver = fixture.MakeDriver();
+		defer delete driver;
+		driver.SetHeldBack(new (instance) => instance.Name.StartsWith("held"));
+		uint64 salt = 1;
+		driver.SetRecipeSalt(new [&salt] (instance) => instance.Name.StartsWith("held") ? salt : 0);
+		var namedRoot = named;
+		driver.SetHeldBackRoots(.(&namedRoot, 1));
+
+		let first = scope CookPlan();
+		driver.Plan(first);
+		Test.Assert(Planned(first, lamp));
+		Test.Assert(Planned(first, glass), "reached through the lamp's reference");
+		Test.Assert(!Planned(first, lonely));
+		Test.Assert(Planned(first, named), "a root of the held-back plan");
+		Test.Assert(first.HeldBack == 1);
+		driver.Execute(first, scope CookStats());
+		Test.Assert(fixture.CookedValue(glass) == 1);
+		Test.Assert(fixture.CookedValue(lonely) == -1);
+
+		// Shown: a scoped plan cooks it, and from then on the whole plan keeps it fresh.
+		let shown = scope CookPlan();
+		driver.PlanFor(.(&lonely, 1), shown);
+		Test.Assert(Planned(shown, lonely));
+		driver.Execute(shown, scope CookStats());
+		let settled = scope CookPlan();
+		driver.Plan(settled);
+		Test.Assert(settled.Dirty.IsEmpty);
+		Test.Assert(settled.HeldBack == 0);
+		Test.Assert(settled.UpToDate == 4);
+
+		// A new plugin version cooks its content again, and nothing of the project's.
+		salt = 2;
+		let updated = scope CookPlan();
+		driver.Plan(updated);
+		Test.Assert(Planned(updated, glass));
+		Test.Assert(Planned(updated, lonely));
+		Test.Assert(!Planned(updated, lamp));
+		driver.Execute(updated, scope CookStats());
+
+		// The plugin turned off: its records leave the sources, and their products are swept.
+		Test.Assert(fixture.SourceDb.DeleteInstance(glass) case .Ok);
+		Test.Assert(fixture.SourceDb.DeleteInstance(lonely) case .Ok);
+		Test.Assert(fixture.SourceDb.DeleteInstance(named) case .Ok);
+		let off = scope CookPlan();
+		driver.Plan(off);
+		Test.Assert(off.Orphans.Count == 3);
+	}
 }

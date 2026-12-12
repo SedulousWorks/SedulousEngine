@@ -17,6 +17,7 @@ using Sedulous.I18N;
 using Sedulous.Image;
 using Sedulous.RHI;
 using Sedulous.RHI.Capture;
+using Sedulous.Runtime;
 using Sedulous.Runtime.Client;
 using Sedulous.Script;
 using AngelScript;
@@ -119,7 +120,9 @@ class GUISandboxApp : IApplication
 	private float mNextStatsTime = 1.0f;
 	private String mDataRoot = new .() ~ delete _;
 	// The data folder mounted (the VG shaders, the GUI's pictures): before what reads it.
-	private NativeFileSystem mDataFileSystem = null ~ delete _;
+	/// The data folder with the official plugins' data laid over it (their packages beside it in
+	/// the checkout), as the editor reads it: the plugins' icons and language definitions.
+	private LayeredFileSystem mDataFileSystem = null ~ delete _;
 	private VgShaderLibrary mShaders = null ~ delete _;
 	/// The window's GUI: its context and styles, input, frames, the picture baker.
 	private GuiHost mGuiHost = null ~ delete _;
@@ -296,7 +299,14 @@ class GUISandboxApp : IApplication
 			host.RequestExit(1);
 			return;
 		}
-		mDataFileSystem = new NativeFileSystem(mDataRoot);
+		mDataFileSystem = new LayeredFileSystem(new NativeFileSystem(mDataRoot), "the data root");
+		{
+			let plugins = scope List<PluginDataFolder>();
+			defer { ClearAndDeleteItems!(plugins); }
+			PluginPackages.FindSourcePluginDataFolders(PathParent(mDataRoot, .. scope .()), plugins);
+			for (let plugin in plugins)
+				mDataFileSystem.AddLayer(plugin.Id, new NativeFileSystem(plugin.Folder)).IgnoreError();
+		}
 		RegisterGuiElements(); // the GUI's widgets, creatable by tag from markup
 		RegisterToolkitElements(); // and the toolkit's
 		RegisterCodeElements(); // and the code editor
@@ -502,11 +512,18 @@ class GUISandboxApp : IApplication
 		DataPath(mDataRoot, relative, outPath);
 	}
 
-	/// The text of a file under the data folder, appended to `outText`; nothing when it does not read.
+	/// The text of a file under the data folder or a plugin's data laid over it, appended to
+	/// `outText`; nothing when it does not read.
 	private void ReadText(StringView relative, String outText)
 	{
-		let path = DataFile(relative, .. scope String());
-		File.ReadAllText(path, outText, true).IgnoreError();
+		let stream = mDataFileSystem.Open(relative, .Read);
+		if (stream == null)
+			return;
+		defer delete stream;
+		let bytes = scope List<uint8>();
+		bytes.Resize((int)Math.Max(stream.Size(), 0));
+		let read = bytes.IsEmpty ? 0 : stream.Read(Span<uint8>(bytes.Ptr, bytes.Count));
+		outText.Append(StringView((char8*)bytes.Ptr, Math.Max(read, 0)));
 	}
 
 	/// A tree from markup, its `{{name}}` values bound to the GUI's data; null when it does not

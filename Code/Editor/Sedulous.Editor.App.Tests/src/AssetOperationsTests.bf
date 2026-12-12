@@ -4,6 +4,8 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Content;
+using Sedulous.VFS;
+using Sedulous.Xml.Serialization;
 using Sedulous.Pipeline.Core;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
@@ -568,5 +570,56 @@ static class AssetOperationsTests
 		bed.Cook.Update();
 		Test.Assert(bed.Crate.OwningGroup === bed.Town);
 		Test.Assert(bed.Barrel.OwningGroup === bed.Top, "its group gone: it stays");
+	}
+
+	/// A plugin's content: its group shows a linked folder and keeps its place; a read-only one's
+	/// records stay as they are, each refusal saying why, and nothing new is made beside the
+	/// plugins' groups.
+	[Test]
+	public static void APluginsContentGroupKeepsItsPlaceAndReadOnlyContentRefusesChangeSayingWhy()
+	{
+		let bed = scope Bed("scratch_asset_ops_plugin");
+		let torchDir = PathJoin(bed.Dir, "Torch", .. scope .());
+		{
+			let package = scope NativeFileSystem(torchDir);
+			let factory = XmlSerializerFactory();
+			defer delete factory;
+			let database = scope ContentDatabase(package, factory, "xasset");
+			let made = database.RootGroup.CreateInstance("Flame", bed.TypeName);
+			Test.Assert(made.WriteObject(scope OpsAsset()) case .Ok);
+		}
+		let mount = bed.Project.SourceDb.Mount as NativeFileSystem;
+		Test.Assert(mount != null);
+		mount.Link("Plugins/torch", torchDir, true);
+		let changes = scope ContentChanges();
+		StringView[1] envelope = .("Plugins/torch/Flame.xasset");
+		bed.Project.SourceDb.Refresh(envelope, changes);
+		Test.Assert(changes.Added.Count == 1);
+		let flame = changes.Added[0];
+		let plugins = bed.Top.GetGroup("Plugins");
+		Test.Assert(plugins != null);
+		let torch = plugins.GetGroup("torch");
+		Test.Assert(torch != null);
+
+		Test.Assert(GroupIcons.Of(torch) == "Editor/Icons/folder-link.svg");
+		Test.Assert(GroupIcons.Of(plugins) == "Editor/Icons/folder.svg");
+		Test.Assert(GroupIcons.Of(bed.Town) == "Editor/Icons/folder.svg");
+
+		let why = scope String();
+		Test.Assert(!bed.Ops.RenameGroup(torch, "Candle", why) && why.Contains("plugins"), why);
+		why.Clear();
+		Test.Assert(!bed.Ops.RenameGroup(plugins, "Mods", why) && why.Contains("plugins"), why);
+		why.Clear();
+		Test.Assert(!bed.Ops.Rename(flame, "Ember", why) && why.Contains("read-only"), why);
+		Test.Assert(bed.Ops.CreateGroup(plugins) == null);
+		Test.Assert(bed.Ops.CreateGroup(torch) == null);
+		Test.Assert(bed.Ops.Duplicate(flame) == null);
+		why.Clear();
+		var crate = bed.Crate.Id;
+		Test.Assert(!bed.Ops.CanMove(.(&crate, 1), torch, why) && why.Contains("read-only"), why);
+		Test.Assert(!bed.Ops.DeleteOne(flame));
+		Test.Assert(bed.Project.SourceDb.GetInstance(flame) != null);
+		Test.Assert(bed.Project.SourceDb.GetInstance(flame).Name == "Flame");
+		Test.Assert(FileExists(PathJoin(torchDir, "Flame.xasset", .. scope .())));
 	}
 }

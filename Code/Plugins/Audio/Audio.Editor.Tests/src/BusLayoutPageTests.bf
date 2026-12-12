@@ -8,6 +8,7 @@ using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
+using Sedulous.Runtime;
 
 namespace Sedulous.Editor.Audio.Tests;
 
@@ -35,13 +36,15 @@ class BusLayoutPageTests
 		return false;
 	}
 
-	/// Markup under the data root: a node with one reference, the caller's.
+	/// Markup under the data root or in a plugin's package: a node with one reference, the caller's.
 	static Node LoadMarkup(StringView relative)
 	{
 		let data = scope String();
 		Test.Assert(DataRoot(data));
 		let text = scope String();
-		Test.Assert(System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), text) case .Ok);
+		// In Data/, or in the plugin's package that holds it, as a host's data mount reads it.
+		let path = PluginPackages.FindSourceDataFile(PathParent(data, .. scope .()), relative, .. scope .());
+		Test.Assert(System.IO.File.ReadAllText(path, text) case .Ok, scope String(relative));
 		RegisterGuiElements();
 		RegisterToolkitElements();
 		let elements = ElementSet.All();

@@ -19,8 +19,8 @@ namespace Dialogue;
 /// items whose name holds the text. The grid shows the chosen item's fields from reflection, its
 /// asset slots offering only assets of their kind. Every edit is one undo step; Save writes the asset
 /// and requests a cook. The asset's own rows are not shown: the items are the asset.
-///   * DialogueCastPage (Data/Editor/Dialogue/CastPage.xml): a cast's speakers, by id.
-///   * DialogueAssetsPage (Data/Editor/Dialogue/AssetsPage.xml): a dialogue assets list's entries,
+///   * DialogueCastPage (the package's Data/Editor/Dialogue/CastPage.xml): a cast's speakers, by id.
+///   * DialogueAssetsPage (the package's Data/Editor/Dialogue/AssetsPage.xml): a dialogue assets list's entries,
 ///     by name.
 abstract class DialogueListPage : AssetObjectPage
 {
@@ -364,8 +364,8 @@ class DialogueAssetsPage : DialogueListPage
 	}
 }
 
-/// A dialogue file's text in the code editor (Data/Editor/Dialogue/DialoguePage.xml), coloured as
-/// dialogue (Data/Editor/Code/dialogue.xml) and checked as the cook checks it a moment after each
+/// A dialogue file's text in the code editor (the package's Data/Editor/Dialogue/DialoguePage.xml),
+/// coloured as dialogue (the package's Data/Editor/Code/dialogue.xml) and checked as the cook checks it a moment after each
 /// edit (DialogueCook.CheckDialogueText, its project gathered with the other files read from the
 /// sources), the problems in the list and on their lines; an outline of its conversations, which
 /// moves the cursor to the one chosen; and the file's own slots, its cast and its dialogue assets,

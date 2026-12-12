@@ -11,8 +11,11 @@ namespace Sedulous.Tools.ShaderPack;
 /// The standalone shader half of what the exporter does: enumerate a shader directory,
 /// compile every stage and variant to the requested backend blobs, and write the pack.
 ///
-///     Sedulous.Tools.ShaderPack <shaderDir> <output.dpak> [wgsl] [spirv] [dxil]
+///     Sedulous.Tools.ShaderPack <shaderDir> <output.dpak> [wgsl] [spirv] [dxil] [--plugin <dir>]...
 ///     Sedulous.Tools.ShaderPack --entries <dir> <output.dpak> [spirv] [dxil]
+///
+/// Each --plugin names a plugin package's shader folder (<package>/Data/Engine/Shaders), cooked
+/// beside the engine's with the engine's folder on its include path.
 ///
 /// --entries cooks shaders that name their entry points in their own comments
 /// (`// entry: vertex VSMain`, the RHI samples' under Data/Samples/RHI): every .hlsl under
@@ -42,8 +45,14 @@ class Program
 		let outputPath = args[first + 1];
 
 		let formats = scope List<CookedShaderFormat>();
+		let pluginDirectories = scope List<StringView>();
 		for (int i = first + 2; i < args.Count; i++)
 		{
+			if ((args[i] == "--plugin") && !entries && (i + 1 < args.Count))
+			{
+				pluginDirectories.Add(args[++i]);
+				continue;
+			}
 			switch (args[i])
 			{
 			case "wgsl": formats.Add(.Wgsl);
@@ -83,6 +92,7 @@ class Program
 
 			var options = ShaderCookOptions();
 			options.ShaderDirectory = shaderDirectory;
+			options.PluginShaderDirectories = pluginDirectories;
 			options.ScratchDirectory = cScratchDirectory;
 			options.Formats = formats;
 			ShaderPackCooker.CookEngineShaders(compiler, options, pack, report);
@@ -114,6 +124,6 @@ class Program
 	private static void PrintUsage()
 	{
 		Console.Error.WriteLine(
-			"usage: Sedulous.Tools.ShaderPack <shaderDir> <output.dpak> [wgsl] [spirv] [dxil]\n       Sedulous.Tools.ShaderPack --entries <dir> <output.dpak> [spirv] [dxil]");
+			"usage: Sedulous.Tools.ShaderPack <shaderDir> <output.dpak> [wgsl] [spirv] [dxil] [--plugin <dir>]...\n       Sedulous.Tools.ShaderPack --entries <dir> <output.dpak> [spirv] [dxil]");
 	}
 }

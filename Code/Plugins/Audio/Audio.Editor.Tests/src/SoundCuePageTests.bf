@@ -9,10 +9,11 @@ using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.Editor.App;
+using Sedulous.Runtime;
 
 namespace Sedulous.Editor.Audio.Tests;
 
-/// The sound cue page over its markup (Data/Editor/SoundCuePage.xml) and a scratch project, with no
+/// The sound cue page over its markup (in the package's Data/Editor/SoundCuePage.xml) and a scratch project, with no
 /// host (no audio engine: nothing plays): the cue's rows, its variants a list as every page's, a cue
 /// with no clip said so; Add makes a variant to fill, its clip picked joins the cue, removed and
 /// moved; how it picks and its ranges; each change to the cue one undo step.
@@ -37,13 +38,15 @@ class SoundCuePageTests
 		return false;
 	}
 
-	/// Markup under the data root: a node with one reference, the caller's.
+	/// Markup under the data root or in a plugin's package: a node with one reference, the caller's.
 	static Node LoadMarkup(StringView relative)
 	{
 		let data = scope String();
 		Test.Assert(DataRoot(data));
 		let text = scope String();
-		Test.Assert(System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), text) case .Ok);
+		// In Data/, or in the plugin's package that holds it, as a host's data mount reads it.
+		let path = PluginPackages.FindSourceDataFile(PathParent(data, .. scope .()), relative, .. scope .());
+		Test.Assert(System.IO.File.ReadAllText(path, text) case .Ok, scope String(relative));
 		RegisterGuiElements();
 		RegisterToolkitElements();
 		let elements = ElementSet.All();

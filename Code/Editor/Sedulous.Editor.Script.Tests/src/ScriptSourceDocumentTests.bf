@@ -77,7 +77,7 @@ class ScriptSourceDocumentTests
 		Test.Assert(WriteFile(hero, .((uint8*)first.Ptr, first.Length)) case .Ok);
 
 		let mount = scope NativeFileSystem(sources);
-		mount.MapFolder(SourceGroups.Code, code);
+		mount.Link(SourceGroups.Code, code);
 		let doc = scope ScriptSourceDocument();
 		doc.Bind(mount, "Code/Hero.as", "angelscript");
 		Test.Assert(doc.Load() case .Ok);

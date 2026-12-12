@@ -272,7 +272,10 @@ for one that cannot be enabled (its manifest does not read or suit this engine, 
 taken). `plugin_enable` (`id`, optional `path` and
 `platforms`) adds an entry or changes an enabled one's path and platforms, keeping its settings;
 it refuses a platform the plugin's manifest does not support and a `path` whose package is
-another plugin. `plugin_disable` removes an entry, and the project keeps its settings: a `plugin_enable` of it
+another plugin. A plugin with content (a `Content/` folder in its package) shows its records in the
+group `Plugins/<id>`, linked in as soon as it is enabled; `plugin_enable` refuses one while the project
+has a content group of its own named `Plugins`, which must be renamed first. `plugin_disable` removes
+an entry and unlinks its content, and the project keeps its settings: a `plugin_enable` of it
 later brings them back. A host enables the project's
 plugins when it opens the project, so either takes effect there. `plugin_scaffold` (`parts`: any of
 Engine, Pipeline, Tooling, Editor; default Engine) makes the game's own native code, a plugin package
@@ -287,7 +290,10 @@ tools of its own: `tools/list` shows them while it is loaded (each host enables 
 plugins when it opens the project), and none takes a name the engine's tools hold. `project_health`
 is
 the one call soundness sweep (dangling refs, broken sources, cook state); a dirty count
-alone is normal, clear it with `asset_cook`.
+alone is normal, clear it with `asset_cook`. It also lists `pluginIdClashes`, a guid a plugin's record
+shares with the project's or another plugin's (`answering` is the record a reference reaches: the
+project's own, else the plugin listed first), and `pluginReferences`, a plugin's asset referring to
+one outside its plugin and the plugins it depends on.
 
 **Assets**: `asset_import` (an OS file into Sources/ plus a typed asset; a script or a script
 project file goes to the project's Code/ folder instead, its fileName starting `Code/`, which
@@ -325,7 +331,9 @@ and a new file from `asset_create` or `script_create` likewise. Moving an asset 
 renaming a group in the editor moves its file with it (a .gltf's sidecars with it); a file assets in
 different groups share stays where it is. Opening an older project puts every file in its group's
 folder once.
-`asset_list` and `asset_info` inspect either database.
+`asset_list` and `asset_info` inspect either database; a plugin's asset (under `Plugins/<id>`) says
+its `plugin` and whether it is `readOnly` (an official plugin's in an editor distribution), and a
+write, rename or delete of a read-only one is refused, saying so.
 Assets that are authored rather than imported (input maps, materials, scenes, prefabs,
 particle effects, animation graphs, physics, audio and UI assets, primitive meshes, script
 classes) come from `asset_create`: `asset_creators` lists every creator with the `type` it

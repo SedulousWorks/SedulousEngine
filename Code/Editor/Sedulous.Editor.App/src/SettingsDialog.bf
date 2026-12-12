@@ -412,6 +412,15 @@ class ProjectSettingsDialog
 			defer value.Dispose();
 			if (!value.AsBool)
 				continue;
+			if (let project = mContext.Project)
+			{
+				let refusal = project.PluginEnableRefusal(plugin.Id, plugin.Path, .. scope .());
+				if (!refusal.IsEmpty)
+				{
+					mContext.Notify(.Error, refusal);
+					continue;
+				}
+			}
 			settings.EnablePlugin(plugin.Id).Path.Set(plugin.Path);
 			changed = true;
 		}

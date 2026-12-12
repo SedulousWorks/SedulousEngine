@@ -49,7 +49,7 @@ class InlineProjectOperations : IProjectOperations
 		// Second mounts on Sources/ and .cache/: the cook driver hashes source files and
 		// persists its records through these; the source and cooked databases are open already.
 		let sourcesMount = scope NativeFileSystem(project.SourcesRoot(.. scope .()));
-		project.AddCodeFolder(sourcesMount);
+		project.LinkSourceFolders(sourcesMount);
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		// The driver fans its asset batch out over these, and hands them to every build
 		// through the context so a texture's block rows and mip rows split too.
@@ -118,9 +118,13 @@ class InlineProjectOperations : IProjectOperations
 	/// Deletes at once: no pages here, and the next cook sweeps the orphaned product.
 	public OperationStep Delete(ToolCall call, Guid id, String outError)
 	{
-		if (mSession.Project.SourceDb.DeleteInstance(id) case .Err)
+		let instance = mSession.Project.SourceDb.GetInstance(id);
+		if (mSession.Project.SourceDb.DeleteInstance(id) case .Err(let error))
 		{
-			outError.AppendF("could not delete asset {}", id);
+			if ((error == .ReadOnly) && (instance != null))
+				EditorProject.ReadOnlyContent(instance, outError);
+			else
+				outError.AppendF("could not delete asset {}", id);
 			return .Failed;
 		}
 		return .Finished;

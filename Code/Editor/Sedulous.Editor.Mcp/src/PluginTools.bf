@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Content;
 using System.Collections;
 using System.Reflection;
 using Sedulous.Core;
@@ -232,6 +233,8 @@ static class PluginTools
 		}
 		if (session.OnSettingsChanged != null)
 			session.OnSettingsChanged();
+		// An enabled plugin's content comes into the project's database, and a disabled one's goes.
+		session.Project.RelinkPluginContent(scope ContentChanges());
 		ListJson(session, outResult);
 		return true;
 	}
@@ -320,6 +323,15 @@ static class PluginTools
 					names.Append(supported.Platform);
 				}
 				outError.AppendF("plugin '{}' does not support {} (it supports: {})", id, platform, names.IsEmpty ? "none" : names);
+				return false;
+			}
+		}
+		if (existing == null)
+		{
+			let refusal = project.PluginEnableRefusal(id, path, .. scope .());
+			if (!refusal.IsEmpty)
+			{
+				outError.Append(refusal);
 				return false;
 			}
 		}

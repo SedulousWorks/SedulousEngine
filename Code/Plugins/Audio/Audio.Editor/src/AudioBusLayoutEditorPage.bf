@@ -9,7 +9,7 @@ using Sedulous.Editor.App;
 
 namespace Sedulous.Editor.Audio;
 
-/// The mixer's buses, on the GUI from its markup (Data/Editor/BusLayoutPage.xml). The buses' tree
+/// The mixer's buses, on the GUI from its markup (the package's Data/Editor/BusLayoutPage.xml). The buses' tree
 /// (the four fixed ones, Master and Effects, Music and UI under
 /// it, and the custom ones under their parents) on the GUI's tree beside the grid, which shows the
 /// chosen bus: a custom one's name and parent (only the parents that make no cycle offered), then its

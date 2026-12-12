@@ -1318,6 +1318,131 @@ static class ExportDriverTests
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), true, false, stats, reachable) case .Err);
 		Test.Assert(ExportDriver.CookReachable(fx.Project, fx.Builders, .(&badId, 1), false, false, stats, reachable) case .Err);
 	}
+
+	/// A plugin's content ships only where the game reaches it, whether or not the preset prunes:
+	/// the project's scene refers to the plugin's glass, so it ships and the plugin's spare does
+	/// not, until it is flagged Always Export; with the plugin off nothing of it ships, the
+	/// reference kept as written.
+	[Test]
+	public static void APluginsContentShipsWhereTheProjectsReachesItOrItIsFlaggedAndNotWhenThePluginIsOff()
+	{
+		let fx = scope ExportProjectFixture("scratch_export_plugin_content");
+		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
+		Test.Assert(CreateDirectory(PathJoin(fx.ProjectDir, "Plugins/Lamp/Content", .. scope .())));
+		fx.Project.Settings.EnablePlugin("lamp").Path.Set("Plugins/Lamp");
+		Test.Assert(fx.Project.SaveSettings() case .Ok);
+		fx.Project.RelinkPluginContent(scope ContentChanges());
+
+		let root = fx.Project.SourceDb.RootGroup;
+		var plugins = root.GetGroup("Plugins");
+		if (plugins == null)
+			plugins = root.CreateGroup("Plugins");
+		var lamp = plugins.GetGroup("lamp");
+		if (lamp == null)
+			lamp = plugins.CreateGroup("lamp");
+		let glass = ExportProjectFixture.AuthorMesh(lamp, "glass");
+		let spare = ExportProjectFixture.AuthorMesh(lamp, "spare");
+		Test.Assert(FileExists(PathJoin(fx.ProjectDir, scope $"Plugins/Lamp/Content/glass.{ProjectLayout.SourceAssetExtension}", .. scope .())));
+		{
+			// The project's scene refers to the plugin's glass too.
+			let scene = scope Scene("Main");
+			scene.AddSystem<MeshComponentManager>();
+			let meshes = scene.GetSystem<MeshComponentManager>();
+			meshes.Add(scene.CreateEntity("Box")).Mesh.SetId(fx.ReferencedMeshId);
+			meshes.Add(scene.CreateEntity("Lamp")).Mesh.SetId(glass);
+			Test.Assert(SceneStorage.SaveScene(scene, fx.Project.SourceDb.GetInstance(fx.SceneId)) case .Ok);
+		}
+
+		let preset = ExportProjectFixture.HostPreset("Host", "host");
+		defer delete preset;
+		SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
+		bool Shipped(StringView path, bool cook = true, bool prune = false)
+		{
+			preset.PruneToReachable = prune;
+			defer { preset.PruneToReachable = false; }
+			let result = scope ExportResult();
+			// The content alone: the project's own package needs no player here.
+			Test.Assert(ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, result, null, cook, null,
+				fx.Scanner, null, null, null, true) case .Ok);
+			let pak = scope PakFileSystem(PathJoin(result.OutputDir, ProjectLayout.DistContentPak, .. scope .()));
+			let db = OpenDistPak(result.OutputDir, pak, binary);
+			defer delete db;
+			return db.GetInstanceByPath(path) != null;
+		}
+		Test.Assert(Shipped("Meshes/Unreferenced"), "the project's own ships whole");
+		Test.Assert(Shipped("Plugins/lamp/glass"));
+		Test.Assert(!Shipped("Plugins/lamp/spare"));
+
+		// Flagged Always Export, it ships though nothing reaches it.
+		fx.Project.ExportRoots.SetInstance(spare, true);
+		Test.Assert(Shipped("Plugins/lamp/spare"));
+		fx.Project.ExportRoots.SetInstance(spare, false);
+
+		// The plugin off: its content is gone, the project's asset still ships, its reference kept.
+		Test.Assert(fx.Project.Settings.DisablePlugin("lamp"));
+		fx.Project.RelinkPluginContent(scope ContentChanges());
+		Test.Assert(fx.Project.SourceDb.GetInstance(glass) == null);
+		// Its product is still among the cooked until a cook sweeps it: an export that does not cook
+		// (the editor's, after its cook service) leaves it out, pruning or not, flagged or not.
+		Test.Assert(fx.Project.CookedDb.GetInstance(glass) != null);
+		Test.Assert(!Shipped("Plugins/lamp/glass", false));
+		fx.Project.ExportRoots.SetInstance(glass, true);
+		Test.Assert(!Shipped("Plugins/lamp/glass", false, true));
+		fx.Project.ExportRoots.SetInstance(glass, false);
+		Test.Assert(Shipped("Meshes/Referenced"));
+		Test.Assert(!Shipped("Plugins/lamp/glass"));
+	}
+
+	/// A plugin carries its shaders in its package; the export's shader pack takes those of the
+	/// plugins the project enables on the preset's platform, and none of a plugin it leaves off
+	/// there.
+	[Test]
+	public static void TheShaderPackTakesTheShadersOfThePluginsEnabledOnThePlatform()
+	{
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_export_plugin_shaders", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Lamps", Span<StringView>(), Span<StringView>()) case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+
+		// A project package, Plugins/Lamp, with a shader folder, made for the host platform alone.
+		let package = PathJoin(dir, "Plugins/Lamp", .. scope .());
+		Test.Assert(CreateDirectory(PathJoin(package, "Data/Engine/Shaders", .. scope .())));
+		let manifest = scope PluginManifest();
+		manifest.Id.Set("lamp");
+		manifest.Version.Set("1.0.0");
+		manifest.EngineVersion.Set(EngineVersion.String);
+		let part = new PluginManifestPart();
+		part.Kind.Set("Engine");
+		manifest.Parts.Add(part);
+		let platform = new PluginPlatform();
+		platform.Platform.Set(PluginHost.HostPlatform);
+		manifest.Platforms.Add(platform);
+		Test.Assert(File.WriteAllText(PathJoin(package, PluginManifest.cFileName, .. scope .()), manifest.Write(.. scope .())) case .Ok);
+
+		let entry = new EnabledPlugin();
+		entry.Id.Set("lamp");
+		entry.Path.Set("Plugins/Lamp");
+		project.Settings.Plugins.Add(entry);
+
+		let host = scope List<String>();
+		defer { ClearAndDeleteItems!(host); }
+		ExportStaging.PluginShaderFolders(project, "", PluginHost.HostPlatform, host);
+		Test.Assert(host.Count == 1);
+		Test.Assert(host[0] == PathJoin(package, "Data/Engine/Shaders", .. scope .()), host[0]);
+		let web = scope List<String>();
+		defer { ClearAndDeleteItems!(web); }
+		ExportStaging.PluginShaderFolders(project, "", "Web", web);
+		Test.Assert(web.IsEmpty, "the plugin is not made for it");
+
+		ClearAndDeleteItems!(project.Settings.Plugins);
+		let none = scope List<String>();
+		defer { ClearAndDeleteItems!(none); }
+		ExportStaging.PluginShaderFolders(project, "", PluginHost.HostPlatform, none);
+		Test.Assert(none.IsEmpty, "not enabled");
+	}
 }
 
 /// A plugin's settings naming an asset, as the audio's name its bus layout.

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections;
+using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Json;
@@ -224,5 +226,98 @@ static class AssetUsesTests
 		let healed = CallOk(server, "project_health", Obj());
 		defer delete healed;
 		Test.Assert(healed.Get("sound").AsBool() && (healed.Get("danglingRefs").Count == 0));
+	}
+
+	/// A plugin's content in the project: an asset of it referring to one of the project's own is
+	/// listed under pluginReferences, one referring to the plugin's own is not, and a guid its record
+	/// shares with the project's is listed under pluginIdClashes, the project's answering.
+	[Test]
+	public static void ProjectHealthAPluginsAssetsReachOnlyTheirPluginAndShareNoGuid()
+	{
+		let dir = Scratch("mcp_health_plugin_project", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		PipelineRegistration.RegisterPipelineTypes();
+		defer PipelineRegistration.Teardown();
+		let builders = scope BuilderRegistry();
+		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
+		let server = scope McpServer();
+		AllowScratch(server);
+		let session = scope ProjectSession();
+		let owner = scope ProjectOwner();
+		ProjectOpenTools.Register(server, session, owner);
+		ProjectHealthTool.Register(server, session, builders);
+		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Lamps"));
+		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+
+		// A project package with content, enabled: its assets are the group Plugins/lamp.
+		Test.Assert(CreateDirectory(PathJoin(dir, "Plugins/Lamp/Content", .. scope .())));
+		session.Project.Settings.EnablePlugin("lamp").Path.Set("Plugins/Lamp");
+		Test.Assert(session.Project.SaveSettings() case .Ok);
+		session.Project.RelinkPluginContent(scope ContentChanges());
+		let root = session.Project.SourceDb.RootGroup;
+		var plugins = root.GetGroup("Plugins");
+		if (plugins == null)
+			plugins = root.CreateGroup("Plugins");
+		var lamp = plugins.GetGroup("lamp");
+		if (lamp == null)
+			lamp = plugins.CreateGroup("lamp");
+
+		let textureType = typeof(TextureAsset).GetFullName(.. scope .());
+		let stone = root.CreateInstance("stone", textureType);
+		let glass = lamp.CreateInstance("glass", textureType);
+		Test.Assert(stone.WriteObject(scope TextureAsset()) case .Ok);
+		Test.Assert(glass.WriteObject(scope TextureAsset()) case .Ok);
+		Test.Assert(FileExists(PathJoin(dir, "Plugins/Lamp/Content/glass.xasset", .. scope .())), "written into the package");
+		let materialType = typeof(MaterialAsset).GetFullName(.. scope .());
+		let own = lamp.CreateInstance("own", materialType);
+		let reaching = lamp.CreateInstance("reaching", materialType);
+		{
+			let material = scope MaterialAsset();
+			material.Source.TextureSlots.Add(new String("albedo"));
+			material.Source.TextureIds.Add(glass.Id);
+			Test.Assert(own.WriteObject(material) case .Ok);
+			material.Source.TextureIds[0] = stone.Id;
+			Test.Assert(reaching.WriteObject(material) case .Ok);
+		}
+
+		let health = CallOk(server, "project_health", Obj());
+		defer delete health;
+		Test.Assert(!health.Get("sound").AsBool());
+		let references = health.Get("pluginReferences");
+		Test.Assert(references.Count == 1, scope $"{references.Count} plugin references");
+		Test.Assert(references.At(0).Get("from").Get("name").AsString() == "reaching");
+		Test.Assert(references.At(0).Get("to").Get("name").AsString() == "stone");
+		Test.Assert(references.At(0).Get("reason").AsString().Contains("the project's own asset"));
+		Test.Assert(health.Get("pluginIdClashes").Count == 0);
+
+		// asset_list says which plugin's content a record is, and whether it may change.
+		AssetTools.Register(server, session);
+		let listed = CallOk(server, "asset_list", Obj());
+		defer delete listed;
+		int pluginAssets = 0;
+		for (int i < listed.Get("assets").Count)
+		{
+			let asset = listed.Get("assets").At(i);
+			if (asset.Get("plugin") == null)
+				continue;
+			pluginAssets++;
+			Test.Assert(asset.Get("plugin").AsString() == "lamp");
+			Test.Assert(!asset.Get("readOnly").AsBool());
+		}
+		Test.Assert(pluginAssets == 3, "glass, own, reaching; the project's stone says none");
+
+		// A copy of the plugin's record in the project, same guid: listed, the project's answering.
+		let glassId = glass.Id;
+		let bytes = scope List<uint8>();
+		Test.Assert(ReadFile(PathJoin(dir, "Plugins/Lamp/Content/glass.xasset", .. scope .()), bytes) case .Ok);
+		Test.Assert(WriteFile(PathJoin(dir, "Content/glass.xasset", .. scope .()), bytes) case .Ok);
+		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
+		Test.Assert(session.Project.SourceDb.GetInstance(glassId).GetPath(.. scope .()) == "glass");
+		let again = CallOk(server, "project_health", Obj());
+		defer delete again;
+		let clashes = again.Get("pluginIdClashes");
+		Test.Assert(clashes.Count == 1);
+		Test.Assert(clashes.At(0).Get("answering").AsString() == "glass");
+		Test.Assert(clashes.At(0).Get("other").AsString() == "Plugins/lamp/glass");
 	}
 }

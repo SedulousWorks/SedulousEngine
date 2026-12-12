@@ -498,7 +498,8 @@ class ShaderBlockLayoutTests
 		.("Radius", offsetof(Sedulous.VG.Renderer.VGBlurUniforms, Radius)),
 		.("Unused", offsetof(Sedulous.VG.Renderer.VGBlurUniforms, Unused)));
 
-	/// The engine's shaders cooked once to SPIR-V, as the engine cook does; null without DXC.
+	/// The engine's shaders and the official plugins' cooked once to SPIR-V, as the engine cook
+	/// does; null without DXC.
 	private static CookedShaderPack CookCorpus(ShaderCompiler compiler)
 	{
 		let dataRoot = FindDataRoot(.. scope String());
@@ -511,6 +512,23 @@ class ShaderBlockLayoutTests
 		CookedShaderFormat[1] formats = .(.SpirV);
 		var options = ShaderCookOptions();
 		options.ShaderDirectory = shaderDirectory;
+		// The official plugins' shaders, in their packages beside the data root, with the engine's.
+		let plugins = PathJoin(PathParent(dataRoot, .. scope .()), "Code/Plugins", .. scope .());
+		let pluginFolders = scope List<String>();
+		defer { ClearAndDeleteItems!(pluginFolders); }
+		ListDirectory(plugins, scope [&](name, isDirectory) =>
+			{
+				if (!isDirectory)
+					return;
+				let folder = PathJoin(PathJoin(plugins, name, .. scope .()), "Data/Engine/Shaders", .. scope .());
+				if (DirectoryExists(folder))
+					pluginFolders.Add(new .(folder));
+			});
+		pluginFolders.Sort(scope (a, b) => a <=> b);
+		let pluginViews = scope List<StringView>();
+		for (let folder in pluginFolders)
+			pluginViews.Add(folder);
+		options.PluginShaderDirectories = pluginViews;
 		options.ScratchDirectory = scratch;
 		options.Formats = formats;
 		options.ValidateWgsl = false;

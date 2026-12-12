@@ -186,7 +186,7 @@ class AssetCreate
 	private void AddGroups(Group group, int32 parent)
 	{
 		let node = mModel.AddNode(parent, (group.Parent == null) ? (StringView)GroupPicker.cTop : group.Name);
-		mModel.SetIcon(node, "Editor/Icons/folder.svg");
+		mModel.SetIcon(node, GroupIcons.Of(group));
 		while (mGroups.Count <= node)
 			mGroups.Add(null);
 		mGroups[node] = group;

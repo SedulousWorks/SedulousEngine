@@ -37,7 +37,7 @@ class CodeFolderTests
 		for (let folder in scope StringView[](sources, code, one, two))
 			Test.Assert(CreateDirectory(folder));
 		let sourcesMount = scope NativeFileSystem(sources);
-		sourcesMount.MapFolder(SourceGroups.Code, code);
+		sourcesMount.Link(SourceGroups.Code, code);
 		let context = scope ImportContext(sourcesMount);
 		ImportPaths.ImportLedgerPath(PathJoin(dir, ".cache", .. scope .()), context.LedgerPath);
 		context.Folder.Set("Code");
@@ -104,7 +104,7 @@ class CodeFolderTests
 		let ui = database.RootGroup.CreateGroup("Textures").CreateGroup("UI");
 		let typeName = "Sedulous.Pipeline.Importer.Tests.SourcedAsset";
 		let sourcesMount = scope NativeFileSystem(sources);
-		sourcesMount.MapFolder(SourceGroups.Code, code);
+		sourcesMount.Link(SourceGroups.Code, code);
 		let context = scope ImportContext(sourcesMount);
 		ImportPaths.ImportLedgerPath(PathJoin(dir, ".cache", .. scope .()), context.LedgerPath);
 
