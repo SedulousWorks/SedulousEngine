@@ -12,8 +12,8 @@ namespace Sedulous.Engine.GUI;
 ///
 /// Its trees live in a layer under the scene's canvases, each placed through the view's camera
 /// as it draws (GuiWorldMath.PlaceBillboard): hung by its bottom centre on the projected point,
-/// hidden behind the camera, scaled with distance when asked.
-[SerializableComponent("gui.Billboard")]
+/// hidden behind the camera, scaled with distance and with the view's resolution when asked.
+[SerializableComponent("gui.Billboard", 2, 1)]
 [DisplayName("GUI Billboard")]
 [Category("GUI")]
 [Scriptable]
@@ -40,6 +40,13 @@ struct GuiBillboardComponent : ISerializable, IComponentResources
 	public float MinScale = 0.3f;
 	[Scriptable]
 	public float MaxScale = 2.0f;
+	/// ReferenceResolution: sized as at the reference resolution, scaled with the view as a canvas
+	/// is, so a label keeps its share of the screen at any resolution. ConstantPixel: the same
+	/// pixels at any resolution.
+	[Scriptable]
+	public GuiScalerMode ScalerMode = .ConstantPixel;
+	[Scriptable]
+	public Float2 ReferenceResolution = .(1920.0f, 1080.0f);
 	[Scriptable]
 	public bool Visible = true;
 
@@ -86,5 +93,12 @@ struct GuiBillboardComponent : ISerializable, IComponentResources
 		SerializeValue(ar, "minScale", ref MinScale);
 		SerializeValue(ar, "maxScale", ref MaxScale);
 		SerializeValue(ar, "visible", ref Visible);
+		// Data version 2: the scaler; a version 1 record reads as ConstantPixel.
+		if ((ar.Mode == .Write) || (ar.Version >= 2))
+		{
+			ar.Key("scalerMode");
+			SerializeEnum(ar, ref ScalerMode);
+			SerializeValue(ar, "referenceResolution", ref ReferenceResolution);
+		}
 	}
 }

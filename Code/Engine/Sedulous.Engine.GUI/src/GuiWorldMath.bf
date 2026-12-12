@@ -105,6 +105,10 @@ static class GuiWorldMath
 			let distance = Math.Max(Length(point - cameraPosition), 0.001f);
 			placement.Scale = Math.Clamp(billboard.ReferenceDistance / distance, billboard.MinScale, billboard.MaxScale);
 		}
+		// As a canvas fits its reference resolution into the view (the smaller of the two ratios).
+		let reference = billboard.ReferenceResolution;
+		if ((billboard.ScalerMode == .ReferenceResolution) && (reference.X > 0.0f) && (reference.Y > 0.0f) && (viewport.X > 0.0f) && (viewport.Y > 0.0f))
+			placement.Scale *= Math.Min(viewport.X / reference.X, viewport.Y / reference.Y);
 		return placement;
 	}
 }

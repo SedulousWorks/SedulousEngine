@@ -9,6 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- GUI: a GUI Billboard has a Scaler Mode and a Reference Resolution, as a canvas has. With
+  `ReferenceResolution` a billboard keeps its share of the screen at any resolution, where it kept
+  its pixels and looked smaller on a larger display; `ConstantPixel`, the default, keeps the pixels
+  as before. A billboard is saved at data version 2; one saved before reads as `ConstantPixel`.
 - Android: a game with native packages of its own exports to Android. Build Project builds its player
   for the app through the Android NDK (`ANDROID_NDK_HOME`, or one installed under the Android SDK)
   when an Android preset is a native export, and the app carries it.
