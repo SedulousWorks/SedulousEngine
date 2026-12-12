@@ -68,6 +68,35 @@ class GuiWorldMathTests
 		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, At(.(0.0f, 0.0f, 100.0f)), projection, eye, viewport).Scale, 0.3f), "at least MinScale");
 	}
 
+	/// At a reference resolution a billboard keeps its share of the view at any resolution, fitted
+	/// as a canvas is; at constant pixels it keeps its pixels.
+	[Test]
+	public static void ABillboardAtAReferenceResolutionKeepsItsShareOfTheViewAtAnyResolution()
+	{
+		var billboard = GuiBillboardComponent();
+		let projection = SimpleProjection();
+		let entity = At(.(0.0f, 0.0f, 1.0f));
+		let eye = Float3(0.0f, 0.0f, 0.0f);
+
+		// ConstantPixel, the default: the same pixels at any resolution.
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, entity, projection, eye, .(3840.0f, 2160.0f)).Scale, 1.0f));
+
+		billboard.ScalerMode = .ReferenceResolution;
+		billboard.ReferenceResolution = .(1920.0f, 1080.0f);
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, entity, projection, eye, .(1920.0f, 1080.0f)).Scale, 1.0f));
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, entity, projection, eye, .(3840.0f, 2160.0f)).Scale, 2.0f));
+		// Fitted by the smaller ratio: 1280 x 800 is 2/3 across and 0.74 down.
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, entity, projection, eye, .(1280.0f, 800.0f)).Scale, 1280.0f / 1920.0f));
+		// A view with no size leaves the scale alone.
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, entity, projection, eye, .(0.0f, 0.0f)).Scale, 1.0f));
+
+		// With distance scaling the two multiply: half the size at twice the reference distance, in
+		// a view twice the reference.
+		billboard.ScaleMode = .Distance;
+		billboard.ReferenceDistance = 10.0f;
+		Test.Assert(Near(GuiWorldMath.PlaceBillboard(billboard, At(.(0.0f, 0.0f, 20.0f)), projection, eye, .(3840.0f, 2160.0f)).Scale, 1.0f));
+	}
+
 	[Test]
 	public static void ARayCrossesAWorldPanelWhereItShouldFromEitherFaceAndMissesPastItsEdges()
 	{
