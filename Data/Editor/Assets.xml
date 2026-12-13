@@ -1,5 +1,5 @@
 <!--
-  The Assets panel: the project's content, as the mock draws it. A toolbar (where it is, a search
+  The Assets panel: the project's content. A toolbar (where it is, a search
   over every group, a filter by type, tiles or a list) sits over the group tree and what the group
   holds, with a state in its place when there is nothing to show. Code fills the tree, the
   breadcrumb and the content.

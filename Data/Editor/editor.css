@@ -339,8 +339,6 @@ button.chip.error.checked { color: var(--danger); border-color: var(--danger-bor
 .page-pane { min-width: 160px; }
 .page { flex-grow: 1; flex-direction: column; min-height: 0; min-width: 0; background-color: var(--surface); }
 .viewport { flex-grow: 1; flex-basis: 0; min-height: 0; min-width: 0; background-color: var(--surface-sunken); display: stack; }
-/* The mock's still of a scene, standing in for the renderer (never behind a real viewport). */
-.scene-page.mock .viewport { background-image: url(Editor/Mock/viewport.png); background-size: cover; background-position: center; }
 /* The real page: the scene fills its pane, and the message for a scene that did not load sits over
    it. */
 .scene-view { flex-grow: 1; }
@@ -499,8 +497,6 @@ waveform::cut { background-color: rgba(0, 0, 0, 0.45); }
 .hud-zoom-bar { flex-direction: row; align-items: center; column-gap: var(--space-s); color: var(--hud-text); }
 /* The camera preview: what the selected camera sees, captioned. */
 .camera-preview { width: 200px; border-radius: var(--radius); background-color: var(--hud-background); padding: 3px; }
-.camera-preview-view { height: 112px; border-radius: var(--radius-small); background-image: url(Editor/Mock/viewport.png);
-                       background-size: cover; background-position: center; }
 .camera-preview-foot { flex-direction: row; align-items: center; column-gap: var(--space-s); padding: 3px 3px 1px;
                        font-size: var(--font-small); color: var(--hud-text); }
 .camera-preview-frame { border-radius: var(--radius-small); } /* the picture's holder; code sizes the picture to the camera's aspect */
@@ -956,8 +952,6 @@ button.toast-action { height: var(--control-height); padding: 0 var(--space-m); 
 .asset-picker-items { flex-grow: 1; min-width: 0; flex-direction: column; padding: var(--space-xs) var(--space-s); }
 .asset-picker-where { font-size: var(--font-small); color: var(--text-dim); padding: var(--space-xs) var(--space-m) var(--space-s); }
 .asset-picker-bar { flex-direction: row; align-items: center; column-gap: var(--space-s); }
-.asset-picker-grid { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-s); row-gap: var(--space-s); padding: var(--space-xs) var(--space-s); } /* the mock's tiles */
-.asset-picker-grid > .asset-tile { width: 88px; }
 .asset-picker-items > .asset-picker-list { flex-grow: 1; min-height: 0; background-color: transparent; padding: 0; }
 /* A row's name is a column of its own, so where each asset lives starts at the same x down the list
    (as the grid's names do); a longer name ends in an ellipsis. Where it lives is cut in the middle,

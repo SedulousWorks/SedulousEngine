@@ -1,5 +1,5 @@
 <!--
-  The input map page (the design chosen from Editor/Mock/input-*.xml): the kit's bar (Save, Undo,
+  The input map page: the kit's bar (Save, Undo,
   Redo, Discard Changes, Cook and Rebuild this asset, each an action over the page, with the
   asset's kind at the end) over the sets and their actions as a tree beside the grid. The tree's
   bar adds a set and removes the chosen row (a set and its actions, or an action); its search keeps

@@ -1,7 +1,6 @@
 <!--
   The scene page: its bar (saving, undo, the editing controls and Simulate, each an action) over its
-  own hierarchy, viewport and inspector, as the mock draws it (Editor/Mock/scene.xml). A prefab is
-  marked as one.
+  own hierarchy, viewport and inspector. A prefab is marked as one.
   Code puts the viewport in its pane (under the state shown for a scene that did not load), and
   binds the bar to the actions, the hierarchy to the scene and the inspector to its selection.
 -->
