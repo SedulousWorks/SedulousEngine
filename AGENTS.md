@@ -18,7 +18,7 @@ the shell (its window, dock, menus, palette, project manager, the assets browser
 Project Settings, export, the MCP host over `--mcp`), the scene page with its hierarchy and its
 inspector, the Game tab with the play-in-editor tools, every asset page and the Profiler page.
 The old editor's files are deleted (the swap); the last editor on Sedulous.UI builds at e293ee1f.
-`Sedulous.Tools.Mcp` is the headless MCP host, and `Samples.GUISandbox --editor-mock` shows the design.
+`Sedulous.Tools.Mcp` is the headless MCP host.
 The old UI framework (Sedulous.UI and its toolkit, shell, runtime, application and VFS libraries)
 and its UISandbox are deleted; commit afdabfe43 is the last with them.
 
