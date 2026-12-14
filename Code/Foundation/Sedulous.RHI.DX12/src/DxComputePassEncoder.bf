@@ -44,7 +44,7 @@ class DxComputePassEncoder : IComputePassEncoder
 			return;
 
 		let cmdList = mCtx.CmdList;
-		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.Layout);
+		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.LayoutHandle);
 
 		// COPY ON BIND: the group's descriptors live in a CPU heap, so they are staged into
 		// the shader visible one and the table is bound at the staged offset.

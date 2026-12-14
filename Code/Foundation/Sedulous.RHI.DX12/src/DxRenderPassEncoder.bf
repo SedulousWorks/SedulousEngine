@@ -95,7 +95,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 			return;
 
 		let cmdList = mCtx.CmdList;
-		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.Layout);
+		let dxLayout = DxTables.LookUp(mCtx.Tables, dxGroup.LayoutHandle);
 
 		// COPY ON BIND, which is also what makes destroying a bind group safe while recording:
 		// the GPU only ever references the staged copy.
@@ -378,7 +378,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 
 	public void End()
 	{
-		if (mDesc.TimestampQuerySet != null)
+		if (mDesc.TimestampQuerySet.IsValid)
 		{
 			if (let qs = DxTables.LookUp(mCtx.Tables, mDesc.TimestampQuerySet))
 			{
@@ -390,7 +390,7 @@ class DxRenderPassEncoder : IRenderPassEncoder, IMeshShaderPassExt
 		// MSAA resolve, which D3D12 does as an explicit copy rather than as part of the pass.
 		for (let ca in ref mDesc.ColorAttachments)
 		{
-			if (ca.ResolveTarget == null)
+			if (!ca.ResolveTarget.IsValid)
 				continue;
 
 			let srcView = DxTables.LookUp(mCtx.Tables, ca.View);

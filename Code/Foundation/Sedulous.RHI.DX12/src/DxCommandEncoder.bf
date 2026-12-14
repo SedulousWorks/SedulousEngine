@@ -70,7 +70,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		mRpeCtx.Counters?.RenderPass();
 		EnsureDescriptorHeaps();
 
-		if (desc.TimestampQuerySet != null)
+		if (desc.TimestampQuerySet.IsValid)
 		{
 			if (let qs = DxTables.LookUp(mDevice.Tables, desc.TimestampQuerySet))
 			{
@@ -808,7 +808,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 					DxConversions.ToDxgiVertexFormat(t.VertexFormat);
 			}
 
-			if (t.IndexBuffer != null)
+			if (t.IndexBuffer.IsValid)
 			{
 				if (let ib = DxTables.LookUp(mDevice.Tables, t.IndexBuffer))
 				{
@@ -825,7 +825,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 				geomDescs[idx].Triangles.IndexFormat = .DXGI_FORMAT_UNKNOWN;
 			}
 
-			if (t.TransformBuffer != null)
+			if (t.TransformBuffer.IsValid)
 			{
 				if (let tb = DxTables.LookUp(mDevice.Tables, t.TransformBuffer))
 					geomDescs[idx].Triangles.Transform3x4 = tb.GpuAddress + t.TransformOffset;
@@ -925,7 +925,7 @@ class DxCommandEncoder : ICommandEncoder, IRayTracingEncoderExt
 		if (layout == null)
 			return;
 
-		let dxLayout = DxTables.LookUp(mDevice.Tables, dxGroup.Layout);
+		let dxLayout = DxTables.LookUp(mDevice.Tables, dxGroup.LayoutHandle);
 
 		// The same three routes as the two pass encoders, through the compute root set.
 		if ((dxGroup.CbvSrvUavOffset >= 0) && (dxLayout != null) && (dxLayout.CbvSrvUavCount > 0))

@@ -847,7 +847,7 @@ class DxDevice : IDevice
 	public Result<void> GetShaderGroupHandles(RayTracingPipelineHandle pipeline, uint32 firstGroup,
 		uint32 groupCount, Span<uint8> outData)
 	{
-		let dxPipeline = pipeline as DxRayTracingPipeline;
+		let dxPipeline = DxTables.LookUp(mTables, pipeline);
 		if (dxPipeline == null)
 			return .Err;
 

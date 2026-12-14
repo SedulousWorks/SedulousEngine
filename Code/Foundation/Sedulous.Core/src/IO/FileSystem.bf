@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Text;
 using System.Threading;
 using Sedulous.Core;
 
@@ -160,9 +161,10 @@ static
 	private const uint32 cFileFlagBackupSemantics = 0x02000000;
 	private const uint32 cFileNameNormalized = 0x0;
 
-	/// FILE_RENAME_INFO, its name running on past the record.
+	/// FILE_RENAME_INFO, its name running on past the record. Not private: these members are a
+	/// static block's, so they belong to the namespace, where a type takes the default access.
 	[CRepr]
-	private struct FileRenameInfo
+	struct FileRenameInfo
 	{
 		public uint32 Flags;
 		public void* RootDirectory;
