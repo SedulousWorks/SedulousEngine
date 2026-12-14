@@ -29,11 +29,14 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 {
 	/// BORROWED on the code path, and the clone below on the authored one. Code only; a script
 	/// sets the asset.
+	[Hidden]
 	public ParticleEffect Effect = null;
 	/// The runtime simulation, created when an effect attaches.
+	[Hidden]
 	public ParticleEffectInstance Instance = null;
 
 	/// The billboard atlas, BORROWED. Null draws the renderer's soft dot.
+	[Hidden]
 	public TextureViewHandle Texture = .Invalid;
 
 	/// A mesh mode system draws this per particle through the instanced mesh path. The
@@ -62,8 +65,10 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 	[Scriptable]
 	public Ref<ParticleEffectResource> EffectAsset = .(Guid());
 	/// This component's OWN clone, which the instance simulates.
+	[Hidden]
 	public ParticleEffect OwnedEffect = null;
 	/// What the clone was made from, compared by reference so a pick or a reload re attaches.
+	[Hidden]
 	public ParticleEffectResource AttachedResource = null;
 	/// Keeps AttachedResource loaded while it is attached from EffectAsset (the extract reads it
 	/// every frame), whatever EffectAsset names meanwhile; null when attached otherwise.

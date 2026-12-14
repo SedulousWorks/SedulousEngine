@@ -6,6 +6,7 @@ using Sedulous.Render;
 using Sedulous.Engine.Render;
 using Sedulous.Engine.Physics;
 using Sedulous.Engine.Behavior;
+using Sedulous.Engine.Animation;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
 using Sedulous.GUI;
@@ -229,5 +230,42 @@ class InspectorHelperTests
 		Test.Assert(env.Environment.Profile.Id == Guid.Empty);
 		commands.Redo();
 		Test.Assert(env.Environment.Profile.Id == profile);
+	}
+
+	// Whether the inspector lists `name` of `type`: a public instance field without [Hidden].
+	private static bool Listed(Type type, String name)
+	{
+		if (!(type.GetField(name) case .Ok(let field)))
+			return false;
+		return field.IsPublic && !field.IsStatic && !field.HasCustomAttribute<HiddenAttribute>();
+	}
+
+	[Test]
+	public static void RuntimeStateIsNotListedBesideTheAuthoredFields()
+	{
+		// The players and what they were built for are made by the managers at run time.
+		for (let name in String[3]("Player", "PlayerSkeleton", "PlayerGraph"))
+		{
+			Test.Assert(typeof(AnimationGraphComponent).GetField(name) case .Ok);
+			Test.Assert(!Listed(typeof(AnimationGraphComponent), name));
+		}
+		Test.Assert(Listed(typeof(AnimationGraphComponent), "Skeleton"));
+		Test.Assert(Listed(typeof(AnimationGraphComponent), "Graph"));
+
+		for (let name in String[3]("Player", "PlayerSkeleton", "PlayerClip"))
+		{
+			Test.Assert(typeof(SkeletalAnimationComponent).GetField(name) case .Ok);
+			Test.Assert(!Listed(typeof(SkeletalAnimationComponent), name));
+		}
+		Test.Assert(Listed(typeof(SkeletalAnimationComponent), "Skeleton"));
+		Test.Assert(Listed(typeof(SkeletalAnimationComponent), "Clip"));
+
+		// A borrowed texture view is code's override; the asset is what is authored.
+		Test.Assert(typeof(DecalComponent).GetField("Texture") case .Ok);
+		Test.Assert(!Listed(typeof(DecalComponent), "Texture"));
+		Test.Assert(Listed(typeof(DecalComponent), "TextureAsset"));
+		Test.Assert(typeof(SpriteComponent).GetField("Texture") case .Ok);
+		Test.Assert(!Listed(typeof(SpriteComponent), "Texture"));
+		Test.Assert(Listed(typeof(SpriteComponent), "TextureAsset"));
 	}
 }

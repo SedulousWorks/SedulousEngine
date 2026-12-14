@@ -466,6 +466,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: the inspector no longer lists the runtime state of an animation graph, a skeletal
+  animation, a decal, a sprite or a particle effect (its player, the texture code set, the live
+  simulation), shown as rows with no editor; only what is authored is listed.
 - Player: the bus volumes a game sets (an options menu's sliders) are kept for the next launch;
   they were lost at exit.
 - Editor: a page's preferences saved before the page moved to its own editor library (the mesh,

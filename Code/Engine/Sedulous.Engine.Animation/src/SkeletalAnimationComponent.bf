@@ -36,10 +36,13 @@ struct SkeletalAnimationComponent : ISerializable, IComponentResources
 	public Ref<AnimationClip> Clip = .(Guid());
 
 	/// Created lazily by the manager, on the first tick that has a skeleton.
+	[Hidden]
 	public AnimationPlayer Player = null;
 	/// The skeleton the player was built for, BORROWED, and compared by reference.
+	[Hidden]
 	public Skeleton PlayerSkeleton = null;
 	/// The clip last handed to the player, BORROWED.
+	[Hidden]
 	public AnimationClip PlayerClip = null;
 	/// Keep what the player samples loaded, whatever the references name meanwhile: its skeleton,
 	/// the clip it was last handed, and the one before (a crossfade still samples it).

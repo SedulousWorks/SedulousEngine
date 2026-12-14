@@ -29,9 +29,12 @@ struct AnimationGraphComponent : ISerializable, IComponentResources
 	public Ref<AnimationGraph> Graph = .(Guid());
 
 	/// Created lazily by the manager.
+	[Hidden]
 	public AnimationGraphPlayer Player = null;
 	/// What the player was built for, BORROWED and compared by reference.
+	[Hidden]
 	public Skeleton PlayerSkeleton = null;
+	[Hidden]
 	public AnimationGraph PlayerGraph = null;
 	/// Keep PlayerSkeleton and PlayerGraph loaded while the player reads them, whatever the
 	/// references name meanwhile.
