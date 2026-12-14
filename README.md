@@ -169,7 +169,8 @@ behaviors written in Beef with no script.
 Code/
   Foundation/     Core, RHI and backends, Shell, Resource, VFS, Scene, Render, GUI, VG,
                   Fonts, Audio, Physics, Navigation, Net, Script, Shaders, ...
-  Engine/         The subsystems over Foundation, the default application, the player
+  Engine/         The subsystems over Foundation and the default application
+  Player/         The player, which runs a game: desktop, Android and the browser
   Pipeline/       Importers and cooks per asset type, the export
   Editor/         Editor core and one module per domain
   Tools/          Editor, Cook, Export, ShaderPack and Mcp executables; the Steam Deck build

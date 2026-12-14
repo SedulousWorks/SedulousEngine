@@ -710,7 +710,7 @@ class ExportDialog
 		Row("config", .Enum, Sedulous.GUI.Variant((int64)0), "Config", cGeneral);
 		ShowChoices(preset, chosen != 0);
 		Row("playerName", .String, Sedulous.GUI.Variant(preset.PlayerName), "Player name", cGeneral,
-			"Empty: the template's (Sedulous.Engine.Player.Desktop).");
+			"Empty: the template's (Sedulous.Player.Desktop).");
 		Row("outputSubdir", .String, Sedulous.GUI.Variant(preset.OutputSubdir), "Output folder", cGeneral,
 			"Empty: the preset's name.");
 

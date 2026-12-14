@@ -3,7 +3,7 @@
 > Status: BUILT on the `android` branch, 2026-11-15, as a port of the C++ mirror's Android series
 > (whose own port of this ran first). A game exports to Android from the editor or
 > `Sedulous.Tools.Export --preset <android preset>` as an APK or App Bundle over the Android
-> template (`Code/Tools/android-app.sh Sedulous.Engine.Player.Android --template`); Sky Hopper's
+> template (`Code/Tools/android-app.sh Sedulous.Player.Android --template`); Sky Hopper's
 > exported app installs and plays on a Pixel 6 (touch, sounds and music, Back, rotation, the
 > background and back); the headless suites run on the phone (`Code/Tools/android-tests.sh`: Core,
 > Json, Messaging, VFS, VFS.Zip, VFS.Pak, Content, Scene, 617 tests). Building for Android needs
@@ -93,7 +93,7 @@ Ports of the parts of Android support that are not Android-only:
   (`Foundation/Sedulous.Shell.SDL3/src/SDL3Shell.bf:45`), as Android needs (the spike's plain
   `SDL_PollEvent` loop never saw the background event); the window's safe area.
 - **Data inside the APK**: `PlayerMounts` lets a host hand the player its Game, Content and Data
-  file systems (`Engine/Sedulous.Engine.Player/src/PlayerMounts.bf`); `Sedulous.VFS.Zip` reads
+  file systems (`Player/Sedulous.Player/src/PlayerMounts.bf`); `Sedulous.VFS.Zip` reads
   the APK in place, and `PakFileSystem` reads a pak stored in it through `FileRegionStream`
   (`Foundation/Sedulous.VFS.Pak/src/PakFileSystem.bf:85`).
 - **Content**: the `android` cook target is ASTC
@@ -123,7 +123,7 @@ Ports of the parts of Android support that are not Android-only:
 - **Platform tag**: `PluginHost.bf:137` and `ApplicationHost.bf:219` fall through to "Linux64";
   Android needs its own tag ("Android64"), which `BuildLayout.bf:108` and plugin manifests then
   accept.
-- **The host**: an `Sedulous.Engine.Player.Android` library beside DesktopMain: its `SDL_main`
+- **The host**: an `Sedulous.Player.Android` library beside DesktopMain: its `SDL_main`
   reads the activity's arguments (the APK path, the files and cache folders), mounts the game
   and the engine data from the APK through `PlayerMounts`, and runs the player.
 
@@ -171,7 +171,7 @@ Each phase ends with something running on the phone.
   pushes a few headless test suites (Core, Scene, Messaging) to the phone and runs them.
 - **A1 A triangle** (done): the Vulkan Android surface and loader, WebGPU compiled out; a sample that
   clears and draws a triangle in the spike's app.
-- **A2 The player** (done): `Sedulous.Engine.Player.Android`, the paths, the platform tag; Sky
+- **A2 The player** (done): `Sedulous.Player.Android`, the paths, the platform tag; Sky
   Hopper exported content-only and played from the APK. `Code/Tools/android-app.sh <export-dir>
   --run` builds, links, packages, installs and starts it. The device found one engine bug:
   Android tags heap addresses in their top byte, and streamed audio named a clip by its address

@@ -26,7 +26,7 @@
   - Exported player: everything reads the pak, which holds each prefab as a binary
     `PrefabDocument` record (`ExportStaging.StageScene`); a ref fails ("no factory").
   - Player run from a project folder: the spawners are given the cooked database
-    (`DefaultApplication.bf:295` with `Engine/Sedulous.Engine.Player/src/PlayerApplication.bf:99`),
+    (`DefaultApplication.bf:295` with `Player/Sedulous.Player/src/PlayerApplication.bf:99`),
     which has no prefabs, so script `Spawn`, `Net.Spawn` and the network's spawn resolver find
     nothing. Placed prefabs work because scene loads read the sources (`:183`). A bug (read, not
     run).

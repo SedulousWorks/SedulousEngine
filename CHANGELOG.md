@@ -180,7 +180,7 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   for at export, or read from `ANDROID_KEYSTORE_PASSWORD`); the export builds the app with the
   Android template's Gradle project, so the exporting machine needs the Android SDK and a JDK 17
   (the editor's Preferences > Export name their folders, else `ANDROID_HOME` and `JAVA_HOME`).
-  `Code/Tools/android-app.sh Sedulous.Engine.Player.Android --template` makes the template.
+  `Code/Tools/android-app.sh Sedulous.Player.Android --template` makes the template.
 - Scripting: the `script_declarations` MCP tool writes the bound script API as the declarations file
   an external editor reads (`as.predefined`), so VS Code and the like complete and check a project's
   scripts.
@@ -248,6 +248,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Engine: the player's projects are a collection of their own, `Code/Player/`, and are named
+  `Sedulous.Player` (`Sedulous.Player.Desktop`, `.DesktopMain`, `.Android`, `.AndroidMain`,
+  `.Web`); a player build folder and an export template's source carry the new names.
 - MCP: `project_health` reports `warnings`, each an asset and a message, in place of `emptyCues`.
   An asset's cook builder says what in it is likely a mistake though it cooks (a sound cue with no
   clip is one), so a plugin's asset types can warn too.

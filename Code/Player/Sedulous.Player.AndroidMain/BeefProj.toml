@@ -1,0 +1,15 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Player.AndroidMain"
+TargetType = "BeefLib"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.VFS.Pak" = "*"
+"Sedulous.VFS.Zip" = "*"
+"Sedulous.Player" = "*"
+"Sedulous.Player.DesktopMain" = "*"
+"Sedulous.Engine.Project" = "*"

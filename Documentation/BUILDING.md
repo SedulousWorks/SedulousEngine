@@ -43,9 +43,9 @@ a Beef checkout). Only the player and the RHI samples build for Android: the edi
 run on the desktop.
 
 ```
-Code/Tools/android-app.sh Sedulous.Engine.Player.Android --game Data/SampleProjects/SkyHopper --run
+Code/Tools/android-app.sh Sedulous.Player.Android --game Data/SampleProjects/SkyHopper --run
 Code/Tools/android-tests.sh                       # the headless suites, on a phone over adb
-CONFIG=ShippingRelease Code/Tools/android-app.sh Sedulous.Engine.Player.Android --template
+CONFIG=ShippingRelease Code/Tools/android-app.sh Sedulous.Player.Android --template
 ```
 
 The first builds a development app with a sample game in it, installs it on the phone attached

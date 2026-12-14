@@ -1,0 +1,32 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Player"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Player.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Fonts.Resource" = "*"
+"Sedulous.Input" = "*"
+"Sedulous.Input.Resource" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Runtime.Client" = "*"
+"Sedulous.Scene" = "*"
+"Sedulous.Scene.Resource" = "*"
+"Sedulous.Settings" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.VFS.Pak" = "*"
+"Sedulous.Xml" = "*"
+"Sedulous.Xml.Serialization" = "*"
+"Sedulous.Engine.DefaultApp" = "*"
+"Sedulous.Engine.Run" = "*"
+"Sedulous.Script.Resource" = "*"
+"Sedulous.Engine.Project" = "*"
+"Sedulous.Engine.Render" = "*"
+"Sedulous.Engine.Scene" = "*"
+"Sedulous.Engine.GUI" = "*"
+"Sedulous.GUI" = "*"
+"Sedulous.GUI.Resources" = "*"

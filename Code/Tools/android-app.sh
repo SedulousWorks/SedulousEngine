@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds an Android app around a program and, when asked, installs and runs it on the phone.
 #
-# The app is Code/Engine/Sedulous.Engine.Player.Android/app: SDL's activity running the program from
+# The app is Code/Player/Sedulous.Player.Android/app: SDL's activity running the program from
 # libmain.so, which reads its data in place from the APK. The program is the player, with a game,
 # or an RHI sample:
-#   - Sedulous.Engine.Player.Android --game <project>: the game's content exported for Android (the
+#   - Sedulous.Player.Android --game <project>: the game's content exported for Android (the
 #     host's Sedulous.Tools.Export --content-only --platform Android64: Content.pak with ASTC
 #     textures and player.xml as assets/Game, the SPIR-V shader pack and the rest of the engine's
 #     data, its GUI fonts, as assets/Data).
@@ -13,10 +13,10 @@
 #     shader compiler.
 #
 #   Usage:  Code/Tools/android-app.sh <Target> [--game <project>] [--install] [--run] [--args "<flags>"]
-#           Code/Tools/android-app.sh Sedulous.Engine.Player.Android --template
-#           e.g. Code/Tools/android-app.sh Sedulous.Engine.Player.Android --game Data/SampleProjects/SkyHopper --run
+#           Code/Tools/android-app.sh Sedulous.Player.Android --template
+#           e.g. Code/Tools/android-app.sh Sedulous.Player.Android --game Data/SampleProjects/SkyHopper --run
 #                Code/Tools/android-app.sh Samples.RHI.Sample001_Triangle --run
-#                CONFIG=ShippingRelease Code/Tools/android-app.sh Sedulous.Engine.Player.Android --template
+#                CONFIG=ShippingRelease Code/Tools/android-app.sh Sedulous.Player.Android --template
 #
 # --template makes the player's export template instead of an app: the library, the app's Gradle
 # project (SDL's Java glue in its sdl-java/) and the notices, staged in a player folder beside the
@@ -47,7 +47,7 @@ code="$(cd "$here/.." && pwd)"
 repo="$(cd "$code/.." && pwd)"
 deps="$repo/Dependencies"
 platform="aarch64-linux-android33"
-app="$code/Engine/Sedulous.Engine.Player.Android/app"
+app="$code/Player/Sedulous.Player.Android/app"
 
 target="${1:-}"
 if [[ -z "$target" || "$target" == -* ]]; then
@@ -88,7 +88,7 @@ fi
 echo "== linking libmain.so"
 mkdir -p "$staged"
 "$tools/${platform}-clang" -c -fPIC -I"$deps/SDL3-Beef/SDL/include" \
-  "$code/Engine/Sedulous.Engine.Player.Android/native/AndroidMain.c" -o "$staged/AndroidMain.o"
+  "$code/Player/Sedulous.Player.Android/native/AndroidMain.c" -o "$staged/AndroidMain.o"
 start="$out/$target/$target.a"
 [ -f "$start" ] || { echo "android-app: $start is not built" >&2; exit 1; }
 beef_archives=$(find "$out" -name '*.a' ! -path "$start" | sort)

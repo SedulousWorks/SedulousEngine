@@ -9,8 +9,8 @@ A web template is the browser player's build, packaged. From a checkout's `Code/
 emscripten's environment set (`source <emsdk>/emsdk_env.sh`):
 
 ```
-BeefBuild -proddir=. -config=ShippingRelease -platform=wasm32 -project=Sedulous.Engine.Player.Web
-Sedulous.Tools.Export --template create Engine/Sedulous.Engine.Player.Web/dist --install
+BeefBuild -proddir=. -config=ShippingRelease -platform=wasm32 -project=Sedulous.Player.Web
+Sedulous.Tools.Export --template create Player/Sedulous.Player.Web/dist --install
 ```
 
 The build writes the page, its script, its module and `serve.py` to the project's `dist/`; the

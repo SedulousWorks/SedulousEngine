@@ -91,7 +91,7 @@ class ExportDialogTests
 			template.Platform.Set(platform);
 			template.Config.Set("Release");
 			template.EngineVersion.Set(EngineVersion.String);
-			template.PlayerBinary.Set("Sedulous.Engine.Player.Desktop");
+			template.PlayerBinary.Set("Sedulous.Player.Desktop");
 			Test.Assert(ExportTemplates.SaveManifest(scope NativeFileSystem(dir), template) case .Ok);
 		}
 

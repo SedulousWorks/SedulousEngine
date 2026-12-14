@@ -40,14 +40,14 @@ class ProjectBuildTests
 				Bulkan = {Path = "../Dependencies/Bulkan"}
 				"Sedulous.Core" = {Path = "Foundation/Sedulous.Core"}
 				"NativeGame.Engine" = {Path = "../Data/SampleProjects/NativeGame/Plugins/NativeGame/NativeGame.Engine"}
-				"Sedulous.Engine.Player.Android" = {Path = "Engine/Sedulous.Engine.Player.Android"}
-				"Sedulous.Engine.Player.AndroidMain" = {Path = "Engine/Sedulous.Engine.Player.AndroidMain"}
+				"Sedulous.Player.Android" = {Path = "Player/Sedulous.Player.Android"}
+				"Sedulous.Player.AndroidMain" = {Path = "Player/Sedulous.Player.AndroidMain"}
 
 				[WorkspaceFolders]
 				"Sedulous/Foundation" = ["Sedulous.Core"]
 
 				[Configs.Debug.Linux64]
-				ConfigSelections = {"Sedulous.Engine.Player.Android" = {Enabled = false}}
+				ConfigSelections = {"Sedulous.Player.Android" = {Enabled = false}}
 
 				[Configs.ShippingRelease.Linux64]
 				PreprocessorMacros = ["SHIPPING"]
@@ -60,7 +60,7 @@ class ProjectBuildTests
 			Write(Checkout, "Code/Tools/Sedulous.Tools.Editor/BeefProj.toml",
 				"FileVersion = 1\n\n[Project]\nName = \"Sedulous.Tools.Editor\"\n\n[Configs.Debug.Linux64]\nPostBuildCmds = [\"CopyToTarget(\\\"$(WorkspaceDir)/../Bin/Naga/bin/linux-x86_64/naga\\\")\"]\n");
 			Write(Checkout, "Code/Editor/Sedulous.Editor.Main/BeefProj.toml", "");
-			Write(Checkout, "Code/Engine/Sedulous.Engine.Player.DesktopMain/BeefProj.toml", "");
+			Write(Checkout, "Code/Player/Sedulous.Player.DesktopMain/BeefProj.toml", "");
 			Test.Assert(CreateDirectory(PathJoin(Checkout, "Data", .. scope .())));
 
 			Settings.Name.Set("Native Game");
@@ -180,7 +180,7 @@ class ProjectBuildTests
 		Test.Assert(space.Contains("\"NativeGamePlayer\" = {Path = \"NativeGamePlayer\"}"), space);
 		Test.Assert(space.Contains("\"NativeGameEditor\" = {Path = \"NativeGameEditor\"}"), "beside the package's Editor part, not over it");
 		Test.Assert(space.Contains("[Configs.ShippingRelease.Linux64]\nPreprocessorMacros = [\"SHIPPING\"]"), space);
-		Test.Assert(space.Contains("ConfigSelections = {\"Sedulous.Engine.Player.Android\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "the engine's selection kept, the package's part's dropped");
+		Test.Assert(space.Contains("ConfigSelections = {\"Sedulous.Player.Android\" = {Enabled = false}, \"Sedulous.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "the engine's selection kept, the package's part's dropped");
 		Test.Assert(!space.Contains("WorkspaceFolders") && !space.Contains("Samples.GUISandbox"), space);
 
 		let editor = bed.Read("NativeGameEditor/BeefProj.toml", .. scope .());
@@ -189,7 +189,7 @@ class ProjectBuildTests
 		Test.Assert(editor.Contains("\"NativeGame.Engine\" = \"*\"") && editor.Contains("\"NativeGame.Editor\" = \"*\""), editor);
 		Test.Assert(editor.Contains(scope $"CopyToTarget(\\\"{bed.Checkout}/Bin/Naga/bin/linux-x86_64/naga\\\")"), editor);
 		let player = bed.Read("NativeGamePlayer/BeefProj.toml", .. scope .());
-		Test.Assert(player.Contains("\"Sedulous.Engine.Player.DesktopMain\" = \"*\""), player);
+		Test.Assert(player.Contains("\"Sedulous.Player.DesktopMain\" = \"*\""), player);
 		Test.Assert(player.Contains("\"NativeGame.Engine\" = \"*\"") && !player.Contains("\"NativeGame.Editor\""), "a player loads no Editor part");
 		Test.Assert(!player.Contains("[Configs."), "the editor's post-build steps are the editor's");
 		let program = bed.Read("NativeGameEditor/src/Program.bf", .. scope .());
@@ -498,15 +498,15 @@ class ProjectBuildTests
 		bed.Read("BeefSpace.toml", space..Clear());
 		Test.Assert(space.Contains("\"NativeGameAndroidPlayer\" = {Path = \"NativeGameAndroidPlayer\"}"), space);
 		Test.Assert(space.Contains("[Configs.Debug.\"aarch64-linux-android33\"]\nAllocType = \"CRT\"\nConfigSelections = {\"NativeGameEditor\" = {Enabled = false}, \"NativeGamePlayer\" = {Enabled = false}, \"NativeGame.Editor\" = {Enabled = false}, \"Sedulous.Editor.Main\" = {Enabled = false}}"), space);
-		Test.Assert(space.Contains("[Configs.ShippingRelease.Linux64]\nPreprocessorMacros = [\"SHIPPING\"]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Engine.Player.Android\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "a desktop section keeps its own and leaves out what only Android uses");
-		Test.Assert(space.Contains("[Configs.Debug.Linux64]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Engine.Player.AndroidMain\" = {Enabled = false}, \"Sedulous.Engine.Player.Android\" = {Enabled = false}}"), "one it leaves out already is not left out twice");
+		Test.Assert(space.Contains("[Configs.ShippingRelease.Linux64]\nPreprocessorMacros = [\"SHIPPING\"]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Player.Android\" = {Enabled = false}, \"Sedulous.Player.AndroidMain\" = {Enabled = false}, \"Samples.Web\" = {Enabled = false}}"), "a desktop section keeps its own and leaves out what only Android uses");
+		Test.Assert(space.Contains("[Configs.Debug.Linux64]\nConfigSelections = {\"NativeGameAndroidPlayer\" = {Enabled = false}, \"Sedulous.Player.AndroidMain\" = {Enabled = false}, \"Sedulous.Player.Android\" = {Enabled = false}}"), "one it leaves out already is not left out twice");
 		let player = bed.Read("NativeGameAndroidPlayer/BeefProj.toml", .. scope .());
 		Test.Assert(player.Contains("StartupObject = \"NativeGameAndroidPlayer.Program\""), player);
-		Test.Assert(player.Contains("\"Sedulous.Engine.Player.AndroidMain\" = \"*\""), player);
+		Test.Assert(player.Contains("\"Sedulous.Player.AndroidMain\" = \"*\""), player);
 		Test.Assert(player.Contains("\"NativeGame.Engine\" = \"*\"") && !player.Contains("NativeGame.Editor"), "a player loads no Editor part");
 		Test.Assert(!player.Contains("DesktopMain"), player);
 		let program = bed.Read("NativeGameAndroidPlayer/src/Program.bf", .. scope .());
-		Test.Assert(program.Contains("namespace NativeGameAndroidPlayer;") && program.Contains("=> Sedulous.Engine.Player.AndroidMain.AndroidPlayerMain.Run(args);"), program);
+		Test.Assert(program.Contains("namespace NativeGameAndroidPlayer;") && program.Contains("=> Sedulous.Player.AndroidMain.AndroidPlayerMain.Run(args);"), program);
 	}
 
 	/// The Android player's library is where Build Project links it, beside the program's archive:

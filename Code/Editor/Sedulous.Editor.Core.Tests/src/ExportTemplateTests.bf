@@ -213,17 +213,17 @@ static class ExportTemplateTests
 		t.Config.Set("Release");
 		t.Compiler.Set("Beef");
 		t.EngineVersion.Set("0.1.0");
-		t.PlayerBinary.Set("Sedulous.Engine.Player.Desktop.exe");
+		t.PlayerBinary.Set("Sedulous.Player.Desktop.exe");
 		t.Sidecars.Add(new String("SDL3.dll"));
 		t.Sidecars.Add(new String("dxcompiler.dll"));
-		t.Symbols.Add(new String("Sedulous.Engine.Player.Desktop.pdb"));
+		t.Symbols.Add(new String("Sedulous.Player.Desktop.pdb"));
 		Test.Assert(ExportTemplates.SaveManifest(root, t) case .Ok);
 		let loaded = scope ExportTemplate();
 		Test.Assert(ExportTemplates.LoadManifest(root, loaded) case .Ok);
 		Test.Assert((loaded.Id == "sedulous-win64-release-0.1.0") && (loaded.Platform == "Win64") && (loaded.Config == "Release") && (loaded.Compiler == "Beef"));
-		Test.Assert(loaded.PlayerBinary == "Sedulous.Engine.Player.Desktop.exe");
+		Test.Assert(loaded.PlayerBinary == "Sedulous.Player.Desktop.exe");
 		Test.Assert((loaded.Sidecars.Count == 2) && (loaded.Sidecars[0] == "SDL3.dll") && (loaded.Sidecars[1] == "dxcompiler.dll"));
-		Test.Assert((loaded.Symbols.Count == 1) && (loaded.Symbols[0] == "Sedulous.Engine.Player.Desktop.pdb"));
+		Test.Assert((loaded.Symbols.Count == 1) && (loaded.Symbols[0] == "Sedulous.Player.Desktop.pdb"));
 		Test.Assert(loaded.Directory.IsEmpty && !loaded.IsHost, "the runtime fields are not serialized");
 
 		// The host: the shared libraries beside the player are its sidecars; nothing else is,
@@ -330,7 +330,7 @@ static class ExportTemplateTests
 		let foreign = scope ExportTemplate();
 		foreign.Id.Set("sedulous-foreign-0.1.0");
 		foreign.Platform.Set(foreignPlatform);
-		foreign.PlayerBinary.Set("Sedulous.Engine.Player.Desktop");
+		foreign.PlayerBinary.Set("Sedulous.Player.Desktop");
 		CreateDirectory(PathJoin(rootDir, "foreign-template", .. scope .()));
 		Test.Assert(ExportTemplates.SaveManifest(rootFs, foreign, "foreign-template/template.xml") case .Ok);
 
@@ -364,7 +364,7 @@ static class ExportTemplateTests
 		imported.Id.Set("sedulous-host-import");
 		imported.Platform.Set(BuildLayout.HostPlatformName);
 		imported.Config.Set(BuildLayout.BuildConfigName);
-		imported.PlayerBinary.Set("Sedulous.Engine.Player.Desktop");
+		imported.PlayerBinary.Set("Sedulous.Player.Desktop");
 		CreateDirectory(PathJoin(rootDir, "host-template", .. scope .()));
 		Test.Assert(ExportTemplates.SaveManifest(rootFs, imported, "host-template/template.xml") case .Ok);
 		let registry = scope TemplateRegistry();
@@ -386,10 +386,10 @@ static class ExportTemplateTests
 		let t = scope ExportTemplate();
 		t.Id.Set("sedulous-win64-import");
 		t.Platform.Set("Win64");
-		t.PlayerBinary.Set("Sedulous.Engine.Player.Desktop.exe");
+		t.PlayerBinary.Set("Sedulous.Player.Desktop.exe");
 		t.Sidecars.Add(new String("SDL3.dll"));
 		Test.Assert(ExportTemplates.SaveManifest(srcFs, t) case .Ok);
-		SaveText(src, "Sedulous.Engine.Player.Desktop.exe", "exe\n");
+		SaveText(src, "Sedulous.Player.Desktop.exe", "exe\n");
 		SaveText(src, "SDL3.dll", "dll\n");
 		let importedId = scope String();
 		Test.Assert(ExportTemplates.Import(src, root, importedId) case .Ok);
@@ -728,7 +728,7 @@ static class ExportTemplateTests
 			t.Id.Set(id);
 			t.Platform.Set(platform);
 			t.Config.Set(config);
-			t.PlayerBinary.Set("Sedulous.Engine.Player.Desktop");
+			t.PlayerBinary.Set("Sedulous.Player.Desktop");
 			CreateDirectory(PathJoin(rootDir, subdir, .. scope .()));
 			Test.Assert(ExportTemplates.SaveManifest(rootFs, t, PathJoin(subdir, "template.xml", .. scope .())) case .Ok);
 		}

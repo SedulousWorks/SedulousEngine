@@ -30,12 +30,12 @@ class TemplatesDialogTests
 		template.Platform.Set("Linux64");
 		template.Config.Set("Release");
 		template.EngineVersion.Set(engineVersion);
-		template.PlayerBinary.Set("Sedulous.Engine.Player.Desktop");
+		template.PlayerBinary.Set("Sedulous.Player.Desktop");
 		template.Sidecars.Add(new .("libwgpu_native.so"));
 		template.Notes.Set("for the test");
 		Test.Assert(ExportTemplates.SaveManifest(scope NativeFileSystem(dir), template) case .Ok);
 		let player = "#!player\n";
-		Test.Assert(WriteFile(PathJoin(dir, "Sedulous.Engine.Player.Desktop", .. scope .()), .((uint8*)player.Ptr, player.Length)) case .Ok);
+		Test.Assert(WriteFile(PathJoin(dir, "Sedulous.Player.Desktop", .. scope .()), .((uint8*)player.Ptr, player.Length)) case .Ok);
 	}
 
 	/// A dialog's markup read from the repository's Data with the elements the editor's window

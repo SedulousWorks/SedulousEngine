@@ -10,8 +10,8 @@
 set -euo pipefail
 
 MAX_GLIBC="2.35"
-BUNDLE="/out/ShippingRelease_Linux64/Sedulous.Engine.Player.Desktop"
-PLAYER_BUILD="/work/Code/build/ShippingRelease_Linux64/Sedulous.Engine.Player.Desktop"
+BUNDLE="/out/ShippingRelease_Linux64/Sedulous.Player.Desktop"
+PLAYER_BUILD="/work/Code/build/ShippingRelease_Linux64/Sedulous.Player.Desktop"
 # Editor only: the player loads DXC on demand and never compiles a shader from a cooked pack,
 # and DXC's prebuilt library asks for glibc 2.38.
 LEAVE_OUT="libdxcompiler.so libdxil.so"
@@ -51,16 +51,16 @@ for script in /work/Dependencies/*/build-native.sh; do
 done
 
 # --- the player ---------------------------------------------------------------------------
-log "Sedulous.Engine.Player.Desktop (ShippingRelease)"
+log "Sedulous.Player.Desktop (ShippingRelease)"
 cd /work/Code
-"$BEEFBUILD" -proddir=. -config=ShippingRelease -platform=Linux64 -project=Sedulous.Engine.Player.Desktop
+"$BEEFBUILD" -proddir=. -config=ShippingRelease -platform=Linux64 -project=Sedulous.Player.Desktop
 
 # --- the bundle ---------------------------------------------------------------------------
 log "Stage $BUNDLE"
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE"
-cp "$PLAYER_BUILD/Sedulous.Engine.Player.Desktop" "$BUNDLE/"
-strip "$BUNDLE/Sedulous.Engine.Player.Desktop"
+cp "$PLAYER_BUILD/Sedulous.Player.Desktop" "$BUNDLE/"
+strip "$BUNDLE/Sedulous.Player.Desktop"
 for lib in "$PLAYER_BUILD"/*.so; do
 	name="$(basename "$lib")"
 	case " $LEAVE_OUT " in *" $name "*) continue ;; esac
@@ -85,8 +85,8 @@ for f in "$BUNDLE"/*; do
 done
 
 log "what the player needs, and where it finds it"
-( cd "$BUNDLE" && ldd ./Sedulous.Engine.Player.Desktop | grep -vE "linux-vdso|ld-linux" )
-if ( cd "$BUNDLE" && ldd ./Sedulous.Engine.Player.Desktop | grep -q "not found" ); then
+( cd "$BUNDLE" && ldd ./Sedulous.Player.Desktop | grep -vE "linux-vdso|ld-linux" )
+if ( cd "$BUNDLE" && ldd ./Sedulous.Player.Desktop | grep -q "not found" ); then
 	echo "!! a library the player needs is missing" >&2
 	fail=1
 fi

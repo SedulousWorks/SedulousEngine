@@ -204,7 +204,7 @@ class TemplatesDialog
 		}
 		if (let create = Find<Sedulous.GUI.Button>("templates-create"))
 		{
-			create.Tooltip = "Make a template from a player build folder (build/<Config>_<Platform>/Sedulous.Engine.Player.Desktop)";
+			create.Tooltip = "Make a template from a player build folder (build/<Config>_<Platform>/Sedulous.Player.Desktop)";
 			create.SetOnClick(new () => { CreateFromBuild(); });
 		}
 		if (let close = Find<Sedulous.GUI.Button>("templates-close"))
@@ -375,7 +375,7 @@ class TemplatesDialog
 					RefreshTo(id);
 				}
 				else
-					mContext.Notify(.Error, "No player build there: pick a build/<Config>_<Platform>/Sedulous.Engine.Player.Desktop folder.");
+					mContext.Notify(.Error, "No player build there: pick a build/<Config>_<Platform>/Sedulous.Player.Desktop folder.");
 			});
 	}
 

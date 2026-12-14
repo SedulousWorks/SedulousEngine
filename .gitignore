@@ -22,8 +22,8 @@ scratch_*/
 # wasm alone is four megabytes.
 Code/Samples/*/dist/
 # The player's browser entry writes the same output, and it is not a sample.
-Code/Engine/*/dist/
-Code/Engine/*/dist-profile/
+Code/Player/*/dist/
+Code/Player/*/dist-profile/
 
 # Emscripten build trees for the vendored native deps, the wasm counterpart of the
 # build-linux-* directories. The ARTIFACTS under dist/Release-wasm32 are committed; these are

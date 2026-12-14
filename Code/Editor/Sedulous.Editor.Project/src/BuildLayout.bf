@@ -12,8 +12,8 @@ namespace Sedulous.Editor.Project;
 /// and the sidecars are the shared libraries found beside the player.
 static class BuildLayout
 {
-	public const String cPlayerBaseName = "Sedulous.Engine.Player.Desktop";
-	public const String cWebPlayerBaseName = "Sedulous.Engine.Player.Web";
+	public const String cPlayerBaseName = "Sedulous.Player.Desktop";
+	public const String cWebPlayerBaseName = "Sedulous.Player.Web";
 	/// The template id prefix.
 	public const String cTemplateIdPrefix = "sedulous";
 	public const String cCompilerName = "Beef";

@@ -42,10 +42,10 @@ static class ProjectBuild
 	public const String cAndroidPlayerSuffix = "AndroidPlayer";
 	/// The library each executable's Main calls, and its call.
 	public const String cEditorStartup = "Sedulous.Editor.Main";
-	public const String cPlayerStartup = "Sedulous.Engine.Player.DesktopMain";
-	public const String cAndroidPlayerStartup = "Sedulous.Engine.Player.AndroidMain";
+	public const String cPlayerStartup = "Sedulous.Player.DesktopMain";
+	public const String cAndroidPlayerStartup = "Sedulous.Player.AndroidMain";
 	/// The engine's own Android app, which only an Android build has a use for.
-	public const String cAndroidEngineApp = "Sedulous.Engine.Player.Android";
+	public const String cAndroidEngineApp = "Sedulous.Player.Android";
 	/// The Android player's library, as the app's activity loads it (SDL's libmain.so).
 	public const String cAndroidPlayerLibrary = "libmain.so";
 	/// The NDK's CMake toolchain file, which marks a folder as an NDK.
@@ -87,7 +87,7 @@ static class ProjectBuild
 		let code = PathJoin(checkout, "Code", .. scope .());
 		if (!FileExists(PathJoin(code, "BeefSpace.toml", .. scope .()))
 			|| !FileExists(PathJoin(code, "Editor/Sedulous.Editor.Main/BeefProj.toml", .. scope .()))
-			|| !FileExists(PathJoin(code, "Engine/Sedulous.Engine.Player.DesktopMain/BeefProj.toml", .. scope .())))
+			|| !FileExists(PathJoin(code, "Player/Sedulous.Player.DesktopMain/BeefProj.toml", .. scope .())))
 			return false;
 		outCheckout.Set(checkout);
 		return true;
@@ -454,7 +454,7 @@ static class ProjectBuild
 	/// The executable's Main: one call into the stock startup.
 	public static void ProgramText(StringView game, bool editor, String outText)
 	{
-		let call = editor ? "Sedulous.Editor.Main.EditorMain.Run" : "Sedulous.Engine.Player.DesktopMain.DesktopPlayerMain.Run";
+		let call = editor ? "Sedulous.Editor.Main.EditorMain.Run" : "Sedulous.Player.DesktopMain.DesktopPlayerMain.Run";
 		outText.AppendF("namespace {}{};\n\nclass Program\n{{\n\tpublic static int Main(System.String[] args) => {}(args);\n}}\n",
 			game, editor ? cEditorSuffix : cPlayerSuffix, call);
 	}
@@ -484,7 +484,7 @@ static class ProjectBuild
 	/// The Android player's Main: one call into the Android startup.
 	public static void AndroidProgramText(StringView game, String outText)
 	{
-		outText.AppendF("namespace {}{};\n\nclass Program\n{{\n\tpublic static int Main(System.String[] args) => Sedulous.Engine.Player.AndroidMain.AndroidPlayerMain.Run(args);\n}}\n",
+		outText.AppendF("namespace {}{};\n\nclass Program\n{{\n\tpublic static int Main(System.String[] args) => Sedulous.Player.AndroidMain.AndroidPlayerMain.Run(args);\n}}\n",
 			game, cAndroidPlayerSuffix);
 	}
 
@@ -861,7 +861,7 @@ static class ProjectBuild
 		GlobalLog(.Information, "Build Project: linking {} ({}) with the NDK in '{}'", cAndroidPlayerLibrary, config, ndk);
 
 		let entry = PathJoin(programDir, "AndroidMain.o", .. scope .());
-		let source = PathJoin(checkout, "Code/Engine/Sedulous.Engine.Player.Android/native/AndroidMain.c", .. scope .());
+		let source = PathJoin(checkout, "Code/Player/Sedulous.Player.Android/native/AndroidMain.c", .. scope .());
 		let sdlInclude = scope $"-I{deps}/SDL3-Beef/SDL/include";
 		if (RunTool(clang, scope StringView[]("-c", "-fPIC", sdlInclude, source, "-o", entry), "compiling the native entry", outError) case .Err(let compileErr))
 			return .Err(compileErr);

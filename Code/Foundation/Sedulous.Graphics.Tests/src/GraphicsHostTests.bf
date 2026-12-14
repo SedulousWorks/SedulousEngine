@@ -234,12 +234,12 @@ class GraphicsHostTests
 	[Test]
 	public static void AnExecutablesDeviceTakesBothItsBackendAndItsValidationFlags()
 	{
-		String[] player = scope .("Sedulous.Engine.Player", "--webgpu", "--no-gpu-validation");
+		String[] player = scope .("Sedulous.Player", "--webgpu", "--no-gpu-validation");
 		let desc = GraphicsDeviceDesc.FromArguments(player);
 		Test.Assert(desc.Backend == .WebGPU);
 		Test.Assert(!desc.EnableValidation);
 
-		String[] plain = scope .("Sedulous.Engine.Player");
+		String[] plain = scope .("Sedulous.Player");
 		let defaults = GraphicsDeviceDesc.FromArguments(plain);
 		Test.Assert(defaults.Backend == .Vulkan);
 		Test.Assert(defaults.EnableValidation == GraphicsDeviceDesc().EnableValidation); // the config's

@@ -32,7 +32,7 @@ TEST_TARGETS = [
     "Sedulous.Scene.Tests",
 ]
 TARGETS = [
-    "Sedulous.Engine.Player.Android",
+    "Sedulous.Player.Android",
     "Samples.RHI.Sample001_Triangle",
 ]
 BEGIN = "# ---- Android (written by Tools/android-workspace.py) ----"

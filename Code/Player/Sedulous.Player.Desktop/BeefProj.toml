@@ -1,0 +1,20 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Player.Desktop"
+TargetType = "BeefGUIApplication"
+StartupObject = "Sedulous.Player.Desktop.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Player.DesktopMain" = "*"
+"Imgui.Engine" = "*"
+"Dialogue.Engine" = "*"
+"Particles.Engine" = "*"
+"Terrain.Engine" = "*"
+"Navigation.Engine" = "*"
+"Physics.Engine" = "*"
+"PhysicsJolt.Engine" = "*"
+"Audio.Engine" = "*"
+"AudioMiniaudio.Engine" = "*"
+"AngelScript.Engine" = "*"

@@ -27,7 +27,7 @@ namespace Sedulous.Tools.Export;
 ///                                           [--icon <desktop|windows|linux|handheld|web|phone | file.svg>]
 ///
 /// The host template is the player built beside this tool, build/<Config>_<Platform>/
-/// Sedulous.Engine.Player.Desktop; the templates root is $SEDULOUS_TEMPLATES_DIR, else
+/// Sedulous.Player.Desktop; the templates root is $SEDULOUS_TEMPLATES_DIR, else
 /// <user-data>/templates. The engine data root, whose Shaders the export cooks, is found by
 /// the Data/.dataroot walk from this tool, or --data-root. A created template carries an icon:
 /// the one --icon names (a built-in one, `handheld` for the Steam Deck build, or an .svg), else
