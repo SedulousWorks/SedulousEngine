@@ -310,6 +310,15 @@ direction already re-bakes only past an angle (`cSunRebakeCos`); the same thrott
 fields, or keying them as live multipliers where they can be, would let them animate. Key the
 live fields (the ambient, the image light's intensities) meanwhile.
 
+### bc7encc_init raises its flag before it builds the encoder tables
+`bc7enc-c/bc7enc_c.cpp` sets `gInitialised` and only then calls `bc7enc_compress_block_init` and
+`rgbcx::init`, so a second thread entering while the first is still inside the tables is sent
+straight on to an encoder that has none, and a Debug archive trips rgbcx's `assert(g_initialized)`
+(seen cooking Snowline on Windows: two threads, two assert boxes). TextureCompression.EnsureInit
+serialises it on the Beef side, so nothing in the engine can reach that window. The native fix is
+to raise the flag after the tables are built, under a `std::call_once`, which needs every
+platform's archives rebuilt and committed, so it waits for a pass that rebuilds them anyway.
+
 ## Documentation and content
 
 - Port Raptor's documentation (`Documentation/Systems`, `Guides`, `GETTING-STARTED.md`) doc by

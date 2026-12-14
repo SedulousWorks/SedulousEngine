@@ -21,9 +21,26 @@ typealias SourceUsage = Sedulous.Texture.Compression.TextureUsage;
 
 static class TextureCompression
 {
-	/// One time global table init for the block encoders, which is idempotent and cheap after
-	/// the first call, so every entry point simply asks for it.
-	private static void EnsureInit() => bc7encc_init();
+	private static Monitor sInitLock = new .() ~ delete _;
+	private static bool sInitialised;
+
+	/// One time global table init for the block encoders, which every entry point simply asks
+	/// for. Serialised here because bc7encc_init raises its own flag BEFORE it builds the
+	/// tables: a second thread entering it while the first is still inside rgbcx::init is sent
+	/// straight on to an encoder whose tables do not exist yet, which trips rgbcx's own
+	/// assert(g_initialized). The first caller holds the lock until the tables are there and
+	/// the others wait, which costs one uncontended lock per mip level.
+	private static void EnsureInit()
+	{
+		using (sInitLock.Enter())
+		{
+			if (sInitialised)
+				return;
+
+			bc7encc_init();
+			sInitialised = true;
+		}
+	}
 
 	/// Bytes one mip level of a block compressed format occupies, rounded up to whole 4x4
 	/// blocks. The cook asserts the encoder produced exactly this.
