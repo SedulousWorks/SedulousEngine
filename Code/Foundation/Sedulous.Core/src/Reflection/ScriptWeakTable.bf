@@ -12,11 +12,13 @@ namespace Sedulous.Core;
 ///
 /// Generation 0 is never a live one: a zeroed slot and generation name nothing. Locked, since
 /// scenes are made and destroyed on cook workers as well as the main thread.
+/// Its priority makes it before every engine type's statics, and so deletes it after them: an
+/// object freed in another type's static teardown still frees its slot in a live table.
+[StaticInitPriority(50)]
 sealed class ScriptWeakTable : IScriptWeakTable
 {
-	/// The table. Never deleted: an object freed in another type's static teardown still frees
-	/// its slot here, and the process's end takes it.
-	public static readonly ScriptWeakTable Shared = new .();
+	/// The table, deleted after every engine type's statics are.
+	public static readonly ScriptWeakTable Shared = new .() ~ delete _;
 
 	private List<Object> mObjects = new .() ~ delete _;
 	private List<uint32> mGenerations = new .() ~ delete _;
