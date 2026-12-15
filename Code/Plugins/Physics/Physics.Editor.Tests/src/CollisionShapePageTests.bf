@@ -17,13 +17,15 @@ namespace Sedulous.Editor.Physics.Tests;
 /// mesh a notice, no collider said in the preview's place.
 class CollisionShapePageTests
 {
-	static bool DataRoot(String outPath)
+	/// The nearest Data folder up from the working directory that holds `relative`: the plugin's
+	/// own package has a Data/Editor too, which holds its icons and not the preview page.
+	static bool DataRoot(StringView relative, String outPath)
 	{
 		var dir = GetCurrentDirectory(.. scope .());
 		for (int i < 8)
 		{
 			let data = PathJoin(dir, "Data", .. scope .());
-			if (DirectoryExists(PathJoin(data, "Editor", .. scope .())))
+			if (System.IO.File.Exists(PathJoin(data, relative, .. scope .())))
 			{
 				outPath.Set(data);
 				return true;
@@ -40,7 +42,7 @@ class CollisionShapePageTests
 	static Node LoadMarkup(StringView relative)
 	{
 		let data = scope String();
-		Test.Assert(DataRoot(data));
+		Test.Assert(DataRoot(relative, data));
 		let text = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), text) case .Ok);
 		RegisterGuiElements();
