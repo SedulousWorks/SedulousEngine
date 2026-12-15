@@ -43,6 +43,8 @@ class PrefabThumbnailGenerator : ISceneThumbnailGenerator
 			if (!root.IsAssigned)
 				return .Failed;
 			SceneResolve.ResolveSceneResources(stage, resources);
+			if (mScans.WaitForRevealed(mContext, instance, resources))
+				return .WaitingForCook;
 			ThumbnailStaging.AddSun(stage);
 			mSpawned = true;
 		}

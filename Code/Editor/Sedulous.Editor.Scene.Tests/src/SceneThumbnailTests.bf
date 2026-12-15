@@ -314,4 +314,110 @@ class SceneThumbnailTests
 		Check(scope MeshThumbnailGenerator(), meshId);
 		Check(scope MaterialThumbnailGenerator(), materialId);
 	}
+
+	/// A shown asset's product (a terrain's): building it binds the child its product names.
+	private class RevealingProduct
+	{
+	}
+
+	/// Builds a RevealingProduct and binds the child, as a terrain's build binds its splat
+	/// weights, which the cook has not made.
+	private class RevealingFactory : IResourceFactory
+	{
+		private Guid mChild;
+		public this(Guid child) { mChild = child; }
+		public uint64 ProductTypeId => ResourceManager.ProductTypeIdOf<RevealingProduct>();
+		public Type CookedType => typeof(Object);
+		public Object Create(ResourceManager manager, Instance instance)
+		{
+			manager.Bind<RevealingProduct>(mChild);
+			return new RevealingProduct();
+		}
+	}
+
+	/// A reference only a product names is found by no scan of the document: it appears once the
+	/// stage has bound the shown asset. The thumbnail asks the cook for it and waits, as for what it
+	/// shows.
+	[Test]
+	public static void WhatAShownAssetsProductNamesThatTheCookHasNotMadeIsAskedForAndItWaits()
+	{
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_scene_thumb_revealed", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		SceneResources.RegisterAll();
+		SceneEditorSerializables.RegisterAll();
+
+		let documentType = typeof(SceneDocument).GetFullName(.. scope .());
+		let level = project.SourceDb.RootGroup.CreateInstance("Level", documentType);
+		Test.Assert(level != null);
+		{
+			let authored = scope Sedulous.Scene.Scene("authored");
+			EngineSceneComposition.AddAllSceneManagers(authored);
+			authored.CreateEntity("Crate");
+			Test.Assert(SceneStorage.SaveScene(authored, level) case .Ok);
+		}
+		let terrain = Guid(0xAB01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+		let splat = Guid(0xAB01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2);
+		Test.Assert(project.SourceDb.RootGroup.CreateInstanceWithId(terrain, "Terrain", documentType) != null);
+
+		bool cooked = false;
+		let asked = scope List<Guid>();
+		let store = scope Settings();
+		let context = scope EditorContext();
+		context.SetProject(project);
+		context.ProjectEditorSettings = store;
+		defer
+		{
+			context.ProjectEditorSettings = null;
+			context.SetProject(null);
+		}
+		context.SceneRefScanner = new [=terrain](instance, db, outResources, outPrefabs) =>
+			{
+				outResources.Add(terrain);
+				return true;
+			};
+		context.AwaitsCook = new [=splat, &cooked](id) => (id == splat) && !cooked;
+		context.OnCookRequestedFor = new [=asked](roots) => { asked.AddRange(roots); };
+
+		let service = scope ThumbnailService();
+		SceneThumbnailGenerators.Register(service, context);
+		service.Configure(PathJoin(dir, "thumbs", .. scope .()),
+			new [=level](id) => (id == level.Id) ? level : null,
+			context.Tasks, context.LightLane, new (id) => 0, project.SourcesRoot(.. scope .()));
+		Test.Assert(service.Get(level.Id) == null);
+		let job = service.TakeSceneJob();
+		Test.Assert(job.Id == level.Id);
+
+		let resources = scope ResourceManager(project.SourceDb);
+		let factory = scope RevealingFactory(splat);
+		resources.AddFactory(factory);
+		// The terrain bound, as a scene holding it binds it when the stage resolves its resources.
+		let bound = resources.Bind<RevealingProduct>(terrain);
+		Test.Assert(bound.Get != null);
+
+		{
+			let stage = scope Sedulous.Scene.Scene("stage");
+			EngineSceneComposition.AddAllSceneManagers(stage);
+			var framing = ThumbnailFraming();
+			Test.Assert(job.Generator.Stage(job.Id, stage, resources, ref framing) == .WaitingForCook);
+			Test.Assert((asked.Count == 1) && (asked[0] == splat), "the cook was asked for the splat, which no scan finds");
+			job.Generator.Unstage(stage);
+		}
+
+		cooked = true; // the cook made it
+		asked.Clear();
+		{
+			let stage = scope Sedulous.Scene.Scene("stage");
+			EngineSceneComposition.AddAllSceneManagers(stage);
+			var framing = ThumbnailFraming();
+			Test.Assert(job.Generator.Stage(job.Id, stage, resources, ref framing) != .WaitingForCook);
+			Test.Assert(asked.IsEmpty);
+			job.Generator.Unstage(stage);
+		}
+		service.Reset();
+	}
 }

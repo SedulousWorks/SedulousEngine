@@ -474,6 +474,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   (a terrain's splat weights and textures) was never cooked: the terrain stayed untextured and its
   vegetation absent until the page was reopened. Each cook now goes on to the references its
   products reveal, until there are none left.
+- Editor: a scene's or a prefab's thumbnail drawn over an uncooked project waits for what its
+  assets refer to in turn (a terrain's splat weights), not only for the assets themselves, so a
+  terrain no longer shows untextured in it.
 - Editor: the vegetation warning that a layer's mesh does not resolve fires only when the mesh
   failed to load, not while it is still loading or waiting for the cook.
 - Import: re-importing a model keeps the guid of every entity in its generated prefab and scene

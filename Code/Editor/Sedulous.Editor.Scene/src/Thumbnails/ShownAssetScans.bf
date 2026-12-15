@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Content;
+using Sedulous.Resource;
 using Sedulous.Editor.Core;
 
 namespace Sedulous.Editor.Scene;
@@ -54,6 +55,30 @@ class ShownAssetScans
 		Collect(context, instance, shown);
 		let waiting = scope List<Guid>();
 		for (let id in shown)
+		{
+			if (context.WaitsForCook(id))
+				waiting.Add(id);
+		}
+		if (waiting.IsEmpty)
+			return false;
+		context.RequestCookFor(waiting);
+		return true;
+	}
+
+	/// Whether the thumbnail waits for what the shown assets' builds bound in turn that the cook
+	/// has not made yet: references only a product names (a terrain's splat weights), which no
+	/// scan of the document finds and which appear only once the stage has bound it. Asked for
+	/// as the shown assets are, and the thumbnail drawn when the cook finishes.
+	public bool WaitForRevealed(EditorContext context, Instance instance, ResourceManager resources)
+	{
+		if (context == null)
+			return false;
+		let shown = scope List<Guid>();
+		Collect(context, instance, shown);
+		let unresolved = scope List<Guid>();
+		resources.CollectUnresolvedUnder(shown, unresolved);
+		let waiting = scope List<Guid>();
+		for (let id in unresolved)
 		{
 			if (context.WaitsForCook(id))
 				waiting.Add(id);

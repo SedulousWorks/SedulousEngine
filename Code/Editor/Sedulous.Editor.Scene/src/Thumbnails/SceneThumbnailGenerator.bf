@@ -43,6 +43,8 @@ class SceneThumbnailGenerator : ISceneThumbnailGenerator
 			defer delete resolver;
 			ScenePrefabs.ResolveScenePrefabs(stage, resolver);
 			SceneResolve.ResolveSceneResources(stage, resources);
+			if (mScans.WaitForRevealed(mContext, instance, resources))
+				return .WaitingForCook;
 			mLoaded = true;
 		}
 		if (!ThumbnailStaging.MeshRefsSettled(stage))
