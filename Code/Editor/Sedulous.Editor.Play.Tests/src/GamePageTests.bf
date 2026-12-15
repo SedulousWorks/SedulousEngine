@@ -207,6 +207,18 @@ class GamePageTests
 		Test.Assert(Math.Abs(weights[1] - 0.4f) < 0.001f, "back at the share it was given");
 	}
 
+	[Test]
+	public static void TheQualityDropdownListsEveryLevelTheTabOffersFromTheFirstFrame()
+	{
+		let bed = scope Bed();
+		let quality = bed.Find<ComboBox>("game-quality");
+		Test.Assert(quality != null);
+		let choices = bed.Page.QualityChoices();
+		Test.Assert(choices.Count >= 1, "the preset's level at least");
+		Test.Assert(quality.ItemCount == choices.Count);
+		Test.Assert(quality.SelectedText == choices[0].Label);
+	}
+
 	/// Tabs side by side are told apart: Game, then Game 2, Game 3.
 	[Test]
 	public static void TabsSideBySideAreToldApartGameThenGame2Game3()

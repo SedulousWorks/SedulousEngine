@@ -151,7 +151,7 @@ extension GameEditorPage
 			return;
 		mResolutionRefresh = cResolutionRefreshSeconds;
 		RefreshResolutionChoices(false);
-		RefreshQualityChoices(); // the project's levels change with its settings too
+		RefreshQualityChoices(false); // the project's levels change with its settings too
 	}
 
 	private void BindQuality()
@@ -164,12 +164,13 @@ extension GameEditorPage
 						return;
 					mQualityKey.Set(mQualityChoices[index].Key);
 				});
-		RefreshQualityChoices();
+		RefreshQualityChoices(true);
 	}
 
 	/// The dropdown's entries: the previewed preset's level, then each of the project's levels.
-	/// Rebuilt only when they changed.
-	private void RefreshQualityChoices()
+	/// Rebuilt only when they changed, or when `force`, which the bind passes: a refresh before
+	/// the dropdown is found lists the levels with nowhere to show them.
+	private void RefreshQualityChoices(bool force)
 	{
 		let fresh = scope List<GameQualityChoice>();
 		defer { ClearAndDeleteItems!(fresh); }
@@ -192,7 +193,7 @@ extension GameEditorPage
 		var same = fresh.Count == mQualityChoices.Count;
 		for (int i = 0; same && (i < fresh.Count); i++)
 			same = (fresh[i].Key == mQualityChoices[i].Key) && (fresh[i].Label == mQualityChoices[i].Label);
-		if (same)
+		if (same && !force)
 			return;
 		ClearAndDeleteItems!(mQualityChoices);
 		mQualityChoices.AddRange(fresh);
@@ -219,7 +220,7 @@ extension GameEditorPage
 
 	public List<GameQualityChoice> QualityChoices()
 	{
-		RefreshQualityChoices();
+		RefreshQualityChoices(false);
 		return mQualityChoices;
 	}
 
@@ -227,7 +228,7 @@ extension GameEditorPage
 
 	public bool SelectQuality(StringView key)
 	{
-		RefreshQualityChoices();
+		RefreshQualityChoices(false);
 		for (int32 i < (int32)mQualityChoices.Count)
 		{
 			if (mQualityChoices[i].Key != key)
