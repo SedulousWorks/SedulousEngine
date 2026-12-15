@@ -45,12 +45,12 @@ static class ThumbnailStaging
 		return (hash != 0) ? hash : 1; // nought means unknown to the service
 	}
 
-	/// Pending while a bind is still loading; failed once the handle says so, or when there
-	/// is no handle at all.
+	/// Pending while a bind is still loading; failed once the handle says so, when it waits for
+	/// the cook (the thumbnail asks for its own), or when there is no handle at all.
 	public static ThumbnailStageStep StepForPending<T>(Proxy<T> proxy) where T : class
 	{
 		let handle = proxy.Handle;
-		if ((handle == null) || (handle.State == .Failed))
+		if ((handle == null) || (handle.State == .Failed) || (handle.State == .Unbuilt))
 			return .Failed;
 		return .Pending;
 	}
@@ -84,7 +84,7 @@ static class ThumbnailStaging
 		{
 			if (c.Mesh.Id.IsNil || (c.Mesh.Get != null))
 				return;
-			if (c.Mesh.IsBound && (c.Mesh.State != .Failed))
+			if (c.Mesh.IsBound && (c.Mesh.State != .Failed) && (c.Mesh.State != .Unbuilt))
 				settled = false;
 		});
 		return settled;
@@ -95,7 +95,7 @@ static class ThumbnailStaging
 	{
 		if (reference.Id.IsNil || (reference.Get != null))
 			return true;
-		return !reference.IsBound || (reference.State == .Failed);
+		return !reference.IsBound || (reference.State == .Failed) || (reference.State == .Unbuilt);
 	}
 
 	/// A skinned mesh draws in its rig's rest pose only once an animator feeds it a palette,

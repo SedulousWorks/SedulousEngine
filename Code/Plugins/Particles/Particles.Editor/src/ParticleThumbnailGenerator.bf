@@ -37,7 +37,7 @@ class ParticleThumbnailGenerator : ISceneThumbnailGenerator
 			return .Failed;
 		if (component.EffectAsset.Get == null)
 		{
-			if (!component.EffectAsset.IsBound || (component.EffectAsset.State == .Failed))
+			if (!component.EffectAsset.IsBound || (component.EffectAsset.State == .Failed) || (component.EffectAsset.State == .Unbuilt))
 				return .Failed;
 			return .Pending;
 		}

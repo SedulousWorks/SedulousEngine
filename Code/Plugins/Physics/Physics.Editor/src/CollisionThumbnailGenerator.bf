@@ -34,7 +34,7 @@ class CollisionThumbnailGenerator : ISceneThumbnailGenerator
 		if (shape == null)
 		{
 			let handle = mProxy.Handle;
-			if ((handle == null) || (handle.State == .Failed))
+			if ((handle == null) || (handle.State == .Failed) || (handle.State == .Unbuilt))
 				return .Failed;
 			return .Pending;
 		}

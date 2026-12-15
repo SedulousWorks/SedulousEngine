@@ -79,9 +79,9 @@ class ResourceManager
 	/// reference.
 	private delegate bool(Guid id) mAwaitsBuild ~ delete _;
 
-	/// Names the ids not in the database that only wait to be built. Their binds land unresolved
+	/// Names the ids not in the database that only wait to be built. Their binds land Unbuilt
 	/// without a warning each, since the host reports the wait once; an id it does not name is a
-	/// broken reference and still warns. TAKES OWNERSHIP; null: every id the database lacks warns.
+	/// broken reference, still warns and lands Failed. TAKES OWNERSHIP; null: every id the database lacks warns.
 	public void SetAwaitsBuild(delegate bool(Guid id) awaits)
 	{
 		delete mAwaitsBuild;
@@ -806,9 +806,12 @@ class ResourceManager
 			// diagnose from the symptom. One the host says only waits to be built (an
 			// editor's first cook) the host reports, once, rather than each bind.
 			if ((mAwaitsBuild != null) && mAwaitsBuild(id))
+			{
 				GlobalLog(.Debug, "Resource: bind waits, {} is not built yet", id);
-			else
-				GlobalLog(.Warning, "Resource: bind failed, no content instance for {}", id);
+				handle.SetState(.Unbuilt);
+				return;
+			}
+			GlobalLog(.Warning, "Resource: bind failed, no content instance for {}", id);
 			handle.SetState(.Failed);
 			return;
 		}

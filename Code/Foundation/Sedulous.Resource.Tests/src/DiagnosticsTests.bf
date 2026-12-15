@@ -104,11 +104,11 @@ class DiagnosticsTests
 		}
 	}
 
-	/// An id the database lacks is a broken reference, named in a warning; one the host says only
-	/// waits to be built (an editor's first cook) binds unresolved without one, the host reporting
-	/// the wait once instead.
+	/// An id the database lacks is a broken reference, named in a warning, and Failed; one the host
+	/// says only waits to be built (an editor's first cook) binds unresolved without one, the host
+	/// reporting the wait once instead, and Unbuilt, so a holder can tell it from a fault.
 	[Test]
-	public static void AnIdWaitingToBeBuiltBindsQuietlyABrokenReferenceStillWarns()
+	public static void AnIdWaitingToBeBuiltBindsQuietlyAndUnbuiltABrokenReferenceWarnsAndIsFailed()
 	{
 		let log = new MissingInstanceLog();
 		InitGlobalLogger(log, true);
@@ -119,16 +119,29 @@ class DiagnosticsTests
 		fixture.Manager.AddFactory(factory);
 		let waiting = Guid(3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3);
 		let broken = Guid(4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4);
-		fixture.Manager.SetAwaitsBuild(new [=waiting](id) => id == waiting);
+		bool stillWaits = true;
+		fixture.Manager.SetAwaitsBuild(new [=waiting, &stillWaits](id) => stillWaits && (id == waiting));
 
-		Test.Assert(fixture.Manager.Bind<TestProduct>(waiting).Get == null);
+		let waited = fixture.Manager.Bind<TestProduct>(waiting);
+		Test.Assert(waited.Get == null);
+		Test.Assert(waited.State == .Unbuilt);
 		Test.Assert(log.Lines == 0, "waiting for its build: no warning");
 		let unresolved = scope List<Guid>();
 		fixture.Manager.CollectUnresolved(unresolved);
 		Test.Assert((unresolved.Count == 1) && (unresolved[0] == waiting), "still unresolved, so the host can ask for its build");
 
-		Test.Assert(fixture.Manager.Bind<TestProduct>(broken).Get == null);
+		let brokenProxy = fixture.Manager.Bind<TestProduct>(broken);
+		Test.Assert(brokenProxy.Get == null);
 		Test.Assert(log.Lines == 1, "not one the host named: a broken reference, warned");
+		Test.Assert(brokenProxy.State == .Failed);
+
+		// A reload while it still waits keeps it Unbuilt; once the host no longer says it waits
+		// (its source went), the rebuild that finds nothing is Failed.
+		fixture.Manager.Reload(waiting);
+		Test.Assert(waited.State == .Unbuilt);
+		stillWaits = false;
+		fixture.Manager.Reload(waiting);
+		Test.Assert(waited.State == .Failed);
 	}
 
 	/// Unreferenced is the column that matters: a product nothing outside the cache holds
