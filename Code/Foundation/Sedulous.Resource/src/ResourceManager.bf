@@ -680,6 +680,28 @@ class ResourceManager
 		}
 	}
 
+	/// Appends the ids reached from `roots`, the roots and what their builds bound in turn, that
+	/// were requested but have no product: what a view built over those roots still misses,
+	/// including references only a product names (a terrain's splat weights).
+	public void CollectUnresolvedUnder(Span<Guid> roots, List<Guid> outIds)
+	{
+		let visited = scope HashSet<Guid>();
+		let queue = scope List<Guid>();
+		queue.AddRange(roots);
+		for (int head = 0; head < queue.Count; head++)
+		{
+			let id = queue[head];
+			if (!visited.Add(id))
+				continue;
+			if (!mHandles.TryGetValue(id, let handle))
+				continue; // never bound: nothing it built, nothing it waits on
+			if (handle.Product == null)
+				outIds.Add(id);
+			if (mDependencies.TryGetValue(id, let edges))
+				queue.AddRange(edges);
+		}
+	}
+
 	/// What the cache is holding, one row per product type, unsorted.
 	///
 	/// Measure before designing eviction. Unreferenced counts the handles whose product

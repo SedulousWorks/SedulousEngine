@@ -121,6 +121,36 @@ class ResourceManagerTests
 		Test.Assert(composite.Builds == 2, "the parent was rebuilt because its child changed");
 	}
 
+	/// The unresolved under some roots are the ids their builds bound that have no product,
+	/// not the rest of the cache's.
+	[Test]
+	public static void TheUnresolvedUnderSomeRootsAreThoseTheirBuildsBoundNotTheRest()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_unresolved_under");
+		let parentId = fixture.Author("parent", 3, 3);
+		let childId = Guid(7, 1, 7, 2, 7, 3, 7, 4, 7, 5, 7); // only the parent's product names it, and it is not built
+		let elsewhereId = Guid(7, 3, 7, 4, 7, 5, 7, 6, 7, 7, 7); // unresolved, but nothing under the parent binds it
+
+		let composite = scope CompositeFactory(childId);
+		fixture.Manager.AddFactory(composite);
+		let products = scope TestProductFactory();
+		fixture.Manager.AddFactory(products);
+
+		let parent = fixture.Manager.Bind<CompositeProduct>(parentId);
+		Test.Assert(parent.Get != null);
+		let elsewhere = fixture.Manager.Bind<TestProduct>(elsewhereId);
+		Test.Assert(elsewhere.Get == null);
+
+		let under = scope List<Guid>();
+		fixture.Manager.CollectUnresolvedUnder(scope Guid[](parentId), under);
+		Test.Assert((under.Count == 1) && (under[0] == childId));
+
+		// A root that was never bound reaches nothing.
+		under.Clear();
+		fixture.Manager.CollectUnresolvedUnder(scope Guid[](Guid(7, 5, 7, 6, 7, 7, 7, 8, 7, 9, 7)), under);
+		Test.Assert(under.IsEmpty);
+	}
+
 	/// A reference that names nothing fails rather than crashing, and says so.
 	[Test]
 	public static void ABrokenReferenceFailsHonestly()
