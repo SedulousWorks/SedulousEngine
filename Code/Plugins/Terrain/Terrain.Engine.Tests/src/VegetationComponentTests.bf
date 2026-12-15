@@ -3,6 +3,8 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
+using Sedulous.Core.Logging;
+using Sedulous.Content;
 using Sedulous.Geometry;
 using Sedulous.Heightfield;
 using Sedulous.Materials;
@@ -1265,5 +1267,61 @@ class VegetationComponentTests
 			}
 		}
 		Test.Assert(matched == 4, "the same chunks");
+	}
+
+	private class NoMeshWarnings : BaseLogger
+	{
+		public int Lines = 0;
+		public this() : base(.Warning, "Test") {}
+		protected override void LogMessage(LogLevel level, StringView message)
+		{
+			if (message.Contains("mesh reference that does not resolve"))
+				Lines++;
+		}
+	}
+
+	/// A database with nothing in it: every bind finds no instance.
+	private class EmptyDatabase : IContentDatabase
+	{
+		public Group RootGroup => null;
+		public Instance GetInstance(Guid id) => null;
+		public Instance GetInstanceByPath(StringView path) => null;
+		public ISerializable ReadObject(Guid id) => null;
+	}
+
+	/// A layer's mesh waiting for the cook says nothing; one whose load failed warns, once.
+	[Test]
+	public static void ALayersMeshWaitingForTheCookSaysNothingOneThatFailedWarnsOnce()
+	{
+		let log = new NoMeshWarnings();
+		InitGlobalLogger(log, true);
+		defer ShutdownGlobalLogger();
+
+		let database = scope EmptyDatabase();
+		let resources = scope ResourceManager(database, null);
+		let meshId = Guid(6, 1, 6, 2, 6, 3, 6, 4, 6, 5, 6);
+		bool stillWaits = true;
+		resources.SetAwaitsBuild(new [=meshId, &stillWaits](id) => stillWaits && (id == meshId));
+
+		let f = scope Fixture(false);
+		f.Manager.SetBuildBudget(100);
+		let snapshot = scope ExtractedScene();
+		let sets = scope List<MultiMeshRenderData>();
+
+		f.Layer.Mesh.SetDirect(null);
+		f.Layer.Mesh.SetId(meshId);
+		f.Layer.Mesh.Bind(resources);
+		Test.Assert(f.Layer.Mesh.State == .Unbuilt);
+		f.Extract(snapshot, null, sets);
+		Test.Assert(sets.IsEmpty);
+		Test.Assert(log.Lines == 0, "waiting for the cook: no warning");
+
+		stillWaits = false;
+		resources.Reload(meshId);
+		Test.Assert(f.Layer.Mesh.State == .Failed);
+		f.Extract(snapshot, null, sets);
+		f.Extract(snapshot, null, sets);
+		Test.Assert(sets.IsEmpty);
+		Test.Assert(log.Lines == 1, "a failed load warns, once");
 	}
 }

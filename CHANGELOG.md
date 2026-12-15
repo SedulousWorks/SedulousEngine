@@ -474,6 +474,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   (a terrain's splat weights and textures) was never cooked: the terrain stayed untextured and its
   vegetation absent until the page was reopened. Each cook now goes on to the references its
   products reveal, until there are none left.
+- Editor: the vegetation warning that a layer's mesh does not resolve fires only when the mesh
+  failed to load, not while it is still loading or waiting for the cook.
 - Import: re-importing a model keeps the guid of every entity in its generated prefab and scene
   wherever the node still sits in the same place (its parents' names and its own). Each re-import
   gave them fresh guids, and a scene's placed instance of the model, which refers to its members by
