@@ -469,6 +469,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a page opened over an uncooked project shows everything once the cook finishes. The
+  cook made only what the page referred to when it opened, so what those assets refer to in turn
+  (a terrain's splat weights and textures) was never cooked: the terrain stayed untextured and its
+  vegetation absent until the page was reopened. Each cook now goes on to the references its
+  products reveal, until there are none left.
 - Import: re-importing a model keeps the guid of every entity in its generated prefab and scene
   wherever the node still sits in the same place (its parents' names and its own). Each re-import
   gave them fresh guids, and a scene's placed instance of the model, which refers to its members by

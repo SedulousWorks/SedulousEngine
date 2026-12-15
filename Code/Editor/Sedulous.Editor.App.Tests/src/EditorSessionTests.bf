@@ -27,7 +27,8 @@ namespace Sedulous.Editor.App.Tests;
 /// captured into it included; the dock's layout is captured into it each time it is written and
 /// before the views close, and a project that opens takes its saved layout, else the default; a
 /// close is idempotent and runs in the destructor; the thumbnails' stage lives with a project over
-/// an embedded runtime's host, and only then.
+/// an embedded runtime's host, and only then. After each cook, the references its reload revealed
+/// cook in rounds until one adds nothing new.
 class EditorSessionTests
 {
 	/// An embedded runtime's host with no shell, graphics or subsystems: enough for the
@@ -841,5 +842,38 @@ class EditorSessionTests
 			session.Close();
 			Test.Assert(session.Stage == null);
 		}
+	}
+
+	/// Each cook's reload asks for the references it revealed that wait for the cook, once, until
+	/// a round adds none; a later cook starts the rounds over.
+	[Test]
+	public static void EachCooksReloadAsksForTheReferencesItRevealedThatWaitForTheCookOnceUntilARoundAddsNone()
+	{
+		let terrain = Guid.Create();
+		let weights = Guid.Create();
+		let albedo = Guid.Create();
+		let deleted = Guid.Create(); // a reference with no source: it never waits for the cook
+		delegate bool(Guid id) waits = scope [=deleted] (id) => id != deleted;
+
+		let rounds = scope ReferenceCookRounds();
+		let next = scope List<Guid>();
+
+		// The page's first bind: only the terrain is known, and the deleted reference does not cook.
+		rounds.Next(scope Guid[](terrain, deleted), waits, next);
+		Test.Assert((next.Count == 1) && (next[0] == terrain));
+
+		// The terrain cooked and reloaded: its product names the weights and the albedo.
+		next.Clear();
+		rounds.Next(scope Guid[](weights, albedo, deleted), waits, next);
+		Test.Assert((next.Count == 2) && (next[0] == weights) && (next[1] == albedo));
+
+		// The albedo's cook made no product: it is not asked for again, and the rounds end.
+		next.Clear();
+		rounds.Next(scope Guid[](albedo), waits, next);
+		Test.Assert(next.IsEmpty);
+
+		// A later cook starts the rounds over: the albedo may be asked for once more.
+		rounds.Next(scope Guid[](albedo), waits, next);
+		Test.Assert((next.Count == 1) && (next[0] == albedo));
 	}
 }

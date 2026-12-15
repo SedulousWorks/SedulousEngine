@@ -112,6 +112,7 @@ class EditorSession
 	/// Close is closing the views: a save writes, captures nothing.
 	private bool mClosingViews = false;
 	private ResourceManager mResources = null ~ delete _;
+	private ReferenceCookRounds mReferenceRounds = new .() ~ delete _;
 	/// The thumbnails' GPU stage while a project is open over an embedded runtime.
 	private ThumbnailStage mThumbnailStage = null ~ delete _;
 
@@ -570,7 +571,31 @@ class EditorSession
 				mResources.Reload(product);
 		}
 		ApplyGameUiDefaults();
+		CookRevealedReferences();
 		if (mServices.OnCookFinished != null)
 			mServices.OnCookFinished();
+	}
+
+	/// The reload just now built products that may hold references no earlier bind could see (a
+	/// terrain's splat weights): those with a source and no product cook next, as a page's open
+	/// cooks what it binds, until a round reveals nothing new.
+	private void CookRevealedReferences()
+	{
+		if ((mResources == null) || (mProject == null))
+			return;
+		let unresolved = scope List<Guid>();
+		mResources.CollectUnresolved(unresolved);
+		let project = mProject;
+		let cook = mServices.Cook;
+		let roots = scope List<Guid>();
+		mReferenceRounds.Next(unresolved, scope [=project, =cook] (id) =>
+			{
+				let source = project.SourceDb.GetInstance(id);
+				return (source != null) && (cook.BadgeFor(source) == .Missing);
+			}, roots);
+		if (roots.IsEmpty)
+			return;
+		GlobalLog(.Information, "Editor: {} more referenced assets wait for the cook", roots.Count);
+		cook.RequestCookFor(roots);
 	}
 }
