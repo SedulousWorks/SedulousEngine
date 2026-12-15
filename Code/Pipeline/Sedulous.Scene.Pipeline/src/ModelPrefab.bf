@@ -24,6 +24,12 @@ namespace Sedulous.Scene.Pipeline;
 /// skinned mesh fed nothing draws its raw vertices). An unskinned mesh under a bone (a weapon in a
 /// hand) gets a bone attachment on the nearest bone node above it (ModelPlacement.RigidMeshBone),
 /// so it moves with the animation.
+///
+/// Re-import regenerates: the "Prefab" and "Scene" beside the manifest are reused (same guid), and
+/// each entity keeps the guid it had wherever its node still sits in the same place
+/// (KeptEntityIds). A scene's instance of the prefab refers to its members by those guids, and a
+/// fresh set would leave every placed instance referring to nothing: a character's animator
+/// driving no meshes.
 static class ModelPrefab
 {
 	/// The skeleton's bone names, read from the skeleton asset beside the manifest, into
@@ -60,9 +66,10 @@ static class ModelPrefab
 	}
 
 	/// Builds the model's entities into `scene`, answering the root; false when the manifest
-	/// does not read back.
+	/// does not read back. `ids` gives the entities their guids (KeptEntityIds; null or an empty
+	/// guid is a fresh one), and `outNodes` receives the entity made for each manifest node.
 	public static bool BuildModelScene(Instance manifestInstance, Sedulous.Scene.Scene scene,
-		out EntityHandle outRoot)
+		out EntityHandle outRoot, ModelEntityIds ids = null, List<EntityHandle> outNodes = null)
 	{
 		outRoot = .Invalid;
 		let object = manifestInstance.ReadObject();
@@ -81,11 +88,12 @@ static class ModelPrefab
 		let meshes = scene.AddSystem<MeshComponentManager>();
 		let anims = scene.AddSystem<SkeletalAnimationComponentManager>();
 
-		let root = scene.CreateEntity(manifestInstance.Name);
+		let root = Create(scene, (ids != null) ? ids.Root : Guid.Empty, manifestInstance.Name);
 		let entities = scope List<EntityHandle>();
-		for (let node in nodes)
+		for (int i < nodes.Count)
 		{
-			let e = scene.CreateEntity(node.Name);
+			let node = nodes[i];
+			let e = Create(scene, ((ids != null) && (i < ids.Nodes.Count)) ? ids.Nodes[i] : Guid.Empty, node.Name);
 			scene.SetLocalTransform(e, node.LocalTransform);
 			entities.Add(e);
 		}
@@ -161,7 +169,128 @@ static class ModelPrefab
 		ModelSceneContributors.BuildAll(build);
 
 		outRoot = root;
+		if (outNodes != null)
+			outNodes.AddRange(entities);
 		return true;
+	}
+
+	/// An entity under the guid `id`, or a fresh one when it is empty.
+	private static EntityHandle Create(Sedulous.Scene.Scene scene, Guid id, StringView name)
+		=> id.IsNil ? scene.CreateEntity(name) : scene.CreateEntity(id, name);
+
+	/// Every entity of the hierarchy under `entity` (itself included) keyed by where it sits: its
+	/// parent's key, a slash and its name, a later sibling of the same name with "#n" after (the
+	/// nth, in sibling order). The root's key is `key`, empty for a whole hierarchy. Keys are
+	/// allocated into `outKeys`, which the caller frees.
+	public static void HierarchyKeys(Sedulous.Scene.Scene scene, EntityHandle entity, StringView key,
+		Dictionary<String, EntityHandle> outKeys)
+	{
+		outKeys.Add(new String(key), entity);
+		let seen = scope Dictionary<StringView, int>();
+		for (var child = scene.GetFirstChild(entity); child.IsAssigned; child = scene.GetNextSibling(child))
+		{
+			let name = scene.GetEntityName(child);
+			let childKey = scope String()..Append(key)..Append('/')..Append(name);
+			if (seen.TryAdd(name, ?, let count))
+				*count = 1;
+			else
+			{
+				childKey.AppendF("#{}", *count);
+				(*count)++;
+			}
+			HierarchyKeys(scene, child, childKey, outKeys);
+		}
+	}
+
+	/// The guids a regeneration keeps from `previous`, the prefab or scene document it replaces:
+	/// the model is built once into a probe scene to find each node's key (HierarchyKeys, where it
+	/// really sits once skinned meshes move under their skeleton's parent), and the old document is
+	/// read into the same scene, which has the managers its records need. A node whose place is
+	/// new, or that a rename moved, gets a fresh guid; a null `previous`, or one that does not
+	/// read, leaves every guid fresh. False when the manifest does not build.
+	public static bool KeptEntityIds(Instance manifestInstance, Instance previous, ModelEntityIds outIds)
+	{
+		outIds.Root = Guid.Empty;
+		outIds.Nodes.Clear();
+		if (previous == null)
+			return true;
+		let probe = scope Sedulous.Scene.Scene(manifestInstance.Name);
+		let nodes = scope List<EntityHandle>();
+		EntityHandle root = ?;
+		if (!BuildModelScene(manifestInstance, probe, out root, null, nodes))
+			return false;
+		let keys = scope Dictionary<String, EntityHandle>();
+		defer { for (let entry in keys) delete entry.key; }
+		HierarchyKeys(probe, root, "", keys);
+
+		let old = scope Dictionary<String, Guid>();
+		defer { for (let entry in old) delete entry.key; }
+		if (previous.TypeName == typeof(PrefabDocument).GetFullName(.. scope .()))
+			PrefabEntityIds(previous, probe, old);
+		else if (previous.TypeName == typeof(SceneDocument).GetFullName(.. scope .()))
+			SceneEntityIds(previous, probe, root, old);
+
+		let kept = scope Dictionary<Guid, Guid>(); // the probe's guid -> the one to keep
+		for (let entry in keys)
+		{
+			if (old.TryGetValue(entry.key, let id))
+				kept[probe.GetEntityId(entry.value)] = id;
+		}
+		if (kept.TryGetValue(probe.GetEntityId(root), let rootId))
+			outIds.Root = rootId;
+		for (let node in nodes)
+		{
+			var id = Guid.Empty;
+			if (kept.TryGetValue(probe.GetEntityId(node), let found))
+				id = found;
+			outIds.Nodes.Add(id);
+		}
+		return true;
+	}
+
+	/// The guid of every entity in the model prefab `prefab`, keyed as HierarchyKeys keys them:
+	/// the payload's own guids (its instance's source ids), which a scene's placed instances refer
+	/// to. It is spawned into `scene` as a root of its own.
+	public static void PrefabEntityIds(Instance prefab, Sedulous.Scene.Scene scene, Dictionary<String, Guid> outIds)
+	{
+		let payload = prefab.ReadData("scene");
+		if (payload == null)
+			return;
+		defer delete payload;
+		let root = PrefabSpawn.Spawn(scene, payload, prefab.Id);
+		if (!root.IsAssigned)
+			return;
+		let state = scene.FindPrefabInstanceByRoot(scene.GetEntityId(root));
+		if (state == null)
+			return;
+		let keys = scope Dictionary<String, EntityHandle>();
+		defer { for (let entry in keys) delete entry.key; }
+		HierarchyKeys(scene, root, "", keys);
+		for (let entry in keys)
+		{
+			let index = state.LiveIds.IndexOf(scene.GetEntityId(entry.value));
+			if ((index >= 0) && (index < state.SourceIds.Count))
+				outIds.Add(new String(entry.key), state.SourceIds[index]);
+		}
+	}
+
+	/// The guid of every entity in a saved model scene, keyed from its first root as HierarchyKeys
+	/// keys them. It is loaded into `scene` beside `probeRoot`, a root already there (or none).
+	public static void SceneEntityIds(Instance sceneInstance, Sedulous.Scene.Scene scene, EntityHandle probeRoot,
+		Dictionary<String, Guid> outIds)
+	{
+		if (!(SceneStorage.LoadScene(sceneInstance, scene) case .Ok))
+			return;
+		var root = scene.FirstRoot;
+		while (root.IsAssigned && (root == probeRoot))
+			root = scene.GetNextSibling(root);
+		if (!root.IsAssigned)
+			return;
+		let keys = scope Dictionary<String, EntityHandle>();
+		defer { for (let entry in keys) delete entry.key; }
+		HierarchyKeys(scene, root, "", keys);
+		for (let entry in keys)
+			outIds.Add(new String(entry.key), scene.GetEntityId(entry.value));
 	}
 
 	/// The clip the animator starts on: the model's idle when it has one (a clip named Idle,
@@ -216,19 +345,31 @@ static class ModelPrefab
 	public static ModelPrefabResult GenerateModelPrefab(Instance manifestInstance)
 	{
 		var result = ModelPrefabResult();
+		let typeName = typeof(PrefabDocument).GetFullName(.. scope .());
+		let name = scope String();
+		var prefab = FindSibling(manifestInstance.OwningGroup, "Prefab", typeName, name);
+		result.Regenerated = prefab != null;
+
+		let ids = scope ModelEntityIds();
 		let scene = scope Sedulous.Scene.Scene(manifestInstance.Name);
 		EntityHandle root = ?;
-		if (!BuildModelScene(manifestInstance, scene, out root))
+		if (!KeptEntityIds(manifestInstance, prefab, ids) || !BuildModelScene(manifestInstance, scene, out root, ids))
+		{
+			result.Regenerated = false;
 			return result;
+		}
 
 		let payload = scope MemoryStream();
 		if (!(PrefabCapture.Capture(scene, root, payload) case .Ok))
 		{
 			GlobalLog(.Error, "Editor: model prefab: capture failed for '{}'", manifestInstance.Name);
+			result.Regenerated = false;
 			return result;
 		}
 
-		let prefab = SiblingInstance(manifestInstance.OwningGroup, "Prefab", typeof(PrefabDocument).GetFullName(.. scope .()), out result.Regenerated);
+		// Made only now, so a model that does not build leaves no empty document behind.
+		if (prefab == null)
+			prefab = manifestInstance.OwningGroup.CreateInstance(name, typeName);
 		if (prefab == null)
 		{
 			GlobalLog(.Error, "Editor: model prefab: could not create the 'Prefab' instance beside '{}'", manifestInstance.Name);
@@ -252,12 +393,23 @@ static class ModelPrefab
 	public static ModelPrefabResult GenerateModelScene(Instance manifestInstance)
 	{
 		var result = ModelPrefabResult();
+		let typeName = typeof(SceneDocument).GetFullName(.. scope .());
+		let name = scope String();
+		var sceneInstance = FindSibling(manifestInstance.OwningGroup, "Scene", typeName, name);
+		result.Regenerated = sceneInstance != null;
+
+		let ids = scope ModelEntityIds();
 		let scene = scope Sedulous.Scene.Scene(manifestInstance.Name);
 		EntityHandle root = ?;
-		if (!BuildModelScene(manifestInstance, scene, out root))
+		if (!KeptEntityIds(manifestInstance, sceneInstance, ids) || !BuildModelScene(manifestInstance, scene, out root, ids))
+		{
+			result.Regenerated = false;
 			return result;
+		}
 
-		let sceneInstance = SiblingInstance(manifestInstance.OwningGroup, "Scene", typeof(SceneDocument).GetFullName(.. scope .()), out result.Regenerated);
+		// Made only now, so a model that does not build leaves no empty document behind.
+		if (sceneInstance == null)
+			sceneInstance = manifestInstance.OwningGroup.CreateInstance(name, typeName);
 		if (sceneInstance == null)
 		{
 			GlobalLog(.Error, "Editor: model scene: could not create the 'Scene' instance beside '{}'", manifestInstance.Name);
@@ -274,22 +426,19 @@ static class ModelPrefab
 		return result;
 	}
 
-	/// The instance named `name` in the group, reused when it already is a `typeName`; a
-	/// same named instance of another type is left alone and "<name>.2" is used instead.
-	private static Instance SiblingInstance(Group group, StringView name, StringView typeName,
-		out bool regenerated)
+	/// The instance named `name` in the group when there is one, reused when it is a
+	/// `typeName`; a same named instance of another type is left alone and "<name>.2" is used
+	/// instead. Null when the one to use does not exist yet; `outName` is the name to make it
+	/// under.
+	private static Instance FindSibling(Group group, StringView name, StringView typeName, String outName)
 	{
+		outName.Set(name);
 		var instance = group.GetInstance(name);
 		if ((instance != null) && (instance.TypeName != typeName))
 		{
-			let alternate = scope $"{name}.2";
-			instance = group.GetInstance(alternate);
-			if (instance == null)
-				instance = group.CreateInstance(alternate, typeName);
+			outName.Append(".2");
+			instance = group.GetInstance(outName);
 		}
-		regenerated = instance != null;
-		if (instance == null)
-			instance = group.CreateInstance(name, typeName);
 		return instance;
 	}
 

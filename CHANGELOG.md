@@ -469,6 +469,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Import: re-importing a model keeps the guid of every entity in its generated prefab and scene
+  wherever the node still sits in the same place (its parents' names and its own). Each re-import
+  gave them fresh guids, and a scene's placed instance of the model, which refers to its members by
+  them, was left referring to nothing: a character's animator drove no meshes and it slid unposed.
 - Editor: the inspector no longer lists the runtime state of an animation graph, a skeletal
   animation, a decal, a sprite or a particle effect (its player, the texture code set, the live
   simulation), shown as rows with no editor; only what is authored is listed.

@@ -161,6 +161,100 @@ class ModelPrefabTests
 		Test.Assert(again.Instance.Id == prefabId);
 	}
 
+	/// A model of Root over two same named Leaf nodes and a Body mesh node, Body named `body`.
+	private static void WriteKeptIdsModel(Instance manifest, StringView body)
+	{
+		let asset = scope ModelManifestAsset();
+		asset.Manifest.MeshGuid.Add(G(0x51, 1));
+		asset.Manifest.MeshSkinned.Add(false);
+		asset.Manifest.MeshMaterial.Add(0);
+		asset.Manifest.MaterialGuid.Add(G(0x61, 1));
+		AddNode(asset, "Root", -1, -1, .(0, 0, 0));
+		AddNode(asset, "Leaf", 0, -1, .(1, 0, 0));
+		AddNode(asset, "Leaf", 0, -1, .(2, 0, 0));
+		AddNode(asset, body, 0, 0, .(0, 1, 0));
+		Test.Assert(manifest.WriteObject(asset) case .Ok);
+	}
+
+	/// The guid at `key`, empty when there is none.
+	private static Guid IdAt(Dictionary<String, Guid> ids, StringView key)
+	{
+		if (ids.TryGetValueAlt(key, let id))
+			return id;
+		return .Empty;
+	}
+
+	/// The guid of every entity in a generated prefab or scene, by where it sits.
+	private static void DocumentIds(Instance document, bool prefab, Dictionary<String, Guid> outIds)
+	{
+		let scratch = scope Scene("ids");
+		scratch.AddSystem<MeshComponentManager>();
+		if (prefab)
+			ModelPrefab.PrefabEntityIds(document, scratch, outIds);
+		else
+			ModelPrefab.SceneEntityIds(document, scratch, .Invalid, outIds);
+	}
+
+	/// A scene's placed instance of the prefab refers to its members by their guids: fresh ones
+	/// on every re-import left each placed model referring to nothing.
+	[Test]
+	public static void RegenerationKeepsEachEntitysGuidWhereItsNodeStillSits()
+	{
+		PhysicsAsLoaded.Enable();
+		let fx = scope Fixture("scratch_model_kept_ids_test_db");
+		let group = fx.Database.RootGroup.CreateGroup("Lamp");
+		Test.Assert(group != null);
+		let manifest = group.CreateInstance("Lamp", typeof(ModelManifestAsset).GetFullName(.. scope .()));
+		Test.Assert(manifest != null);
+		WriteKeptIdsModel(manifest, "Body");
+
+		let first = ModelPrefab.GenerateModelPrefab(manifest);
+		Test.Assert(first.Instance != null);
+		let firstScene = ModelPrefab.GenerateModelScene(manifest);
+		Test.Assert(firstScene.Instance != null);
+		let before = scope Dictionary<String, Guid>();
+		defer { for (let entry in before) delete entry.key; }
+		DocumentIds(first.Instance, true, before);
+		let sceneBefore = scope Dictionary<String, Guid>();
+		defer { for (let entry in sceneBefore) delete entry.key; }
+		DocumentIds(firstScene.Instance, false, sceneBefore);
+		Test.Assert(before.Count == 5); // the root, Root, both Leafs and Body
+		Test.Assert(sceneBefore.Count == 5);
+		Test.Assert(before.ContainsKeyAlt("/Root/Leaf") && before.ContainsKeyAlt("/Root/Leaf#1"));
+		Test.Assert(IdAt(before, "/Root/Leaf") != IdAt(before, "/Root/Leaf#1"));
+
+		// Re-import unchanged: every entity keeps its guid, in the prefab and the scene.
+		let again = ModelPrefab.GenerateModelPrefab(manifest);
+		Test.Assert((again.Instance != null) && again.Regenerated);
+		let sceneAgain = ModelPrefab.GenerateModelScene(manifest);
+		Test.Assert((sceneAgain.Instance != null) && sceneAgain.Regenerated);
+		let after = scope Dictionary<String, Guid>();
+		defer { for (let entry in after) delete entry.key; }
+		DocumentIds(again.Instance, true, after);
+		let sceneAfter = scope Dictionary<String, Guid>();
+		defer { for (let entry in sceneAfter) delete entry.key; }
+		DocumentIds(sceneAgain.Instance, false, sceneAfter);
+		Test.Assert(after.Count == before.Count);
+		for (let entry in before)
+			Test.Assert(after.TryGetValue(entry.key, let kept) && (kept == entry.value));
+		Test.Assert(sceneAfter.Count == sceneBefore.Count);
+		for (let entry in sceneBefore)
+			Test.Assert(sceneAfter.TryGetValue(entry.key, let kept) && (kept == entry.value));
+
+		// A renamed node is a new place: it gets a fresh guid, and the rest keep theirs.
+		WriteKeptIdsModel(manifest, "Torso");
+		let renamed = ModelPrefab.GenerateModelPrefab(manifest);
+		Test.Assert(renamed.Instance != null);
+		let moved = scope Dictionary<String, Guid>();
+		defer { for (let entry in moved) delete entry.key; }
+		DocumentIds(renamed.Instance, true, moved);
+		Test.Assert(moved.ContainsKeyAlt("/Root/Torso") && !moved.ContainsKeyAlt("/Root/Body"));
+		Test.Assert(IdAt(moved, "/Root/Torso") != IdAt(before, "/Root/Body"));
+		Test.Assert(IdAt(moved, "") == IdAt(before, ""));
+		Test.Assert(IdAt(moved, "/Root") == IdAt(before, "/Root"));
+		Test.Assert(IdAt(moved, "/Root/Leaf#1") == IdAt(before, "/Root/Leaf#1"));
+	}
+
 	/// The animator starts on the model's idle, found among the manifest's sibling clips by
 	/// name, not on whichever clip sorts first (a kit's "Death" or "Bite_Front").
 	[Test]
