@@ -1,6 +1,7 @@
 <root>
 	<string name="guid">8d7e623f-56d9-1245-aeed-62ce7c7eef60</string>
 	<string name="typeName">Sedulous.Animation.Pipeline.AnimationClipAsset</string>
+	<string name="source"/>
 	<array name="dataVersions" count="1">
 		<u64 name="type">10877863724974216573</u64>
 		<u32 name="version">0</u32>
@@ -2396,6 +2397,8 @@
 				<array name="rootTimes" count="0"/>
 				<array name="rootPositions" count="0"/>
 				<array name="rootYaws" count="0"/>
+				<array name="keyInTangent" count="0"/>
+				<array name="keyOutTangent" count="0"/>
 			</object>
 			<string name="skeleton">e11c9de0-86ae-944e-aae1-08ec716fccea</string>
 			<object name="restPosition">

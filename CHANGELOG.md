@@ -469,6 +469,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Samples: Lamplight's ground and floor no longer flicker a dark line along the seams between
+  tiles. Grass, gravel, flagstones and cobbles lie on a flat face, with the stones standing on it,
+  and the manor's floorboards end in a joint, so no tile's side face meets its neighbour's top.
+  Its models no longer draw their back faces.
 - Editor: a page opened over an uncooked project shows everything once the cook finishes. The
   cook made only what the page referred to when it opened, so what those assets refer to in turn
   (a terrain's splat weights and textures) was never cooked: the terrain stayed untextured and its

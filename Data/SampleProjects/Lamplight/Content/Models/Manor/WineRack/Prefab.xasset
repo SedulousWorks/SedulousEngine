@@ -1,6 +1,7 @@
 <root>
 	<string name="guid">da4f6068-ec05-fc4e-8070-2ebd73974f04</string>
 	<string name="typeName">Sedulous.Scene.Resource.PrefabDocument</string>
+	<string name="source"/>
 	<array name="dataVersions" count="1">
 		<u64 name="type">6298966941287295178</u64>
 		<u32 name="version">0</u32>

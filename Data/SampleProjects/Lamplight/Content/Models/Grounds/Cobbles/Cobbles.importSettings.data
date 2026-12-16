@@ -1,0 +1,11 @@
+Scale=1
+UpAxis=Y
+ImportTextures=true
+ImportMaterials=true
+ImportAnimations=true
+GeneratePrefab=true
+GenerateScene=false
+GenerateLods=true
+RootMotion=false
+GenerateCollision=false
+CollisionConvex=false

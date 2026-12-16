@@ -1,6 +1,7 @@
 <root>
 	<string name="guid">b41cec0c-527c-6749-9e85-73a8f12288ec</string>
 	<string name="typeName">Sedulous.Animation.Pipeline.SkeletonAsset</string>
+	<string name="source"/>
 	<array name="dataVersions" count="1">
 		<u64 name="type">14158208205517820658</u64>
 		<u32 name="version">0</u32>

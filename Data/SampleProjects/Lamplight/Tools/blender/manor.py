@@ -11,7 +11,8 @@ generator from the same sizes (room.py):
   plaster with a dark skirting and a picture rail on both faces.
 - Doorway: the same edge with a 1.2 m by 2.2 m opening in the middle and a wooden frame round it.
 - Post: the 0.2 m square where two walls meet at a grid corner, so a corner closes.
-- Floor: a 2 m square of waxed boards, its top at y = 0 (the boards run along x).
+- Floor: a 2 m square of waxed boards, its top at y = 0 (the boards run along x, with a joint at
+  their ends as between them).
 - Door: the leaf that fills a doorway's frame (1.04 m by 2.12 m, 0.05 m thick), its origin at the
   hinge edge (x 0..1.04), with a brass lock plate and knob on both faces near the far edge.
 - Table: a 1.6 m by 0.9 m table, 0.8 m high.
@@ -113,7 +114,9 @@ def floor():
     width = GRID / boards
     for i in range(boards):
         z = -GRID / 2 + width * (i + 0.5)
-        box("Board", (GRID, width - gap, depth), P(0, z, -depth / 2), "Boards")
+        # Shorter than the tile by a joint, as they are narrower: a board's end face meeting the
+        # next tile's board flush would sit under its top edge and flicker along the seam.
+        box("Board", (GRID - gap, width - gap, depth), P(0, z, -depth / 2), "Boards")
 
 
 def table():

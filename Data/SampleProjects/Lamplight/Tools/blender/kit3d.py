@@ -29,6 +29,10 @@ def material(name):
     if name not in _materials:
         m = bpy.data.materials.new(name)
         m.use_nodes = True
+        # Blender's default draws both sides, which the glTF export writes as doubleSided and the
+        # engine draws with no culling: every back face rasterized too, and into the shadow maps.
+        # The kit's parts are closed, or seen from one side (a tile from above).
+        m.use_backface_culling = True
         bsdf = m.node_tree.nodes.get("Principled BSDF")
         r, g, b = PALETTE[name]
         bsdf.inputs["Base Color"].default_value = (r, g, b, 1.0)
@@ -61,6 +65,17 @@ def finish(name, bm, mat, bone="root"):
 
 def place(bm, matrix):
     bmesh.ops.transform(bm, matrix=matrix, verts=bm.verts)
+
+
+def plane(name, size, centre, mat, bone="root"):
+    """A flat rectangle facing up (right, forward sizes): the top of a tile laid edge to edge with
+    its neighbours. A box would put its side face under the neighbour's top edge at the same depth,
+    and that face wins some pixels along the seam as a flickering dark line."""
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+    place(bm, Matrix.Diagonal((size[0], size[1], 1.0, 1.0)))
+    place(bm, Matrix.Translation(centre))
+    return finish(name, bm, mat, bone)
 
 
 def box(name, size, centre, mat, bone="root", bevel=0.0, tilt=0.0):

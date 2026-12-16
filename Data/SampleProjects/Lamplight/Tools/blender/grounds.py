@@ -16,7 +16,8 @@ its colliders from the same sizes:
 - LanternPost: an iron post with a glowing lantern on top, 2.5 m; the level hangs the point light
   in the lantern.
 - Grass, Gravel, Flags, Cobbles: 2 m ground tiles, their tops at y = 0: lawn, a raked path,
-  flagstones, rain-wet setts.
+  flagstones, rain-wet setts. Each lies on a flat face rather than a slab (kit3d.plane says why),
+  and the stones stand on that face, so every kind meets every other flush at y = 0.
 - HayBale (1.2 x 0.8 x 0.6 m) and Trough (1.8 x 0.6 x 0.6 m): a stable yard's cover.
 """
 import math, os, random, sys
@@ -24,7 +25,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit3d
-from kit3d import P, box, tube, ball
+from kit3d import P, box, plane, tube, ball
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.abspath(ARGS[0] if ARGS else "grounds-out")
@@ -99,11 +100,11 @@ def lantern_post():
 
 
 def grass():
-    box("Lawn", (GRID, GRID, 0.04), P(0, 0, -0.02), "Lawn")
+    plane("Lawn", (GRID, GRID), P(0, 0, 0), "Lawn")
 
 
 def gravel():
-    box("Gravel", (GRID, GRID, 0.04), P(0, 0, -0.02), "Gravel")
+    plane("Gravel", (GRID, GRID), P(0, 0, 0), "Gravel")
     rnd = random.Random(11)
     for _ in range(60):  # loose stones on the raked surface
         ball("Pebble", P(rnd.uniform(-0.95, 0.95), rnd.uniform(-0.95, 0.95), 0.0), rnd.uniform(0.012, 0.025),
@@ -111,21 +112,21 @@ def gravel():
 
 
 def flags():
-    box("Bed", (GRID, GRID, 0.03), P(0, 0, -0.025), "Joint")
+    plane("Bed", (GRID, GRID), P(0, 0, 0), "Joint")
     rnd = random.Random(5)
     for i in range(3):  # three courses of slabs, each broken differently
         z0 = -GRID / 2 + i * GRID / 3
         x = -GRID / 2
         while x < GRID / 2 - 0.05:
             w = min(rnd.uniform(0.45, 0.8), GRID / 2 - x)
-            box("Flag", (w - 0.02, GRID / 3 - 0.02, 0.03), P(x + w / 2, z0 + GRID / 6, -0.012), "Flag", bevel=0.006)
+            box("Flag", (w - 0.02, GRID / 3 - 0.02, 0.03), P(x + w / 2, z0 + GRID / 6, -0.002), "Flag", bevel=0.006)
             x += w
 
 
 def cobbles():
     """Rain-wet setts: dark, glossy (SSR shows the lamps in them), each a little proud of the
     joints between."""
-    box("Bed", (GRID, GRID, 0.03), P(0, 0, -0.025), "Joint")
+    plane("Bed", (GRID, GRID), P(0, 0, 0), "Joint")
     rnd = random.Random(9)
     n = 10
     for i in range(n):
@@ -134,7 +135,7 @@ def cobbles():
             if x > GRID / 2 - 0.08:
                 continue
             z = -GRID / 2 + (j + 0.5) * GRID / n
-            box("Sett", (GRID / n - 0.025, GRID / n - 0.025, 0.03), P(x, z, -0.012 + rnd.uniform(-0.004, 0.004)),
+            box("Sett", (GRID / n - 0.025, GRID / n - 0.025, 0.03), P(x, z, -0.002 + rnd.uniform(-0.004, 0.004)),
                 "Cobble", bevel=0.008)
 
 
