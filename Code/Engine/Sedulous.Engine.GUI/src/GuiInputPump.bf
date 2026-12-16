@@ -3,6 +3,7 @@ using Sedulous.Core;
 using Sedulous.Engine.Render;
 using Sedulous.GUI;
 using Sedulous.Render;
+using Sedulous.Scene;
 using Sedulous.Shell;
 
 namespace Sedulous.Engine.GUI;
@@ -169,8 +170,8 @@ extension GuiSubsystem
 		if (mInput == null)
 			return false;
 		let bound = mInput.BoundSceneKey;
-		if (bound != null)
-			return (void*)Internal.UnsafeCastToPtr(tier.Scene) == bound;
+		if (bound.IsAssigned)
+			return (tier.Scene != null) && (tier.Scene.Key == bound);
 		return mInput.UnboundScenePolicy == .AllScenes;
 	}
 
@@ -178,12 +179,12 @@ extension GuiSubsystem
 	/// and that run has a tier; the shared tier otherwise.
 	private GuiScreenTier InputTier()
 	{
-		let bound = (mRunScreens && (mInput != null)) ? mInput.BoundSceneKey : null;
-		if (bound == null)
+		let bound = (mRunScreens && (mInput != null)) ? mInput.BoundSceneKey : SceneKey();
+		if (!bound.IsAssigned)
 			return mScreen;
 		for (let scene in mSceneTiers)
 		{
-			if ((void*)Internal.UnsafeCastToPtr(scene.Scene) != bound)
+			if ((scene.Scene == null) || (scene.Scene.Key != bound))
 				continue;
 			if (let tier = FindRunTier(scene.Scene.Run))
 				return tier;

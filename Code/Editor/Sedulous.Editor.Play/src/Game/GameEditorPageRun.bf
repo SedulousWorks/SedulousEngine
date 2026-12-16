@@ -120,7 +120,7 @@ extension GameEditorPage
 		if (mInput != null)
 		{
 			mInput.SetMap(scope InputMap()); // an empty map: the run's actions die with it
-			mInput.SetSourceProvider(mViewportSource, null);
+			mInput.SetSourceProvider(mViewportSource);
 		}
 		if (let debugger = mDebuggerPanel.Debugger)
 			debugger.SetListener(null);
@@ -179,7 +179,7 @@ extension GameEditorPage
 		}
 
 		if (mInput != null)
-			mInput.SetSourceProvider(ActiveSource, (mScene != null) ? Internal.UnsafeCastToPtr(mScene) : null);
+			mInput.SetSourceProvider(ActiveSource, RunningSceneKey);
 		if (mScene != null)
 		{
 			EnsureCamera(mScene);
@@ -217,7 +217,7 @@ extension GameEditorPage
 			return;
 		mViewportSource.Viewport = mViewport;
 		mViewportSource.ShellInput = mShellInput;
-		mInput.SetSourceProvider(ActiveSource, (mScene != null) ? Internal.UnsafeCastToPtr(mScene) : null);
+		mInput.SetSourceProvider(ActiveSource, RunningSceneKey);
 		if (mApplicationRun != null)
 			mApplicationRun.SetInputSource(ActiveSource);
 		let mapId = mContext.Project.Settings.DefaultInputMapId;

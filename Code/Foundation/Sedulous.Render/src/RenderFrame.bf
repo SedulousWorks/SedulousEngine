@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.RHI;
+using Sedulous.Scene;
 using Sedulous.RenderGraph;
 
 namespace Sedulous.Render;
@@ -500,7 +501,7 @@ class RenderFrame
 	/// is what keeps a camera preview's chrome out of the main view.
 	public RenderView AddView(ExtractedScene scene, ViewCamera camera, ViewSettings settings,
 		TextureViewHandle target, TextureFormat targetFormat, uint32 width, uint32 height,
-		void* debugScene = null, void* sceneKey = null, void* debugView = null)
+		void* debugScene = null, SceneKey sceneKey = .(), void* debugView = null)
 	{
 		let view = mViews.Acquire();
 		view.Bind(scene, camera, settings, target, targetFormat, width, height);

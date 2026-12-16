@@ -1289,7 +1289,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 			}
 
 			let view = mFrame.AddView(snapshot, camera, settings, target, targetFormat, width, height,
-				sceneDebug, Internal.UnsafeCastToPtr(scene), viewDebug);
+				sceneDebug, scene.Key, viewDebug);
 			if ((view != null) && mMeshScenesOn)
 			{
 				if (mMeshScenes.TryGetValue(scene, let retained))

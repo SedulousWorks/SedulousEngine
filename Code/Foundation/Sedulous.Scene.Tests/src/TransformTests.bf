@@ -315,6 +315,26 @@ class TransformTests
 		Test.Assert(d.Serial != first, "a later scene, in the same place, is another serial");
 	}
 
+	/// A scene's key is its serial as a value: the same for the same scene, another for
+	/// another, a key kept past its scene matching no later one, and the zero key naming none.
+	[Test]
+	public static void ASceneKeyIsItsSerialAndNeverRepeats()
+	{
+		let first = scope Scene();
+		Test.Assert(first.Key.IsAssigned);
+		Test.Assert(first.Key == first.Key);
+		Test.Assert(first.Key.Serial == first.Serial);
+		SceneKey gone;
+		{
+			let going = scope Scene();
+			gone = going.Key;
+		}
+		let later = scope Scene();
+		Test.Assert(later.Key != gone);
+		Test.Assert(later.Key != first.Key);
+		Test.Assert(!SceneKey().IsAssigned);
+	}
+
 	/// How many times `entity` is in `moved`.
 	private static int CountIn(Span<EntityHandle> moved, EntityHandle entity)
 	{

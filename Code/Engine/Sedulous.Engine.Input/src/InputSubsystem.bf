@@ -3,6 +3,7 @@ using Sedulous.Run;
 using Sedulous.Runtime;
 using Sedulous.Shell;
 using Sedulous.Input;
+using Sedulous.Scene;
 
 namespace Sedulous.Engine.Input;
 
@@ -18,7 +19,7 @@ class InputSubsystem : Subsystem, IRunListener
 	/// BORROWED: whoever installed it owns it, and clears it before it goes.
 	private IInputSourceProvider mOverride = null;
 	/// The override's scene binding. Compared, never dereferenced.
-	private void* mBoundSceneKey = null;
+	private SceneKey mBoundSceneKey = .();
 	private UnboundInputScenePolicy mUnboundScenePolicy = .AllScenes;
 	private ActionRuntime mRuntime = new .() ~ delete _;
 	/// The kind of input in use (the pointer, the keyboard or a pad), from the active source each
@@ -125,17 +126,17 @@ class InputSubsystem : Subsystem, IRunListener
 
 	/// Overrides the device source. Null restores the shell devices.
 	///
-	/// `boundSceneKey` is the PER SURFACE SCENE BINDING: the opaque identity of the scene
-	/// this source represents, compared and never dereferenced, which is what keeps this
-	/// module free of Scene. Bound, the UI pump routes pointer, keyboard and gamepad
-	/// navigation to that scene's root alone, so two interactive scenes on overlapping
-	/// coordinates can no longer cross route. Null leaves it to the policy.
+	/// `boundSceneKey` is the PER SURFACE SCENE BINDING: the key of the scene this source
+	/// represents, compared and never reached through. Bound, the UI pump routes pointer,
+	/// keyboard and gamepad navigation to that scene's root alone, so two interactive scenes
+	/// on overlapping coordinates can no longer cross route. The zero key leaves it to the
+	/// policy.
 	///
 	/// The binding RIDES the override, so clearing the provider clears it.
-	public void SetSourceProvider(IInputSourceProvider provider, void* boundSceneKey = null)
+	public void SetSourceProvider(IInputSourceProvider provider, SceneKey boundSceneKey = .())
 	{
 		mOverride = provider;
-		mBoundSceneKey = (provider != null) ? boundSceneKey : null;
+		mBoundSceneKey = (provider != null) ? boundSceneKey : .();
 	}
 
 	/// Clears the override only if it currently points at `source`.
@@ -148,12 +149,12 @@ class InputSubsystem : Subsystem, IRunListener
 		if (mOverride === source)
 		{
 			mOverride = null;
-			mBoundSceneKey = null;
+			mBoundSceneKey = .();
 		}
 	}
 
-	/// The active source's scene binding, or null when it is un-bound.
-	public void* BoundSceneKey => mBoundSceneKey;
+	/// The active source's scene binding, the zero key when it is un-bound.
+	public SceneKey BoundSceneKey => mBoundSceneKey;
 
 	/// How an un-bound source routes. An editor sets this once at startup; the player keeps
 	/// the default.

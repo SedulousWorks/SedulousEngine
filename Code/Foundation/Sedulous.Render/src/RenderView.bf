@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.RHI;
+using Sedulous.Scene;
 
 namespace Sedulous.Render;
 
@@ -40,9 +41,9 @@ class RenderView
 	/// Opaque debug draw lists, kept as raw pointers so this stays free of the debug module.
 	private void* mDebugScene = null;
 	private void* mDebugView = null;
-	/// Opaque scene identity, handed to the overlay sources so their per scene state matches
-	/// a view without the renderer knowing what a scene is.
-	private void* mSceneKey = null;
+	/// The view's scene by its key, handed to the overlay sources so their per scene state
+	/// matches a view. A value, never reached through.
+	private SceneKey mSceneKey = .();
 	/// SetMeshScene's; BORROWED.
 	private MeshScene mMeshScene = null;
 
@@ -215,8 +216,8 @@ class RenderView
 	public void SetDebugView(void* debugDraw) => mDebugView = debugDraw;
 	public void* DebugViewList => mDebugView;
 
-	public void SetSceneKey(void* key) => mSceneKey = key;
-	public void* SceneKey => mSceneKey;
+	public void SetSceneKey(SceneKey key) => mSceneKey = key;
+	public SceneKey SceneKey => mSceneKey;
 
 	/// The retained meshes this view draws in batches (null: every mesh from the items): the
 	/// opaque pass, the depth prepass and the pick pass leave out the items it draws

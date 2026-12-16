@@ -169,7 +169,7 @@ class GuiSubsystemTests
 		let pass = encoder.BeginRenderPass(.());
 		Test.Assert(pass != null);
 		var sceneView = SceneOverlayView();
-		sceneView.SceneKey = Internal.UnsafeCastToPtr(level);
+		sceneView.SceneKey = level.Key;
 		sceneView.ViewportX = 160;
 		sceneView.ViewportWidth = 160;
 		sceneView.ViewportHeight = 180;
@@ -180,8 +180,8 @@ class GuiSubsystemTests
 		engine.Gui.Render(pass, sceneView);
 		Test.Assert(device.Counters().Draws > drawsScene);
 		Test.Assert(Near(root.ViewportSize.X, 160.0f));
-		// Another scene's view draws nothing of this one.
-		sceneView.SceneKey = Internal.UnsafeCastToPtr(engine);
+		// A view of no scene of the GUI's draws nothing of this one.
+		sceneView.SceneKey = .();
 		let drawsOther = device.Counters().Draws;
 		engine.Gui.Render(pass, sceneView);
 		Test.Assert(device.Counters().Draws == drawsOther);
@@ -190,7 +190,7 @@ class GuiSubsystemTests
 		let emptyRoot = engine.Gui.SceneRootFor(empty);
 		Test.Assert(emptyRoot != null);
 		let before = emptyRoot.ViewportSize;
-		sceneView.SceneKey = Internal.UnsafeCastToPtr(empty);
+		sceneView.SceneKey = empty.Key;
 		engine.Gui.Render(pass, sceneView);
 		Test.Assert(emptyRoot.ViewportSize == before, "no canvas, no billboard: nothing done");
 		pass.End();

@@ -1,5 +1,6 @@
 using Sedulous.Core;
 using Sedulous.RHI;
+using Sedulous.Scene;
 
 namespace Sedulous.Render;
 
@@ -11,9 +12,9 @@ namespace Sedulous.Render;
 /// each.
 struct SceneOverlayView
 {
-	/// The scene's identity, opaque to the renderer. A source holding per scene state matches
-	/// on it.
-	public void* SceneKey = null;
+	/// The scene, by its key (the driving subsystem sets it). A source holding per scene state
+	/// matches on it.
+	public SceneKey SceneKey = .();
 
 	/// The view's UNJITTERED camera, since overlay content must not swim with the temporal
 	/// jitter the scene pass uses.

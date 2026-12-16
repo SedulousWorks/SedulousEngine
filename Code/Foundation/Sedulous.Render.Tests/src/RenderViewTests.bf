@@ -4,6 +4,7 @@ using Sedulous.Core;
 using Sedulous.RHI;
 using Sedulous.RHI.Null;
 using Sedulous.Render;
+using Sedulous.Scene;
 
 namespace Sedulous.Render.Tests;
 
@@ -312,15 +313,14 @@ class RenderViewTests
 		let view = scope RenderView();
 		var sceneDebug = 1;
 		var viewDebug = 2;
-		var key = 3;
 
 		view.SetDebugScene(&sceneDebug);
 		view.SetDebugView(&viewDebug);
-		view.SetSceneKey(&key);
+		view.SetSceneKey(SceneKey(3));
 
 		Test.Assert(view.DebugScene == &sceneDebug);
 		Test.Assert(view.DebugViewList == &viewDebug);
-		Test.Assert(view.SceneKey == &key);
+		Test.Assert(view.SceneKey == SceneKey(3));
 	}
 
 	/// The frame gates the cull by BOTH its own switch, on by default, and the view's

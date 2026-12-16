@@ -61,7 +61,7 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		GuiSceneTier tier = null;
 		for (let known in mSceneTiers)
 		{
-			if ((void*)Internal.UnsafeCastToPtr(known.Scene) == view.SceneKey)
+			if ((known.Scene != null) && (known.Scene.Key == view.SceneKey))
 				tier = known;
 		}
 		// A scene's GUI draws while it shows a canvas or a billboard; its billboards placed

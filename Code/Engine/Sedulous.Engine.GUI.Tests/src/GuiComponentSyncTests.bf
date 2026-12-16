@@ -203,7 +203,7 @@ class GuiComponentSyncTests
 		Test.Assert(plate === layer.GetChildAt(0));
 
 		var view = SceneOverlayView();
-		view.SceneKey = Internal.UnsafeCastToPtr(level);
+		view.SceneKey = level.Key;
 		view.ViewProjection = SimpleProjection();
 		view.ViewportWidth = 200;
 		view.ViewportHeight = 100;

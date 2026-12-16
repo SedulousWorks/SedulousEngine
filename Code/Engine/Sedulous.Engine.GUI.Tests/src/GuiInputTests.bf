@@ -171,11 +171,11 @@ class GuiInputTests
 		engine.Frame();
 		Test.Assert(engine.Gui.ActiveInputRoot === hud);
 		// An editor Game tab on the other scene.
-		engine.Input.SetSourceProvider(engine.Devices, Internal.UnsafeCastToPtr(other));
+		engine.Input.SetSourceProvider(engine.Devices, other.Key);
 		engine.Frame();
 		Test.Assert(engine.Gui.ActiveInputRoot !== hud);
 		Test.Assert(!engine.Gui.PointerOverGui);
-		engine.Input.SetSourceProvider(engine.Devices, Internal.UnsafeCastToPtr(level));
+		engine.Input.SetSourceProvider(engine.Devices, level.Key);
 		engine.Frame();
 		Test.Assert(engine.Gui.ActiveInputRoot === hud);
 		engine.Scenes.DestroyScene(other);

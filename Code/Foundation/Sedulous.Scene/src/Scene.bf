@@ -43,6 +43,9 @@ class Scene : IScriptWeaklyHeld
 	/// (auto exposure) starts over instead of carrying the old scene's state in.
 	public readonly uint64 Serial = (uint64)Interlocked.Increment(ref sNextSerial);
 
+	/// The serial as a SceneKey, for what tells scenes apart without holding one.
+	public SceneKey Key => .(Serial);
+
 	/// The entity pool, indexed by slot, and the transform pool parallel to it.
 	private List<EntitySlot> mEntities = new .() ~ DeleteContainerAndItems!(_);
 	private List<TransformData> mTransforms = new .() ~ delete _;

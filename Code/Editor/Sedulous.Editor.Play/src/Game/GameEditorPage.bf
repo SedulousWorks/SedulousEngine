@@ -188,7 +188,7 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 		mViewportSource.Viewport = mViewport;
 		mViewportSource.ShellInput = mShellInput;
 		if (mInput != null)
-			mInput.SetSourceProvider(ActiveSource, null);
+			mInput.SetSourceProvider(ActiveSource);
 
 		// THIS instance's exit request stops THIS tab's run, whichever tab it is: the script
 		// asking fires inside the embedded app's update, which runs before the pages, so the
@@ -250,6 +250,8 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 
 	public bool IsRunning => mRunning;
 	public Sedulous.Scene.Scene RunningScene => mScene;
+	/// The running scene's key, which binds this tab's input source to it; zero with no scene.
+	private SceneKey RunningSceneKey => (mScene != null) ? mScene.Key : .();
 
 	public StringView PieId => mPieId;
 	public bool IsStarting => mPendingPlay;
@@ -328,7 +330,7 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 			let anotherPlaytest = (mInput.ActiveSource is ScriptedInputSource) && (mInput.ActiveSource !== mScripted);
 			let focused = mViewport.IsFocused && (mViewport.HostedSurface != null) && mViewport.HostedSurface.Focused;
 			if (IsScripted || (focused && !anotherPlaytest))
-				mInput.SetSourceProvider(ActiveSource, (mScene != null) ? Internal.UnsafeCastToPtr(mScene) : null);
+				mInput.SetSourceProvider(ActiveSource, RunningSceneKey);
 		}
 		// The window's text input follows the game GUI's focus: the viewport (the editor GUI's focused
 		// node while playing) says the game's GUI wants text, and the editor GUI's bridge starts it.

@@ -3,6 +3,7 @@ using Sedulous.Run;
 using Sedulous.Runtime;
 using Sedulous.Input;
 using Sedulous.Engine.Input;
+using Sedulous.Scene;
 
 namespace Sedulous.Engine.Input.Tests;
 
@@ -29,24 +30,24 @@ class InputSubsystemTests
 	public static void ThePerSurfaceSceneBindingRidesTheSourceOverride()
 	{
 		let input = scope InputSubsystem(null);
-		Test.Assert(input.BoundSceneKey == null);
+		Test.Assert(!input.BoundSceneKey.IsAssigned);
 		Test.Assert(input.UnboundScenePolicy == .AllScenes, "the player's default");
 
 		let devices = scope StubSource();
-		int sceneStandIn = 0; // any stable address serves as a key
-		input.SetSourceProvider(devices, &sceneStandIn);
-		Test.Assert(input.BoundSceneKey == &sceneStandIn);
+		let sceneStandIn = SceneKey(7); // a scene serial
+		input.SetSourceProvider(devices, sceneStandIn);
+		Test.Assert(input.BoundSceneKey == sceneStandIn);
 		Test.Assert(input.ActiveSource === devices);
 
 		// Re-setting without a scene UN-binds: the tab stops playing, its provider stays.
-		input.SetSourceProvider(devices, null);
-		Test.Assert(input.BoundSceneKey == null);
+		input.SetSourceProvider(devices);
+		Test.Assert(!input.BoundSceneKey.IsAssigned);
 
 		// Clearing the provider always clears the binding, since the shell source is
 		// un-bound by definition.
-		input.SetSourceProvider(devices, &sceneStandIn);
-		input.SetSourceProvider(null, &sceneStandIn);
-		Test.Assert(input.BoundSceneKey == null);
+		input.SetSourceProvider(devices, sceneStandIn);
+		input.SetSourceProvider(null, sceneStandIn);
+		Test.Assert(!input.BoundSceneKey.IsAssigned);
 
 		input.UnboundScenePolicy = .ScreenTierOnly;
 		Test.Assert(input.UnboundScenePolicy == .ScreenTierOnly);
@@ -60,21 +61,21 @@ class InputSubsystemTests
 		let input = scope InputSubsystem(null);
 		let tabA = scope StubSource();
 		let tabB = scope StubSource();
-		int keyA = 0;
+		let keyA = SceneKey(7);
 
-		input.SetSourceProvider(tabA, &keyA);
+		input.SetSourceProvider(tabA, keyA);
 		Test.Assert(input.ActiveSource === tabA);
 
 		// A NON active tab closing leaves the active override alone.
 		input.ClearSourceProviderIf(tabB);
 		Test.Assert(input.ActiveSource === tabA);
-		Test.Assert(input.BoundSceneKey == &keyA);
+		Test.Assert(input.BoundSceneKey == keyA);
 
 		// The ACTIVE tab closing drops the override and its binding, and the active source
 		// falls back to the always valid shell one, so the next pump cannot dangle.
 		input.ClearSourceProviderIf(tabA);
 		Test.Assert(input.ActiveSource !== tabA);
-		Test.Assert(input.BoundSceneKey == null);
+		Test.Assert(!input.BoundSceneKey.IsAssigned);
 
 		// Idempotent once cleared.
 		input.ClearSourceProviderIf(tabA);

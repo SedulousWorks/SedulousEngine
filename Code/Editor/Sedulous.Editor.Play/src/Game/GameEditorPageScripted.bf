@@ -32,7 +32,7 @@ extension GameEditorPage
 		mScriptedEnding = false;
 		mScriptedReleased = false;
 		if ((mInput != null) && (mInput.ActiveSource === mViewportSource))
-			mInput.SetSourceProvider(mScripted, (mScene != null) ? Internal.UnsafeCastToPtr(mScene) : null);
+			mInput.SetSourceProvider(mScripted, RunningSceneKey);
 		if (mApplicationRun != null)
 			mApplicationRun.SetInputSource(mScripted);
 	}
@@ -81,7 +81,7 @@ extension GameEditorPage
 		if (mScripted == null)
 			return;
 		if ((mInput != null) && (mInput.ActiveSource === mScripted))
-			mInput.SetSourceProvider(mViewportSource, (mScene != null) ? Internal.UnsafeCastToPtr(mScene) : null);
+			mInput.SetSourceProvider(mViewportSource, RunningSceneKey);
 		if (mApplicationRun != null)
 			mApplicationRun.SetInputSource(mViewportSource);
 		DeleteAndNullify!(mScripted);
