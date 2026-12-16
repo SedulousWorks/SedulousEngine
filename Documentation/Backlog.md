@@ -325,6 +325,24 @@ platform's archives rebuilt and committed, so it waits for a pass that rebuilds 
   doc, every type, path and behaviour checked against this engine; export, templates and the
   Steam Deck first.
 - Write a `CONTRIBUTING.md`; v0's describes the old engine.
+- **The other samples' tile seams and double-sided materials** (user 2026-12-14, after
+  Lamplight's fix 05600abe8): a tile modelled as a closed box and laid edge to edge with its
+  neighbours puts their side faces under its top edge at the same depth, and they win some pixels
+  as a dark line flickering along the seam. Lamplight's tiles became flat faces; the same pattern
+  is in
+  - Masquerade: the gardens' Gravel and Grass (1x1 lawn boxes, so inside a tile too), the canal
+    Water, and, showing only in the grout, the beds under the palace Flags and the canal Paving
+    (`Tools/blender/gardens.py`, `palace.py`, `canal.py`);
+  - PaperKid: the road's Asphalt slabs every 8 m and the Kerbs end to end (`Tools/kit.py`,
+    `block.py`);
+  - Sky Hopper, unsure: its `Cube_Bricks` walks (`Tools/levels.py`).
+  And every sample but Lamplight and NativeSample has materials that cull nothing (`cullMode`
+  None: the source marks them double-sided; Blender's default does): Masquerade 140 of 152,
+  PaperKid 87 of 88, Sky Hopper 65 of 65, Snowline 32 of 36, Shader Gallery 1 of 14. Every back
+  face is drawn, and into the shadow maps. The kit3d samples (Masquerade, PaperKid, Snowline)
+  take Lamplight's `use_backface_culling` line, keeping cloth (Snowline's flags and banners)
+  double-sided; Sky Hopper sets each material to Back over MCP, keeping thin planes. Re-import
+  over the same assets (prefab guids are kept since 843b0550b), then a look at every level.
 
 ## Housekeeping
 
