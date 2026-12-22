@@ -14,8 +14,8 @@ class FakeMouse : IMouse
 	public float DeltaY { get; set; } = 0.0f;
 	public float ScrollY { get; set; } = 0.0f;
 
-	public float X => 0.0f;
-	public float Y => 0.0f;
+	public float X { get; set; } = 0.0f;
+	public float Y { get; set; } = 0.0f;
 	public float GlobalX => 0.0f;
 	public float GlobalY => 0.0f;
 	public float ScrollX => 0.0f;

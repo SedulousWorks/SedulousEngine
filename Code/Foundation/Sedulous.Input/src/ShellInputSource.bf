@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Core;
 using Sedulous.Shell;
 
 namespace Sedulous.Input;
@@ -7,6 +8,7 @@ namespace Sedulous.Input;
 class ShellInputSource : IInputSourceProvider
 {
 	private IInputManager mInput;
+	private Float2 mPointerArea = .Zero;
 
 	/// The manager is BORROWED. A shell outlives the runtime reading from it, and two
 	/// owners of one device list is not a thing this can be.
@@ -28,4 +30,8 @@ class ShellInputSource : IInputSourceProvider
 	public int32 GamepadCount => (mInput != null) ? mInput.GamepadCount : 0;
 	public IGamepad GetGamepad(int32 index) => (mInput != null) ? mInput.GetGamepad(index) : null;
 	public Span<InputEvent> Events => (mInput != null) ? mInput.Events : .();
+
+	/// The window the pointer moves over: its host sets it as the window resizes.
+	public Float2 PointerArea => mPointerArea;
+	public void SetPointerArea(Float2 area) => mPointerArea = area;
 }

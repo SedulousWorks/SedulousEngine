@@ -117,6 +117,17 @@ class InputFacade
 	[Scriptable]
 	public bool PointerLocked() => (mRuntime != null) && mRuntime.PointerLocked;
 
+	/// Where the pointer is over the game's view: 0 to 1 across and down from its top left,
+	/// through the same fit the game's screens read, so it is right in a letterboxed or turned view
+	/// (outside 0 to 1 over a bar). On a touch screen, the first finger. Pass it to the render's
+	/// ViewRay or Pick. Read it while HasPointer().
+	[Scriptable]
+	public Float2 Pointer() => (mRuntime != null) ? mRuntime.Pointer : .Zero;
+	/// Whether there is a pointer to read: a finger down, or a mouse that is not locked for mouse
+	/// look (LockPointer).
+	[Scriptable]
+	public bool HasPointer() => (mRuntime != null) && mRuntime.HasPointer;
+
 	/// What the player presses for `action` on the device in hand ("Space", "Pad South"): the
 	/// control a GUI prompt for it shows, for a sentence that names it. Read from the
 	/// highest-priority enabled set with the action, after the player's rebinding; "" when it has

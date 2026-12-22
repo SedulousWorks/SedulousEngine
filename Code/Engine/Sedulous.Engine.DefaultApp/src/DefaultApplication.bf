@@ -936,7 +936,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	/// window's (pointer positions in render pixels), the shell's own otherwise. What
 	/// UpdateFittedInput hands every instance, and an instance made after it starts with.
 	private IInputSourceProvider GameInputSource =>
-		(FitsInput && (mFittedInput != null)) ? mFittedInput : mInput.ShellSource;
+		(FitsInput && (mFittedInput != null)) ? (IInputSourceProvider)mFittedInput : mInput.ShellSource;
 
 	/// The scenes, the overlays, then the screenshot. A subclass that draws something of its
 	/// own over the scenes overrides this and calls RenderFrame, its own drawing, then
@@ -1009,6 +1009,8 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		let frameW = (float)((frame.WindowWidth != 0) ? frame.WindowWidth : frame.Width);
 		let frameH = (float)((frame.WindowHeight != 0) ? frame.WindowHeight : frame.Height);
 		let window = Float2(frameW, frameH);
+		if (mInput != null)
+			mInput.ShellSource.SetPointerArea(window); // the unfitted pointer reads 0 to 1 over the window
 		var safe = frame.Window.Window.SafeArea;
 		safe.X = Math.Clamp(safe.X, 0.0f, frameW);
 		safe.Y = Math.Clamp(safe.Y, 0.0f, frameH);

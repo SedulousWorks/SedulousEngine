@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Sedulous.Core;
 using Sedulous.Shell;
 
 namespace Sedulous.Input;
@@ -59,6 +60,7 @@ class ScriptedInputSource : IInputSourceProvider
 	private ScriptedGamepad[cMaxGamepads] mPads;
 	private int32 mPadCount = 0;
 	private List<InputEvent> mEvents = new .() ~ delete _;
+	private Float2 mPointerArea = .Zero;
 
 	public this()
 	{
@@ -78,6 +80,11 @@ class ScriptedInputSource : IInputSourceProvider
 	public int32 GamepadCount => mPadCount;
 	public IGamepad GetGamepad(int32 index) => ((index >= 0) && (index < mPadCount)) ? mPads[index] : null;
 	public Span<InputEvent> Events => mEvents;
+
+	/// The window a MouseMove's x, y are measured in, so the pointer reads 0 to 1 over it; zero
+	/// (the start) leaves the mouse no pointer.
+	public Float2 PointerArea => mPointerArea;
+	public void SetPointerArea(Float2 area) => mPointerArea = area;
 
 	/// The time the last Advance moved to, in seconds since the script started.
 	public double Time => mTime;

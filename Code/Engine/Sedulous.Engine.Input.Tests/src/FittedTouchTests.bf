@@ -97,6 +97,28 @@ class FittedTouchTests
 		Test.Assert(none.Touch == null);
 	}
 
+	/// A game's pointer reads 0 to 1 over its letterboxed render, past it over a bar.
+	[Test]
+	public static void AGamesPointerReadsZeroToOneOverItsLetterboxedRenderPastItOverABar()
+	{
+		// The 320x180 game of the case above, letterboxed into 1280x1080.
+		let inner = scope PointSource();
+		let fitted = scope FittedInputSource(inner);
+		fitted.Fit = .(.(0, 0, 1280, 1080), .(320, 180), .Letterbox);
+		Test.Assert(Near(fitted.PointerArea.X, 320.0f));
+		let runtime = scope ActionRuntime();
+
+		inner.FakeMouse.X = 960.0f; // three quarters across the window and the render alike
+		inner.FakeMouse.Y = 540.0f; // the middle
+		runtime.Update(fitted, 1.0f / 60.0f);
+		Test.Assert(runtime.HasPointer);
+		Test.Assert(Near(runtime.Pointer.X, 0.75f));
+		Test.Assert(Near(runtime.Pointer.Y, 0.5f));
+		inner.FakeMouse.Y = 90.0f; // in the top bar: above the render
+		runtime.Update(fitted, 1.0f / 60.0f);
+		Test.Assert(runtime.Pointer.Y < 0.0f);
+	}
+
 	/// A letterboxed 320x180 game in a 1280x1080 window: the frame's steps are mapped each from its
 	/// own place, a bar's outside the image.
 	[Test]

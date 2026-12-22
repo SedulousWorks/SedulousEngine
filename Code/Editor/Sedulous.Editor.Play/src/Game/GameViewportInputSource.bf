@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Core;
 using Sedulous.Shell;
 using Sedulous.Input;
 
@@ -25,6 +26,16 @@ class GameViewportInputSource : IInputSourceProvider
 	}
 
 	public ITouch Touch => (Viewport != null) ? Viewport.Touch : null;
+
+	/// The viewport's content: its mouse reads in the content's pixels.
+	public Float2 PointerArea
+	{
+		get
+		{
+			let surface = (Viewport != null) ? Viewport.HostedSurface : null;
+			return (surface != null) ? surface.Fit.ContentSize : .Zero;
+		}
+	}
 
 	public Span<InputEvent> Events
 	{

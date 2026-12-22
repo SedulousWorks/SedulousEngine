@@ -1,4 +1,5 @@
 using System;
+using Sedulous.Core;
 using Sedulous.Shell;
 
 namespace Sedulous.Input;
@@ -24,6 +25,11 @@ interface IInputSourceProvider
 	///
 	/// Defaulted, because not every provider has one.
 	ITouch Touch => null;
+
+	/// The size of the area the mouse's position is measured in (the game's view, in the units
+	/// Mouse reports), so the pointer reads 0 to 1 over the view. Zero when the source does not
+	/// know it, and then only a finger is a pointer.
+	Float2 PointerArea => .Zero;
 
 	/// This frame's tagged event stream, gated the same way the facades are.
 	///

@@ -117,6 +117,9 @@ class ActionRuntime
 	private IMouse mPointerLockMouse = null;
 	/// A lock was applied since the last ResetPointerLock.
 	private bool mPointerLockUsed = false;
+	/// Pointer and HasPointer, as of the last Update.
+	private Float2 mPointer = .Zero;
+	private bool mHasPointer = false;
 
 	/// Installs a COPY of the map and rebuilds every piece of state. Every set starts
 	/// enabled.
@@ -424,6 +427,7 @@ class ActionRuntime
 		mLatchHeldOnce = false;
 		ApplyRumble(devices);
 		ApplyPointerLock(devices);
+		ReadPointer(devices);
 	}
 
 	// ---- rumble ----
@@ -502,6 +506,14 @@ class ActionRuntime
 	/// the host ended (a browser's Escape) reads false while it is still asked.
 	public bool PointerLocked => mPointerLockLocked;
 
+	/// Where the pointer is over the game's view as of the last Update: 0 to 1 across and down
+	/// from the view's top left, through the fit the game's screens read (outside 0 to 1 over a
+	/// letterbox bar). On a touch screen, the first finger. Meaningful while HasPointer.
+	public Float2 Pointer => mPointer;
+	/// Whether there is a pointer to read: a finger down, or a mouse over a view of known size
+	/// that is not locked for mouse look.
+	public bool HasPointer => mHasPointer;
+
 	/// Whether the last Update told the mouse to lock (granted or still waiting for it).
 	public bool PointerLockApplied => mPointerLockApplied;
 
@@ -524,6 +536,24 @@ class ActionRuntime
 			mouse.SetRelativeMode(false);
 			mouse.SetCursorVisible(true);
 		}
+	}
+
+	private void ReadPointer(IInputSourceProvider devices)
+	{
+		mHasPointer = false;
+		let touch = devices.Touch;
+		if ((touch != null) && (touch.TouchCount > 0) && touch.GetTouchPoint(0, let finger))
+		{
+			mPointer = .(finger.X, finger.Y); // touches are normalised already
+			mHasPointer = true;
+			return;
+		}
+		let area = devices.PointerArea;
+		let mouse = devices.Mouse;
+		if ((mouse == null) || mPointerLockLocked || mouse.RelativeMode || (area.X <= 0.0f) || (area.Y <= 0.0f))
+			return;
+		mPointer = .(mouse.X / area.X, mouse.Y / area.Y);
+		mHasPointer = true;
 	}
 
 	private void ApplyPointerLock(IInputSourceProvider devices)

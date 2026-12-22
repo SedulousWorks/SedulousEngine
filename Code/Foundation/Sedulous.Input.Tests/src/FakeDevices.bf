@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Sedulous.Core;
 using Sedulous.Shell;
 
 namespace Sedulous.Input.Tests;
@@ -15,6 +16,8 @@ class FakeDevices : IInputSourceProvider
 	public IKeyboard Keyboard => FakeKeyboard;
 	public IMouse Mouse => FakeMouse;
 	public ITouch Touch => FakeTouch;
+	public Float2 FakePointerArea = .Zero;
+	public Float2 PointerArea => FakePointerArea;
 	public int32 GamepadCount => (int32)Pads.Count;
 
 	public IGamepad GetGamepad(int32 index)

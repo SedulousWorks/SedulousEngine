@@ -119,7 +119,7 @@ class InputSubsystem : Subsystem, IRunListener
 	}
 
 	/// The raw shell devices as a source, for a host with no gated viewport to point at.
-	public IInputSourceProvider ShellSource => mShellSource;
+	public ShellInputSource ShellSource => mShellSource;
 
 	/// Installs a COPY of a map, from a cooked resource, a test, or written by hand.
 	public void SetMap(InputMap map) => mRuntime.SetMap(map);
