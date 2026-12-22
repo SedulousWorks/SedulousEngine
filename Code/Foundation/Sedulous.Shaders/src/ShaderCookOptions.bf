@@ -23,6 +23,9 @@ struct ShaderCookOptions
 	/// native WebGPU, and naga rejects the SPIR-V 1.4 and later instructions a vulkan1.3
 	/// compile emits. A 1.3 pack panics wgpu at pipeline creation.
 	public StringView SpirvTargetEnvironment = "vulkan1.1";
+	/// How many threads cook variants, the calling one included: 0 for one a core, 1 for the
+	/// calling thread alone. The pack's bytes are the same either way.
+	public uint32 Threads = 0;
 
 	public this() {}
 }

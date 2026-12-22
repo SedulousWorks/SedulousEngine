@@ -33,25 +33,28 @@ static class ShaderPackCooker
 		translator.SetValidateWithTint(options.ValidateWgsl);
 		ConfigureTools(translator);
 
-		// The engine's folder, then each plugin's, its own folder first on the include path.
-		if (!CookShaderFolder(compiler, translator, options.ShaderDirectory, options, pack, report))
+		// The engine's folder, then each plugin's, its own folder first on the include path:
+		// every variant gathered, then all of them cooked together.
+		let cooks = scope ShaderCooks();
+		if (!GatherShaderFolder(options.ShaderDirectory, options, cooks, pack, report))
 		{
 			report.AddError(options.ShaderDirectory, "could not list the shader directory");
 			return;
 		}
 		for (let folder in options.PluginShaderDirectories)
 		{
-			if (!CookShaderFolder(compiler, translator, folder, options, pack, report))
+			if (!GatherShaderFolder(folder, options, cooks, pack, report))
 				report.AddError(folder, "could not list the plugin shader directory");
 		}
+		CookVariants(compiler, translator, options, cooks, pack, report);
 
 		report.Success = report.Errors.IsEmpty;
 	}
 
-	/// Cooks every stage file in `folder` into `pack`, with `folder` and then the engine's shader
+	/// Adds every stage file in `folder` to `cooks`, with `folder` and then the engine's shader
 	/// folder on the include path. False when the folder cannot be listed.
-	private static bool CookShaderFolder(ShaderCompiler compiler, WgslTranslator translator, StringView folder,
-		ShaderCookOptions options, CookedShaderPack pack, ShaderCookReport report)
+	private static bool GatherShaderFolder(StringView folder, ShaderCookOptions options, ShaderCooks cooks,
+		CookedShaderPack pack, ShaderCookReport report)
 	{
 		let files = scope List<String>();
 		defer { ClearAndDeleteItems!(files); }
@@ -93,8 +96,8 @@ static class ShaderPackCooker
 
 			report.FilesCooked++;
 			// The corpus: a file per stage, each with its `main`.
-			CookShaderStage(compiler, translator, stem, stage, source, ShaderCorpus.EntryPoint, directive.Mask, fileName,
-				options, includePaths, pack, report);
+			GatherShaderStage(stem, stage, source, ShaderCorpus.EntryPoint, directive.Mask, fileName,
+				options, includePaths, cooks, pack);
 		}
 		return true;
 	}
@@ -214,25 +217,130 @@ static class ShaderPackCooker
 		ShaderStage stage, StringView source, StringView entryPoint, ShaderFlags mask, StringView sourceName,
 		ShaderCookOptions options, Span<StringView> includePaths, CookedShaderPack pack, ShaderCookReport report)
 	{
+		let cooks = scope ShaderCooks();
+		GatherShaderStage(name, stage, source, entryPoint, mask, sourceName, options, includePaths, cooks, pack);
+		return CookVariants(compiler, translator, options, cooks, pack, report);
+	}
+
+	/// Records a stage in the pack and adds a cook for each of its variants in each format.
+	public static void GatherShaderStage(StringView name, ShaderStage stage, StringView source, StringView entryPoint,
+		ShaderFlags mask, StringView sourceName, ShaderCookOptions options, Span<StringView> includePaths,
+		ShaderCooks cooks, CookedShaderPack pack)
+	{
 		// Recorded so a shipped runtime canonicalizes onto the cooked lattice, which is what
 		// makes development and a shipped build behave the same, and its modules run the
 		// stage's function.
 		pack.AddDeclaredMask(name, stage, mask);
 		pack.AddEntryPoint(name, stage, entryPoint);
 
+		let shared = new StageCook();
+		shared.Name.Set(name);
+		shared.Stage = stage;
+		shared.Source.Set(source);
+		shared.EntryPoint.Set(entryPoint);
+		shared.SourceName.Set(sourceName);
+		for (let folder in includePaths)
+			shared.IncludePaths.Add(new String(folder));
+		cooks.Stages.Add(shared);
+
 		let variants = scope List<ShaderFlags>();
 		ShaderVariants.EnumerateVariants(mask, variants);
-		var ok = true;
 		for (let flags in variants)
 		{
 			for (let format in options.Formats)
 			{
-				if (CookOne(compiler, translator, source, stage, entryPoint, flags, format, options, includePaths, name,
-					sourceName, pack, report))
-					report.VariantsCooked++;
-				else
-					ok = false;
+				let cook = new VariantCook();
+				cook.StageIndex = cooks.Stages.Count - 1;
+				cook.Flags = flags;
+				cook.Format = format;
+				cooks.Variants.Add(cook);
 			}
+		}
+	}
+
+	/// Cooks the gathered variants across threads, then puts them in the pack in the order they
+	/// were gathered, so its bytes and its errors are the same however many threads cooked them.
+	/// A DXC compiler serves one thread at a time, so each worker has its own, with a translator
+	/// over it; the calling thread uses those given. False when any variant failed, each with its
+	/// error in the report.
+	public static bool CookVariants(ShaderCompiler compiler, WgslTranslator translator, ShaderCookOptions options,
+		ShaderCooks cooks, CookedShaderPack pack, ShaderCookReport report)
+	{
+		let count = (int32)cooks.Variants.Count;
+		let threads = (options.Threads != 0) ? (int32)options.Threads : JobSystem.LogicalCoreCount();
+		if (threads <= 1 || count <= 1)
+		{
+			for (let cook in cooks.Variants)
+				CookOne(compiler, translator, options, cooks.Stages[cook.StageIndex], cook);
+		}
+		else
+		{
+			let jobs = scope JobSystem(threads - 1);
+			// A worker's compiler is made on its first variant; one that could not be made stays
+			// null and marked tried, and that worker's variants fail with the reason.
+			let compilers = scope List<ShaderCompiler>();
+			let translators = scope List<WgslTranslator>();
+			let tried = scope List<bool>();
+			for (int32 i < jobs.WorkerCount)
+			{
+				compilers.Add(null);
+				translators.Add(null);
+				tried.Add(false);
+			}
+			defer
+			{
+				// The translators borrow the compilers, so they go first.
+				for (let worker in translators)
+					delete worker;
+				for (let worker in compilers)
+					delete worker;
+			}
+
+			jobs.ParallelFor(count, scope (i) =>
+				{
+					let cook = cooks.Variants[i];
+					let stage = cooks.Stages[cook.StageIndex];
+					let slot = jobs.CurrentSlot;
+					if (slot == jobs.WorkerCount)
+					{
+						CookOne(compiler, translator, options, stage, cook);
+						return;
+					}
+					if (!tried[slot])
+					{
+						tried[slot] = true;
+						let made = new ShaderCompiler();
+						if (made.Initialize() case .Err)
+						{
+							delete made;
+						}
+						else
+						{
+							compilers[slot] = made;
+							translators[slot] = translator.Over(made);
+						}
+					}
+					if (compilers[slot] == null)
+					{
+						cook.Error.Set("the DXC compiler is unavailable");
+						return;
+					}
+					CookOne(compilers[slot], translators[slot], options, stage, cook);
+				}, 1);
+		}
+
+		var ok = true;
+		for (let cook in cooks.Variants)
+		{
+			let stage = cooks.Stages[cook.StageIndex];
+			if (!cook.Success)
+			{
+				report.AddError(stage.SourceName, cook.Error);
+				ok = false;
+				continue;
+			}
+			pack.Add(stage.Name, stage.Stage, cook.Flags, cook.Format, .(cook.Blob.Ptr, cook.Blob.Count));
+			report.VariantsCooked++;
 		}
 		return ok;
 	}
@@ -613,28 +721,31 @@ static class ShaderPackCooker
 		return true;
 	}
 
-	/// Compiles or translates one variant and format pair into the pack.
-	private static bool CookOne(ShaderCompiler compiler, WgslTranslator translator,
-		StringView source, ShaderStage stage, StringView entryPoint, ShaderFlags flags, CookedShaderFormat format,
-		ShaderCookOptions options, Span<StringView> includePaths, StringView stem,
-		StringView fileName, CookedShaderPack pack, ShaderCookReport report)
+	/// Compiles or translates one variant: its blob, or why there is none.
+	private static void CookOne(ShaderCompiler compiler, WgslTranslator translator, ShaderCookOptions options,
+		StageCook stage, VariantCook cook)
 	{
-		if (format == .Wgsl)
+		let source = StringView(stage.Source);
+		let includeViews = scope List<StringView>();
+		for (let folder in stage.IncludePaths)
+			includeViews.Add(folder);
+		let includePaths = Span<StringView>(includeViews.Ptr, includeViews.Count);
+
+		if (cook.Format == .Wgsl)
 		{
 			let translated = scope WgslCookResult();
-			translator.Translate(source, stage, entryPoint, flags, includePaths, translated);
+			translator.Translate(source, stage.Stage, stage.EntryPoint, cook.Flags, includePaths, translated);
 			if (!translated.Success)
 			{
-				report.AddError(fileName, translated.Error);
-				return false;
+				cook.Error.Set(translated.Error);
+				return;
 			}
-			pack.Add(stem, stage, flags, format,
-				.((uint8*)translated.Wgsl.Ptr, translated.Wgsl.Length));
-			return true;
+			Keep(cook, .((uint8*)translated.Wgsl.Ptr, translated.Wgsl.Length));
+			return;
 		}
 
 		let defines = scope List<ShaderDefine>();
-		ShaderFlagNames.AppendDefines(flags, defines);
+		ShaderFlagNames.AppendDefines(cook.Flags, defines);
 
 		var compileOptions = CompileOptions();
 		compileOptions.ShaderModel = "6_0";
@@ -642,10 +753,10 @@ static class ShaderPackCooker
 		compileOptions.Defines = defines;
 		compileOptions.IncludePaths = includePaths;
 		compileOptions.PreserveInterface = ShaderVariants.ParsePreserveInterfaceDirective(source);
-		compileOptions.SourceName = fileName;
+		compileOptions.SourceName = stage.SourceName;
 
 		ShaderTarget target = .SPIRV;
-		if (format == .SpirV)
+		if (cook.Format == .SpirV)
 		{
 			compileOptions.SpirvTargetEnvironment = options.SpirvTargetEnvironment;
 			compileOptions.BindingShifts = BindingShifts.Standard;
@@ -656,18 +767,23 @@ static class ShaderPackCooker
 			target = .DXIL;
 		}
 
-		var compiled = compiler.Compile(.((uint8*)source.Ptr, source.Length), stage, entryPoint,
+		var compiled = compiler.Compile(.((uint8*)source.Ptr, source.Length), stage.Stage, stage.EntryPoint,
 			target, compileOptions);
 		defer compiled.Dispose();
 
 		if (!compiled.Success)
 		{
-			report.AddError(fileName, compiled.Messages.IsEmpty ? "the DXC compile failed"
-				: compiled.Messages);
-			return false;
+			cook.Error.Set(String.IsNullOrEmpty(compiled.Messages) ? "the DXC compile failed" : compiled.Messages);
+			return;
 		}
+		Keep(cook, compiled.Bytecode);
+	}
 
-		pack.Add(stem, stage, flags, format, compiled.Bytecode);
-		return true;
+	private static void Keep(VariantCook cook, Span<uint8> blob)
+	{
+		cook.Blob.Clear();
+		if (!blob.IsEmpty)
+			cook.Blob.AddRange(blob);
+		cook.Success = true;
 	}
 }

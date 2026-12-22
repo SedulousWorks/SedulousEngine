@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Core.IO;
+using System.Threading;
 
 namespace Sedulous.Shaders;
 
@@ -25,7 +26,8 @@ class WgslTranslator
 	private String mNagaPath = new String() ~ delete _;
 	private String mTintPath = new String() ~ delete _;
 	private bool mValidate = true;
-	private uint64 mCounter = 0;
+	/// Shared by every translator, so two over one scratch folder never write the same path.
+	private static int64 sCounter = 0;
 
 	/// The compiler is BORROWED and must outlive this. The scratch directory must exist and
 	/// be writable.
@@ -43,6 +45,16 @@ class WgslTranslator
 	/// Turning it off is an explicit opt-out that the caller owns the risk of, which is why
 	/// a missing tint is a failure rather than a silent skip.
 	public void SetValidateWithTint(bool validate) => mValidate = validate;
+
+	/// A translator like this one over another compiler, for another thread. The caller owns it.
+	public WgslTranslator Over(ShaderCompiler compiler)
+	{
+		let other = new WgslTranslator(compiler, mScratchDirectory);
+		other.mNagaPath.Set(mNagaPath);
+		other.mTintPath.Set(mTintPath);
+		other.mValidate = mValidate;
+		return other;
+	}
 
 	public bool HasNaga => !mNagaPath.IsEmpty;
 	public bool HasTint => !mTintPath.IsEmpty;
@@ -68,7 +80,7 @@ class WgslTranslator
 		if (CompileToSpirv(hlsl, stage, entryPoint, flags, includePaths, spirv, outResult) case .Err)
 			return;
 
-		let id = mCounter++;
+		let id = (uint64)Interlocked.Increment(ref sCounter);
 		let spirvPath = ScratchPath(id, ".spv", .. scope String());
 		let wgslPath = ScratchPath(id, ".wgsl", .. scope String());
 		defer

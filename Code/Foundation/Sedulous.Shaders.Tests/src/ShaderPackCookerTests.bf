@@ -468,4 +468,55 @@ class ShaderPackCookerTests
 		Test.Assert(engineReport.Success);
 		Test.Assert(engineOnly.Find("lamp", .Fragment, .None, .SpirV) case .Err);
 	}
+
+	/// However many threads cook, the pack's bytes and the errors are the same, in the same order.
+	[Test]
+	public static void HoweverManyThreadsCookThePackAndTheErrorsAreTheSame()
+	{
+		let compiler = MakeCompiler();
+		if (compiler == null) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		defer delete compiler;
+
+		let corpus = MakeCorpusDirectory("threads", .. scope String());
+		defer RemoveDirectoryRecursive(corpus);
+		for (int i < 6)
+		{
+			let text = scope String();
+			text.Append("// variants: SKINNED INSTANCED\n",
+				"float4 main(uint id : SV_VertexID) : SV_Position\n{\n    float w = 0;\n",
+				"#ifdef SKINNED\n    w += 2;\n#endif\n#ifdef INSTANCED\n    w += 1;\n#endif\n");
+			text.AppendF("    return float4(id, {}, w, 1);\n}}\n", i);
+			WriteShader(corpus, scope $"stage{i}.vs.hlsl", text);
+		}
+		// A shader whose every variant fails, gathered before the good ones.
+		WriteShader(corpus, "broken.vs.hlsl",
+			"// variants: SKINNED INSTANCED\n#if defined(SKINNED) || defined(INSTANCED)\n#endif\nnot hlsl @#$\n");
+
+		CookedShaderFormat[3] formats = .(.SpirV, .Dxil, .Wgsl);
+		var options = SpirvOnly(corpus, corpus, formats);
+
+		options.Threads = 1;
+		let onePack = scope CookedShaderPack();
+		let one = scope ShaderCookReport();
+		ShaderPackCooker.CookEngineShaders(compiler, options, onePack, one);
+		let oneBytes = scope MemoryStream();
+		Test.Assert(onePack.Write(oneBytes) case .Ok);
+
+		options.Threads = 9;
+		let manyPack = scope CookedShaderPack();
+		let many = scope ShaderCookReport();
+		ShaderPackCooker.CookEngineShaders(compiler, options, manyPack, many);
+		let manyBytes = scope MemoryStream();
+		Test.Assert(manyPack.Write(manyBytes) case .Ok);
+
+		// Two formats at least cook wherever DXC is (WGSL wants its tool too).
+		Test.Assert(one.VariantsCooked >= 48);
+		Test.Assert(one.Errors.Count >= 12);
+		Test.Assert(many.VariantsCooked == one.VariantsCooked);
+		Test.Assert(many.Errors.Count == one.Errors.Count);
+		for (int i < Math.Min(one.Errors.Count, many.Errors.Count))
+			Test.Assert(many.Errors[i] == one.Errors[i]);
+		Test.Assert(manyBytes.Bytes.Length == oneBytes.Bytes.Length);
+		Test.Assert(Internal.MemCmp(manyBytes.Bytes.Ptr, oneBytes.Bytes.Ptr, oneBytes.Bytes.Length) == 0);
+	}
 }
