@@ -283,8 +283,8 @@ class DialogueRunHost : IDialogueHost
 		let save = Store;
 		if (save == null)
 			WriteScratch(key, on ? "true" : "false");
-		else if (save.Values.SetBool(key, on))
-			save.MarkChanged();
+		else
+			save.Values.SetBool(key, on);
 	}
 
 	public void ReadText(StringView key, String outText)
@@ -303,8 +303,10 @@ class DialogueRunHost : IDialogueHost
 			WriteScratch(key, text);
 			return;
 		}
-		if (text.IsEmpty ? save.Values.Remove(key) : save.Values.SetText(key, text))
-			save.MarkChanged();
+		if (text.IsEmpty)
+			save.Values.Remove(key);
+		else
+			save.Values.SetText(key, text);
 	}
 
 	// The store of a run with no save: `key`'s value, empty when it has none.

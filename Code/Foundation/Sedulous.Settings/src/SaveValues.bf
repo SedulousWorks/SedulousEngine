@@ -39,6 +39,8 @@ class SaveValues : ISerializable
 	private static readonly String[5] sKindNames = .("bool", "int", "float", "text", "floats");
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
+	/// BORROWED: the flag a change sets, the owner's; null for none.
+	private bool* mChangedFlag = null;
 
 	/// Makes the section loadable by its type name. Safe to call again.
 	public static void Register(SerializableRegistry registry = null)
@@ -51,8 +53,12 @@ class SaveValues : ISerializable
 	public Entry this[int index] => mEntries[index];
 	public bool Has(StringView key) => Find(key) != null;
 
+	/// The flag a change sets: the owner's (its file's "changed"), so no caller has to remember to.
+	/// Null for none. The flag must outlive this, or be unset first.
+	public void SetChangedFlag(bool* changed) => mChangedFlag = changed;
+
 	// Each setter answers whether the stored value changed (a new key, another kind or another
-	// value), which is what tells the owner the file needs writing.
+	// value), and sets the owner's flag when it did (SetChangedFlag).
 
 	public bool SetBool(StringView key, bool value)
 	{
@@ -60,7 +66,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Bool) || (entry.BoolValue != value);
 		Reset(entry, .Bool);
 		entry.BoolValue = value;
-		return changed;
+		return Report(changed);
 	}
 
 	public bool SetInt(StringView key, int32 value)
@@ -69,7 +75,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Int) || (entry.IntValue != value);
 		Reset(entry, .Int);
 		entry.IntValue = value;
-		return changed;
+		return Report(changed);
 	}
 
 	public bool SetFloat(StringView key, float value)
@@ -78,7 +84,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Float) || (entry.FloatValue != value);
 		Reset(entry, .Float);
 		entry.FloatValue = value;
-		return changed;
+		return Report(changed);
 	}
 
 	public bool SetText(StringView key, StringView value)
@@ -87,7 +93,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Text) || (entry.TextValue != value);
 		Reset(entry, .Text);
 		entry.TextValue.Set(value);
-		return changed;
+		return Report(changed);
 	}
 
 	public bool SetFloats(StringView key, Span<float> values)
@@ -98,7 +104,7 @@ class SaveValues : ISerializable
 			changed = entry.FloatsValue[i] != values[i];
 		Reset(entry, .Floats);
 		entry.FloatsValue.AddRange(values);
-		return changed;
+		return Report(changed);
 	}
 
 	// A value read as another kind than it was written answers the fallback, except that an
@@ -154,7 +160,7 @@ class SaveValues : ISerializable
 		{
 			delete mEntries[at];
 			mEntries.RemoveAt(at);
-			return true;
+			return Report(true);
 		}
 		return false;
 	}
@@ -164,7 +170,7 @@ class SaveValues : ISerializable
 	{
 		let had = !mEntries.IsEmpty;
 		ClearAndDeleteItems!(mEntries);
-		return had;
+		return Report(had);
 	}
 
 	public void Serialize(ISerializer ar)
@@ -246,6 +252,13 @@ class SaveValues : ISerializable
 		entry.FloatValue = 0.0f;
 		entry.TextValue.Clear();
 		entry.FloatsValue.Clear();
+	}
+
+	private bool Report(bool changed)
+	{
+		if (changed && (mChangedFlag != null))
+			*mChangedFlag = true;
+		return changed;
 	}
 
 	private int LowerBound(StringView key)

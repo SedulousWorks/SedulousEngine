@@ -24,13 +24,12 @@ class RunSavesTests
 
 	private static void File(StringView folder, StringView name, String outPath) => PathJoin(folder, name, outPath);
 
-	/// Sets a value in a store through its handle and marks it changed, as a facade does.
+	/// Sets a value in a store through its handle; the value marks its file.
 	private static void SetInt(RunSaves saves, SaveStoreHandle handle, StringView key, int32 value)
 	{
 		let file = saves.Resolve(handle);
 		Test.Assert(file != null);
-		if (file.Values.SetInt(key, value))
-			file.MarkChanged();
+		file.Values.SetInt(key, value);
 	}
 
 	private static int32 GetInt(RunSaves saves, SaveStoreHandle handle, StringView key)
@@ -284,6 +283,34 @@ class RunSavesTests
 		ClearAndDeleteItems!(names);
 		saves.Slots(names);
 		Test.Assert(names.Count == 1);
+	}
+
+	[Test]
+	public static void ValuesWrittenStraightToTheGlobalStoreAreWritten()
+	{
+		// With nothing else changed in the run: the values mark their file themselves.
+		let folder = FreshFolder("straight", .. scope .());
+		let saves = scope RunSaves();
+		saves.SetClock(=> TestClock);
+		saves.Open(folder);
+		Test.Assert(saves.Global.Values.SetInt("best", 4210));
+		Test.Assert(saves.Global.HasChanges);
+		Test.Assert(saves.Flush());
+		{
+			let reread = scope SaveFile();
+			reread.Open(File(folder, "global.save.xml", .. scope .()));
+			Test.Assert(reread.Values.GetInt("best", 0) == 4210);
+		}
+
+		// So is a removal, and a value set to what it already was is no change to write.
+		saves.Open(folder);
+		Test.Assert(!saves.Global.Values.SetInt("best", 4210));
+		Test.Assert(!saves.Global.HasChanges);
+		Test.Assert(saves.Global.Values.Remove("best"));
+		Test.Assert(saves.Flush());
+		let after = scope SaveFile();
+		after.Open(File(folder, "global.save.xml", .. scope .()));
+		Test.Assert(!after.Values.Has("best"));
 	}
 
 	[Test]

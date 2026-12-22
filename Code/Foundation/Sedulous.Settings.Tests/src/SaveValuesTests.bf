@@ -168,4 +168,44 @@ class SaveValuesTests
 		Test.Assert(values.GetInt("z.after", 0) == 3);
 		Test.Assert(!values.Has("m.marker"));
 	}
+
+	[Test]
+	public static void ASaveValueChangeSetsTheOwnersFlagAndNothingElseDoes()
+	{
+		let values = scope SaveValues();
+		bool changed = false;
+		values.SetChangedFlag(&changed);
+		values.SetInt("a", 1);
+		Test.Assert(changed);
+		float[2] list = .(1.0f, 2.0f);
+		values.SetFloats("f", list);
+		changed = false;
+		values.SetInt("a", 1);
+		values.SetFloats("f", list);
+		values.Remove("missing");
+		Test.Assert(!changed);
+
+		changed = false;
+		values.SetFloat("b", 2.0f);
+		Test.Assert(changed);
+		changed = false;
+		values.SetBool("c", true);
+		Test.Assert(changed);
+		changed = false;
+		values.SetText("d", "e");
+		Test.Assert(changed);
+		changed = false;
+		values.Remove("a");
+		Test.Assert(changed);
+		changed = false;
+		values.Clear();
+		Test.Assert(changed);
+		changed = false;
+		values.Clear();
+		Test.Assert(!changed);
+
+		values.SetChangedFlag(null);
+		values.SetInt("g", 3);
+		Test.Assert(!changed);
+	}
 }

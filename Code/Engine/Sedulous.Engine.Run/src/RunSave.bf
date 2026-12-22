@@ -94,7 +94,16 @@ class SaveFile
 
 	public bool IsOpen => !mPath.IsEmpty;
 	public StringView Path => mPath;
-	public SaveValues Values => mStore.Section<SaveValues>();
+	/// The game's values. A change to them marks the file, so the next Flush writes it.
+	public SaveValues Values
+	{
+		get
+		{
+			let values = mStore.Section<SaveValues>();
+			values.SetChangedFlag(&mChanged);
+			return values;
+		}
+	}
 	/// The player's own bindings of the game's controls, a section of their own beside the values
 	/// (so clearing the values keeps them); the global store's alone. Open replaces the store: ask
 	/// again after it.
@@ -109,7 +118,8 @@ class SaveFile
 		}
 	}
 
-	/// A change the next Flush writes. The facade calls it when a setter reports a change.
+	/// A change the next Flush writes. The values mark it themselves; a caller marks a change of
+	/// its own (a write wanted though nothing changed).
 	public void MarkChanged() => mChanged = true;
 	public bool HasChanges => mChanged;
 
@@ -698,7 +708,8 @@ struct SaveStore
 	public void Remove(StringView key)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.Remove(key));
+		if (file != null)
+			file.Values.Remove(key);
 	}
 
 	/// Forgets every value in the store.
@@ -706,7 +717,8 @@ struct SaveStore
 	public void Clear()
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.Clear());
+		if (file != null)
+			file.Values.Clear();
 	}
 
 	[Scriptable]
@@ -720,7 +732,8 @@ struct SaveStore
 	public void SetInt(StringView key, int32 value)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.SetInt(key, value));
+		if (file != null)
+			file.Values.SetInt(key, value);
 	}
 
 	/// A value saved as an int reads as a float too.
@@ -735,7 +748,8 @@ struct SaveStore
 	public void SetFloat(StringView key, float value)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.SetFloat(key, value));
+		if (file != null)
+			file.Values.SetFloat(key, value);
 	}
 
 	[Scriptable]
@@ -749,7 +763,8 @@ struct SaveStore
 	public void SetBool(StringView key, bool value)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.SetBool(key, value));
+		if (file != null)
+			file.Values.SetBool(key, value);
 	}
 
 	[Scriptable]
@@ -763,7 +778,8 @@ struct SaveStore
 	public void SetString(StringView key, StringView value)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && file.Values.SetText(key, value));
+		if (file != null)
+			file.Values.SetText(key, value);
 	}
 
 	/// A list of numbers, saved whole (a recorded run): `store.SetFloats("ghost", samples)`.
@@ -771,7 +787,8 @@ struct SaveStore
 	public void SetFloats(StringView key, List<float> values)
 	{
 		let file = Store(true);
-		Changed(file, (file != null) && (values != null) && file.Values.SetFloats(key, values));
+		if ((file != null) && (values != null))
+			file.Values.SetFloats(key, values);
 	}
 
 	/// Fills `outValues` with the list under `key`; false, and empty, when there is none (or the
@@ -821,12 +838,6 @@ struct SaveStore
 			return null;
 		}
 		return file;
-	}
-
-	private static void Changed(SaveFile file, bool changed)
-	{
-		if ((file != null) && changed)
-			file.MarkChanged();
 	}
 }
 
