@@ -169,7 +169,7 @@ class AnimationPlayer
 
 		if (overlaid)
 		{
-			mOneShotEnded = mOverlay.Update(deltaTime) || mOneShotEnded;
+			mOneShotEnded = mOverlay.Update(deltaTime, mEventHandler) || mOneShotEnded;
 			mMatricesDirty = true;
 		}
 		if (!playing)

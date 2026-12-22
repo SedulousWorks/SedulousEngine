@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Sedulous.Animation;
 using Sedulous.Core;
 
@@ -108,6 +109,47 @@ class PoseOverlayTests
 		Test.Assert(Run(player, 0.1f) == 0);
 		player.Overlay.StopOneShot(0.0f);
 		Test.Assert(Run(player, 0.01f) == 1);
+	}
+
+	/// A one-shot fires its clip's events as it passes them, each play's in turn, through the
+	/// player's handler; one being stopped fires none.
+	[Test]
+	public static void AOneShotFiresItsClipsEventsEachPlayAndNoneOnceStopping()
+	{
+		let skeleton = scope Skeleton(1);
+		OneBone(skeleton);
+		let stand = scope AnimationClip("Stand", 1.0f, true);
+		Holding(stand, 0.0f);
+		stand.AddEvent(0.7f, "Step");
+		let slash = scope AnimationClip("Slash", 0.5f, false);
+		Holding(slash, 1.0f);
+		slash.AddEvent(0.0f, "Swing");
+		slash.AddEvent(0.25f, "Hit");
+		let player = scope AnimationPlayer(skeleton);
+		let heard = scope List<String>();
+		defer { ClearAndDeleteItems!(heard); }
+		player.SetEventHandler(new [&] (name, time) => heard.Add(new String(name)));
+		player.Play(stand);
+		player.Update(0.01f);
+
+		// Twice: the second play's swing fires as it starts, the first play's never (it is the
+		// starting time, as a clip's); nothing past the last play.
+		player.Overlay.PlayOneShot(slash, .(1.0f, 0.0f, 0.0f, 1));
+		Run(player, 1.2f);
+		Test.Assert(heard.Count == 4, scope $"{heard.Count} heard");
+		Test.Assert(heard[0] == "Hit");
+		Test.Assert(heard[1] == "Swing");
+		Test.Assert(heard[2] == "Step", "the clip underneath fires its own");
+		Test.Assert(heard[3] == "Hit");
+
+		// Stopped before its hit: no hit.
+		ClearAndDeleteItems!(heard);
+		player.Overlay.PlayOneShot(slash, .(1.0f, 0.0f, 0.0f, 0));
+		Run(player, 0.1f);
+		player.Overlay.StopOneShot(0.3f);
+		Run(player, 0.4f);
+		for (let name in heard)
+			Test.Assert(name != "Hit", "a stopping one-shot fires nothing");
 	}
 
 	[Test]

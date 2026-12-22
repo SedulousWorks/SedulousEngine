@@ -231,6 +231,36 @@ static class OneShotTests
 
 	/// The player fired its events into a handler nobody set: an authored footstep or hit marker
 	/// reached nothing, and scripts never heard onAnimationEvent.
+	/// An attack played as a one-shot over the idle drives its hit from its clip's event.
+	[Test]
+	public static void AOneShotsClipEventsReachTheEntitysListeners()
+	{
+		let stage = scope Stage();
+		let stand = scope AnimationClip("Stand", 1.0f, true);
+		Hold(stand, 0.0f);
+		let animator = stage.Animator(stand);
+		let subsystem = scope AnimationSubsystem();
+		let listener = scope Listener();
+		stage.Level.AddEntityEventSink(listener);
+		subsystem.OnSystemsReady(stage.Level);
+		stage.Run(0.05f);
+
+		let slash = scope AnimationClip("Slash", 0.5f, false);
+		Hold(slash, 1.0f);
+		slash.AddEvent(0.25f, "Hit");
+		animator.OneShot.Clip.SetDirect(slash);
+		animator.OneShot.Settings = .(1.0f, 0.1f, 0.1f, 0);
+		animator.OneShot.Pending = true;
+
+		stage.Run(0.4f);
+		subsystem.Update(0.0f);
+		Test.Assert(listener.Events.Count == 1, scope $"{listener.Events.Count} events");
+		Test.Assert(listener.Events[0] == "Hit");
+
+		stage.Level.RemoveEntityEventSink(listener);
+		subsystem.OnDestroying(stage.Level);
+	}
+
 	[Test]
 	public static void AClipsEventsReachTheAnimationSubsystemsListeners()
 	{

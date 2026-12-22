@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Animation: a one-shot fires its clip's events, so an attack played over the idle drives its hit
+  or its effect from the events on its clip, as the main clip's do. A one-shot being stopped fires
+  none.
 - Particles: each particle system sets how far its stretched billboards lengthen with speed (its
   Stretch), so an effect can make a short spark or a long streak. Effects saved before keep the
   stretch they drew with.

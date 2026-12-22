@@ -188,7 +188,7 @@ class AnimationGraphPlayer
 		// kinematics), before the palette.
 		if (mOverlay.Active)
 		{
-			mOneShotEnded = mOverlay.Update(deltaTime) || mOneShotEnded;
+			mOneShotEnded = mOverlay.Update(deltaTime, mEventHandler) || mOneShotEnded;
 			mOverlay.Apply(mSkeleton, mFinalPoses);
 		}
 		mModifiers.Apply(mSkeleton, mFinalPoses);
