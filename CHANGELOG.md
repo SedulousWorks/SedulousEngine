@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a particle effect's Auto Play, on by default, can be turned off so the effect waits
+  for `scene.Particles.Play`. Play, stop and restart called before the effect has loaded (from a
+  behavior's start) now apply when it loads, and across a reload.
 - Scripts: a game can point at its world. `Input.Pointer()` is where the mouse or first finger is
   over the game's view, 0 to 1 and through its letterbox (`Input.HasPointer()` says whether there is
   one); `scene.Render.ViewRay(point)` is the world ray under it, and `scene.Render.Pick(point)` the

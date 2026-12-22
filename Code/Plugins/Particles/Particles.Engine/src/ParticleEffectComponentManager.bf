@@ -121,6 +121,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		component.Effect = effect;
 		delete component.Instance;
 		component.Instance = new ParticleEffectInstance(effect);
+		component.HoldUnlessPlaying();
 	}
 
 	/// (Re)clones a cooked effect as this component's live one.
@@ -142,25 +143,29 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 		delete component.Instance;
 		component.Instance = new ParticleEffectInstance(component.OwnedEffect);
+		component.HoldUnlessPlaying();
 	}
 
 	// ---- the control surface ----
 	//
 	// They belong here, beside the components, and match the shape AudioSceneSystem already
-	// uses for a sound source. Each is a no-op on an entity with no effect attached yet.
+	// uses for a sound source. Play, stop and restart are remembered on the component, so one
+	// made before the effect attaches (from a behavior's start) applies when it does.
 
-	/// Begins, or resumes, emission on the entity's effect.
+	/// Begins, or resumes, emission on the entity's effect. Before the effect attaches, it
+	/// attaches playing.
 	public void Play(EntityHandle entity)
 	{
-		let instance = Instance(entity);
+		let instance = Request(entity, .Play);
 		if (instance != null)
 			instance.Play();
 	}
 
-	/// Stops emitting. Live particles finish out rather than vanishing.
+	/// Stops emitting. Live particles finish out rather than vanishing. Before the effect
+	/// attaches, it attaches stopped.
 	public void Stop(EntityHandle entity)
 	{
-		let instance = Instance(entity);
+		let instance = Request(entity, .Stop);
 		if (instance != null)
 			instance.Stop();
 	}
@@ -168,7 +173,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	/// Resets to empty and begins emitting fresh, which is how a one shot re triggers.
 	public void Restart(EntityHandle entity)
 	{
-		let instance = Instance(entity);
+		let instance = Request(entity, .Play);
 		if (instance == null)
 			return;
 
@@ -190,6 +195,17 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	{
 		let instance = Instance(entity);
 		return (instance != null) && !instance.IsFinished;
+	}
+
+	/// Records what the player asked for and hands back the instance to apply it to, null while
+	/// no effect is attached.
+	private ParticleEffectInstance Request(EntityHandle entity, ParticlePlayRequest request)
+	{
+		let component = Edit(entity);
+		if (component == null)
+			return null;
+		component.PlayRequest = request;
+		return component.Instance;
 	}
 
 	private ParticleEffectInstance Instance(EntityHandle entity)

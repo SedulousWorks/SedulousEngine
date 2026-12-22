@@ -11,6 +11,15 @@ using Sedulous.Core;
 
 namespace Particles;
 
+/// What a particle effect's player last asked of it.
+enum ParticlePlayRequest : uint8
+{
+	/// Nothing yet: the component's AutoPlay decides.
+	None,
+	Play,
+	Stop
+}
+
 /// Attaches a particle effect to an entity.
 ///
 /// TWO ways in. Code hands over an effect it owns, which is what a sample or a test does.
@@ -20,7 +29,7 @@ namespace Particles;
 ///
 /// The instance, the clone and the caches are OWNED BY THE MANAGER, because a component is a
 /// struct in a packed pool and cannot own heap data.
-[SerializableComponent("particle_effect")]
+[SerializableComponent("particle_effect", 2, 1)] // v2: AutoPlay; a v1 record plays
 [DisplayName("Particle Effect")]
 [Category("Effects")]
 [Scriptable]
@@ -59,6 +68,16 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 
 	[Scriptable]
 	public bool Visible = true;
+
+	/// Emits as soon as the effect attaches. Off, it waits for play: an attack's effect that
+	/// starts idle.
+	[Scriptable]
+	[Description("Emits as soon as the effect loads. Off, it waits for play.")]
+	public bool AutoPlay = true;
+	/// What play, stop or restart last asked for (runtime only). Kept so that a call made before
+	/// the effect attaches (from a behavior's start) or across a re-attach (a reload) still holds.
+	[Hidden]
+	public ParticlePlayRequest PlayRequest = .None;
 
 	// ---- the cooked path ----
 
@@ -102,5 +121,16 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 		SerializeValue(ar, "lightIntensity", ref LightIntensity);
 		SerializeValue(ar, "lightRange", ref LightRange);
 		SerializeValue(ar, "visible", ref Visible);
+		if ((ar.Mode == .Write) || (ar.Version >= 2)) // a v1 record reads as playing
+			SerializeValue(ar, "autoPlay", ref AutoPlay);
+	}
+
+	/// A fresh instance emits; this stops it when the player asked it to, or when nothing has
+	/// been asked and the component does not play on its own.
+	public void HoldUnlessPlaying()
+	{
+		let play = (PlayRequest == .Play) || ((PlayRequest == .None) && AutoPlay);
+		if (!play && (Instance != null))
+			Instance.Stop();
 	}
 }
