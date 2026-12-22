@@ -74,6 +74,17 @@ float4 main(PSInput input) : SV_Target
     const float unitsPerPixel = max(length(width) * 0.70710678, 1e-6);
     const float aa = 0.5; // a pixel's centre to its edge
 
+    // Well inside the box, past every border and corner, there is only the fill: most of the pixels
+    // of a large box, and most of a UI's are in its large boxes. After the derivative above, which
+    // the WGSL cook needs taken outside any branch.
+    const float2 edge = max(max(input.Radii.xy, input.Radii.zw),
+                            max(input.Borders.xy, input.Borders.zw));
+    const float inset = max(edge.x, edge.y) + 2.0 * unitsPerPixel;
+    if (all(abs(input.Local) < input.HalfSize - inset))
+    {
+        return float4(input.Fill.rgb * input.Fill.a, input.Fill.a);
+    }
+
     const float2 centerToPoint = input.Local;
     const float cornerRadius = PickCornerRadius(centerToPoint, input.Radii);
     // The nearest borders: horizontal (left or right), vertical (top or bottom).

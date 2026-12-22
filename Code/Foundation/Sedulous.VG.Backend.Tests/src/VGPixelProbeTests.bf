@@ -84,6 +84,55 @@ class VGPixelProbeTests
 		Test.Assert(image.At(96 + 31, 64 - 31)[0] < 40, "and clipped them everywhere else");
 	}
 
+	/// A box's fill well inside it: the shader returns the fill early once a pixel is past every
+	/// border and corner, so a see-through fill has to come out one colour from the middle up to each
+	/// border, with a different width and radius on every side and corner, and the borders keep theirs.
+	[Test]
+	public static void ABoxsFillIsOneColourUpToItsBorders()
+	{
+		for (let kind in scope ProbeBackend[](.Vulkan, .WebGpu, .Dx12))
+			ABoxsFillIsOneColourUpToItsBordersOn(kind);
+	}
+
+	private static void ABoxsFillIsOneColourUpToItsBordersOn(ProbeBackend kind)
+	{
+		let fixture = scope VGProbeFixture(kind);
+		if (!fixture.Ready)
+			return;
+
+		let image = VGSceneRenderer.RenderScene(fixture, scope (context) =>
+			{
+				context.DrawBox(.(16, 16, 96, 96), .(30.0f, 4.0f, 12.0f, 0.0f), .(0.8f, 0.2f, 0.4f, 0.5f),
+					.(3.0f, 9.0f, 5.0f, 1.0f), ByteColor(40, 200, 40));
+			});
+		defer delete image;
+		Test.Assert((image != null) && image.Valid, "the scene rendered");
+
+		bool Green(uint32 x, uint32 y) => (image.At(x, y)[1] > 150) && (image.At(x, y)[0] < 100);
+		bool Dark(uint32 x, uint32 y) => (image.At(x, y)[0] < 12) && (image.At(x, y)[1] < 12) && (image.At(x, y)[2] < 12);
+		bool Same(uint32 x, uint32 y)
+		{
+			for (int c < 4)
+			{
+				if (Math.Abs((int)image.At(x, y)[c] - (int)image.At(64, 64)[c]) > 2)
+					return false;
+			}
+			return true;
+		}
+		Test.Assert(!Dark(64, 64), "the fill shows");
+		Test.Assert(!Green(64, 64));
+		// Inside the borders (left 1, right 9, top 3, bottom 5): x 17..102, y 19..106.
+		for (uint32 x = 17; x < 103; x++)
+			Test.Assert(Same(x, 64), scope $"x {x}");
+		for (uint32 y = 19; y < 107; y++)
+			Test.Assert(Same(64, y), scope $"y {y}");
+		Test.Assert(Green(16, 64), "the left border");
+		Test.Assert(Green(103, 64), "the right border");
+		Test.Assert(Green(64, 18), "the top border");
+		Test.Assert(Green(64, 107), "the bottom border");
+		Test.Assert(Dark(18, 18), "outside the top left corner's arc");
+	}
+
 	[Test]
 	public static void TheColourPipelinesAgreeAndSpreadsRepeat()
 	{
