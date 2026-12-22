@@ -128,8 +128,10 @@ static class ParticleEffectSerialization
 	/// One system. The budget and the seed come FIRST, because on a read they are what the
 	/// system has to be constructed with before anything else can be poured into it.
 	/// `effectLinks`: the layout before a system owned its sub-emitters (see SerializeEffect), with
-	/// none.
-	public static void SerializeSystem(ISerializer ar, ParticleEffect effect, int32 index, bool effectLinks = false)
+	/// none. `stretch`: false for the layout before a system carried its stretch scale, which then
+	/// keeps the 0.1 every stretched billboard drew with.
+	public static void SerializeSystem(ISerializer ar, ParticleEffect effect, int32 index, bool effectLinks = false,
+		bool stretch = true)
 	{
 		let reading = (ar.Mode == .Read);
 		int32 maxParticles = reading ? 0 : effect.GetSystem(index).MaxParticles;
@@ -172,6 +174,8 @@ static class ParticleEffectSerialization
 		SerializeValue(ar, "sort", ref system.SortParticles);
 		SerializeValue(ar, "soft", ref system.SoftParticles);
 		SerializeValue(ar, "softDistance", ref system.SoftDistance);
+		if (stretch)
+			SerializeValue(ar, "stretch", ref system.StretchScale);
 
 		ar.Key("trail");
 		system.Trail.Serialize(ar);
@@ -224,7 +228,9 @@ static class ParticleEffectSerialization
 	/// the effect's own list of links each into a system on every other system's births or deaths
 	/// (the authoring asset's data version 0); read, each becomes a sub-emitter of every system but
 	/// the one it spawns into, as it behaved, and one into nothing (which did nothing) is dropped.
-	public static void SerializeEffect(ISerializer ar, ParticleEffect effect, bool effectLinks = false)
+	/// `stretch`: false for the layout before a system carried its stretch scale (SerializeSystem).
+	public static void SerializeEffect(ISerializer ar, ParticleEffect effect, bool effectLinks = false,
+		bool stretch = true)
 	{
 		let reading = (ar.Mode == .Read);
 		if (reading)
@@ -237,7 +243,7 @@ static class ParticleEffectSerialization
 		for (uint32 i = 0; i < systemCount; i++)
 		{
 			ar.BeginObject();
-			SerializeSystem(ar, effect, (int32)i, reading && effectLinks);
+			SerializeSystem(ar, effect, (int32)i, reading && effectLinks, stretch);
 			ar.EndObject();
 		}
 		ar.EndArray();

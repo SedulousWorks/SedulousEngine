@@ -425,7 +425,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			if (localSpace && stretch)
 				velocity = TransformDirection(velocity, transform);
 			instance.Velocity = velocity;
-			instance.Stretch = stretch ? 0.1f : 0.0f;
+			instance.Stretch = stretch ? system.StretchScale : 0.0f;
 
 			boundsMin = .(Math.Min(boundsMin.X, position.X), Math.Min(boundsMin.Y, position.Y),
 				Math.Min(boundsMin.Z, position.Z));

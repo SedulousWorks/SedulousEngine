@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 6);
-		Test.Assert(ParticleEffectResource.DataVersion == 2);
-		Test.Assert(ParticleEffectAsset.DataVersion == 1);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 7);
+		Test.Assert(ParticleEffectResource.DataVersion == 3);
+		Test.Assert(ParticleEffectAsset.DataVersion == 2);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -247,6 +247,8 @@ class ParticleEffectCookTests
 			Test.Assert(asset.Effect.GetSystem(1).Name == "Flash");
 			Test.Assert(asset.Effect.GetSystem(0).SubEmitters.IsEmpty && asset.Effect.GetSystem(1).SubEmitters.IsEmpty);
 			Test.Assert(asset.SystemTexturePath(1) == "Textures/SoftDot", "what follows the links still reads");
+			// Written before a system carried its stretch scale: the 0.1 it drew with.
+			Test.Assert(asset.Effect.GetSystem(0).StretchScale == 0.1f);
 		}
 		{
 			let reason = scope String();
@@ -291,6 +293,58 @@ class ParticleEffectCookTests
 		Test.Assert(context.Serializer.IsPayloadOk);
 		Test.Assert((read.Effect.SystemCount == 2) && (read.Effect.GetSystem(0).SubEmitters.Count == 1));
 		Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].ChildSystemIndex == 1);
+	}
+
+	/// A version 1 asset (each system its sub-emitters, no stretch scale yet) reads with the 0.1
+	/// every stretched billboard drew with, and what follows in each system still reads; written
+	/// now, a system's own stretch reads back.
+	[Test]
+	public static void AVersionOneAssetsSystemsKeepTheStretchTheyDrewWith()
+	{
+		Register();
+		let buffer = scope MemoryStream();
+		{
+			let context = scope XmlSerializerContext(buffer, .Write);
+			let asset = scope ParticleEffectAsset();
+			let sparks = asset.Effect.AddSystem(16);
+			sparks.StretchScale = 0.6f;
+			sparks.PrewarmTime = 2.5f;
+			asset.Serialize(context.Serializer);
+			context.Flush(buffer);
+		}
+		let text = scope String((char8*)buffer.Bytes.Ptr, buffer.Bytes.Length);
+		Test.Assert(text.Contains("\"stretch\""), text);
+		{
+			buffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(buffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk);
+			Test.Assert(read.Effect.GetSystem(0).StretchScale == 0.6f, "written now, its own");
+		}
+
+		// The same asset as version 1 wrote it: no stretch, its version 1.
+		let old = scope String(text);
+		let stretchAt = old.IndexOf("\"stretch\"");
+		Test.Assert(stretchAt > 0);
+		let lineStart = old.Substring(0, stretchAt).LastIndexOf('<');
+		let lineEnd = old.IndexOf("</f32>", stretchAt) + "</f32>".Length;
+		old.Remove(lineStart, lineEnd - lineStart);
+		Test.Assert(!old.Contains("\"stretch\""), old);
+		// The asset's own envelope comes first: its version is the first one written.
+		let versionAt = old.IndexOf("<u32 name=\"version\">2</u32>");
+		Test.Assert(versionAt > 0, old);
+		old.Remove(versionAt, "<u32 name=\"version\">2</u32>".Length);
+		old.Insert(versionAt, "<u32 name=\"version\">1</u32>");
+		let oldBuffer = scope MemoryStream();
+		oldBuffer.Write(.((uint8*)old.Ptr, old.Length));
+		oldBuffer.Seek(0, .Begin);
+		let context = scope XmlSerializerContext(oldBuffer, .Read);
+		let read = scope ParticleEffectAsset();
+		read.Serialize(context.Serializer);
+		Test.Assert(context.Serializer.IsPayloadOk, old);
+		Test.Assert(read.Effect.GetSystem(0).StretchScale == 0.1f, "the 0.1 it drew with");
+		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 
 	/// What each system draws with is declared as a reference, so a cook of the effect cooks it.

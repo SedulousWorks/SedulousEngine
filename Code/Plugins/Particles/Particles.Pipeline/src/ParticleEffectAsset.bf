@@ -22,8 +22,9 @@ class ParticleEffectAsset : Asset, ISerializable
 	/// One (2026-10-29): each system its sub-emitters. Version 0 (stored before the asset had an
 	/// envelope of its own) kept the effect's links, each into a system on every other system's
 	/// births or deaths: its legacy reader moves them onto the systems (SerializeEffect's
-	/// effectLinks), which a keyed backend (the source assets' text) can tell has no envelope.
-	public const uint32 DataVersion = 1;
+	/// effectLinks), which a keyed backend (the source assets' text) can tell has no envelope. Two:
+	/// each system its stretch scale; an older asset's systems keep the 0.1 they drew with.
+	public const uint32 DataVersion = 2;
 
 	public ParticleEffect Effect = new .() ~ delete _;
 
@@ -55,7 +56,8 @@ class ParticleEffectAsset : Asset, ISerializable
 			ar.Key("fileName");
 			FileName.Serialize(ar);
 			// A version 0 asset's effect-level links read onto its systems.
-			ParticleEffectSerialization.SerializeEffect(ar, Effect, (ar.Mode == .Read) && (ar.Version < 1));
+			let reading = (ar.Mode == .Read);
+			ParticleEffectSerialization.SerializeEffect(ar, Effect, reading && (ar.Version < 1), !reading || (ar.Version >= 2));
 			ar.Key("texturePaths");
 			SerializeList(ar, mSystemTexturePaths);
 		}

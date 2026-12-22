@@ -71,6 +71,7 @@ class ParticleEffectResourceTests
 		fountain.RenderMode = .Billboard;
 		fountain.SortParticles = true;
 		fountain.SoftDistance = 1.25f;
+		fountain.StretchScale = 0.35f;
 		fountain.Emitter.Mode = .Continuous;
 		fountain.Emitter.SpawnRate = 250.0f;
 		fountain.AddInitializer<PositionInitializer>().Shape = .Cone(0.4f, 0.35f);
@@ -119,6 +120,7 @@ class ParticleEffectResourceTests
 		Test.Assert(fountain.BlendMode == .Additive);
 		Test.Assert(fountain.SortParticles);
 		Test.Assert(Near(fountain.SoftDistance, 1.25f));
+		Test.Assert(Near(fountain.StretchScale, 0.35f));
 		Test.Assert(Near(fountain.Emitter.SpawnRate, 250.0f));
 		Test.Assert(fountain.InitializerCount == 4);
 		Test.Assert(fountain.BehaviorCount == 2);
@@ -374,7 +376,7 @@ class ParticleEffectResourceTests
 		resource.Serialize(reader);
 		Test.Assert(!reader.IsPayloadOk, "an old product is refused");
 		Test.Assert(resource.Effect.SystemCount == 0, "and nothing of it read");
-		Test.Assert(ParticleEffectResource.DataVersion == 2);
+		Test.Assert(ParticleEffectResource.DataVersion == 3);
 	}
 
 	[Test]

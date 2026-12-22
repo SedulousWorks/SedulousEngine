@@ -77,6 +77,8 @@ class ParticleEffectTests
 		Test.Assert(trail.Condition == "RenderMode=5");
 		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), "Flipbook") case .Ok(let flipbook));
 		Test.Assert(flipbook.Condition == "RenderMode=0,1,2,3");
+		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), "StretchScale") case .Ok(let stretch));
+		Test.Assert(stretch.Condition == "RenderMode=1", "shown for stretched billboards");
 		Test.Assert(FieldAttribute<HiddenAttribute>(typeof(ParticleSystem), "Position") case .Ok, "runtime state, no row");
 
 		// A trail's colour and a colour range are colours; a shape's measures show for its shapes.

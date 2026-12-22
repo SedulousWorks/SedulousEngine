@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: each particle system sets how far its stretched billboards lengthen with speed (its
+  Stretch), so an effect can make a short spark or a long streak. Effects saved before keep the
+  stretch they drew with.
 - Particles: a particle effect's Auto Play, on by default, can be turned off so the effect waits
   for `scene.Particles.Play`. Play, stop and restart called before the effect has loaded (from a
   behavior's start) now apply when it loads, and across a reload.
