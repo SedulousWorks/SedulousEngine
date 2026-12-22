@@ -3,22 +3,25 @@ using Sedulous.Core;
 
 namespace Sedulous.Core;
 
-/// A Position and a Direction.
+/// An origin and a direction.
 [CRepr]
 [Scriptable(.AllPublic)]
 struct Ray
 {
-	public Float3 Position;
+	public Float3 Origin;
 	public Float3 Direction;
 
 	[Inline]
-	public this() { Position = default; Direction = default; }
+	public this() { Origin = default; Direction = default; }
 	[Inline]
-	public this(Float3 position, Float3 direction)
+	public this(Float3 origin, Float3 direction)
 	{
-		this.Position = position; this.Direction = direction;
+		this.Origin = origin; this.Direction = direction;
 	}
 
+	/// The point `distance` along the ray (a world distance when `Direction` is unit length).
+	public Float3 PointAt(float distance) => Origin + Direction * distance;
+
 	public Ray Interpolate(Ray target, float t) =>
-		.(Lerp(Position, target.Position, t), Lerp(Direction, target.Direction, t));
+		.(Lerp(Origin, target.Origin, t), Lerp(Direction, target.Direction, t));
 }

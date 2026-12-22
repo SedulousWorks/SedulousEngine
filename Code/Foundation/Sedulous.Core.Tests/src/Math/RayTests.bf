@@ -13,11 +13,20 @@ class RayTests
 		let b = Ray(Float3(10.0f, 0.0f, 0.0f), Float3.UnitY);
 
 		let mid = a.Interpolate(b, 0.5f);
-		Test.Assert(NearlyEqual(mid.Position, Float3(5.0f, 0.0f, 0.0f)));
+		Test.Assert(NearlyEqual(mid.Origin, Float3(5.0f, 0.0f, 0.0f)));
 		Test.Assert(NearlyEqual(mid.Direction, Float3(0.5f, 0.5f, 0.0f)));
 
-		Test.Assert(NearlyEqual(a.Interpolate(b, 0.0f).Position, a.Position));
-		Test.Assert(NearlyEqual(a.Interpolate(b, 1.0f).Position, b.Position));
+		Test.Assert(NearlyEqual(a.Interpolate(b, 0.0f).Origin, a.Origin));
+		Test.Assert(NearlyEqual(a.Interpolate(b, 1.0f).Origin, b.Origin));
+	}
+
+	[Test]
+	public static void APointAlongARayIsItsOriginAndItsDirectionTimesTheDistance()
+	{
+		let ray = Ray(Float3(1.0f, 2.0f, 3.0f), Float3(0.0f, 0.0f, -2.0f));
+		Test.Assert(NearlyEqual(ray.PointAt(0.0f), ray.Origin));
+		Test.Assert(NearlyEqual(ray.PointAt(2.5f), Float3(1.0f, 2.0f, -2.0f)));
+		Test.Assert(NearlyEqual(ray.PointAt(-1.0f), Float3(1.0f, 2.0f, 5.0f)));
 	}
 
 	[Test]

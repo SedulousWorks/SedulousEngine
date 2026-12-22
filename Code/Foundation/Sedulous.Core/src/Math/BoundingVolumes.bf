@@ -206,7 +206,7 @@ static
 		if (ApproxZero(nDotDir))
 			return false;
 
-		let dist = -(Dot(plane.Normal, ray.Position) + plane.D) / nDotDir;
+		let dist = -(Dot(plane.Normal, ray.Origin) + plane.D) / nDotDir;
 		if (ApproxZero(dist))
 		{
 			outT = 0.0f;
@@ -224,7 +224,7 @@ static
 	{
 		outT = 0.0f;
 		let r2 = sphere.Radius * sphere.Radius;
-		let offset = sphere.Center - ray.Position;
+		let offset = sphere.Center - ray.Origin;
 		let offLen2 = LengthSquared(offset);
 		if (offLen2 < r2)
 		{
@@ -255,13 +255,13 @@ static
 
 		if (ApproxZero(ray.Direction.X))
 		{
-			if ((ray.Position.X < bounds.Min.X) || (ray.Position.X > bounds.Max.X))
+			if ((ray.Origin.X < bounds.Min.X) || (ray.Origin.X > bounds.Max.X))
 				return false;
 		}
 		else
 		{
-			mn = (bounds.Min.X - ray.Position.X) / ray.Direction.X;
-			mx = (bounds.Max.X - ray.Position.X) / ray.Direction.X;
+			mn = (bounds.Min.X - ray.Origin.X) / ray.Direction.X;
+			mx = (bounds.Max.X - ray.Origin.X) / ray.Direction.X;
 			if (mn > mx)
 			{
 				let t = mn; mn = mx; mx = t;
@@ -272,13 +272,13 @@ static
 
 		if (ApproxZero(ray.Direction.Y))
 		{
-			if ((ray.Position.Y < bounds.Min.Y) || (ray.Position.Y > bounds.Max.Y))
+			if ((ray.Origin.Y < bounds.Min.Y) || (ray.Origin.Y > bounds.Max.Y))
 				return false;
 		}
 		else
 		{
-			var y0 = (bounds.Min.Y - ray.Position.Y) / ray.Direction.Y;
-			var y1 = (bounds.Max.Y - ray.Position.Y) / ray.Direction.Y;
+			var y0 = (bounds.Min.Y - ray.Origin.Y) / ray.Direction.Y;
+			var y1 = (bounds.Max.Y - ray.Origin.Y) / ray.Direction.Y;
 			if (y0 > y1)
 			{
 				let t = y0; y0 = y1; y1 = t;
@@ -289,13 +289,13 @@ static
 
 		if (ApproxZero(ray.Direction.Z))
 		{
-			if ((ray.Position.Z < bounds.Min.Z) || (ray.Position.Z > bounds.Max.Z))
+			if ((ray.Origin.Z < bounds.Min.Z) || (ray.Origin.Z > bounds.Max.Z))
 				return false;
 		}
 		else
 		{
-			var z0 = (bounds.Min.Z - ray.Position.Z) / ray.Direction.Z;
-			var z1 = (bounds.Max.Z - ray.Position.Z) / ray.Direction.Z;
+			var z0 = (bounds.Min.Z - ray.Origin.Z) / ray.Direction.Z;
+			var z1 = (bounds.Max.Z - ray.Origin.Z) / ray.Direction.Z;
 			if (z0 > z1)
 			{
 				let t = z0; z0 = z1; z1 = t;
@@ -320,7 +320,7 @@ static
 	public static bool Intersects(BoundingFrustum f, Ray ray, out float outT)
 	{
 		outT = 0.0f;
-		if (f.Contains(ray.Position) == .Contains)
+		if (f.Contains(ray.Origin) == .Contains)
 		{
 			outT = 0.0f;
 			return true;
@@ -332,7 +332,7 @@ static
 		{
 			let n = f.Planes[i].Normal;
 			let dirDotN = Dot(ray.Direction, n);
-			let posDotN = Dot(ray.Position, n) + f.Planes[i].D;
+			let posDotN = Dot(ray.Origin, n) + f.Planes[i].D;
 
 			if (ApproxNonZero(dirDotN))
 			{

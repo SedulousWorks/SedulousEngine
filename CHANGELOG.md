@@ -248,6 +248,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Scripts: a `Ray` names its start `Origin` (it was `Position`), and `PointAt(distance)` gives
+  the point that far along it.
 - Export: an export compiles its shaders on every processor core rather than one. The shader
   pack's bytes are the same.
 - Engine: the player's projects are a collection of their own, `Code/Player/`, and are named
