@@ -162,6 +162,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	private DebugDraw mDebugGlobal = new .() ~ delete _;
 	private DebugDraw mDebugScreen = new .() ~ delete _;
 	private Dictionary<Scene, DebugDraw> mDebugScenes = new .() ~ DeleteDictionaryAndValues!(_);
+	/// DrawnCamera: each scene's camera as last drawn through its own primary camera.
+	private Dictionary<Scene, ViewCamera> mDrawnCameras = new .() ~ delete _;
 
 	/// Counts BeginRendering: a target camera's interval runs on it.
 	private uint64 mFrameNumber = 0;
@@ -292,6 +294,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 		if (mDebugScenes.GetAndRemove(scene) case .Ok(let pair))
 			delete pair.value;
+		mDrawnCameras.Remove(scene);
 
 		// Its retained meshes: the feeder lets go of the scene's lists while the scene is still here.
 		if (mMeshScenes.GetAndRemove(scene) case .Ok(let retained))
@@ -683,6 +686,21 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 	public DebugDraw DebugGlobal => mDebugGlobal;
 	public DebugDraw DebugScreen => mDebugScreen;
+
+	/// The camera `scene` was last drawn through by its own primary camera, at the shape it drew
+	/// at and unjittered: what a script's view ray goes through, so a pointer meets what it is
+	/// over. False when the scene has not been drawn that way (headless, or only through an
+	/// editor's camera).
+	public bool DrawnCamera(Scene scene, out ViewCamera outCamera)
+	{
+		if (mDrawnCameras.TryGetValue(scene, let drawn))
+		{
+			outCamera = drawn;
+			return true;
+		}
+		outCamera = .();
+		return false;
+	}
 
 	public DebugDraw DebugScene(Scene scene)
 	{
@@ -1138,8 +1156,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 				aspectWidth = viewport.Width;
 				aspectHeight = viewport.Height;
 			}
-			RenderExtract.ExtractPrimaryCamera(scene, ref camera, &clearColor,
-				(aspectHeight > 0.0f) ? (aspectWidth / aspectHeight) : 0.0f, &cameraEntity);
+			if (RenderExtract.ExtractPrimaryCamera(scene, ref camera, &clearColor,
+				(aspectHeight > 0.0f) ? (aspectWidth / aspectHeight) : 0.0f, &cameraEntity))
+				mDrawnCameras[scene] = camera; // a script's view ray goes through it
 		}
 
 		if (firstSight)

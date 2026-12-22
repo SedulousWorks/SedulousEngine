@@ -32,4 +32,30 @@ struct ViewCamera
 
 	/// Row vector, so the view applies FIRST.
 	public Float4x4 ViewProjection => View * Projection;
+
+	/// The world ray under `point` on this camera's view, the point 0 to 1 across and down from
+	/// the view's top left: from the near plane, its direction unit length, perspective or
+	/// orthographic alike. `reach` is how far it runs to the far plane. A point outside 0 to 1
+	/// (over a letterbox bar) is a ray outside the view. Ask it of the camera unjittered, as a
+	/// script or a pointer sees it.
+	public Ray ViewRay(Float2 point, out float reach)
+	{
+		let inverse = Inverse(ViewProjection);
+		let ndcX = point.X * 2.0f - 1.0f;
+		let ndcY = 1.0f - point.Y * 2.0f;
+		let origin = Unproject(inverse, ndcX, ndcY, Sedulous.Core.Projection.NdcDepthNear);
+		let along = Unproject(inverse, ndcX, ndcY, Sedulous.Core.Projection.NdcDepthFar) - origin;
+		reach = Length(along);
+		return .(origin, (reach > 0.0f) ? (along / reach) : Float3(0.0f, 0.0f, 1.0f));
+	}
+
+	public Ray ViewRay(Float2 point) => ViewRay(point, ?);
+
+	private static Float3 Unproject(Float4x4 inverse, float ndcX, float ndcY, float depth)
+	{
+		// Row vectors, so the point goes on the left.
+		let clip = Float4(ndcX, ndcY, depth, 1.0f) * inverse;
+		let w = (clip.W != 0.0f) ? clip.W : 1.0f;
+		return .(clip.X / w, clip.Y / w, clip.Z / w);
+	}
 }

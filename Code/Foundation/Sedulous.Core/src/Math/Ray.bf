@@ -20,6 +20,7 @@ struct Ray
 	}
 
 	/// The point `distance` along the ray (a world distance when `Direction` is unit length).
+	[Scriptable]
 	public Float3 PointAt(float distance) => Origin + Direction * distance;
 
 	public Ray Interpolate(Ray target, float t) =>

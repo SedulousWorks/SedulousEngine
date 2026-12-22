@@ -57,8 +57,8 @@ static class EngineSurfaceScriptTests
 		Path.GetAbsolutePath("../../build/engine-script-api-angelscript.txt", Directory.GetCurrentDirectory(.. scope .()), apiPath);
 		File.WriteAllText(apiPath, text).IgnoreError();
 		// One bound type per surface type but one: the facades, the components, the values they
-		// pass, the globals. 145 against EngineScriptSurfaceTests' 146.
-		Test.Assert(api.Count == 145, scope $"{api.Count} bound types");
+		// pass, the globals. 146 against EngineScriptSurfaceTests' 147.
+		Test.Assert(api.Count == 146, scope $"{api.Count} bound types");
 		// Spot checks of the spelling at the engine's scale.
 		var scene = (ScriptApiType)null;
 		for (let t in api)
@@ -318,6 +318,71 @@ static class EngineSurfaceScriptTests
 		for (let p in vm.Problems)
 			Console.WriteLine("  {}", p);
 		Test.Assert(r.AsBool, "the lamp's light reached the script");
+	}
+
+	/// scene.Render.ViewRay and Pick find the entity drawn under a point: with no frame drawn the
+	/// camera's own aspect stands in, a point off the cube picks nothing, and a hidden mesh is not
+	/// under the pointer. The script marks what it picked, so the test sees which entity it was.
+	[Test]
+	public static void AScriptFindsTheEntityDrawnUnderAPoint()
+	{
+		let s = scope ScriptSurface();
+		EngineScriptSurface.Populate(s);
+		PhysicsScriptSurface.Populate(s); // the physics plugin's, as a host with it enabled has
+		Sedulous.Physics.JoltPhysics.Register(); // and its backend
+		let vm = scope AngelScriptRuntime();
+		vm.Bind(s);
+
+		let ok = vm.Compile("game", "game.as", """
+			bool point(Scene@ scene)
+			{
+				Ray ray = scene.Render.ViewRay(Float2(0.5f, 0.5f));
+				Float3 face = ray.PointAt(3.9f);
+				SurfaceHit hit = scene.Render.Pick(Float2(0.5f, 0.5f));
+				SurfaceHit past = scene.Render.Pick(Float2(0.0f, 0.0f));
+				if (!hit.Hit || past.Hit || (face.Z < 0.99f) || (face.Z > 1.01f))
+					return false;
+				if ((hit.Distance < 3.89f) || (hit.Distance > 3.91f) || (hit.Normal.Z < 0.99f))
+					return false;
+				return scene.Render.SetMaterialFloat(hit.Entity, 0, "Roughness", 0.5f);
+			}
+			bool hidden(Scene@ scene)
+			{
+				return !scene.Render.Pick(Float2(0.5f, 0.5f)).Hit;
+			}
+			""");
+		for (let p in vm.Problems)
+			Console.WriteLine("  {}", p);
+		Test.Assert(ok, "compiled against the engine surface");
+
+		// The camera at (0, 0, 5) looking down -z, a 90 degree view; a 2 m cube at the origin, its
+		// near face at z = 1, four from the eye and 3.9 from the near plane.
+		let scene = scope Scene("point");
+		defer Sedulous.Script.SceneFacades.Release(scene);
+		let cameras = scene.AddSystem<Sedulous.Engine.Render.CameraComponentManager>();
+		let eye = scene.CreateEntity("eye");
+		scene.SetLocalPosition(eye, .(0.0f, 0.0f, 5.0f));
+		let camera = cameras.Add(eye);
+		camera.Aspect = 1.0f;
+		camera.FovYRadians = Math.PI_f * 0.5f;
+		let meshes = scene.AddSystem<Sedulous.Engine.Render.MeshComponentManager>();
+		let cube = Sedulous.Geometry.Primitives.Cube(2.0f);
+		defer delete cube;
+		let target = scene.CreateEntity("box");
+		meshes.Add(target).Mesh.SetDirect(cube);
+		scene.UpdateTransforms();
+
+		var arg = ScriptValue[1](.FromWeak(scene));
+		var r = ScriptValue.Nil;
+		Test.Assert(vm.Call("game", "bool point(Scene@)", arg, ref r), "ran");
+		for (let p in vm.Problems)
+			Console.WriteLine("  {}", p);
+		Test.Assert(r.AsBool, "the ray and the pick answered as they should");
+		Test.Assert(meshes.Get(target).MaterialOverrides.Count == 1, "the pick named the box");
+
+		meshes.Get(target).Visible = false;
+		Test.Assert(vm.Call("game", "bool hidden(Scene@)", arg, ref r), "ran");
+		Test.Assert(r.AsBool, "a hidden mesh is not under the pointer");
 	}
 
 	/// A script tunes the scene's environment and post processing live through scene.Render:

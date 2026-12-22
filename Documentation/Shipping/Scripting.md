@@ -161,6 +161,19 @@ from a Game tab, where the tab keeps the mouse however far the hidden pointer dr
 grants a lock only on a click, so on the web the lock takes effect at the next click on the
 canvas; its Escape ends it, `PointerLocked()` then reads false (a game shows its pause) and the
 next click locks it again until the game frees it. The run's end frees a pointer its game locked.
+
+`Input.Pointer()` is where the pointer is over the game's view, 0 to 1 across and down from its
+top left, the first finger on a touch screen. It goes through the same fit as the game's screens,
+so it is right in a letterboxed or turned view, and outside 0 to 1 over a bar. `Input.HasPointer()`
+is false when there is nothing to read: no finger down and the mouse locked for mouse look.
+
+- `scene.Render.ViewRay(point)` is the world ray under that point (`Origin`, `Direction`,
+  `PointAt(distance)`), through the scene's camera as it last drew, so it needs no view size.
+- `scene.Render.Pick(point)` is the entity whose drawn surface is under it, nearest first: a
+  `SurfaceHit` with `Hit`, `Entity`, `Distance`, `Position` and `Normal`. It meets the triangles of
+  visible meshes and needs no physics.
+- For what physics sees, cast the same ray: `Ray ray = scene.Render.ViewRay(Input.Pointer());
+  PhysicsHit hit = scene.Physics.RayCast(ray.Origin, ray.Direction, 100.0f);`.
 On a touch screen, a Touch drag binding on a 2D action reads how far a finger that came down in
 its region moved each frame, the mouse movement's counterpart.
 

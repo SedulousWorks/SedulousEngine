@@ -47,6 +47,56 @@ class RenderFacade : SceneFacade
 	[Scriptable]
 	public Float3 LightAt(Float3 position, uint32 groupMask = 0xFFFFFFFF) => RenderExtract.LightAt(Scene, position, groupMask);
 
+	/// The world ray under `point` on the view the scene was last drawn in, the point 0 to 1
+	/// across and down from the view's top left (Input.Pointer()): through its primary camera as
+	/// drawn, at the shape it drew at, so a letterboxed or stretched view needs no size from the
+	/// game. Before the scene is first drawn (or with no window) the camera's own aspect stands
+	/// in. A zero ray (no direction) when the scene has no primary camera.
+	[Scriptable]
+	public Ray ViewRay(Float2 point)
+	{
+		if (!ScriptCamera(let camera))
+			return .();
+		return camera.ViewRay(point);
+	}
+
+	/// The entity whose drawn surface is under `point` (as ViewRay), nearest first, up to the
+	/// camera's far plane: the triangles of its visible meshes (a skinned mesh in its bind pose),
+	/// no physics needed. Hit is false on a miss.
+	[Scriptable]
+	public SurfaceHit Pick(Float2 point)
+	{
+		var result = SurfaceHit();
+		if (!ScriptCamera(let camera))
+			return result;
+		let ray = camera.ViewRay(point, let reach);
+		let meshes = Meshes;
+		// A hidden mesh is not under the pointer: the player cannot see it.
+		if (!Scene.RaycastSurface(ray.Origin, ray.Direction, reach, scope (entity) =>
+			{
+				let mesh = (meshes != null) ? meshes.Get(entity) : null;
+				return (mesh == null) || mesh.Visible;
+			}, let hit))
+			return result;
+		result.Hit = true;
+		result.Entity = hit.Entity;
+		result.Distance = hit.Distance;
+		result.Position = hit.Position;
+		result.Normal = hit.Normal;
+		return result;
+	}
+
+	/// The camera a script's view ray goes through: the one the scene was last drawn with, else
+	/// its primary camera at its own aspect. False when it has no primary camera.
+	private bool ScriptCamera(out ViewCamera outCamera)
+	{
+		outCamera = .();
+		if ((DebugFacade.Renderer != null) && DebugFacade.Renderer.DrawnCamera(Scene, out outCamera))
+			return true;
+		outCamera = .();
+		return RenderExtract.ExtractPrimaryCamera(Scene, ref outCamera);
+	}
+
 	// ---- the scene's environment and post processing, live ----
 	// What is in effect: the scene's own values, or its profile's while it uses one (and
 	// setting those changes the profile for every scene using it, as the editor does). A

@@ -24,21 +24,9 @@ static class GuiWorldMath
 	public static void GuiPointerRay(ViewCamera camera, Float2 pointer, Float2 viewSize,
 		out Float3 origin, out Float3 direction)
 	{
-		let inverse = Inverse(camera.ViewProjection);
-		let ndcX = (pointer.X / viewSize.X) * 2.0f - 1.0f;
-		let ndcY = 1.0f - (pointer.Y / viewSize.Y) * 2.0f;
-
-		origin = Unproject(inverse, ndcX, ndcY, Projection.NdcDepthNear);
-		let far = Unproject(inverse, ndcX, ndcY, Projection.NdcDepthFar);
-		direction = Normalized(far - origin);
-	}
-
-	private static Float3 Unproject(Float4x4 inverse, float ndcX, float ndcY, float z)
-	{
-		// Row vectors, so the point goes on the left.
-		let clip = Float4(ndcX, ndcY, z, 1.0f) * inverse;
-		let w = (clip.W != 0.0f) ? clip.W : 1.0f;
-		return .(clip.X / w, clip.Y / w, clip.Z / w);
+		let ray = camera.ViewRay(.(pointer.X / viewSize.X, pointer.Y / viewSize.Y));
+		origin = ray.Origin;
+		direction = ray.Direction;
 	}
 
 	/// The ray against a panel of `sizeMeters` in the plane of `panelWorld`, which its world

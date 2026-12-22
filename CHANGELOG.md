@@ -9,9 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
-- Scripts: `Input.Pointer()` reads where the pointer is over the game's view, 0 to 1 across and
-  down through the same fit the game's screens read (the first finger on a touch screen), and
-  `Input.HasPointer()` says whether there is one (none while the mouse is locked for mouse look).
+- Scripts: a game can point at its world. `Input.Pointer()` is where the mouse or first finger is
+  over the game's view, 0 to 1 and through its letterbox (`Input.HasPointer()` says whether there is
+  one); `scene.Render.ViewRay(point)` is the world ray under it, and `scene.Render.Pick(point)` the
+  entity drawn there, without physics.
 - GUI: a GUI Billboard has a Scaler Mode and a Reference Resolution, as a canvas has. With
   `ReferenceResolution` a billboard keeps its share of the screen at any resolution, where it kept
   its pixels and looked smaller on a larger display; `ConstantPixel`, the default, keeps the pixels
