@@ -126,7 +126,8 @@ static class SceneSerializer
 				let name = scope:: String(scene.GetEntityName(entity));
 				var active = scene.IsActive(entity) ? (uint8)1 : (uint8)0;
 				let parent = scene.GetParent(entity);
-				var parentId = parent.IsAssigned ? scene.GetEntityId(parent) : Guid();
+				// A link a load parked for a member not respawned yet is written as it was read.
+				var parentId = parent.IsAssigned ? scene.GetEntityId(parent) : scene.PendingParent(id);
 				var transform = scene.GetLocalTransform(entity);
 
 				SerializeValue(ar, "id", ref id);
@@ -189,6 +190,12 @@ static class SceneSerializer
 				let parent = scene.FindEntity(parents[i]);
 				if (child.IsAssigned && parent.IsAssigned)
 					scene.SetParent(child, parent);
+				else if (child.IsAssigned)
+				{
+					// A member of an instance, which respawns after the entities: its resolve
+					// pass makes the link.
+					scene.AddPendingParent(ids[i], parents[i]);
+				}
 			}
 		}
 

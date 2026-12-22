@@ -477,6 +477,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Scenes: an entity placed under one of a prefab instance's entities stays under it when the
+  scene is loaded again, in the editor and in the game. It came back as a root, so a bone
+  attachment added under an imported model's instance lost its animator.
 - Samples: Lamplight's ground and floor no longer flicker a dark line along the seams between
   tiles. Grass, gravel, flagstones and cobbles lie on a flat face, with the stones standing on it,
   and the manor's floorboards end in a joint, so no tile's side face meets its neighbour's top.

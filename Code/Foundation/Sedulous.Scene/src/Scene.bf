@@ -71,6 +71,8 @@ class Scene : IScriptWeaklyHeld
 	/// instance. When two states share a root, it names the first, as a scan would. Borrowed.
 	private Dictionary<Guid, PrefabInstanceState> mPrefabInstanceByRoot = new .() ~ delete _;
 	private List<PendingPrefabInstance> mPendingPrefabs = new .() ~ DeleteContainerAndItems!(_);
+	/// Child guid to the parent guid a load could not link yet.
+	private Dictionary<Guid, Guid> mPendingParents = new .() ~ delete _;
 
 	private uint32 mAliveCount = 0;
 	private uint64 mRevision = 0;
@@ -521,6 +523,27 @@ class Scene : IScriptWeaklyHeld
 			if (pending != null)
 				fn(pending);
 		}
+	}
+
+	/// Parks a parent link a load could not make: `parent` is not in the scene yet (a member of a
+	/// parked instance, there once the instance respawns).
+	public void AddPendingParent(Guid child, Guid parent) => mPendingParents[child] = parent;
+
+	/// The parent a load parked for `child`, or the nil guid.
+	public Guid PendingParent(Guid child) => mPendingParents.TryGetValue(child, let parent) ? parent : Guid();
+
+	/// Makes every parked parent link whose two ends are now in the scene, and drops it. A link
+	/// to a parent that never came back is dropped too: the child stays a root.
+	public void LinkPendingParents()
+	{
+		for (let pair in mPendingParents)
+		{
+			let child = FindEntity(pair.key);
+			let parent = FindEntity(pair.value);
+			if (child.IsAssigned && parent.IsAssigned && !GetParent(child).IsAssigned)
+				SetParent(child, parent);
+		}
+		mPendingParents.Clear();
 	}
 
 	// ---- transform hierarchy ----

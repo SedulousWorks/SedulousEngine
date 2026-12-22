@@ -67,6 +67,51 @@ class PrefabPersistenceTests
 		Test.Assert(loaded.PendingPrefabInstanceCount == 1);
 	}
 
+	/// An entity someone placed under a member is under it again once the instance respawns, even
+	/// through a load and save with no resolve between (as a transcode does): its parent is not
+	/// in the stream's entities but respawns from the prefab, after them.
+	[Test]
+	public static void AnEntityUnderAMemberIsUnderItAgainOnceTheInstanceRespawns()
+	{
+		let payload = scope MemoryStream();
+		CapturePayload(payload);
+
+		let level = scope Scene();
+		level.AddSystem<HealthManager>();
+		let instance = PrefabSpawn.Spawn(level, payload, PrefabId);
+		Test.Assert(instance.IsAssigned);
+		let liveBarrel = level.GetFirstChild(instance);
+		let flash = level.CreateEntity("Flash");
+		level.SetParent(flash, liveBarrel);
+		let flashId = level.GetEntityId(flash);
+		let barrelId = level.GetEntityId(liveBarrel);
+
+		let loaded = scope Scene();
+		loaded.AddSystem<HealthManager>();
+		RoundTrip(level, loaded);
+		let transcoded = scope Scene();
+		transcoded.AddSystem<HealthManager>();
+		RoundTrip(loaded, transcoded);
+
+		payload.Seek(0, .Begin);
+		ScenePrefabs.PayloadResolver resolver = scope [&](prefabId) =>
+		{
+			if (prefabId != PrefabId)
+				return null;
+			let copy = new MemoryStream();
+			copy.Write(payload.Bytes);
+			copy.Seek(0, .Begin);
+			return (IStream)copy;
+		};
+		ScenePrefabs.ResolveScenePrefabs(transcoded, resolver);
+
+		let loadedFlash = transcoded.FindEntity(flashId);
+		Test.Assert(loadedFlash.IsAssigned);
+		let parent = transcoded.GetParent(loadedFlash);
+		Test.Assert(parent.IsAssigned, "the flash came back under something");
+		Test.Assert(transcoded.GetEntityId(parent) == barrelId, "under the barrel");
+	}
+
 	/// Resolving respawns it, with its identity and its place intact.
 	[Test]
 	public static void ResolvingRespawnsTheInstanceWithItsIdentity()

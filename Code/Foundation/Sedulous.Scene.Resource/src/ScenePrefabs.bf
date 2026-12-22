@@ -65,6 +65,9 @@ static class ScenePrefabs
 
 		RestoreSiblingOrder(scene, order);
 		SpawnOrphanedNested(scene, pending, resolver);
+
+		// Entities someone parented under a member go back under it now that it exists.
+		scene.LinkPendingParents();
 	}
 
 	/// A nested record whose OWNER never came back.
