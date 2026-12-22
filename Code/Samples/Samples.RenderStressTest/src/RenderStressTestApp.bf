@@ -26,9 +26,11 @@ namespace Samples.RenderStressTest;
 ///
 /// Measuring, for numbers that compare across builds: `--spheres N` starts with N spheres, `--bob`
 /// starts them moving (`--bob-count N` moves only the first N, the rest at rest), `--unique` gives
-/// each its own material (no batching), `--taa` starts with TAA on (motion vectors written), and
-/// the base app's
-/// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits.
+/// each its own material (no batching), `--taa` starts with TAA on (motion vectors written),
+/// `--masked` makes the sphere materials alpha tested (the masked depth and shadow variants),
+/// `--multi-material` draws each sphere as two submeshes with a material each, and the base app's
+/// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits, and
+/// its `--no-mesh-scene` draws through per-frame extraction instead of the retained mesh scene.
 /// Measure a Release build; Debug says nothing about speed.
 class RenderStressTestApp : DefaultApplication
 {
@@ -46,6 +48,8 @@ class RenderStressTestApp : DefaultApplication
 	private StaticMesh mSphere = null ~ delete _;
 	private StaticMesh mGroundMesh = null ~ delete _;
 	private Material mSharedMaterial = null ~ delete _;
+	/// --multi-material's other half.
+	private Material mSecondMaterial = null ~ delete _;
 	private Material mGroundMaterial = null ~ delete _;
 	private List<Material> mUniqueMaterials = new .() ~ DeleteContainerAndItems!(_);
 
@@ -59,6 +63,10 @@ class RenderStressTestApp : DefaultApplication
 	private int32 mBatchCount = 0;
 	private int32 mGridSize = 0;
 	private bool mUnique = false;
+	/// --masked: alpha tested sphere materials.
+	private bool mMasked = false;
+	/// --multi-material: two submeshes, two materials.
+	private bool mMultiMaterial = false;
 	private bool mBob = false;
 	/// How many spheres the bob moves, the first ones; 0 is all.
 	private int32 mBobCount = 0;
@@ -120,7 +128,21 @@ class RenderStressTestApp : DefaultApplication
 		// the renderer collapse the grid into a single instanced draw.
 		mSharedMaterial = MaterialPresets.CreatePbr("stress.shared", .(0.7f, 0.7f, 0.7f, 1.0f),
 			0.1f, 0.4f);
+		if (mMasked)
+			mSharedMaterial.Pipeline.BlendMode = .Masked;
 		mSphere = Primitives.Sphere(0.5f, 16, 8);
+		if (mMultiMaterial)
+		{
+			// Two submeshes, the halves of its triangles, each drawn with its own material.
+			let indices = (int32)mSphere.IndexCount;
+			let half = (indices / 6) * 3;
+			mSphere.SubMeshes.Clear();
+			mSphere.SubMeshes.Add(.(0, half, 0, .Triangles));
+			mSphere.SubMeshes.Add(.(half, indices - half, 1, .Triangles));
+			mSecondMaterial = MaterialPresets.CreatePbr("stress.second", .(0.9f, 0.5f, 0.2f, 1.0f), 0.0f, 0.6f);
+			if (mMasked)
+				mSecondMaterial.Pipeline.BlendMode = .Masked;
+		}
 
 		if (let meshes = mScene.GetSystem<MeshComponentManager>())
 		{
@@ -441,6 +463,10 @@ class RenderStressTestApp : DefaultApplication
 			}
 			else if (args[i] == "--unique")
 				mUnique = true; // a material per sphere: every sphere draws alone
+			else if (args[i] == "--masked")
+				mMasked = true;
+			else if (args[i] == "--multi-material")
+				mMultiMaterial = true;
 			else if (args[i] == "--taa")
 				mStartTaa = true; // a view that reads motion vectors
 		}
@@ -509,20 +535,30 @@ class RenderStressTestApp : DefaultApplication
 		PushCameraToEntity();
 	}
 
+	/// Points a sphere's mesh at the right material for the current mode: its own or the shared
+	/// one, and with --multi-material the second for its other half.
 	private void AssignSphereMaterial(MeshComponent* mesh, int32 index)
 	{
+		var first = mSharedMaterial;
 		if (mUnique)
 		{
 			let hue = (float)(index % 360) / 360.0f;
 			let colour = HueRamp.HsvToRgb(hue, 0.8f, 0.9f);
-			let material = MaterialPresets.CreatePbr("stress.unique",
+			first = MaterialPresets.CreatePbr("stress.unique",
 				.(colour.X, colour.Y, colour.Z, 1.0f), 0.1f, 0.4f);
-			mesh.SetMaterial(material);
-			mUniqueMaterials.Add(material);
+			if (mMasked)
+				first.Pipeline.BlendMode = .Masked;
+			mUniqueMaterials.Add(first);
+		}
+
+		if (mMultiMaterial)
+		{
+			Material[2] both = .(first, mSecondMaterial);
+			mesh.SetMaterials(both);
 		}
 		else
 		{
-			mesh.SetMaterial(mSharedMaterial);
+			mesh.SetMaterial(first);
 		}
 
 		mesh.Color = .(1.0f, 1.0f, 1.0f, 1.0f);
