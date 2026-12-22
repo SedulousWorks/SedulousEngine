@@ -217,10 +217,32 @@ static class FullFlowTests
 		public bool SawPrefab = false;
 		public float SawScale = 1.0f;
 		public ModelUpAxis SawUpAxis = .Y;
+		/// The parts on the last import's selection with settings of their own: "<part> <setting>"
+		/// for each flag on.
+		public List<String> SawPartFlags = new .() ~ DeleteContainerAndItems!(_);
+		public int SawParts = 0;
 
 		public OperationStep Import(ToolCall call, ImportRequest request, ImportOutcome outOutcome, String outError)
 		{
 			ImportEntries++;
+			SawParts = 0;
+			ClearAndDeleteItems!(SawPartFlags);
+			if (request.Options != null)
+			{
+				for (let part in request.Options.Selection.Entries)
+				{
+					if (part.Settings == null)
+						continue;
+					SawParts++;
+					let settings = scope List<ImportSetting>();
+					ImportOptions.SettingsOf(part.Settings, settings);
+					for (let setting in settings)
+					{
+						if ((setting.Field.FieldType == typeof(bool)) && *(bool*)setting.Address)
+							SawPartFlags.Add(new $"{part.SourceName} {ImportOptions.SettingLabel(setting.Field, .. scope .())}");
+					}
+				}
+			}
 			if (let model = request.Options as ModelImportOptions)
 			{
 				SawModelOptions = true;
@@ -404,6 +426,41 @@ static class FullFlowTests
 			let badNumber = Answered(server, ToolCallLine("asset_import", "{\"source\":\"Hero.gltf\",\"options\":{\"Scale\":true}}", .. scope .()));
 			defer delete badNumber;
 			Test.Assert(badNumber.Get("result").Get("content").At(0).Get("text").AsString() == "option 'Scale' takes a number");
+		}
+
+		// A part's own settings: a clip by its name in the file, a setting by its label; the import
+		// gets the clip on its selection with them, and the result lists them.
+		{
+			server.Paths.AddFolder(FindDataRoot(.. scope .())); // the engine's test models, as a host allows
+			let fox = PathJoin(FindDataRoot(.. scope .()), "Tests/Models/FoxNested/glTF/Fox.gltf", .. scope .());
+			let call = scope String();
+			call.AppendF("{{\"source\":\"{}\",\"parts\":{{\"Run\":{{\"loop\":true,\"Root travel\":false}}}}}}", fox);
+			slow.ImportEntries = slow.AnswerOnEntry; // the host answers at once
+			let response = Answered(server, ToolCallLine("asset_import", call, .. scope .()));
+			defer delete response;
+			let result = response.Get("result");
+			Test.Assert(!result.Get("isError").AsBool(), scope String(result.Get("content").At(0).Get("text").AsString()));
+			let payload = JsonValue.Parse(result.Get("content").At(0).Get("text").AsString());
+			defer delete payload;
+			Test.Assert(payload.Get("parts").Get("Run").Get("Loop").AsBool());
+			Test.Assert(!payload.Get("parts").Get("Run").Get("Root travel").AsBool());
+			Test.Assert(slow.SawParts == 1);
+			Test.Assert((slow.SawPartFlags.Count == 1) && (slow.SawPartFlags[0] == "Run Loop"));
+
+			let noPart = scope String();
+			noPart.AppendF("{{\"source\":\"{}\",\"parts\":{{\"Jump\":{{\"Loop\":true}}}}}}", fox);
+			slow.ImportEntries = slow.AnswerOnEntry;
+			let jump = Answered(server, ToolCallLine("asset_import", noPart, .. scope .()));
+			defer delete jump;
+			let jumpText = jump.Get("result").Get("content").At(0).Get("text").AsString();
+			Test.Assert(jumpText.StartsWith("this file has no part 'Jump' with settings; its parts that have them are: "), scope String(jumpText));
+			let noSetting = scope String();
+			noSetting.AppendF("{{\"source\":\"{}\",\"parts\":{{\"Run\":{{\"Wings\":true}}}}}}", fox);
+			slow.ImportEntries = slow.AnswerOnEntry;
+			let wings = Answered(server, ToolCallLine("asset_import", noSetting, .. scope .()));
+			defer delete wings;
+			let wingsText = wings.Get("result").Get("content").At(0).Get("text").AsString();
+			Test.Assert(wingsText.StartsWith("part 'Run' has no setting 'Wings'; its settings are: Loop"), scope String(wingsText));
 		}
 
 		// project_export: the preset is resolved by the tool (the synthesized host preset

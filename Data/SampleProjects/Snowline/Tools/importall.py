@@ -33,7 +33,7 @@ MAKES = {"Texture": "TextureAsset", "Heightfield": "HeightfieldAsset", "Splatmap
          "Model": "ModelManifestAsset"}
 
 
-def imported(path, group, importer, options=None):
+def imported(path, group, importer, options=None, parts=None):
     name = os.path.splitext(os.path.basename(path))[0]
     found = [a["guid"] for a in existing() if a["name"] == name and a["type"] == MAKES[importer]]
     if found:
@@ -41,6 +41,8 @@ def imported(path, group, importer, options=None):
     args = {"source": path, "group": group, "importer": importer}
     if options:
         args["options"] = options
+    if parts:
+        args["parts"] = parts
     r = mcp("asset_import", args)
     print("imported", os.path.basename(path), "->", r["type"], r["guid"])
     return r["guid"]
@@ -101,7 +103,9 @@ print("mask", mask)
 
 rider = os.path.join(HERE, "generated", "Rider", "RiderModel.glb")  # blender/rider.py
 if os.path.exists(rider):
-    imported(rider, "Models/Rider", "Model")
+    # A clip imports playing once unless its import says it loops: these loop.
+    imported(rider, "Models/Rider", "Model", parts={clip: {"Loop": True} for clip in (
+        "Air", "CarveHeel", "CarveToe", "Crash", "Grab", "Land", "Ride", "TuckHeel", "TuckToe", "Tuck")})
 
 props = os.path.join(HERE, "generated", "Props")
 # The kicker is ridden, so it carries its collision (a triangle mesh: the rider rides its curve).

@@ -89,14 +89,14 @@ class RootMotionImportTests
 			Test.Assert((skeleton != null) && (walk.Skeleton == skeleton.Id));
 			Test.Assert(Math.Abs(Dot(walk.RestRotation, Turn)) > 1.0f - 1.0e-5f);
 			Test.Assert(!walk.Source.RootMotionAny, "off unless asked");
-			Test.Assert(walk.Source.IsLooping, "a model file does not say: a clip loops");
+			Test.Assert(!walk.Source.IsLooping, "a model file does not say: a clip plays once");
 			Test.Assert(walk.Source.EventTime.IsEmpty);
 
 			// Authored on the clip, kept by a re-import: its root motion, its looping and its
 			// events (the file has neither), an event held inside the clip.
 			walk.Source.RootHorizontal = true;
 			walk.Source.RootBone.Set("Hips");
-			walk.Source.IsLooping = false;
+			walk.Source.IsLooping = true;
 			walk.Source.EventTime.Add(0.0f);
 			walk.Source.EventName.Add(new String("step"));
 			walk.Source.EventTime.Add(walk.Source.Duration + 5.0f);
@@ -117,7 +117,7 @@ class RootMotionImportTests
 			Test.Assert(kept.Source.RootHorizontal);
 			Test.Assert(!kept.Source.RootYaw, "the clip's, not the option's");
 			Test.Assert(kept.Source.RootBone == "Hips");
-			Test.Assert(!kept.Source.IsLooping);
+			Test.Assert(kept.Source.IsLooping);
 			Test.Assert((kept.Source.EventTime.Count == 2) && (kept.Source.EventName.Count == 2));
 			Test.Assert((kept.Source.EventName[0] == "step") && (kept.Source.EventTime[0] == 0.0f));
 			Test.Assert(kept.Source.EventName[1] == "past");
@@ -130,7 +130,7 @@ class RootMotionImportTests
 			defer delete run;
 			Test.Assert(run.Source.RootHorizontal);
 			Test.Assert(run.Source.RootYaw);
-			Test.Assert(run.Source.IsLooping, "not authored: as imported");
+			Test.Assert(!run.Source.IsLooping, "not authored: as imported");
 		}
 
 		// Its own settings in the review (the import window's clip details): they start as the clip
@@ -146,8 +146,10 @@ class RootMotionImportTests
 		Test.Assert(own.Travel, "as the clip has it");
 		Test.Assert(!own.Turn);
 		Test.Assert(!own.Vertical);
+		Test.Assert(own.Loop, "as the clip has it");
 		own.Travel = false;
 		own.Vertical = true;
+		own.Loop = false;
 		let third = scope LoadedModel();
 		Prepare(third.Model, true);
 		Test.Assert(importer.Import(dropped, fixture.Context, fixture.RootGroup, reviewed, third, null) case .Ok);
@@ -158,6 +160,7 @@ class RootMotionImportTests
 			Test.Assert(!walkSet.Source.RootHorizontal);
 			Test.Assert(walkSet.Source.RootVertical);
 			Test.Assert(!walkSet.Source.RootYaw);
+			Test.Assert(!walkSet.Source.IsLooping, "set in the review");
 			Test.Assert(walkSet.Source.RootBone == "Hips", "what the review does not set stays");
 		}
 		{
@@ -166,6 +169,7 @@ class RootMotionImportTests
 			defer delete runAfter;
 			Test.Assert(runAfter.Source.RootHorizontal, "not set in the review: its own");
 			Test.Assert(runAfter.Source.RootYaw);
+			Test.Assert(!runAfter.Source.IsLooping, "not set in the review: its own");
 		}
 
 		// A part of another kind has no settings of its own; root motion among the file's settings is

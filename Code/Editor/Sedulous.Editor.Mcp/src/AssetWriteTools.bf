@@ -46,6 +46,7 @@ static class AssetWriteTools
 		importSchema.Str("group", "source-DB group path to place it in (slash-joined; default root)");
 		importSchema.Str("importer", "which importer to use when several claim the extension, by label (the result of an unhinted import lists them)");
 		importSchema.Map("options", "the importer's settings, as the import window shows them: {\"<setting>\": value}, a flag true or false, a number, or a choice by its value's name (a model's \"Up axis\": \"Z\"), the setting named by its label, case and spaces ignored (a model's: Scale, Up axis, Textures, Materials, Animations, Generate prefab, Generate scene, Generate collision, Convex collision, Generate LODs, Root motion); an unknown one is refused with the importer's list, unnamed settings keep their defaults, and the result lists every setting's value");
+		importSchema.Map("parts", "each part's own settings, as the import window's part details show them: {\"<part>\": {\"<setting>\": value}}, the part by its name in the file, its settings by label as `options` takes them (a model's clips: Loop, Root travel, Root height, Root turn); a part not named imports as it would, its earlier import's settings or the file's defaults (a clip new to the project does not loop), and the result lists each named part's settings");
 		importSchema.Str("name", "the asset's name (a single-asset importer's; default: the file's stem)");
 		importSchema.Str("onConflict", "when another file's asset of this type has the name: refuse (default), replace, or keepBoth");
 		server.RegisterTool("asset_import",
@@ -140,49 +141,8 @@ static class AssetWriteTools
 					}
 					return .Failed;
 				}
-				let address = found.Address;
-				let type = found.Field.FieldType;
-				if (type == typeof(bool))
-				{
-					if (!value.IsBool)
-					{
-						outError.AppendF("option '{}' takes true or false", key);
-						return .Failed;
-					}
-					*(bool*)address = value.AsBool();
-				}
-				else if (type == typeof(float))
-				{
-					if (!value.IsNumber)
-					{
-						outError.AppendF("option '{}' takes a number", key);
-						return .Failed;
-					}
-					*(float*)address = (float)value.AsNumber();
-				}
-				else if (type.IsEnum)
-				{
-					// By a case's name only (Enum.Parse would take a number too).
-					bool named = false;
-					for (var (name, data) in Enum.GetEnumerator(type))
-					{
-						if (value.IsString && (name == value.AsString()))
-						{
-							named = true;
-							SettingFields.WriteChoice(found.Owner, found.Field, data);
-						}
-					}
-					if (!named)
-					{
-						outError.AppendF("option '{}' takes {}", key, SettingFields.ChoiceNames(type, .. scope .()));
-						return .Failed;
-					}
-				}
-				else
-				{
-					outError.AppendF("option '{}' is not one asset_import sets", key);
+				if (!SetImportSetting(found, key, value, outError))
 					return .Failed;
-				}
 				if (pass == 0)
 					importer.SettingChanged(options, found.Field);
 			}
@@ -221,6 +181,25 @@ static class AssetWriteTools
 			ImportPaths.SingleAssetPlan(source, named.Selection);
 			named.Selection.Entries[0].TargetName.Set(asked);
 		}
+		// Each part's own settings (a clip's Loop), as the import window's part details set them.
+		let partsApplied = JsonValue.MakeObject();
+		defer delete partsApplied;
+		if (let askedParts = arguments.Get("parts"))
+		{
+			if (!askedParts.IsObject)
+			{
+				outError.Append("`parts` takes an object of parts, each an object of settings: {\"Attack\": {\"Loop\": false}}");
+				return .Failed;
+			}
+			if (named == null)
+			{
+				own = new ImportOptions();
+				named = own;
+			}
+			let into = McpTools.ResolveGroupPath(session.Project.SourceDb.RootGroup, request.GroupPath);
+			if (!SetImportPartSettings(importer, source, named, into, askedParts, partsApplied, outError))
+				return .Failed;
+		}
 		request.Options = named;
 
 		// The clash, refused here with what holds the name (the importer refuses too).
@@ -254,26 +233,9 @@ static class AssetWriteTools
 		outResult.Set("flushMs", JsonValue.MakeNumber((double)done.FlushMs));
 		outResult.Set("importer", JsonValue.MakeString(importer.Label));
 		if (!settings.IsEmpty)
-		{
-			let applied = JsonValue.MakeObject();
-			for (let setting in settings)
-			{
-				let label = ImportOptions.SettingLabel(setting.Field, .. scope .());
-				let address = setting.Address;
-				let type = setting.Field.FieldType;
-				if (type == typeof(bool))
-					applied.Set(label, JsonValue.MakeBool(*(bool*)address));
-				else if (type == typeof(float))
-					applied.Set(label, JsonValue.MakeNumber(*(float*)address));
-				else if (type.IsEnum)
-				{
-					let name = scope String();
-					Enum.EnumToString(type, name, SettingFields.ReadChoice(setting.Owner, setting.Field));
-					applied.Set(label, JsonValue.MakeString(name));
-				}
-			}
-			outResult.Set("options", applied);
-		}
+			outResult.Set("options", ImportSettingsJson(settings));
+		if (partsApplied.Count > 0)
+			outResult.Set("parts", partsApplied.Clone());
 		if (claimants.Count > 1)
 		{
 			let alternatives = JsonValue.MakeArray();
@@ -281,6 +243,158 @@ static class AssetWriteTools
 				if (candidate != importer)
 					alternatives.Add(JsonValue.MakeString(candidate.Label));
 			outResult.Set("alsoClaimableBy", alternatives);
+		}
+		return true;
+	}
+
+	/// Sets `setting` from its JSON value: a flag true or false, a number, or a choice by its case's
+	/// name. False with why, for a value of the wrong kind or a setting of another type.
+	private static bool SetImportSetting(ImportSetting setting, StringView key, JsonValue value, String outError)
+	{
+		let address = setting.Address;
+		let type = setting.Field.FieldType;
+		if (type == typeof(bool))
+		{
+			if (!value.IsBool)
+			{
+				outError.AppendF("option '{}' takes true or false", key);
+				return false;
+			}
+			*(bool*)address = value.AsBool();
+		}
+		else if (type == typeof(float))
+		{
+			if (!value.IsNumber)
+			{
+				outError.AppendF("option '{}' takes a number", key);
+				return false;
+			}
+			*(float*)address = (float)value.AsNumber();
+		}
+		else if (type.IsEnum)
+		{
+			// By a case's name only (Enum.Parse would take a number too).
+			bool named = false;
+			for (var (name, data) in Enum.GetEnumerator(type))
+			{
+				if (value.IsString && (name == value.AsString()))
+				{
+					named = true;
+					SettingFields.WriteChoice(setting.Owner, setting.Field, data);
+				}
+			}
+			if (!named)
+			{
+				outError.AppendF("option '{}' takes {}", key, SettingFields.ChoiceNames(type, .. scope .()));
+				return false;
+			}
+		}
+		else
+		{
+			outError.AppendF("option '{}' is not one asset_import sets", key);
+			return false;
+		}
+		return true;
+	}
+
+	/// The settings and their values, each under its label; the caller owns what comes back.
+	private static JsonValue ImportSettingsJson(List<ImportSetting> settings)
+	{
+		let applied = JsonValue.MakeObject();
+		for (let setting in settings)
+		{
+			let label = ImportOptions.SettingLabel(setting.Field, .. scope .());
+			let address = setting.Address;
+			let type = setting.Field.FieldType;
+			if (type == typeof(bool))
+				applied.Set(label, JsonValue.MakeBool(*(bool*)address));
+			else if (type == typeof(float))
+				applied.Set(label, JsonValue.MakeNumber(*(float*)address));
+			else if (type.IsEnum)
+			{
+				let name = scope String();
+				Enum.EnumToString(type, name, SettingFields.ReadChoice(setting.Owner, setting.Field));
+				applied.Set(label, JsonValue.MakeString(name));
+			}
+		}
+		return applied;
+	}
+
+	/// Puts each part `asked` names, by its name in the file, on the options' selection with its own
+	/// settings: as the part would import (its earlier import's, else the file's defaults), then the
+	/// call's by label. The parts and their settings go into `applied`. False with why, for a part
+	/// or a setting it does not know.
+	private static bool SetImportPartSettings(IFileImporter importer, StringView source, ImportOptions options,
+		Group group, JsonValue asked, JsonValue applied, String outError)
+	{
+		let plan = scope ImportPlan();
+		importer.DescribeImport(source, options, null, plan);
+		// Each part's own settings, null for a part that has none; this list holds a reference.
+		let owns = scope List<RefCounted>();
+		defer { for (let made in owns) made?.ReleaseRef(); }
+		let named = scope String(); // the parts that have them, for the answer to a name it does not know
+		for (let entry in plan.Entries)
+		{
+			let made = importer.PartSettings(source, options, entry, group);
+			owns.Add(made);
+			if (made != null)
+			{
+				if (!named.IsEmpty)
+					named.Append(", ");
+				named.Append(entry.SourceName);
+			}
+		}
+		for (int i < asked.Count)
+		{
+			let name = asked.KeyAt(i);
+			int at = -1;
+			for (int e < plan.Entries.Count)
+			{
+				if ((owns[e] != null) && (plan.Entries[e].SourceName == name))
+				{
+					at = e;
+					break;
+				}
+			}
+			if (at < 0)
+			{
+				if (named.IsEmpty)
+					outError.AppendF("no part of this file has settings of its own, so there is no '{}'", name);
+				else
+					outError.AppendF("this file has no part '{}' with settings; its parts that have them are: {}", name, named);
+				return false;
+			}
+			let values = asked.Get(name);
+			if (!values.IsObject)
+			{
+				outError.AppendF("part '{}' takes an object of settings: {{\"Loop\": false}}", name);
+				return false;
+			}
+			let settings = scope List<ImportSetting>();
+			ImportOptions.SettingsOf(owns[at], settings);
+			for (int k < values.Count)
+			{
+				let key = values.KeyAt(k);
+				if (!ImportOptions.FindLabelled(settings, key, let found))
+				{
+					outError.AppendF("part '{}' has no setting '{}'; its settings are: ", name, key);
+					for (int t < settings.Count)
+					{
+						if (t > 0)
+							outError.Append(", ");
+						ImportOptions.SettingLabel(settings[t].Field, outError);
+					}
+					return false;
+				}
+				if (!SetImportSetting(found, key, values.Get(key), outError))
+					return false;
+			}
+			let part = plan.Entries[at];
+			let chosen = new ImportPlanEntry(part.Kind, part.SourceName, part.TargetName);
+			chosen.Enabled = part.Enabled;
+			chosen.SetSettings(owns[at]);
+			options.Selection.Add(chosen);
+			applied.Set(name, ImportSettingsJson(settings));
 		}
 		return true;
 	}

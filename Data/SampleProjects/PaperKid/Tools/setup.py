@@ -28,14 +28,18 @@ def created(name, asset_type, creator, group=None):
     return guid
 
 
-def imported(file_name, asset_type, group):
+def imported(file_name, asset_type, group, looping=()):
     name = os.path.splitext(file_name)[0]
     have = existing()
     if (name, asset_type) in have:
         return have[(name, asset_type)]
     if RAW is None:
         raise SystemExit("%s is not imported yet: run setup.py <raw-dir>" % file_name)
-    guid = mcp("asset_import", {"source": os.path.join(RAW, file_name), "group": group})["guid"]
+    args = {"source": os.path.join(RAW, file_name), "group": group}
+    if looping:
+        # A clip imports playing once unless its import says it loops.
+        args["parts"] = {clip: {"Loop": True} for clip in looping}
+    guid = mcp("asset_import", args)["guid"]
     print("imported", file_name, guid)
     return guid
 
@@ -139,10 +143,12 @@ for name, kind in SCRIPTS.items():
 # The Blender models (Tools/blender/*.py write them into <raw-dir>): the kid on his bike, and the
 # town's houses, cars, street furniture, people and animals. Each lands in its own group,
 # Models/KidBike/KidBike or Models/Town/<Name>Model, with its prefab beside its manifest.
-imported("KidBike.glb", "ModelManifestAsset", "Models/KidBike")
+LOOPING = {"Pedestrian": ("Walk",), "Dog": ("Idle", "LieDown", "Sit", "Sniff", "Walk"),
+           "Cat": ("Groom", "Idle", "LieDown", "Sit", "Walk")}
+imported("KidBike.glb", "ModelManifestAsset", "Models/KidBike", ("Ride", "ThrowLeft", "ThrowRight"))
 for model in ("HouseRed", "HouseBlue", "HouseCream", "Car", "CarOuter", "Bin", "Hydrant", "TrafficCone", "Newspaper",
               "Pedestrian", "Dog", "Cat"):
-    imported(model + "Model.glb", "ModelManifestAsset", "Models/Town")
+    imported(model + "Model.glb", "ModelManifestAsset", "Models/Town", LOOPING.get(model, ()))
 
 for block in range(1, 6):
     created("Block%dNav" % block, "NavigationZoneAsset", "Navigation Zone", "Navigation")

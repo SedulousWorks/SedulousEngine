@@ -136,9 +136,21 @@ class ImportOptions : ISerializable
 	/// collision"); false when there is none.
 	public bool FindSetting(StringView label, out ImportSetting outSetting)
 	{
+		return FindLabelled(GetSettings(.. scope .()), label, out outSetting);
+	}
+
+	/// The settings of a part's own settings object (IFileImporter.PartSettings), as the import
+	/// window draws them, appended.
+	public static void SettingsOf(Object settings, List<ImportSetting> outSettings)
+	{
+		AppendSettings(settings, outSettings);
+	}
+
+	/// The one of `settings` labelled `label`, case and spaces ignored; false when there is none.
+	public static bool FindLabelled(List<ImportSetting> settings, StringView label, out ImportSetting outSetting)
+	{
 		outSetting = default;
 		let wanted = Squeeze(label, .. scope .());
-		let settings = GetSettings(.. scope .());
 		let name = scope String();
 		for (let setting in settings)
 		{

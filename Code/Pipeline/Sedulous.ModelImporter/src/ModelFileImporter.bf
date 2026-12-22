@@ -50,8 +50,8 @@ class ModelFileImporter : IFileImporter
 		return options;
 	}
 
-	/// A clip's root motion: as its asset has it from an earlier import into `group`, else the
-	/// file's Root motion default (travel and turn).
+	/// A clip's looping and root motion: as its asset has them from an earlier import into `group`,
+	/// else playing once and the file's Root motion default (travel and turn).
 	public RefCounted PartSettings(StringView sourcePath, ImportOptions options, ImportPlanEntry part, Group group)
 	{
 		if (part.Kind != .AnimationClip)
@@ -70,6 +70,7 @@ class ModelFileImporter : IFileImporter
 			defer { if (read != null) delete read; }
 			if (let before = read as Sedulous.Animation.Pipeline.AnimationClipAsset)
 			{
+				settings.Loop = before.Source.IsLooping;
 				settings.Travel = before.Source.RootHorizontal;
 				settings.Vertical = before.Source.RootVertical;
 				settings.Turn = before.Source.RootYaw;

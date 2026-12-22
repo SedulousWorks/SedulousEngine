@@ -22,6 +22,9 @@ from scenegen import mcp
 FOLDERS = (("Palace", "Models/Palace"), ("Canal", "Models/Canal"), ("Gardens", "Models/Gardens"),
            ("Guests", "Models/Guests"))
 
+# A clip imports playing once unless its import says it loops: these loop. every guest's.
+GUEST_LOOPING = ("Dance", "Idle", "Talk", "Walk")
+
 only = set(sys.argv[1:])
 for folder, group in FOLDERS:
     path = os.path.join(HERE, "generated", folder)
@@ -31,6 +34,9 @@ for folder, group in FOLDERS:
         name, ext = os.path.splitext(f)
         if ext != ".glb" or (only and name not in only):
             continue
-        r = mcp("asset_import", {"source": os.path.join(path, f), "group": group})
+        args = {"source": os.path.join(path, f), "group": group}
+        if name.startswith("Guest"):
+            args["parts"] = {clip: {"Loop": True} for clip in GUEST_LOOPING}
+        r = mcp("asset_import", args)
         print(group + "/" + name, r["guid"])
 print(mcp("asset_cook", {}))

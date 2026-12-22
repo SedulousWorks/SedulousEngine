@@ -98,6 +98,7 @@ static class ModelImportSkeleton
 			// Set for this clip in the review (the import window's clip details): that, over both.
 			if (let own = options.SelectionSettings(.AnimationClip, clipName) as ClipImportSettings)
 			{
+				asset.Source.IsLooping = own.Loop;
 				asset.Source.RootHorizontal = own.Travel;
 				asset.Source.RootVertical = own.Vertical;
 				asset.Source.RootYaw = own.Turn;

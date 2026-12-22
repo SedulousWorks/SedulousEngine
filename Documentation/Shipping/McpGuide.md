@@ -313,9 +313,14 @@ Lambert material and a classic OBJ `.mtl` on the built-in Phong, a glTF material
 PBR; to draw one another way, `material_set_shader` after the
 import. Glass (a glTF material's transmission, an FBX PBR shader's) comes in blended, as
 see-through as it transmits (the engine does not refract); a classic FBX material is as
-see-through as its TransparencyFactor. Its clips come in looping (a model file does not say); a clip that plays once and holds
-its last pose (a Die) is set so on its page or with `asset_data_write` (`isLooping` false). A
-re-import keeps what was authored on each clip: its root motion, whether it loops, and its events.
+see-through as its TransparencyFactor. Its clips come in playing once and holding their last pose (a model file does not say); a clip
+that loops (a walk, an idle) is set so in the import with `parts`, on its page (Looping) or with
+`asset_data_write` (`isLooping` true). `parts` sets a part's own settings, as the import window's
+part details show them, by the part's name in the file and the setting's label:
+`{"parts": {"Walk": {"Loop": true}, "Attack": {"Root travel": false}}}` (a model's clips: Loop,
+Root travel, Root height, Root turn). An unknown part or setting is refused with the list, a part
+not named imports as it would, and the result lists each named part's settings. A re-import keeps
+what was authored on each clip: its root motion, whether it loops, and its events.
 Names: re-importing the same file replaces its asset (guid and references kept), so an
 authoring script can run again as it is. A name held by an asset of ANOTHER type is refused (pass
 `name`); one held by an asset of its type that a DIFFERENT file made (two `a.png`s from two

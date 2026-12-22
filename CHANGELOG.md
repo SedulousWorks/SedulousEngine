@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Import: an imported clip plays once unless set to loop: a Loop setting in the import window's clip
+  details, prefilled from the clip's earlier import. `asset_import` takes `parts`, each part's own
+  settings by its name in the file (`{"Walk": {"Loop": true}}`).
 - Animation: a one-shot fires its clip's events, so an attack played over the idle drives its hit
   or its effect from the events on its clip, as the main clip's do. A one-shot being stopped fires
   none.
