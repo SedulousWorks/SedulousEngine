@@ -471,7 +471,10 @@ class CookedShaderPack
 		// The FNV prime spreads the name hash before the small fields are folded in, so two
 		// names differing in one bit do not land in adjacent buckets.
 		var key = nameHash &* FnvPrime;
-		key ^= ((uint64)stage << 16) | ((uint64)flags << 3) | (uint64)format;
+		// The format in bits 0..2, every one of the 32 flag bits in 3..34, the stage from 35: each in
+		// its own field, so a high flag never makes one stage's variant answer for another's. The
+		// key is the in-memory index's alone; nothing stored changes.
+		key ^= ((uint64)stage << 35) | ((uint64)flags << 3) | (uint64)format;
 		return key;
 	}
 }

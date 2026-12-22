@@ -9,6 +9,33 @@ namespace Sedulous.Shaders.Tests;
 /// The cooked pack: what a shipped build reads instead of compiling.
 class CookedShaderPackTests
 {
+	/// Each (stage, flag bit) pair stored with a blob naming it, then each found as itself: no
+	/// stage's variant of a high flag bit lands on another stage's entry.
+	[Test]
+	public static void EveryStagesVariantOfEveryFlagBitIsItsOwnEntry()
+	{
+		let pack = scope CookedShaderPack();
+		ShaderStage[3] stages = .(.Vertex, .Fragment, .Compute);
+		for (uint32 s < 3)
+		{
+			for (uint32 bit < 32)
+			{
+				uint8[2] blob = .((uint8)s, (uint8)bit);
+				pack.Add("probe", stages[s], (ShaderFlags)(1u << bit), .SpirV, blob);
+			}
+		}
+		Test.Assert(pack.Count == 96, scope $"{pack.Count} entries");
+		for (uint32 s < 3)
+		{
+			for (uint32 bit < 32)
+			{
+				Test.Assert(pack.Find("probe", stages[s], (ShaderFlags)(1u << bit), .SpirV) case .Ok(let found));
+				Test.Assert(found.Length == 2);
+				Test.Assert((found[0] == (uint8)s) && (found[1] == (uint8)bit), scope $"stage {s} bit {bit}");
+			}
+		}
+	}
+
 	/// Add, serialize, reload, look up. The round trip is what a shipped build depends on,
 	/// so it is checked end to end rather than only in memory.
 	[Test]
