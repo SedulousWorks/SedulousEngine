@@ -63,10 +63,100 @@ class WeatherTargetSource : PropertyTargetSource
 	public override void Targets(Sedulous.Scene.Scene scene, EntityHandle entity, List<PropertyTargetInfo> outTargets) {}
 }
 
+/// A source whose properties are not fields: it binds a path as a key and knows each one's type,
+/// "Gust" a float and "Haze" of any kind (its type left to each write).
+class KeyedTargetSource : PropertyTargetSource
+{
+	public float Gust = 0.0f;
+
+	public override StringView Id => "keyed";
+	public override bool NeedsEntity => false;
+	public override bool Resolve(Sedulous.Scene.Scene scene, StringView target, TrackTarget outTarget) => target == "wind";
+	public override void Bind(TrackTarget target, StringView propertyPath)
+	{
+		target.Binding.Clear();
+		if (propertyPath == "Gust")
+		{
+			target.Binding.Key.Set(propertyPath);
+			target.Binding.KeyType = typeof(float);
+		}
+		else if (propertyPath == "Haze")
+		{
+			target.Binding.Key.Set(propertyPath);
+		}
+	}
+	public override PropertyValue Read(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity) => .FromFloat(Gust);
+	public override bool Write(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity, PropertyValue value)
+	{
+		if ((target.Binding.Key != "Gust") || (value.Kind != .Float))
+			return false;
+		Gust = value.Scalar;
+		return true;
+	}
+	public override void Targets(Sedulous.Scene.Scene scene, EntityHandle entity, List<PropertyTargetInfo> outTargets)
+	{
+		let info = new PropertyTargetInfo();
+		info.Name.Set("wind");
+		let gust = new PropertyTargetProperty();
+		gust.Path.Set("Gust");
+		gust.Kind = .Float;
+		info.Properties.Add(gust);
+		outTargets.Add(info);
+	}
+}
+
 /// A track's target found by a registered source: an entity's component (or its transform), a
 /// scene's settings, or what a domain registers.
 class TargetSourceTests
 {
+	/// Kept for the process, as a domain keeps a static source: registered borrowed.
+	private static KeyedTargetSource sKeyed = new .() ~ delete _;
+
+	[Test]
+	public static void ASourceBindsAPropertyByKeyWhereItHasNoFieldsAndAStaticOneRegistersBorrowed()
+	{
+		PropertyTargetSources.RegisterBorrowed(sKeyed);
+		Test.Assert(PropertyTargetSources.Find("keyed") === sKeyed);
+		let world = scope Sedulous.Scene.Scene("keyed");
+
+		let gust = scope PropertyTrack();
+		gust.Source.Set("keyed");
+		gust.Target.Set("wind");
+		gust.PropertyPath.Set("Gust");
+		gust.Kind = .Float;
+		let target = scope TrackTarget();
+		TrackTargets.Resolve(world, gust, target);
+		Test.Assert(target.IsResolved);
+		Test.Assert(target.Name == "wind");
+		Test.Assert(target.Binding.Chain.IsEmpty);
+		Test.Assert(TrackTargets.Write(world, target, .Invalid, .FromFloat(0.5f)));
+		Test.Assert(Near(sKeyed.Gust, 0.5f));
+
+		gust.Kind = .Color;
+		TrackTargets.Resolve(world, gust, target);
+		Test.Assert(target.Status == .KindMismatch);
+
+		gust.PropertyPath.Set("Haze");
+		TrackTargets.Resolve(world, gust, target);
+		Test.Assert(target.IsResolved, "a key of no fixed type leaves the kind to the source");
+
+		TrackTargets.Resolve(world, "keyed", "wind", "Calm", target);
+		Test.Assert(target.Status == .UnknownProperty);
+		TrackTargets.Resolve(world, "keyed", "rain", "Gust", target);
+		Test.Assert(target.Status == .UnknownTarget);
+
+		let targets = scope List<PropertyTargetInfo>();
+		defer { ClearAndDeleteItems!(targets); }
+		sKeyed.Targets(world, .Invalid, targets);
+		Test.Assert((targets.Count == 1) && (targets[0].Properties.Count == 1));
+		Test.Assert(targets[0].Properties[0].Path == "Gust");
+
+		// Taken back, not deleted: the domain still holds it.
+		PropertyTargetSources.Unregister("keyed");
+		Test.Assert(PropertyTargetSources.Find("keyed") == null);
+		Test.Assert(sKeyed.Id == "keyed");
+	}
+
 	private static bool Near(float a, float b, float epsilon = 0.001f) => Abs(a - b) <= epsilon;
 
 	[Test]

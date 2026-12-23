@@ -93,7 +93,8 @@ static class PropertyBindingResolver
 	public static Result<void> Write(PropertyBinding binding, void* instance, Type instanceType,
 		PropertyValue value)
 	{
-		if ((binding == null) || !binding.IsResolved || (instance == null)
+		// A chain to walk: a key binding is its source's to read and write.
+		if ((binding == null) || binding.Chain.IsEmpty || (instance == null)
 			|| (instanceType == null) || !value.HasValue)
 			return .Err;
 
@@ -131,7 +132,8 @@ static class PropertyBindingResolver
 	/// The same read against a RAW instance, for the same reason the raw write exists.
 	public static PropertyValue Read(PropertyBinding binding, void* instance, Type instanceType)
 	{
-		if ((binding == null) || !binding.IsResolved || (instance == null)
+		// A chain to walk: a key binding is its source's to read and write.
+		if ((binding == null) || binding.Chain.IsEmpty || (instance == null)
 			|| (instanceType == null))
 			return .Empty;
 

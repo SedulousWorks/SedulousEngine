@@ -26,6 +26,8 @@ class TrackTarget
 {
 	/// BORROWED: the registered source that resolved it.
 	public PropertyTargetSource Source = null;
+	/// The target's name as the track gives it (a component's, a material slot's).
+	public String Name = new .() ~ delete _;
 	/// BORROWED, the source's to read.
 	public void* Object = null;
 	public Type Type = null;
@@ -64,6 +66,7 @@ static class TrackTargets
 		TrackTarget outTarget)
 	{
 		outTarget.Binding.Clear();
+		outTarget.Name.Set(target);
 		outTarget.Object = null;
 		outTarget.Type = null;
 		outTarget.Source = PropertyTargetSources.Find(source.IsEmpty ? PropertyTargetSources.cComponent : source);
@@ -72,14 +75,14 @@ static class TrackTargets
 			outTarget.Status = .UnknownSource;
 			return;
 		}
-		if (!outTarget.Source.Resolve(scene, target, outTarget) || (outTarget.Type == null))
+		if (!outTarget.Source.Resolve(scene, target, outTarget))
 		{
 			outTarget.Object = null;
 			outTarget.Type = null;
 			outTarget.Status = .UnknownTarget;
 			return;
 		}
-		PropertyBindingResolver.Resolve(outTarget.Type, propertyPath, outTarget.Binding);
+		outTarget.Source.Bind(outTarget, propertyPath);
 		outTarget.Status = outTarget.Binding.IsResolved ? .Resolved : .UnknownProperty;
 	}
 
@@ -90,8 +93,9 @@ static class TrackTargets
 		Resolve(scene, track.Source, track.Target, track.PropertyPath, outTarget);
 		if (!outTarget.IsResolved)
 			return;
-		let chain = outTarget.Binding.Chain;
-		if (chain[chain.Length - 1].FieldType != LeafTypeOf(track.Kind))
+		// A key whose type varies by entity has none here; its source refuses a wrong write.
+		let leaf = outTarget.Binding.LeafType;
+		if ((leaf != null) && (leaf != LeafTypeOf(track.Kind)))
 			outTarget.Status = .KindMismatch;
 	}
 

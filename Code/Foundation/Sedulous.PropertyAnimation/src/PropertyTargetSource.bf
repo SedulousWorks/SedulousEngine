@@ -14,12 +14,22 @@ abstract class PropertyTargetWrites
 	public abstract void Restored();
 }
 
-/// A target a source offers on a scene, for the editors: its name (a track's Target) and the
-/// reflected type whose animatable leaves its tracks can key.
+/// A property a source lists itself for a target with no type to walk: its path and the kind a
+/// track of it writes.
+class PropertyTargetProperty
+{
+	public String Path = new .() ~ delete _;
+	public TrackValueKind Kind = .Float;
+}
+
+/// A target a source offers on a scene, for the editors: its name (a track's Target) and either
+/// the reflected type whose animatable leaves its tracks can key, or the properties its source
+/// lists itself (a material's, named by its shader).
 class PropertyTargetInfo
 {
 	public String Name = new .() ~ delete _;
 	public Type Type;
+	public List<PropertyTargetProperty> Properties = new .() ~ DeleteContainerAndItems!(_);
 }
 
 /// Finds the targets of the tracks that name it. Property animation registers `component` and
@@ -35,6 +45,15 @@ abstract class PropertyTargetSource
 	/// instance again, null when it needs nothing) and `outTarget.Type` (what the path walks).
 	/// False when the scene has no such target.
 	public abstract bool Resolve(Sedulous.Scene.Scene scene, StringView target, TrackTarget outTarget);
+	/// Binds `propertyPath` on a resolved target into `target.Binding`: by default a walk of
+	/// `target.Type`'s fields; a source whose properties are not fields binds a key. Leaves the
+	/// binding unresolved for a path it does not know.
+	public virtual void Bind(TrackTarget target, StringView propertyPath)
+	{
+		target.Binding.Clear();
+		if (target.Type != null)
+			PropertyBindingResolver.Resolve(target.Type, propertyPath, target.Binding);
+	}
 	/// The target's value through its binding; empty when there is none to read (the entity lacks
 	/// the component).
 	public abstract PropertyValue Read(Sedulous.Scene.Scene scene, TrackTarget target, EntityHandle entity);
@@ -64,7 +83,15 @@ static class PropertyTargetSources
 	private static ComponentTargetSource sComponent = new .() ~ delete _;
 	private static SettingsTargetSource sSettings = new .() ~ delete _;
 	private static Monitor sLock = new .() ~ delete _;
-	private static List<PropertyTargetSource> sAdded = new .() ~ DeleteContainerAndItems!(_);
+	private static List<Held> sAdded = new .() ~ DropAll(_);
+
+	/// A registered source: owned (deleted when it is replaced or taken back), or borrowed from a
+	/// domain that keeps it for the process.
+	private struct Held
+	{
+		public PropertyTargetSource Source;
+		public bool Owned;
+	}
 
 	/// Registers `source` (taking it), replacing one of the same id. A domain or a plugin calls it
 	/// as it loads; one under a built in id is refused, and deleted.
@@ -77,37 +104,64 @@ static class PropertyTargetSources
 			delete source;
 			return;
 		}
-		using (sLock.Enter())
-		{
-			for (int i < sAdded.Count)
-			{
-				if (sAdded[i].Id == source.Id)
-				{
-					delete sAdded[i];
-					sAdded[i] = source;
-					return;
-				}
-			}
-			sAdded.Add(source);
-		}
+		Add(.() { Source = source, Owned = true });
 	}
 
-	/// Takes back and deletes the source of `id` (as its domain or plugin unloads). The two built
-	/// in stay.
+	/// Registers a source its domain keeps for the process (a static one), borrowed, not taken.
+	public static void RegisterBorrowed(PropertyTargetSource source)
+	{
+		if ((source == null) || IsBuiltIn(source.Id))
+			return;
+		Add(.() { Source = source, Owned = false });
+	}
+
+	/// Takes back the source of `id` (as its domain or plugin unloads), deleting it when it was
+	/// taken. The two built in stay.
 	public static void Unregister(StringView id)
 	{
 		using (sLock.Enter())
 		{
 			for (int i < sAdded.Count)
 			{
-				if (sAdded[i].Id == id)
+				if (sAdded[i].Source.Id == id)
 				{
-					delete sAdded[i];
+					Drop(sAdded[i]);
 					sAdded.RemoveAt(i);
 					return;
 				}
 			}
 		}
+	}
+
+	private static void Add(Held held)
+	{
+		using (sLock.Enter())
+		{
+			for (int i < sAdded.Count)
+			{
+				if (sAdded[i].Source.Id == held.Source.Id)
+				{
+					if (sAdded[i].Source !== held.Source)
+						Drop(sAdded[i]);
+					sAdded[i] = held;
+					return;
+				}
+			}
+			sAdded.Add(held);
+		}
+	}
+
+	private static void Drop(Held held)
+	{
+		if (held.Owned)
+			delete held.Source;
+	}
+
+	private static void DropAll(List<Held> list)
+	{
+		for (let held in list)
+			Drop(held);
+		delete list;
 	}
 
 	/// The source registered under `id`, or null.
@@ -121,8 +175,8 @@ static class PropertyTargetSources
 		{
 			for (let held in sAdded)
 			{
-				if (held.Id == id)
-					return held;
+				if (held.Source.Id == id)
+					return held.Source;
 			}
 		}
 		return null;
@@ -134,7 +188,10 @@ static class PropertyTargetSources
 		outSources.Add(sComponent);
 		outSources.Add(sSettings);
 		using (sLock.Enter())
-			outSources.AddRange(sAdded);
+		{
+			for (let held in sAdded)
+				outSources.Add(held.Source);
+		}
 	}
 
 	private static bool IsBuiltIn(StringView id) => (id == cComponent) || (id == cSettings);

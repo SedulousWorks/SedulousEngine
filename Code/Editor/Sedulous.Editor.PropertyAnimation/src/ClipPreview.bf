@@ -76,8 +76,17 @@ class ClipPreview
 			source.Targets(mScene, entity, targets);
 			for (let target in targets)
 			{
-				if (target.Type != null)
+				// The properties a source lists itself (a material slot's), or its type's
+				// animatable leaves.
+				if (!target.Properties.IsEmpty)
+				{
+					for (let property in target.Properties)
+						outSeeds.Add(new AnimatablePropertyInfo(source.Id, target.Name, property.Path, property.Kind));
+				}
+				else if (target.Type != null)
+				{
 					AnimatableProperties.Collect(source.Id, target.Name, target.Type, outSeeds);
+				}
 			}
 		}
 	}
