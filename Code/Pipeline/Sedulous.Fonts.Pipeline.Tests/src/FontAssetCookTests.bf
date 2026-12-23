@@ -9,6 +9,7 @@ using Sedulous.Fonts.HarfBuzz;
 using Sedulous.Fonts.Resource;
 using Sedulous.Image;
 using Sedulous.Pipeline.Core;
+using Sedulous.Pipeline.Importer;
 using Sedulous.Resource;
 using Sedulous.VFS;
 using Sedulous.Xml;
@@ -318,6 +319,39 @@ class FontAssetCookTests
 		Test.Assert(importer.Accepts("ttc"));
 		Test.Assert(!importer.Accepts("png"));
 		Test.Assert(!importer.Accepts("xasset"));
+	}
+
+	/// An imported font bakes a distance field, sharp at every size, named for its file.
+	[Test]
+	public static void AnImportedFontBakesADistanceField()
+	{
+		MakeRoots();
+		defer { RemoveRoots(); }
+		FontsPipeline.RegisterAll();
+		Test.Assert(FontTestFile.StageInto(cSourceRoot, cSourceName));
+
+		let dbRoot = "scratch_fonts_pipeline_import_db";
+		RemoveDirectoryRecursive(dbRoot);
+		CreateDirectory(dbRoot);
+		defer RemoveDirectoryRecursive(dbRoot);
+		let mount = scope NativeFileSystem(dbRoot);
+		SerializerFactory factory = scope (stream, mode) => new BinarySerializerContext(stream, mode);
+		let sourceDb = scope ContentDatabase(mount, factory, "asset");
+		let context = scope ImportContext(scope NativeFileSystem(cSourceRoot));
+		IFileImporter importer = scope FontAssetImporter();
+		let source = PathJoin(cSourceRoot, cSourceName, .. scope .());
+		Instance made = null;
+		if (importer.Import(source, context, sourceDb.RootGroup, null, null, null) case .Ok(let instance))
+			made = instance;
+		Test.Assert(made != null);
+		if (made == null)
+			return;
+		let object = made.ReadObject();
+		defer delete object;
+		let asset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(object)) as FontAsset;
+		Test.Assert(asset != null);
+		Test.Assert(asset.Mode == .DistanceField);
+		Test.Assert(asset.Family == "test");
 	}
 
 	/// A source file that is not there is an ERROR rather than an empty font.

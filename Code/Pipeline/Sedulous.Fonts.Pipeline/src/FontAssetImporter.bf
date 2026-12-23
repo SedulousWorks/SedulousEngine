@@ -42,6 +42,9 @@ class FontAssetImporter : IFileImporter
 		// A sensible default; the cook falls back to the file's own family when this is empty,
 		// and the author can replace it with either.
 		asset.Family.Set(stem);
+		// One bake sharp at every size: a raster ramp stops at its largest size, and a game's title
+		// is often past it.
+		asset.Mode = .DistanceField;
 
 		if (instance.WriteObject(asset) case .Err(let writeError))
 			return .Err(writeError);

@@ -268,6 +268,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Fonts: an imported font bakes a distance field, which stays sharp at every size; it baked
+  coverage atlases up to size 32, so larger text, a game's title say, drew at 32.
 - Scripts: a `Ray` names its start `Origin` (it was `Position`), and `PointAt(distance)` gives
   the point that far along it.
 - Export: an export compiles its shaders on every processor core rather than one. The shader
