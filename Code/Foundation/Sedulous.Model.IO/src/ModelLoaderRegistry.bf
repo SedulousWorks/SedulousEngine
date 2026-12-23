@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Threading;
 using Sedulous.Model;
 
 namespace Sedulous.Model.IO;
@@ -8,9 +9,16 @@ namespace Sedulous.Model.IO;
 ///
 /// Loaders are NOT owned: a format library owns its own loader and registers it, which is
 /// what lets the format be a separate module that Model.IO never names.
+///
+/// Registration and dispatch may come from any thread, so the list is locked. A registered
+/// loader is shared: loads on two threads reach the same loader at once, so only a loader that
+/// keeps no state between calls belongs here. A caller that needs a loader of its own makes one
+/// and calls it directly.
 static class ModelLoaderRegistry
 {
 	private static List<IModelLoader> sLoaders = new .() ~ delete _;
+	/// Guards sLoaders.
+	private static Monitor sLock = new .() ~ delete _;
 
 	/// Registers a loader, ignoring one that is already registered so a module brought up
 	/// twice does not get consulted twice.
@@ -18,12 +26,15 @@ static class ModelLoaderRegistry
 	{
 		if (loader == null)
 			return;
-		for (let existing in sLoaders)
+		using (sLock.Enter())
 		{
-			if (existing === loader)
-				return;
+			for (let existing in sLoaders)
+			{
+				if (existing === loader)
+					return;
+			}
+			sLoaders.Add(loader);
 		}
-		sLoaders.Add(loader);
 	}
 
 	/// Removes a loader.
@@ -33,22 +44,44 @@ static class ModelLoaderRegistry
 	/// memory.
 	public static bool Unregister(IModelLoader loader)
 	{
-		for (int i < sLoaders.Count)
+		using (sLock.Enter())
 		{
-			if (sLoaders[i] === loader)
+			for (int i < sLoaders.Count)
 			{
-				sLoaders.RemoveAt(i);
-				return true;
+				if (sLoaders[i] === loader)
+				{
+					sLoaders.RemoveAt(i);
+					return true;
+				}
 			}
 		}
 		return false;
 	}
 
-	public static bool HasLoaders => !sLoaders.IsEmpty;
-	public static int LoaderCount => sLoaders.Count;
+	public static bool HasLoaders
+	{
+		get
+		{
+			using (sLock.Enter())
+				return !sLoaders.IsEmpty;
+		}
+	}
+
+	public static int LoaderCount
+	{
+		get
+		{
+			using (sLock.Enter())
+				return sLoaders.Count;
+		}
+	}
 
 	/// Forgets every loader. For tests, and for a host tearing everything down.
-	public static void Clear() => sLoaders.Clear();
+	public static void Clear()
+	{
+		using (sLock.Enter())
+			sLoaders.Clear();
+	}
 
 	/// Loads a model, picking the loader by the path's extension.
 	///
@@ -60,12 +93,21 @@ static class ModelLoaderRegistry
 		let @extension = scope String();
 		GetExtension(path, @extension);
 
-		for (let loader in sLoaders)
+		// Picked under the lock and called outside it, so a long load does not hold up
+		// registration or another thread's load.
+		IModelLoader chosen = null;
+		using (sLock.Enter())
 		{
-			if (loader.SupportsExtension(@extension))
-				return loader.Load(path, model);
+			for (let loader in sLoaders)
+			{
+				if (loader.SupportsExtension(@extension))
+				{
+					chosen = loader;
+					break;
+				}
+			}
 		}
-		return .UnsupportedFormat;
+		return (chosen != null) ? chosen.Load(path, model) : .UnsupportedFormat;
 	}
 
 	/// The extension WITH its dot, or empty when there is none.

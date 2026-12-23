@@ -505,6 +505,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Import: a model load makes its own loaders; two loads at once, such as an import beside a
+  preview, could share one loader through the loader registry and read a file the other had
+  freed.
 - Editor: `pie_screenshot` and `viewport_screenshot` no longer hold the page's frame while the
   GPU finishes and the PNG is written, so a run of captures no longer stutters the game.
 - PIE: a game played by `pie_run` has a pointer: its scripted mouse moves over the game's render

@@ -8,9 +8,10 @@ namespace Sedulous.ModelImporter;
 
 /// Loading a model file through every format this library knows.
 ///
-/// Registration is scoped to the call rather than left standing, so loading a model from a
-/// tool, a test or an import never depends on somebody else having registered first, and
-/// never leaves a loader behind that outlives what registered it.
+/// The load makes loaders of its own and picks one by the file's extension, never going through
+/// the process-wide registry: a loader keeps the file it reads until it goes, so a registered
+/// one that a second load (an import's worker beside a preview or another import) reached at the
+/// same time would have its data reset or be called after the first load had returned.
 static class ModelFileLoad
 {
 	/// Loads the file, leaving the model's bounds calculated on success.
@@ -18,15 +19,16 @@ static class ModelFileLoad
 	{
 		let gltf = scope GltfLoader();
 		let fbx = scope FbxLoader();
-		ModelLoaderRegistry.Register(gltf);
-		ModelLoaderRegistry.Register(fbx);
-		defer
-		{
-			ModelLoaderRegistry.Unregister(fbx);
-			ModelLoaderRegistry.Unregister(gltf);
-		}
+		let @extension = ModelLoaderRegistry.GetExtension(path, .. scope .());
+		IModelLoader loader = null;
+		if (gltf.SupportsExtension(@extension))
+			loader = gltf;
+		else if (fbx.SupportsExtension(@extension))
+			loader = fbx;
+		if (loader == null)
+			return .UnsupportedFormat;
 
-		let loaded = ModelLoaderRegistry.Load(path, outModel);
+		let loaded = loader.Load(path, outModel);
 		if (loaded == .Ok)
 			outModel.CalculateBounds();
 		return loaded;
