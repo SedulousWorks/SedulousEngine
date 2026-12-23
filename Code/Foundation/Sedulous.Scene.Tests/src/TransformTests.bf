@@ -54,6 +54,33 @@ class TransformTests
 		Test.Assert(scene.TransformsUpdatedThisFrame.Length == 2);
 	}
 
+	/// The world rotation composes the entity's own turn with its ancestors', their scale aside.
+	[Test]
+	public static void AWorldRotationComposesTheTurnWithItsAncestorsScaleAside()
+	{
+		let scene = scope Scene();
+		let parent = scene.CreateEntity();
+		let child = scene.CreateEntity();
+		let quarter = Quaternion.FromAxisAngle(Float3.UnitY, 1.5707964f);
+		var turned = scene.GetLocalTransform(parent);
+		turned.Rotation = quarter;
+		turned.Scale = .(2, 2, 2);
+		scene.SetLocalTransform(parent, turned);
+		var own = scene.GetLocalTransform(child);
+		own.Rotation = quarter;
+		scene.SetLocalTransform(child, own);
+		scene.SetParent(child, parent);
+		scene.UpdateTransforms();
+
+		let parentTurn = scene.GetWorldRotation(parent);
+		Test.Assert(Near(Math.Abs(Dot(parentTurn, quarter)), 1.0f));
+		// Two quarter turns about Y: a half turn, which takes X to -X.
+		let x = RotateVector(scene.GetWorldRotation(child), Float3.UnitX);
+		Test.Assert(Near(x.X, -1.0f) && Near(x.Z, 0.0f));
+		let none = scene.GetWorldRotation(.Invalid);
+		Test.Assert(Near(Math.Abs(Dot(none, Quaternion.Identity)), 1.0f));
+	}
+
 	/// Moving a parent recomputes its descendants and NOTHING ELSE. That selectivity is
 	/// the whole reason for the dirty flag: a scene recomputing everything every frame
 	/// would not need one.
