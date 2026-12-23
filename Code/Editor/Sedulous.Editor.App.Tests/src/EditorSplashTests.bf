@@ -49,6 +49,8 @@ class EditorSplashTests
 		public float ContentScale => 1.0f;
 		public bool IsOpen => true;
 		public bool IsMinimized => false;
+		public bool IsMaximized => false;
+		public void Maximize() {}
 		public NativeWindow Native => .();
 
 		public void SetPosition(int32 x, int32 y) {}

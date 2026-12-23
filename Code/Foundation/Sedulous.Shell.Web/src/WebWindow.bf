@@ -81,6 +81,9 @@ class WebWindow : IWindow
 	/// A canvas is never minimised; a hidden page stops painting instead, which the frame
 	/// callback sees as simply not being called.
 	public bool IsMinimized => false;
+	public bool IsMaximized => false;
+	/// The page sizes the canvas.
+	public void Maximize() {}
 	public void Close() => mOpen = false;
 	/// The page's one canvas: nothing to bring forward.
 	public void Raise() {}

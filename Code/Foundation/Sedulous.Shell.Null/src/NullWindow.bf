@@ -20,6 +20,7 @@ class NullWindow : IWindow
 	private int32 mY;
 	private bool mOpen = true;
 	private bool mMinimized;
+	private bool mMaximized;
 	private bool mSurfaceGone;
 	private bool mHasSafeArea;
 	private Rectangle mSafeArea;
@@ -79,6 +80,9 @@ class NullWindow : IWindow
 
 	public bool IsOpen => mOpen;
 	public bool IsMinimized => mMinimized;
+	public bool IsMaximized => mMaximized;
+	/// Recorded: there is no screen to fill.
+	public void Maximize() => mMaximized = true;
 	public void Close() => mOpen = false;
 	/// Headless: just counted.
 	public void Raise() => mRaised++;
@@ -104,6 +108,8 @@ class NullWindow : IWindow
 
 	public void Resize(uint32 width, uint32 height) { mWidth = width; mHeight = height; }
 	public void SetMinimized(bool minimized) => mMinimized = minimized;
+	/// The user restoring the window from maximized, or maximizing it.
+	public void SetMaximized(bool maximized) => mMaximized = maximized;
 	/// What SetTitle was last told (the settings' title until then).
 	public StringView Title => mTitle;
 	/// How many times Raise was called.

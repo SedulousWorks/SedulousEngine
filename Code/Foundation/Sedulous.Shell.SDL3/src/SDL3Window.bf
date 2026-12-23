@@ -198,6 +198,23 @@ class SDL3Window : IWindow
 		}
 	}
 
+	public bool IsMaximized
+	{
+		get
+		{
+			if (mWindow == null)
+				return false;
+			return (SDL3.SDL_GetWindowFlags(mWindow) & .SDL_WINDOW_MAXIMIZED) != 0;
+		}
+	}
+
+	/// SDL keeps the request for a hidden window and applies it when the window shows.
+	public void Maximize()
+	{
+		if (mWindow != null)
+			SDL3.SDL_MaximizeWindow(mWindow);
+	}
+
 	/// Marks it closed WITHOUT destroying it. The manager destroys it later, because a
 	/// swapchain recorded against it may still be in flight.
 	public void Close() => mOpen = false;
