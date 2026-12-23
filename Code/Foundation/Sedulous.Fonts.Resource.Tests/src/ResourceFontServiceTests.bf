@@ -62,6 +62,18 @@ class ResourceFontServiceTests
 		// So HasFamily is what tells them apart.
 		Test.Assert(service.HasFamily("TestFamily"));
 		Test.Assert(!service.HasFamily("NoSuchFamily"));
+
+		// Registered under a name of the caller's (a sheet's face): it answers to that name, and the
+		// default stays the first family's.
+		service.AddFont(proxy.Get, "Brand SemiBold");
+		Test.Assert(service.HasFamily("Brand SemiBold"));
+		family.Clear();
+		service.GetDefaultFontFamily(family);
+		Test.Assert(family == "TestFamily");
+		let brand = service.GetFont("Brand SemiBold", 12.0f);
+		Test.Assert(brand != null);
+		Test.Assert(brand !== at12);
+		Test.Assert(service.GetFont("TestFamily", 12.0f) === at12);
 	}
 
 	[Test]

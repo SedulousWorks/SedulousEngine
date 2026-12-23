@@ -69,6 +69,14 @@ class ResourceFontService : IFontService
 	/// outlive this service's entries because they point into its tables.
 	public void AddFont(Font font)
 	{
+		if (font != null)
+			AddFont(font, font.Family);
+	}
+
+	/// As AddFont, under `family` rather than the product's own: a face a sheet declares, which
+	/// text chooses by the family, weight and style the sheet gave it ("Brand SemiBold").
+	public void AddFont(Font font, StringView family)
+	{
 		if (font == null)
 			return;
 
@@ -77,7 +85,7 @@ class ResourceFontService : IFontService
 			let productEntry = font.EntryAt(i);
 
 			let entry = new ServiceEntry();
-			entry.Family.Set(font.Family);
+			entry.Family.Set(family);
 			entry.PixelHeight = productEntry.PixelHeight;
 			// The basic shaper reads only metrics and glyph info, so it serves a baked font
 			// perfectly well; a fuller one reads the file the font lends.
@@ -87,7 +95,7 @@ class ResourceFontService : IFontService
 		}
 
 		if (mDefaultFamily.IsEmpty && (font.EntryCount > 0))
-			mDefaultFamily.Set(font.Family);
+			mDefaultFamily.Set(family);
 	}
 
 	public void SetDefaultFamily(StringView family) => mDefaultFamily.Set(family);
