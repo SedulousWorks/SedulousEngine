@@ -164,6 +164,7 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 		mDataFileSystem = dataFileSystem;
 		mContext.ResourceProvider = mResources;
 		mStyles.ResourceProvider = mResources; // the sheets' @import, url() and fonts
+		mStyles.SetFontFaceLoader(new (face, source) => LoadFontFace(face, source));
 		mStyling = new .(mStyles);
 		mContext.StylePass = mStyling; // a popup is styled before it is measured as it opens
 		// A script's root is its run's screen tier, the shared one with no run (the player's),
@@ -957,6 +958,37 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	}
 
 	// ==================== the sheets ====================
+
+	/// A sheet's @font-face: its src is a font asset's guid, as every url() in a game's sheet is,
+	/// and the font joins the project's fonts under the face's name (the service holds the
+	/// product). With no project font there is nothing for it to join: the built-in font draws.
+	private bool LoadFontFace(StringView face, StringView source)
+	{
+		if (mProjectFonts == null)
+		{
+			GlobalLog(.Warning, "GUI: the @font-face {} waits for the project's default UI font", face);
+			return false;
+		}
+		let resources = mResources.GetResourceManager();
+		Guid id = default;
+		if ((resources == null) || !GuiResourceProvider.ParseGuid(source, out id))
+		{
+			GlobalLog(.Warning, "GUI: the @font-face {} names no font asset ({})", face, source);
+			return false;
+		}
+		let proxy = resources.Bind<Font>(id);
+		let font = proxy.Get;
+		if (font == null)
+		{
+			GlobalLog(.Warning, "GUI: the @font-face {}'s font {} did not load", face, id);
+			return false;
+		}
+		let hold = new ResourceHold(proxy.Handle);
+		mProjectFonts.Hold(hold);
+		hold.Release();
+		mProjectFonts.AddFont(font, face);
+		return true;
+	}
 
 	/// The user agent's sheet: the built-in theme, and the text of every tree in the default family
 	/// at the body size. The style applier gives text a font only where a family is declared, and a

@@ -5,6 +5,7 @@ using Sedulous.Engine.GUI;
 using Sedulous.Fonts;
 using Sedulous.Fonts.Resource;
 using Sedulous.GUI;
+using internal Sedulous.GUI;
 using Sedulous.GUI.Resources;
 using Sedulous.Render;
 using Sedulous.RHI;
@@ -205,6 +206,43 @@ class GuiSubsystemTests
 		let entry = new FontEntry();
 		entry.PixelHeight = 24.0f;
 		font.AddEntry(entry);
+	}
+
+	/// A game sheet's @font-face names a font asset by its guid, as every url() of a game's sheet
+	/// does: the font joins the project's fonts under the face's name, which a label asking for
+	/// that family and weight chooses. With no project font, the built-in draws and the face waits.
+	[Test]
+	public static void AGameSheetsFontFaceIsAFontAssetTheProjectsFontsTakeUnderTheFacesName()
+	{
+		// DECLARED FIRST so they are freed LAST: the GUI's services borrow them.
+		let project = scope GuiTestProject("scratch_engine_gui_font_face");
+		let body = scope Font();
+		MakeFontProduct(body, "Body");
+		let brand = project.Font("brand", "Fredoka");
+		let css = scope String()..AppendF("@font-face {{ font-family: Brand; font-weight: 600; src: url(\"{}\"); }}", GuiTestProject.Braced(brand, .. scope .()));
+		let game = project.Sheet("game", css);
+		let menu = project.Document("menu", "<Screen><Label id=\"title\" text=\"A\"/></Screen>");
+		let engine = scope GuiTestEngine();
+		engine.Gui.SetResourceManager(project.Resources);
+		defer engine.Gui.SetResourceManager(null); // before the project goes
+		engine.Gui.SetStyleSheets(scope Guid[](game));
+		Test.Assert(engine.Gui.Screens.PushDocument(GuiTestProject.Braced(menu, .. scope .())) != null);
+		engine.Gui.ScreenRoot.ViewportSize = .(800.0f, 600.0f);
+		engine.Frame();
+		Test.Assert(!engine.Gui.Fonts.HasFamily("Brand SemiBold"), "no project font yet");
+
+		engine.Gui.SetFonts(body, .());
+		engine.Frame();
+		let fonts = engine.Gui.Fonts;
+		Test.Assert(fonts.HasFamily("Brand SemiBold"));
+		let face = fonts.GetFont("Brand SemiBold", 24.0f);
+		Test.Assert(face != null);
+		Test.Assert(face.Font.PixelHeight == 24.0f);
+		Test.Assert(face !== fonts.GetFont("Body", 24.0f));
+		let choice = scope TextLayoutDetail.FaceChoice();
+		TextLayoutDetail.ChooseFace(fonts, "Brand", 600, false, choice);
+		Test.Assert(choice.Face == "Brand SemiBold");
+		Test.Assert(!choice.SyntheticBold);
 	}
 
 	[Test]

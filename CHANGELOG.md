@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- GUI: a game's sheets can declare `@font-face`. Its `src` is a font asset's guid, as every `url()`
+  in a game's sheet is, and a label asking for that family, weight and style draws with it. A face
+  declared in a page's own sheet loads too.
 - Saves: a game with player profiles keeps each player's slots apart. `Saves.SetPlayer(key)` makes
   the slot calls reach that player's slots, in a folder of their own, while the global store stays
   shared; `Player`, `Players`, `DeletePlayer` and `CopySlotFromPlayer` go with it. A saves folder
