@@ -258,6 +258,50 @@ class GamePageTests
 		Test.Assert(!view.CapturesAllKeys);
 	}
 
+	/// A playtest's script stands in for the view: its pointer moves over the game's content, in
+	/// the render resolution's pixels pie_run's mouse moves are given in, and follows the tab's
+	/// resolution when it changes. It had no area, so a scripted game never had a pointer.
+	[Test]
+	public static void AScriptedRunsPointerMovesOverTheGamesRenderResolution()
+	{
+		let device = scope Sedulous.RHI.Null.NullDevice(); // outlives the view's targets
+		let input = scope Sedulous.Shell.Null.NullInputManager();
+		let bed = scope Bed();
+		let user = scope Settings();
+		bed.Context.UserEditorSettings = user; // its preview sizes, seeded, give sizes of their own
+		defer { bed.Context.UserEditorSettings = null; }
+		let fixedSizes = scope List<(String key, uint32 width, uint32 height)>();
+		defer { for (let size in fixedSizes) delete size.key; }
+		for (let choice in bed.Page.ResolutionChoices())
+		{
+			if ((choice.Width > 0) && (choice.Height > 0))
+				fixedSizes.Add((new String(choice.Key), choice.Width, choice.Height));
+		}
+		Test.Assert(fixedSizes.Count >= 2);
+		Test.Assert(bed.Page.SelectResolution(fixedSizes[0].key));
+
+		let view = bed.Page.View;
+		Test.Assert(view != null);
+		view.Bind(device, null, input, 1);
+		let area = Rectangle(0.0f, 0.0f, 640.0f, 360.0f);
+		view.Place(area, area, .(640.0f, 360.0f));
+
+		let source = new Sedulous.Input.ScriptedInputSource();
+		bed.Page.BeginScriptedInput(source); // the page owns it
+		Test.Assert(source.PointerArea.X == (float)fixedSizes[0].width, scope $"{source.PointerArea.X}");
+		Test.Assert(source.PointerArea.Y == (float)fixedSizes[0].height);
+
+		Test.Assert(bed.Page.SelectResolution(fixedSizes[1].key));
+		view.Place(area, area, .(640.0f, 360.0f));
+		bed.Page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(source.PointerArea.X == (float)fixedSizes[1].width, scope $"{source.PointerArea.X}");
+		Test.Assert(source.PointerArea.Y == (float)fixedSizes[1].height);
+		bed.Page.EndScriptedInput();
+		bed.Page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		bed.Page.OnUpdate(bed.Host, 1.0f / 60.0f);
+		Test.Assert(!bed.Page.IsScripted);
+	}
+
 	/// RenderQuality in a Game tab: the run offers the project's levels and reads the one the tab
 	/// plays at as current; a script's set picks that level in the dropdown, for the session, as
 	/// the user would, and the user's pick reaches the scripts.

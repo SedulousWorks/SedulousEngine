@@ -28,6 +28,7 @@ extension GameEditorPage
 	{
 		DropScriptedInput();
 		mScripted = source;
+		mScripted.SetPointerArea(mViewportSource.PointerArea);
 		mScriptedStart = RunTime;
 		mScriptedEnding = false;
 		mScriptedReleased = false;
@@ -61,6 +62,10 @@ extension GameEditorPage
 	{
 		if (mScripted == null)
 			return;
+		// The script stands in for the viewport, so its pointer moves over the same area: the
+		// game's content, in the render resolution's pixels its mouse moves are given in, which
+		// follows the tab's resolution as it changes.
+		mScripted.SetPointerArea(mViewportSource.PointerArea);
 		if (!mScriptedEnding)
 		{
 			mScripted.Advance(RunTime - mScriptedStart);

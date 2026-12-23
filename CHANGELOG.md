@@ -501,6 +501,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- PIE: a game played by `pie_run` has a pointer: its scripted mouse moves over the game's render
+  resolution, so picking can be tested from MCP; it had no pointer at all.
 - Import: a re-import keeps a material changed since the import (its shader and values); it
   reset every material it made to the built-in the import picks.
 - Import: re-importing a changed model removes the meshes, materials, textures and clips it no
