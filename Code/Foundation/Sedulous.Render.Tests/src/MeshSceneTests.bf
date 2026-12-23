@@ -740,4 +740,33 @@ class MeshSceneTests
 		Test.Assert(starts.Count == 2);
 		Test.Assert(starts[1] == 7);
 	}
+
+	/// A float3 written as a Float4 was refused as wider than the property, and the mesh kept the
+	/// material's value: each width of property takes a mesh's own value.
+	[Test]
+	public static void EachWidthOfPropertyTakesAMeshsOwnValue()
+	{
+		let material = scope MaterialBuilder("widths")..Shader("forward")..Float("One")..Float2("Two")..Float3("Three")
+			..Float4("Four").Build();
+		defer delete material;
+		let instance = scope MaterialInstance(material);
+		let value = Float4(0.25f, 0.5f, 0.75f, 1.0f);
+		StringView[4] names = .("One", "Two", "Three", "Four");
+		for (uint32 i < 4)
+		{
+			var o = MaterialPropertyOverride();
+			o.Name = scope:: String(names[i]);
+			o.Size = (i + 1) * (uint32)sizeof(float);
+			o.Value = value;
+			o.ApplyTo(instance);
+		}
+		let written = (float*)instance.UniformData.Ptr;
+		float[4] expected = .(value.X, value.Y, value.Z, value.W);
+		for (int i < 4)
+		{
+			Test.Assert(material.FindProperty(names[i], let def));
+			for (int c <= i)
+				Test.Assert(written[def.Offset / sizeof(float) + c] == expected[c], scope $"{names[i]}[{c}]");
+		}
+	}
 }

@@ -493,6 +493,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Render: a mesh's own value for a float2 or float3 material property is drawn; it was accepted and
+  ignored, only a float or a float4 applying.
 - Scenes: an entity placed under one of a prefab instance's entities stays under it when the
   scene is loaded again, in the editor and in the game. It came back as a root, so a bone
   attachment added under an imported model's instance lost its animator.

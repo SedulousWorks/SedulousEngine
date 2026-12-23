@@ -103,8 +103,8 @@ struct MeshComponent : ISerializable, IComponentResources
 		}
 	}
 
-	/// Sets (or replaces) a property's value in `slot` for this mesh alone; `size` is 4 for a
-	/// float, 16 for a Float4.
+	/// Sets (or replaces) a property's value in `slot` for this mesh alone; `size` is the
+	/// property's: 4 for a float, 8 for a Float2, 12 for a Float3, 16 for a Float4.
 	public void SetMaterialProperty(uint32 slot, StringView name, Float4 value, uint32 size) mut
 	{
 		MaterialOverrideVersion++;

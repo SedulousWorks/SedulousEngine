@@ -3511,10 +3511,7 @@ class MeshRenderer : Renderer
 				let o = md.Overrides[i];
 				if (o.Slot != slot)
 					continue;
-				if (o.Size == sizeof(float))
-					instance.SetFloat(o.Name, o.Value.X);
-				else
-					instance.SetFloat4(o.Name, o.Value);
+				o.ApplyTo(instance);
 			}
 			entry.Version = md.OverrideVersion;
 			entry.Applied = true;
