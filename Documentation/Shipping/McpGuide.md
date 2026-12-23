@@ -545,7 +545,8 @@ refused while a Game tab plays: its run writes the saves as it stops, so `pie_st
 records the editor's next frames, its pages and a running PIE game alike since they share the
 process, and answers a summary: `frameMs` (min, median, max), `topScopes` (CPU scopes by total
 time over the capture, nested ones counted inside their parents too) and `topGpuPasses` (render
-graph passes on the GPU), each with its count, and `counterAverages` (draws, passes, pipeline
+graph passes on the GPU, and the UI's: `gui.window` the editor's own, `gui.screen` a game's
+menus and HUD), each with its count, and `counterAverages` (draws, passes, pipeline
 and bind group binds, GPU memory held and the budget). Where the device counts them, each GPU pass
 also has `triangles`, `vertexShaderRuns` and `pixelShaderRuns` over the capture: a pass whose time
 follows its triangles and not its pixels (a shadow cascade drawing a forest) is geometry-bound, and

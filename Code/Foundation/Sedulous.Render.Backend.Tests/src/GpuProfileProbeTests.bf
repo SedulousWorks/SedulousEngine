@@ -5,6 +5,7 @@ using Sedulous.Materials;
 using Sedulous.Materials.PipelineCache;
 using Sedulous.Profiler;
 using Sedulous.Render;
+using Sedulous.RenderGraph;
 using Sedulous.RHI;
 using Sedulous.RHI.TestSupport;
 
@@ -237,6 +238,136 @@ class GpuProfileProbeTests
 			{
 				Test.Assert(m.WithCounts == 0);
 			}
+		}
+	}
+
+	/// GPU work recorded outside any graph, timed by GpuPassTimer: a clear of a small target as
+	/// `gui.window` once a frame, and as `gui.screen` twice a frame by two timers (two views of a
+	/// game). Each frame's passes come back under those names, inside the frame's CPU span.
+	private static bool ProbeTimers(BackendProbeFixture fixture, Profiler profiler, out uint32 windows, out uint32 screens, out uint32 framesWithGpu, out uint32 outsideFrame)
+	{
+		windows = 0;
+		screens = 0;
+		framesWithGpu = 0;
+		outsideFrame = 0;
+		let device = fixture.Device;
+		var textureDesc = TextureDesc();
+		textureDesc.Format = .RGBA8Unorm;
+		textureDesc.Width = 16;
+		textureDesc.Height = 16;
+		textureDesc.Usage = .RenderTarget;
+		textureDesc.Label = "gputimer.target";
+		if (!(device.CreateTexture(textureDesc) case .Ok(var target)))
+			return false;
+		defer device.DestroyTexture(ref target);
+		var viewDesc = TextureViewDesc();
+		viewDesc.Format = .RGBA8Unorm;
+		if (!(device.CreateTextureView(target, viewDesc) case .Ok(var targetView)))
+			return false;
+		defer device.DestroyTextureView(ref targetView);
+		if (!(device.CreateCommandPool(.Graphics) case .Ok(var pool)))
+			return false;
+		defer device.DestroyCommandPool(ref pool);
+		if (!(device.CreateFence(0) case .Ok(var fence)))
+			return false;
+		defer device.DestroyFence(ref fence);
+		let queue = device.GetQueue(.Graphics);
+		if (queue == null)
+			return false;
+		defer device.WaitIdle();
+
+		// Deleted before the device, and before the deferred waits above run.
+		let window = scope GpuPassTimer("gui.window");
+		let screenA = scope GpuPassTimer("gui.screen");
+		let screenB = scope GpuPassTimer("gui.screen");
+		var passDesc = RenderPassDesc();
+		var color = ColorAttachment();
+		color.View = targetView;
+		color.LoadOp = .Clear;
+		color.StoreOp = .Store;
+		passDesc.ColorAttachments.Add(color);
+
+		profiler.Arm();
+		uint64 firstFrame = 0;
+		for (uint32 i < cFrames)
+		{
+			profiler.BeginFrame();
+			if (i == 0)
+				firstFrame = profiler.CurrentFrameNumber;
+			if (!(pool.CreateEncoder() case .Ok(var encoder)))
+				return false;
+			if (i == 0)
+				encoder.TransitionTexture(target, .Undefined, .RenderTarget);
+			for (let timer in scope GpuPassTimer[](window, screenA, screenB))
+			{
+				timer.Begin(device, encoder, i % 2, 2);
+				if (let pass = encoder.BeginRenderPass(passDesc))
+					pass.End();
+				timer.End(encoder);
+			}
+			let commandBuffer = encoder.Finish();
+			if (commandBuffer == null)
+			{
+				pool.DestroyEncoder(ref encoder);
+				return false;
+			}
+			var buffers = ICommandBuffer[1](commandBuffer);
+			queue.Submit(.(&buffers[0], 1), fence, (uint64)i + 1);
+			fence.Wait((uint64)i + 1);
+			pool.DestroyEncoder(ref encoder);
+			profiler.EndFrame();
+		}
+		profiler.Disarm();
+
+		// A slot's passes arrive when it comes round, two frames on.
+		let slack = ProfileClock.TicksPerSecond / 500; // 2 ms
+		for (var k = firstFrame; k < firstFrame + cFrames - 2; k++)
+		{
+			let record = profiler.Frame(k);
+			Test.Assert(record != null, scope $"frame {k} is kept");
+			if (record == null)
+				continue;
+			if (record.GpuValid)
+				framesWithGpu++;
+			for (let pass in record.Gpu)
+			{
+				let name = profiler.NameOf(pass.Name);
+				if (name == "gui.window")
+					windows++;
+				if (name == "gui.screen")
+					screens++;
+				if ((pass.BeginTick + slack < record.BeginTick) || (pass.EndTick > record.EndTick + slack))
+					outsideFrame++;
+			}
+		}
+		return true;
+	}
+
+	[Test]
+	public static void WorkTimedOutsideAGraphComesBackUnderItsNameOnceForEachTimer()
+	{
+		for (let kind in scope ProbeBackend[](.Vulkan, .WebGpu, .Dx12))
+		{
+			let fixture = scope BackendProbeFixture(kind);
+			if (!fixture.Ready)
+				continue;
+			if (!fixture.Device.Features.TimestampQueries)
+			{
+				Console.WriteLine(scope $"{kind}: no encoder timestamps, the timers measure nothing; skipped");
+				continue;
+			}
+			let profiler = scope Profiler();
+			InitGlobalProfiler(profiler);
+			defer ShutdownGlobalProfiler();
+			let ran = ProbeTimers(fixture, profiler, let windows, let screens, let framesWithGpu, let outsideFrame);
+			Test.Assert(ran, scope $"{kind}: the frames recorded");
+			if (!ran)
+				continue;
+			Console.WriteLine(scope $"{kind}: {framesWithGpu} frames with GPU passes, {windows} gui.window, {screens} gui.screen, {outsideFrame} outside their frame");
+			Test.Assert(framesWithGpu == cFrames - 2, scope $"{kind}: {framesWithGpu} frames with GPU passes");
+			Test.Assert(windows == cFrames - 2, scope $"{kind}: {windows} gui.window passes");
+			Test.Assert(screens == 2 * (cFrames - 2), scope $"{kind}: {screens} gui.screen passes");
+			Test.Assert(outsideFrame == 0, scope $"{kind}: {outsideFrame} passes outside their frame");
 		}
 	}
 }

@@ -5,6 +5,7 @@ using Sedulous.Core.Logging;
 using Sedulous.Fonts;
 using Sedulous.Graphics;
 using Sedulous.Profiler; // ProfileScope (skipped when profiling is compiled out)
+using Sedulous.RenderGraph; // GpuPassTimer: the window's UI as a GPU pass
 using Sedulous.RHI;
 using Sedulous.VG;
 using Sedulous.VG.Renderer;
@@ -86,6 +87,9 @@ class GuiWindowData : IRenderWindowData
 	/// The frame size its sizes were last logged at.
 	public uint32 LoggedWidth = 0;
 	public uint32 LoggedHeight = 0;
+	/// The window's UI on the GPU (its layers and its pass) as the profiler's `gui.window`, made
+	/// when first drawn: one a window, since a timer measures one pass a frame.
+	public GpuPassTimer GpuTimer = null ~ delete _;
 
 	public SceneRoot Root => Panes.IsEmpty ? null : Panes[0].Root;
 }
@@ -859,6 +863,12 @@ class GuiHost
 		}
 		let batch = data.Canvas.GetBatch();
 		let slot = (int32)frame.FrameIndex;
+		// The UI's GPU work from here (its layers, then its pass) is `gui.window` in the profiler;
+		// what the window's nodes recorded above (a hosted view) is their own.
+		if (data.GpuTimer == null)
+			data.GpuTimer = new GpuPassTimer("gui.window");
+		data.GpuTimer.Begin(mDevice.Raw, frame.Encoder, frame.FrameIndex, mDevice.FramesInFlight);
+		defer data.GpuTimer.End(frame.Encoder);
 		data.Renderer.BeginFrame(slot);
 		VGRenderSlice slice;
 		using (ProfileScope("GUI.Prepare")) // the batch's vertices, textures and bind groups for the GPU

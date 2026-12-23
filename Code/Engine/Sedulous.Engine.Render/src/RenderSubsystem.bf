@@ -6,6 +6,7 @@ using Sedulous.Materials;
 using Sedulous.Materials.PipelineCache;
 using Sedulous.Profiler;
 using Sedulous.Render;
+using Sedulous.RenderGraph; // GpuPassTimer: the screen overlays as a GPU pass
 using Sedulous.Resource;
 using Sedulous.RHI;
 using Sedulous.VFS;
@@ -187,6 +188,12 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	private TextureViewHandle mOverlayDsView = .Invalid;
 	private uint32 mOverlayDsWidth = 0;
 	private uint32 mOverlayDsHeight = 0;
+	/// The screen overlays on the GPU as the profiler's `gui.screen`: a timer for each
+	/// RenderOverlays call of a frame, in call order (an editor draws a game's overlays once for
+	/// each view of it), since a timer measures one pass a frame.
+	private List<GpuPassTimer> mOverlayTimers = new .() ~ DeleteContainerAndItems!(_);
+	private uint64 mOverlayTimerFrame = uint64.MaxValue;
+	private int mOverlayTimersUsed = 0;
 
 	/// The PREVIOUS frame's graph inventory, OWNED, taken at compose time while the graph
 	/// still holds it: the next begin rebuilds the graph and it would be gone.
@@ -206,6 +213,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	public ~this()
 	{
 		ReleaseOverlayDepth();
+		ClearAndDeleteItems!(mOverlayTimers); // their query sets, while the device lives
 	}
 
 	/// Renders rather than ticks, so it runs after everything that moves has moved.
@@ -1495,6 +1503,8 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		view.FrameIndex = frameIndex;
 		view.SafeArea = safeArea;
 		view.PreRotation = preRotation;
+		let timer = OverlayTimer();
+		timer.Begin(mDevice, encoder, frameIndex, mFramesInFlight);
 		// Each overlay's work that needs passes of its own goes first, outside the shared one.
 		for (let overlay in mScreenOverlays.Items)
 			overlay.PrepareOverlay(encoder, view);
@@ -1506,6 +1516,23 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 
 			renderPass.End();
 		}
+		timer.End(encoder);
+	}
+
+	/// This RenderOverlays call's timer: the frame's next, made when first needed.
+	private GpuPassTimer OverlayTimer()
+	{
+		// Without a profiler nothing is measured and one timer serves every call.
+		let profiler = GlobalProfiler();
+		let frame = (profiler != null) ? profiler.CurrentFrameNumber : 0;
+		if ((profiler == null) || (frame != mOverlayTimerFrame))
+		{
+			mOverlayTimerFrame = frame;
+			mOverlayTimersUsed = 0;
+		}
+		if (mOverlayTimersUsed == mOverlayTimers.Count)
+			mOverlayTimers.Add(new GpuPassTimer("gui.screen"));
+		return mOverlayTimers[mOverlayTimersUsed++];
 	}
 
 	/// The per frame snapshot pool: one per scene rendered, kept alive, and its arena chunks

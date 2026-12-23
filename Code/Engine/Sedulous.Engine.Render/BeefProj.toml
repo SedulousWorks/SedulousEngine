@@ -23,6 +23,7 @@ corlib = "*"
 "Sedulous.Shaders.System" = "*"
 "Sedulous.Engine.Scene" = "*"
 "Sedulous.Profiler" = "*"
+"Sedulous.RenderGraph" = "*"
 
 "Sedulous.VFS" = "*"
 "Sedulous.Engine.Domain" = "*"
