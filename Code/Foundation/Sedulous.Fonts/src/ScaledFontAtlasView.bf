@@ -37,46 +37,33 @@ class ScaledFontAtlasView : IFontAtlas
 		return true;
 	}
 
+	/// The base's own quad and advance at its origin, scaled: what the base does to place a glyph
+	/// (a coverage bake's oversampling, a field's padding) is applied once, by the base.
 	public override bool GetGlyphQuad(int32 codepoint, ref float cursorX, float cursorY, out GlyphQuad quad)
 	{
-		// Straight from the base, because BuildQuad applies the scale itself and a region
-		// through this view's TryGetRegion would have it applied twice.
-		if (!mBase.TryGetRegion(codepoint, let region))
-		{
-			quad = .();
-			return false;
-		}
-		// Advance only, which is whitespace: step the cursor, draw nothing.
-		if (region.IsEmpty)
-		{
-			quad = .();
-			cursorX += region.AdvanceX * mScale;
-			return false;
-		}
-		BuildQuad(region, cursorX, cursorY, out quad);
-		cursorX += region.AdvanceX * mScale;
-		return true;
+		float baseCursor = 0.0f;
+		let drawn = mBase.GetGlyphQuad(codepoint, ref baseCursor, 0.0f, let baseQuad);
+		quad = drawn ? Scaled(baseQuad, cursorX, cursorY) : .();
+		cursorX += baseCursor * mScale;
+		return drawn;
 	}
 
 	public override bool GetGlyphQuadAt(int32 codepoint, float x, float y, out GlyphQuad quad)
 	{
-		if (!mBase.TryGetRegion(codepoint, let region) || region.IsEmpty)
+		if (!mBase.GetGlyphQuadAt(codepoint, 0.0f, 0.0f, let baseQuad))
 		{
 			quad = .();
 			return false;
 		}
-		BuildQuad(region, x, y, out quad);
+		quad = Scaled(baseQuad, x, y);
 		return true;
 	}
 
-	private void BuildQuad(AtlasRegion region, float x, float y, out GlyphQuad quad)
+	/// A quad the base placed at its origin, at this view's scale and placed at (x, y). The UVs are
+	/// the base's: the texture is the base atlas.
+	private GlyphQuad Scaled(GlyphQuad baseQuad, float x, float y)
 	{
-		let x0 = x + region.OffsetX * mScale;
-		let y0 = y + region.OffsetY * mScale;
-		let x1 = x0 + (float)region.Width * mScale;
-		let y1 = y0 + (float)region.Height * mScale;
-		// The UVs come from the BASE dimensions: the texture is the base atlas.
-		region.GetUVs(mBase.Width, mBase.Height, let u0, let v0, let u1, let v1);
-		quad = .(x0, y0, x1, y1, u0, v0, u1, v1);
+		return .(x + baseQuad.X0 * mScale, y + baseQuad.Y0 * mScale, x + baseQuad.X1 * mScale, y + baseQuad.Y1 * mScale,
+			baseQuad.U0, baseQuad.V0, baseQuad.U1, baseQuad.V1);
 	}
 }

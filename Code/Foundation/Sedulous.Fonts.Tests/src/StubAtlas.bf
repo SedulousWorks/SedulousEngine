@@ -30,17 +30,32 @@ class StubAtlas : IFontAtlas
 		return true;
 	}
 
+	/// A coverage bake packs its glyphs at this many times their size and divides the span back
+	/// down when it places one.
+	public float Oversample = 1.0f;
+
+	/// Placed as a real atlas places a glyph: its offset from the pen, its region's span over the
+	/// oversampling, its region's UVs, and nothing drawn for an advance only region.
 	public override bool GetGlyphQuad(int32 codepoint, ref float cursorX, float cursorY, out GlyphQuad quad)
 	{
 		TryGetRegion(codepoint, let region);
-		GetGlyphQuadAt(codepoint, cursorX + region.OffsetX, cursorY + region.OffsetY, out quad);
+		let drawn = GetGlyphQuadAt(codepoint, cursorX, cursorY, out quad);
 		cursorX += region.AdvanceX;
-		return true;
+		return drawn;
 	}
 
 	public override bool GetGlyphQuadAt(int32 codepoint, float x, float y, out GlyphQuad quad)
 	{
-		quad = .(x, y, x + 30.0f, y + 40.0f, 0, 0, 1, 1);
+		TryGetRegion(codepoint, let region);
+		if (region.IsEmpty)
+		{
+			quad = .();
+			return false;
+		}
+		let x0 = x + region.OffsetX;
+		let y0 = y + region.OffsetY;
+		region.GetUVs(Width, Height, let u0, let v0, let u1, let v1);
+		quad = .(x0, y0, x0 + (float)region.Width / Oversample, y0 + (float)region.Height / Oversample, u0, v0, u1, v1);
 		return true;
 	}
 }

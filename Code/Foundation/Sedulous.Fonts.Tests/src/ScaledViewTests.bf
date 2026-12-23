@@ -114,6 +114,26 @@ class ScaledViewTests
 		Test.Assert(Near(placed.Y0, -2.0f));
 	}
 
+	/// A coverage bake packed at twice the glyph's size places a 15 by 20 glyph from its 30 by 40
+	/// region; a view at twice the bake's size draws it 30 by 40, not 60 by 80 over the raw span.
+	[Test]
+	public static void AViewOverAnOversampledBakeScalesTheGlyphTheBakePlacesOnce()
+	{
+		let baseAtlas = scope StubAtlas();
+		baseAtlas.Oversample = 2.0f;
+		let view = scope ScaledFontAtlasView(baseAtlas, 2.0f);
+
+		Test.Assert(view.GetGlyphQuadAt((int32)'A', 10.0f, 10.0f, let placed));
+		Test.Assert(Near(placed.Width, 30.0f));
+		Test.Assert(Near(placed.Height, 40.0f));
+		Test.Assert(Near(placed.X0, 16.0f), "10 plus offset 3 doubled");
+
+		float cursorX = 0.0f;
+		Test.Assert(view.GetGlyphQuad((int32)'A', ref cursorX, 0.0f, let quad));
+		Test.Assert(Near(quad.Width, 30.0f));
+		Test.Assert(Near(cursorX, 40.0f), "advance 20, doubled");
+	}
+
 	/// Whitespace steps the cursor and reports nothing to draw, which is not the same as a
 	/// glyph the atlas does not have.
 	[Test]
