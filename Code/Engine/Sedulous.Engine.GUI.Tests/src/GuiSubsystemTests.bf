@@ -721,6 +721,17 @@ class GuiSubsystemTests
 		Test.Assert(recorded.LastDepthStencilView != first, "another size has its own");
 	}
 
+	/// The built-in font is the GUI's own, not a data file: with nothing in the data mount it still
+	/// serves, so a project naming no default font draws text in an exported game.
+	[Test]
+	public static void TheBuiltInFontServesWithNothingInTheDataMount()
+	{
+		let engine = scope GuiTestEngine(true);
+		Test.Assert(engine.Gui.Fonts != null);
+		Test.Assert(engine.Gui.Fonts.GetDefaultFontFamily(.. scope String()) == "Roboto");
+		Test.Assert(engine.Gui.Fonts.GetFont("Roboto", 24.0f) != null);
+	}
+
 	[Test]
 	public static void AGamesTextDrawsInTheDefaultFamilyWithNoSheetNamingOneAndASheetStillChoosesItsOwn()
 	{

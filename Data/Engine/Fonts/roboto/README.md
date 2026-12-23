@@ -1,8 +1,10 @@
 # Roboto
 
-`Roboto-Regular.ttf`, vendored so the font tests have a real typeface to parse and bake.
+`Roboto-Regular.ttf`: the GUI's built-in font, carried inside the GUI library (and the editor's splash)
+so every game draws text with no font file to ship, and a real typeface for the font tests to parse
+and bake.
 
-- **License:** Apache License 2.0
+- **License:** Apache License 2.0 (`LICENSE.txt`; it joins the third-party notices every build carries)
 - **Source:** https://fonts.google.com/specimen/Roboto
 
 A real font rather than a synthesised one: the parsing paths under test are the name table,

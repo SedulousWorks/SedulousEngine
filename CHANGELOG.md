@@ -493,6 +493,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: an exported game whose project names no default UI font draws its text in the built-in font,
+  which now ships inside the engine; it drew no text at all.
 - MCP: a call still waiting when the editor's MCP host stops (the project or the editor closing, or
   the host stopped in the editor) is answered with an error saying why; its connection was closed
   unanswered.

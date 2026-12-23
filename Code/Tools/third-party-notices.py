@@ -29,6 +29,7 @@ COMPONENTS = [
     ("AngelScript", "https://www.angelcode.com/angelscript", "Zlib", ["AngelScript-Beef/angelscript/LICENSE.txt"]),
     ("HarfBuzz", "https://github.com/harfbuzz/harfbuzz", "Old MIT (HarfBuzz's own name for it)", ["harfbuzz-Beef/harfbuzz/COPYING"]),
     ("SheenBidi", "https://github.com/Tehreer/SheenBidi", "Apache-2.0", ["sheenbidi-Beef/sheenbidi/LICENSE"]),
+    ("Roboto (the GUI's built-in font)", "https://fonts.google.com/specimen/Roboto", "Apache-2.0", ["../Data/Engine/Fonts/roboto/LICENSE.txt"]),
     ("meshoptimizer", "https://github.com/zeux/meshoptimizer", "MIT", ["meshoptimizer-Beef/meshoptimizer/LICENSE.md"]),
     ("Recast & Detour", "https://github.com/recastnavigation/recastnavigation", "Zlib",
      ["recastnavigation-Beef/recastnavigation-c/recastnavigation/License.txt"]),

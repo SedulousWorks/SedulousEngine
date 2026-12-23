@@ -511,7 +511,7 @@ class PlayerApplication : DefaultApplication
 				GlobalLog(.Warning, "Player: the default UI font did not resolve");
 		}
 		else
-			GlobalLog(.Warning, "Player: no default UI font is set in the project, so game UI text will not render in a distribution");
+			GlobalLog(.Information, "Player: the project names no default UI font; game UI text draws with the built-in font");
 		let others = scope List<Font>();
 		for (let id in mSettings.UiFontIds)
 		{

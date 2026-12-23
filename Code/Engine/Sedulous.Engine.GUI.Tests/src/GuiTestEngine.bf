@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Sedulous.Core;
 using Sedulous.Engine.GUI;
 using Sedulous.Engine.Input;
@@ -19,8 +20,9 @@ class GuiTestRun : RunBase
 }
 
 /// A context with the scene subsystem and the GUI's (and the input subsystem's, on fake devices,
-/// with what an earlier pump claims before the GUI), started, the GUI reading its shaders and built-in
-/// font through the data root.
+/// with what an earlier pump claims before the GUI), started, the GUI reading its shaders through the
+/// data root, or with `emptyData` through a mount with nothing in it, as an exported player's holding
+/// only the shader pack.
 class GuiTestEngine
 {
 	/// The host's runs: declared first, so it outlives the subsystems.
@@ -41,7 +43,7 @@ class GuiTestEngine
 
 	private SceneModule mGuiModule;
 
-	public this()
+	public this(bool emptyData = false)
 	{
 		SceneSystems = Context.AddSubsystem<SceneSubsystem>();
 		SceneSystems.RegisterManager(Scenes);
@@ -55,7 +57,15 @@ class GuiTestEngine
 		Context.RegisterSubsystem(Claiming);
 
 		let dataRoot = scope String();
-		FindDataRoot(dataRoot);
+		if (emptyData)
+		{
+			dataRoot.Set("scratch_gui_empty_data");
+			Directory.CreateDirectory(dataRoot).IgnoreError();
+		}
+		else
+		{
+			FindDataRoot(dataRoot);
+		}
 		if (!dataRoot.IsEmpty)
 			DataMount = new NativeFileSystem(dataRoot);
 		Gui = new GuiSubsystem(DataMount);

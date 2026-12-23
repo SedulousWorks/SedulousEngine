@@ -158,8 +158,7 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	/// The frame's mouse steps in a mapped target's pixels.
 	private List<Sedulous.Shell.MouseStep> mMappedSteps = new .() ~ delete _;
 
-	/// The data mount is BORROWED for the subsystem's life: the VG shaders and the built-in font
-	/// come from it.
+	/// The data mount is BORROWED for the subsystem's life: the VG shaders come from it.
 	public this(IFileSystem dataFileSystem)
 	{
 		mDataFileSystem = dataFileSystem;
@@ -673,10 +672,9 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 		HarfBuzzShaping.Install();
 		BidiAlgorithm.Install();
 		mFonts = new TrueTypeFontService();
-		// The built-in font through the data mount (in a dev tree and any dist that stages it); the
-		// project's own fonts come with the player's settings.
+		// The built-in font, carried in this library; the project's own fonts come with its settings.
 		if (!LoadBuiltInFont())
-			GlobalLog(.Information, "GUI: built-in font '{}' not in the data root: GUI text needs the project's fonts", cBuiltInFont);
+			GlobalLog(.Error, "GUI: the built-in font did not load");
 		mContext.FontService = mFonts;
 		mStyles.FontService = mFonts;
 		ApplyUserAgentSheet();
@@ -1021,23 +1019,15 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 
 	// ==================== the built-in font ====================
 
-	private const String cBuiltInFont = "Engine/Fonts/roboto/Roboto-Regular.ttf";
+	/// The built-in font, carried in the library so every host has it with no data file to ship (an
+	/// exported game's data folder holds only the shader pack): a project that names no default font
+	/// draws with it. Roboto, Apache-2.0, in the third-party notices.
+	private const uint8[?] cBuiltInFont = Compiler.ReadBinary("../../../Data/Engine/Fonts/roboto/Roboto-Regular.ttf");
 
 	private bool LoadBuiltInFont()
 	{
-		if ((mDataFileSystem == null) || !mDataFileSystem.Exists(cBuiltInFont))
-			return false;
-		let stream = mDataFileSystem.Open(cBuiltInFont, .Read);
-		if (stream == null)
-			return false;
-		defer delete stream;
-		let size = stream.Size();
-		if (size <= 0)
-			return false;
-		let bytes = scope uint8[(int)size];
-		if (stream.Read(bytes) != (int)size)
-			return false;
-		if (mFonts.LoadFontFromMemory("Roboto", bytes) != .Success)
+		var bytes = cBuiltInFont;
+		if (mFonts.LoadFontFromMemory("Roboto", .(&bytes[0], bytes.Count)) != .Success)
 			return false;
 		mFonts.SetDefaultFamily("Roboto");
 		return true;
