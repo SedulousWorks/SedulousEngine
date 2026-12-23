@@ -51,8 +51,9 @@ class FontAssetBuilder : IAssetBuilder
 	/// dropped them). Ten: a distance field atlas carries the true signed distance in alpha
 	/// (MTSDF), what outlines, glows and soft shadows read. A product schema change bumps this in
 	/// the SAME commit, because the bump IS the migration: it forces every stale cooked font to
-	/// re-cook.
-	public int32 Version => 10;
+	/// re-cook. Eleven: a distance field bake takes the outline's nonzero fill for its signs, so a
+	/// glyph whose contour crosses itself has no specks.
+	public int32 Version => 11;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{

@@ -359,4 +359,59 @@ extern "C"
         return 1;
     }
 
+    int msdf_distance_sign_correction(msdf_Bitmap *output, const msdf_Shape *shape,
+                                      const msdf_Transform *transform, msdf_FillRule fillRule)
+    {
+        if (output == NULL || shape == NULL)
+        {
+            return 0;
+        }
+        const msdfgen::SDFTransformation transformation = AsTransformation(transform);
+        const msdfgen::FillRule rule = static_cast<msdfgen::FillRule>(fillRule);
+        switch (output->channels)
+        {
+        case 1:
+            msdfgen::distanceSignCorrection(
+                msdfgen::BitmapRef<float, 1>(output->pixels, output->width, output->height),
+                *AsShape(shape), transformation, rule);
+            return 1;
+        case 3:
+            msdfgen::distanceSignCorrection(
+                msdfgen::BitmapRef<float, 3>(output->pixels, output->width, output->height),
+                *AsShape(shape), transformation, rule);
+            return 1;
+        case 4:
+            msdfgen::distanceSignCorrection(
+                msdfgen::BitmapRef<float, 4>(output->pixels, output->width, output->height),
+                *AsShape(shape), transformation, rule);
+            return 1;
+        default:
+            return 0;
+        }
+    }
+
+    int msdf_error_correction(msdf_Bitmap *output, const msdf_Shape *shape,
+                              const msdf_Transform *transform, const msdf_Config *config)
+    {
+        if (output == NULL || shape == NULL)
+        {
+            return 0;
+        }
+        if (output->channels == 3)
+        {
+            msdfgen::msdfErrorCorrection(
+                msdfgen::BitmapRef<float, 3>(output->pixels, output->width, output->height),
+                *AsShape(shape), AsTransformation(transform), AsConfig(config));
+            return 1;
+        }
+        if (output->channels == 4)
+        {
+            msdfgen::msdfErrorCorrection(
+                msdfgen::BitmapRef<float, 4>(output->pixels, output->width, output->height),
+                *AsShape(shape), AsTransformation(transform), AsConfig(config));
+            return 1;
+        }
+        return 0;
+    }
+
 } /* extern "C" */

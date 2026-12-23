@@ -5,6 +5,9 @@ using Sedulous.Fonts;
 using Sedulous.Fonts.DistanceField;
 using Sedulous.Fonts.DistanceField.Baker;
 using Sedulous.Fonts.TrueType;
+using msdfgen_Beef;
+
+using internal Sedulous.Fonts.DistanceField.Baker;
 
 namespace Sedulous.Fonts.DistanceField.Baker.Tests;
 
@@ -569,5 +572,87 @@ class DistanceFieldBakerTests
 		tooNarrow.AtlasWidth = 16; // narrower than one cell
 		tooNarrow.AtlasHeight = 4096;
 		Test.Assert(baker.Bake(font, tooNarrow) case .Err(.AtlasPackingFailed));
+	}
+
+	/// A stem and an arch drawn as one contour that doubles back on itself where they meet, as a
+	/// font's r or n can be. Its little loop is filled by the nonzero rule, as the coverage bake
+	/// fills it, but the generators' overlap handling covers separate contours only: without the
+	/// scanline sign pass the field decodes specks of outside inside the glyph.
+	[Test]
+	public static void AContourThatCrossesItselfDecodesInsideWhereItsOutlineFills()
+	{
+		double[11][2] points = .(.(0, 0), .(0, 500), .(200, 500), .(200, 440), .(180, 446), .(190, 455),
+			.(250, 500), .(420, 500), .(420, 320), .(220, 320), .(220, 0));
+		let count = points.Count;
+
+		let shape = msdf_shape_create();
+		defer msdf_shape_destroy(shape);
+		let contour = msdf_shape_add_contour(shape);
+		for (int i < count)
+		{
+			let a = points[i];
+			let b = points[(i + 1) % count];
+			msdf_contour_add_linear_edge(contour, a[0], a[1], b[0], b[1], .White);
+		}
+
+		// 52 pixels to a 1000 unit em, a 4 pixel range, and the range's margin round the outline.
+		let scale = 52.0 / 1000.0;
+		let range = 4.0;
+		let margin = (range + 1.0) / scale;
+		let width = (int32)(420.0 * scale + 2.0 * (range + 1.0)) + 1;
+		let height = (int32)(500.0 * scale + 2.0 * (range + 1.0)) + 1;
+		let rgba = scope List<uint8>();
+		rgba.Resize(width * height * 4);
+		Test.Assert(DistanceFieldFontAtlasBaker.GenerateShape(shape, width, height, scale, range, margin, margin, rgba));
+
+		// The outline's own nonzero fill at a pixel's centre: its winding number, from the edges a
+		// ray to the right crosses. Rows are top-down, the outline Y up.
+		bool Filled(int x, int row)
+		{
+			let px = ((double)x + 0.5) / scale - margin;
+			let py = ((double)(height - 1 - row) + 0.5) / scale - margin;
+			int winding = 0;
+			for (int i < count)
+			{
+				let a = points[i];
+				let b = points[(i + 1) % count];
+				if ((a[1] <= py) != (b[1] <= py))
+				{
+					let crossX = a[0] + (py - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+					if (crossX > px)
+						winding += (b[1] > a[1]) ? 1 : -1;
+				}
+			}
+			return winding != 0;
+		}
+
+		// Every pixel whose neighbours all agree with it (so not on an edge, where the field and
+		// the fill may round either way) decodes as the outline fills it.
+		int specks = 0;
+		int insidePixels = 0;
+		for (int row = 1; row < height - 1; row++)
+		{
+			for (int x = 1; x < width - 1; x++)
+			{
+				let inside = Filled(x, row);
+				bool edge = false;
+				for (int dy = -1; dy <= 1; dy++)
+				{
+					for (int dx = -1; dx <= 1; dx++)
+						edge = edge || (Filled(x + dx, row + dy) != inside);
+				}
+				if (edge)
+					continue;
+				let index = (row * width + x) * 4;
+				let r = rgba[index];
+				let g = rgba[index + 1];
+				let b = rgba[index + 2];
+				let median = Math.Max(Math.Min(r, g), Math.Min(Math.Max(r, g), b));
+				insidePixels += inside ? 1 : 0;
+				specks += ((median > 127) != inside) ? 1 : 0;
+			}
+		}
+		Test.Assert(insidePixels > 100, scope $"{insidePixels} inside");
+		Test.Assert(specks == 0, scope $"{specks} specks");
 	}
 }

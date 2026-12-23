@@ -40,6 +40,13 @@ then commit `dist/Release-wasm32`. The status's other flags are not real: the de
 archives predate only b3d2e4bbf, which moved an `#endif` and a CMake comment for Android, and
 astcenc, bc7enc and msdfgen were built the same day as their last source commit.
 
+### Rebuild msdfgen's Windows archives
+The msdfgen C wrapper gained `msdf_distance_sign_correction` and `msdf_error_correction`, which
+the distance-field baker calls so a contour that crosses itself bakes without specks. The Linux
+archives were rebuilt with it here; `dist/Debug-Win64` and `dist/Release-Win64` were not (no
+Windows toolchain on that machine), so a Windows build fails to link the baker until someone runs
+`build-native.ps1` in `Dependencies/msdfgen-Beef` and commits the two folders.
+
 ### Web: Firefox refuses read-only render bundles in read-only depth passes
 Firefox (160) drops a render bundle descriptor's `depthReadOnly` and `stencilReadOnly`: its
 `Device::CreateRenderBundleEncoder` (`dom/webgpu/Device.cpp`) never copies them, so a bundle

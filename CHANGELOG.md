@@ -515,6 +515,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Fonts: a distance-field font whose glyphs' outlines cross themselves (common in rounded display
+  fonts) no longer shows specks inside those glyphs. Cooked fonts re-cook to pick the fix up.
 - Text: a page whose style names a font family the project does not have no longer grows in
   memory while it draws. Its text is drawn in the default font, and each size is now made once.
 - Web: a text field can be typed into in a browser build. A key press that types a character is

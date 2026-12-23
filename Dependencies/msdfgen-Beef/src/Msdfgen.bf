@@ -71,6 +71,15 @@ enum msdf_DistanceCheckMode : int32
 	Always = 2
 }
 
+/// How a scanline decides inside from outside where an outline crosses itself.
+enum msdf_FillRule : int32
+{
+	NonZero = 0,
+	Odd = 1,
+	Positive = 2,
+	Negative = 3
+}
+
 /// How shape coordinates map to pixels, and how shape distances map to the [0, 1] the
 /// field stores.
 ///
@@ -224,5 +233,15 @@ static
 
 	/// MSDF with the true distance in alpha. Edge colours must be assigned first.
 	[CLink] public static extern int32 msdf_generate_mtsdf(msdf_Bitmap output, msdf_Shape shape,
+		msdf_Transform* transform, msdf_Config* config);
+
+	/// Sets each pixel's sign from the shape's fill by scanline: a contour that crosses itself,
+	/// which the generators' overlap support does not cover, leaves pixels of the wrong sign.
+	/// Run on a field generated with error correction off, then msdf_error_correction.
+	[CLink] public static extern int32 msdf_distance_sign_correction(msdf_Bitmap output, msdf_Shape shape,
+		msdf_Transform* transform, msdf_FillRule fillRule);
+
+	/// The error correction pass alone, over a 3 or 4 channel field already generated.
+	[CLink] public static extern int32 msdf_error_correction(msdf_Bitmap output, msdf_Shape shape,
 		msdf_Transform* transform, msdf_Config* config);
 }

@@ -210,6 +210,30 @@ MSDFGEN_C_API int msdf_generate_msdf(msdf_Bitmap *output, const msdf_Shape *shap
 MSDFGEN_C_API int msdf_generate_mtsdf(msdf_Bitmap *output, const msdf_Shape *shape,
                                       const msdf_Transform *transform, const msdf_Config *config);
 
+/* --- Correction ------------------------------------------------------------------ */
+
+/* How a scanline decides inside from outside where the outline crosses itself. */
+typedef enum msdf_FillRule {
+    MSDF_FILL_NONZERO = 0,
+    MSDF_FILL_ODD = 1,
+    MSDF_FILL_POSITIVE = 2,
+    MSDF_FILL_NEGATIVE = 3
+} msdf_FillRule;
+
+/* Sets each pixel's sign from the shape's fill by scanline, under `fillRule`. The generators'
+ * overlap support covers separate contours only: a contour that crosses itself leaves pixels of
+ * the wrong sign, which this corrects. Run it on a field generated with error correction off,
+ * then msdf_error_correction over the result. Any channel count (1, 3 or 4); 0 without a
+ * bitmap or shape. */
+MSDFGEN_C_API int msdf_distance_sign_correction(msdf_Bitmap *output, const msdf_Shape *shape,
+                                                const msdf_Transform *transform, msdf_FillRule fillRule);
+
+/* The error correction pass alone, over an MSDF or MTSDF (3 or 4 channels) already generated:
+ * `config`'s errorCorrectionMode and distanceCheckMode as the generators use them. Returns 0
+ * without touching a bitmap of another channel count. */
+MSDFGEN_C_API int msdf_error_correction(msdf_Bitmap *output, const msdf_Shape *shape,
+                                        const msdf_Transform *transform, const msdf_Config *config);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

@@ -272,7 +272,14 @@ class DistanceFieldFontAtlasBaker : IFontAtlasBaker
 
 		if (!GlyphShape.Build(&info, glyphIndex, shape))
 			return false;
+		return GenerateShape(shape, width, height, scale, pixelRange, translateX, translateY, outPixels);
+	}
 
+	/// The field of an outline already built into `shape` (font units, Y up), written as RGBA8
+	/// rows, top-down, into `outPixels`: what GenerateGlyph does once it has the glyph's shape.
+	internal static bool GenerateShape(msdf_Shape shape, int32 width, int32 height, double scale,
+		double pixelRange, double translateX, double translateY, List<uint8> outPixels)
+	{
 		// The outline is Y-up in its native winding, which is what msdfgen expects: setting
 		// the inverse flag here would swap inside for outside and fill the whole cell.
 		msdf_shape_set_inverse_y_axis(shape, 0);
@@ -289,8 +296,20 @@ class DistanceFieldFontAtlasBaker : IFontAtlasBaker
 		// scale that takes shape units to pixels.
 		let shapeRange = pixelRange / scale;
 		var transform = msdf_Transform(scale, scale, translateX, translateY, shapeRange);
-		var config = msdf_Config.Default;
-		if (msdf_generate_mtsdf(bitmap, shape, &transform, &config) == 0)
+		// The generators' overlap handling covers separate contours only, so a contour that
+		// crosses itself (a rounded font's r or n can) leaves specks of the wrong sign. The field
+		// is generated with no error correction, a scanline pass then sets each pixel's sign from
+		// the outline's nonzero fill, as the coverage bake fills it, and error correction runs
+		// last, over the corrected field.
+		var generate = msdf_Config.Default;
+		generate.ErrorCorrectionMode = .Disabled;
+		if (msdf_generate_mtsdf(bitmap, shape, &transform, &generate) == 0)
+			return false;
+		if (msdf_distance_sign_correction(bitmap, shape, &transform, .NonZero) == 0)
+			return false;
+		var correct = msdf_Config.Default;
+		correct.DistanceCheckMode = .Never;
+		if (msdf_error_correction(bitmap, shape, &transform, &correct) == 0)
 			return false;
 
 		let data = msdf_bitmap_data(bitmap);
