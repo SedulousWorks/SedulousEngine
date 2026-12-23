@@ -28,6 +28,10 @@ class GraphicsHostTests
 		Test.Assert(device.GraphicsQueue != null);
 		Test.Assert(device.FramesInFlight == 2);
 		Test.Assert(device.CurrentFrame == 0);
+		// What it runs on, as an About box names it.
+		Test.Assert(!device.AdapterName.IsEmpty);
+		Test.Assert(device.ApiName == "Null");
+		Test.Assert(GraphicsDevice.NameOf(.DX12) == "Direct3D 12");
 	}
 
 	/// A frames-in-flight of zero would divide by zero on the first AdvanceFrame, so it

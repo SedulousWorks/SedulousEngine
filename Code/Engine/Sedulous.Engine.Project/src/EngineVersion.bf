@@ -59,6 +59,26 @@ static class EngineVersion
 			outText.AppendF("{} (build {}, {})", Display, buildNumber, stamp);
 	}
 
+	/// The configuration this build was compiled in: Debug, Test, Release or ShippingRelease (a
+	/// Release without the profiler). A report on the editor's speed says which it ran.
+	public static StringView ConfigurationName
+	{
+		get
+		{
+#if SHIPPING
+			return "ShippingRelease";
+#elif RELEASE
+			return "Release";
+#elif TEST
+			return "Test";
+#elif DEBUG
+			return "Debug";
+#else
+			return "";
+#endif
+		}
+	}
+
 	/// This build's identity: BuildIdentity over BuildNumber and the executable's stamp.
 	public static void BuildIdentity(String outText)
 	{

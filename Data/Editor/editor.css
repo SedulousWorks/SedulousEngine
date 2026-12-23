@@ -627,6 +627,7 @@ listview::selection, treeview::selection, tableview::selection { border-radius: 
 /* The status bar's MCP item: the call still running, the dot and a flat button that shows the panel. */
 .status-mcp { flex-direction: row; align-items: center; column-gap: var(--space-s); height: var(--statusbar); }
 .status-mcp-call { color: var(--text-dim); white-space: nowrap; }
+.status-build { color: var(--text-dim); white-space: nowrap; }
 button.status-mcp-button { height: calc(var(--statusbar) - 4px); padding: 0 var(--space-s); background-color: transparent; border-width: 0; }
 button.status-mcp-button:hover { background-color: var(--ghost-hover); }
 

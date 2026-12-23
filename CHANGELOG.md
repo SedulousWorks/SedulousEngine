@@ -271,6 +271,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Editor: About and the status bar show the build's configuration, graphics API and adapter;
+  Copy Version copies them too.
 - Editor: the main window opens where it was left, at its size and maximized when it was; a
   first run opens it maximized over most of the primary screen.
 - MCP: `asset_cook`'s `unbuildable` counts only sources nothing can cook, as `project_health`'s

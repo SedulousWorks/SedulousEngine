@@ -23,6 +23,8 @@ class GraphicsDevice
 	private IQueue mQueue;
 	private uint32 mFramesInFlight;
 	private uint32 mCurrentFrame = 0;
+	/// The adapter the device was made on, by its name.
+	private String mAdapterName = new .() ~ delete _;
 
 	/// Takes ownership of `backend` and `innerBackend`; the queue is borrowed from the
 	/// device. Built through FromBackend, which is what checks any of it.
@@ -119,7 +121,11 @@ class GraphicsDevice
 #else
 		let frames = (framesInFlight == 0) ? (uint32)1 : framesInFlight;
 #endif
-		return .Ok(new GraphicsDevice(backend, innerBackend, device, queue, frames));
+		let made = new GraphicsDevice(backend, innerBackend, device, queue, frames);
+		let info = scope AdapterInfo();
+		adapters[0].GetInfo(info);
+		made.mAdapterName.Set(info.Name);
+		return .Ok(made);
 	}
 
 	private static void DestroyBackends(IBackend backend, IBackend innerBackend)
@@ -134,6 +140,22 @@ class GraphicsDevice
 	}
 
 	public IDevice Raw => mDevice;
+	/// The adapter the device runs on, by its name ("NVIDIA GeForce RTX 2060").
+	public StringView AdapterName => mAdapterName;
+	/// The graphics API the device runs on, by its usual name; empty with no device.
+	public StringView ApiName => (mDevice != null) ? NameOf(mDevice.Type) : "";
+
+	/// A device type's usual name: what a user reads in an About box or a bug report.
+	public static StringView NameOf(DeviceType type)
+	{
+		switch (type)
+		{
+		case .Vulkan: return "Vulkan";
+		case .DX12: return "Direct3D 12";
+		case .WebGPU: return "WebGPU";
+		case .Null: return "Null";
+		}
+	}
 	public IQueue GraphicsQueue => mQueue;
 	public uint32 FramesInFlight => mFramesInFlight;
 	public uint32 CurrentFrame => mCurrentFrame;

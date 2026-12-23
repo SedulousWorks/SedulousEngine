@@ -17,5 +17,6 @@
                 <Button id="status-agent-text" class="status-mcp-button"/>
             </Panel>
         </StatusItem>
+        <StatusItem id="status-build-item" zone="end" title="Build"><Label id="status-build" class="status-build"/></StatusItem>
     </StatusBar>
 </Panel>

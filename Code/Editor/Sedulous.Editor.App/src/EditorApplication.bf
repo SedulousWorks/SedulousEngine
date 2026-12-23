@@ -1012,7 +1012,10 @@ class EditorApplication : IApplication
 			};
 		mDock.Open(into, mWindow.Host, contents);
 		if (let status = mWindow.StatusBar)
+		{
 			status.SetOnAgentClicked(new () => { mDock.BringToFront(EditorDock.cPanelMcp); });
+			status.SetBuild(BuildLine(.. scope .()));
+		}
 	}
 
 	/// The log's new lines into the Console, once a frame on the main thread.
@@ -1723,6 +1726,15 @@ class EditorApplication : IApplication
 		EditorAppActions.RegisterHelpActions(actions, help);
 	}
 
+	/// What the editor runs on (AboutBox.BuildLine), appended: this build's configuration, the
+	/// graphics API and the adapter of the device it draws with.
+	private void BuildLine(String outLine)
+	{
+		let graphics = (mHost != null) ? mHost.Graphics : null;
+		AboutBox.BuildLine(Sedulous.Engine.Project.EngineVersion.ConfigurationName,
+			(graphics != null) ? graphics.ApiName : "", (graphics != null) ? graphics.AdapterName : "", outLine);
+	}
+
 	/// This build's identity, in a message box over the editor, with a button that copies it.
 	/// Nothing with no interface.
 	private void ShowAbout()
@@ -1731,7 +1743,7 @@ class EditorApplication : IApplication
 		if (root == null)
 			return;
 		let identity = Sedulous.Engine.Project.EngineVersion.BuildIdentity(.. scope .());
-		let about = AboutBox.Make(identity, new (line) =>
+		let about = AboutBox.Make(identity, BuildLine(.. scope .()), new (line) =>
 			{
 				let r = mWindow.Root;
 				let dispatcher = (r != null) ? r.EventDispatcher : null;

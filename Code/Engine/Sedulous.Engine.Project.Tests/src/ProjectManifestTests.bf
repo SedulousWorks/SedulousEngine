@@ -754,6 +754,10 @@ class ProjectManifestTests
 		Test.Assert(identity.StartsWith(scope String()..AppendF("{} (", display)));
 		Test.Assert(identity.EndsWith(scope String()..AppendF(", {})", stamp)));
 		Test.Assert(identity.Contains((EngineVersion.BuildNumber == 0) ? "(local build, " : "(build "));
+		// The configuration it was compiled in: a test run's library is built checked, as Test or
+		// Debug (the test project alone has TEST defined), never as a Release.
+		let configuration = EngineVersion.ConfigurationName;
+		Test.Assert((configuration == "Test") || (configuration == "Debug"), scope String(configuration));
 	}
 
 	/// A distribution manifest is the same payload under another name, which is the whole

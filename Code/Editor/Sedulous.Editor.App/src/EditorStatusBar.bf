@@ -8,7 +8,8 @@ namespace Sedulous.Editor.App;
 // (`status-message`: the context's status line), the job at the end (`status-job`: its name, a
 // progress bar, its count; a sweep when its length is unknown, as a cook's; hidden when none
 // runs) and the MCP host (`status-agent`, always shown: a dot lit while it listens, its port or
-// "off", the tool of a call still running beside it; clicked, it shows the MCP panel).
+// "off", the tool of a call still running beside it; clicked, it shows the MCP panel) and what the
+// editor runs on (`status-build`: its configuration, the graphics API and the adapter).
 
 class EditorStatusBar
 {
@@ -22,6 +23,7 @@ class EditorStatusBar
 	private Sedulous.GUI.Button mAgent = null;
 	private UIWidget mAgentDot = null;
 	private Sedulous.GUI.Label mAgentCall = null;
+	private Sedulous.GUI.Label mBuild = null;
 
 	/// Over `frame`'s items; one it lacks is skipped.
 	public this(Node frame)
@@ -35,6 +37,7 @@ class EditorStatusBar
 		mAgent = frame.FindElement("status-agent-text") as Sedulous.GUI.Button;
 		mAgentDot = frame.FindElement("status-agent-dot") as UIWidget;
 		mAgentCall = frame.FindElement("status-agent-call") as Sedulous.GUI.Label;
+		mBuild = frame.FindElement("status-build") as Sedulous.GUI.Label;
 		ClearJob();
 		SetAgent(false, "MCP off", "", "MCP: stopped. Show the MCP panel to start it");
 	}
@@ -44,6 +47,19 @@ class EditorStatusBar
 		if (mMessage != null)
 			mMessage.Text = text;
 	}
+
+	/// What the editor runs on: its configuration, the graphics API and the adapter
+	/// (AboutBox.BuildLine).
+	public void SetBuild(StringView text)
+	{
+		if (mBuild == null)
+			return;
+		mBuild.Text = text;
+		mBuild.Tooltip = "This build's configuration, its graphics API and its adapter";
+	}
+
+	/// The build line shown; empty with no build item. The label's.
+	public StringView BuildText => (mBuild != null) ? mBuild.Text : "";
 
 	/// The message shown; empty with no message item. The label's.
 	public StringView Message => (mMessage != null) ? mMessage.Text : "";
