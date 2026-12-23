@@ -126,6 +126,36 @@ static class McpSaveTests
 			defer delete after;
 			Test.Assert(after.Get("slots").Count == 1);
 		}
+
+		// A player's slots, apart from the folder's own, as the game reaches them after
+		// Saves.SetPlayer; listed, read, and deleted whole.
+		{
+			delete CallOk(server, "save_write", Args("{\"slot\":\"1\",\"player\":\"Ann01\",\"values\":[{\"key\":\"level\",\"kind\":\"int\",\"value\":4}]}"));
+			let mine = CallOk(server, "save_list", Args("{\"player\":\"ann01\"}"));
+			defer delete mine;
+			Test.Assert(mine.Get("players").Count == 1);
+			Test.Assert(mine.Get("players").At(0).AsString() == "ann01");
+			Test.Assert(mine.Get("slots").Count == 1);
+			Test.Assert(mine.Get("slots").At(0).Get("name").AsString() == "1");
+			let own = CallOk(server, "save_read", Args("{\"slot\":\"1\"}"));
+			defer delete own;
+			Test.Assert(!own.Get("exists").AsBool(), "not the folder's own");
+
+			let saves = scope RunSaves();
+			saves.Open(mine.Get("folder").AsString());
+			Test.Assert(saves.SetPlayer("ANN01"));
+			let one = saves.Resolve(saves.ReadSlot("1"));
+			Test.Assert(one != null);
+			Test.Assert(one.Values.GetInt("level", 0) == 4);
+
+			CallErr(server, "save_list", Args("{\"player\":\"a/b\"}"), text);
+			let gone = CallOk(server, "save_delete", Args("{\"player\":\"ann01\"}"));
+			defer delete gone;
+			Test.Assert(gone.Get("deleted").AsBool());
+			let after = CallOk(server, "save_list", Obj());
+			defer delete after;
+			Test.Assert(after.Get("players").Count == 0);
+		}
 		{
 			let all = CallOk(server, "save_delete", Args("{\"all\":true}"));
 			defer delete all;

@@ -275,6 +275,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: the save tools reach each player's slots: `save_list` names the players and lists one's
+  slots given `player`, the others take `player` beside `slot`, and `save_delete` with a `player`
+  alone removes that player's slots.
 - Editor: About and the status bar show the build's configuration, graphics API and adapter;
   Copy Version copies them too.
 - Editor: the main window opens where it was left, at its size and maximized when it was; a

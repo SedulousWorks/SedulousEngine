@@ -534,7 +534,10 @@ them); `save_read` shows a store's values (`slot`, or none for the global store)
 `{key, kind, value}` with kind bool, int, float, text or floats; `save_write` sets them (`clear`,
 `remove`, `values`), checked in full before anything is written, and saves the store with the
 current time, so a slot it writes is Continue's; `save_delete` takes a slot, or `all` for a new
-game. To play a beat of a story, write the flags and the place the beat starts from (the dialogue's
+game. A game with player profiles (`Saves.SetPlayer`) keeps each player's slots in a folder of
+their own: `save_list` names the `players` and lists one's slots given `player`, the other tools
+take `player` beside `slot`, and `save_delete` with a `player` alone removes that player's slots.
+To play a beat of a story, write the flags and the place the beat starts from (the dialogue's
 flags are `flag.<name>` bools in the store the game hands the dialogue) and play. The writes are
 refused while a Game tab plays: its run writes the saves as it stops, so `pie_stop` first.
 
