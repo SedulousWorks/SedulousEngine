@@ -77,15 +77,23 @@ VSOut main(VSIn i) {
         up = v / speed;
         right = normalize(cross(up, camFwd));
         size.y *= (1.0 + speed * p.Stretch);
-    } else if (mode == 2) {              // ground-flat (XZ plane, +Y normal) - horizontal billboard
-        right = float3(1, 0, 0); up = float3(0, 0, 1);
-    } else if (mode == 1) {              // camera-facing about world Y
-        right = normalize(float3(camRight.x, 0, camRight.z));
-        up    = float3(0, 1, 0);
-    } else {                             // full camera-facing, with per-particle roll
+    } else {
+        if (mode == 2) {                 // ground-flat (XZ plane, +Y normal): a horizontal billboard
+            right = float3(1, 0, 0); up = float3(0, 0, 1);
+        } else if (mode == 1) {          // camera-facing about world Y
+            right = normalize(float3(camRight.x, 0, camRight.z));
+            up    = float3(0, 1, 0);
+        } else {                         // full camera-facing
+            right = camRight;
+            up    = camUp;
+        }
+
+        // The particle's roll turns it within its own plane, whichever plane that is, so a
+        // ring on the ground or a vertical decal spins as a facing billboard does.
         float s = sin(rot), c = cos(rot);
-        right = camRight * c + camUp * s;
-        up    = camUp * c - camRight * s;
+        float3 baseRight = right;
+        right = baseRight * c + up * s;
+        up    = up * c - baseRight * s;
     }
 
     float2 local = CORNERS[i.VertexID];
