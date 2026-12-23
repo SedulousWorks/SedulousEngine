@@ -36,6 +36,16 @@ struct VGRenderVertex
 		Effect = .(0, 0);
 	}
 
+	/// Prepare copies a batch's vertices into the buffer as they are.
+	private static void Assert_SameLayoutAsVGVertex()
+	{
+		Compiler.Assert(sizeof(VGVertex) == sizeof(VGRenderVertex));
+		Compiler.Assert(offsetof(VGVertex, TexCoord) == offsetof(VGRenderVertex, TexCoord));
+		Compiler.Assert(offsetof(VGVertex, Color) == offsetof(VGRenderVertex, Color));
+		Compiler.Assert(offsetof(VGVertex, Coverage) == offsetof(VGRenderVertex, Coverage));
+		Compiler.Assert(offsetof(VGVertex, Effect) == offsetof(VGRenderVertex, Effect));
+	}
+
 	public this(VGVertex vertex)
 	{
 		Position = .(vertex.Position.X, vertex.Position.Y);

@@ -137,6 +137,36 @@ class VGRenderer
 	private List<uint32> mFrameIndexOffsets = new .() ~ delete _;
 	private List<uint32> mFrameUniformSlotCount = new .() ~ delete _;
 
+	/// What one slice of a frame slot's buffers holds: everything its uploaded bytes depend on, the
+	/// batch's content, where they went, and the extent and uniform slot that decide its layers'
+	/// bounds, which a composite's texcoords come from.
+	private struct UploadedGeometry : IEquatable<UploadedGeometry>
+	{
+		public uint64 Revision;
+		public int32 VertexCount;
+		public int32 IndexCount;
+		public int32 BoxCount;
+		public uint32 VertexOffset;
+		public uint32 IndexOffset;
+		public uint32 UniformSlot;
+		public uint32 Width;
+		public uint32 Height;
+
+		public bool Equals(UploadedGeometry other) => (Revision == other.Revision) && (VertexCount == other.VertexCount)
+			&& (IndexCount == other.IndexCount) && (BoxCount == other.BoxCount) && (VertexOffset == other.VertexOffset)
+			&& (IndexOffset == other.IndexOffset) && (UniformSlot == other.UniformSlot) && (Width == other.Width)
+			&& (Height == other.Height);
+	}
+
+	/// What each frame slot's buffers hold, slice by slice in the order Prepare was called. It
+	/// outlives the frame: a slot's buffers keep their bytes until something writes over them.
+	private List<List<UploadedGeometry>> mFrameUploads = new .() ~ DeleteContainerAndItems!(_);
+	/// Slices prepared in each slot this frame.
+	private List<int> mFrameSliceCount = new .() ~ delete _;
+	/// The layers by depth, its storage reused.
+	private List<int32> mLayerOrder = new .() ~ delete _;
+	private uint64 mGeometryUploads = 0;
+
 	public ~this()
 	{
 		Dispose();
@@ -274,6 +304,10 @@ class VGRenderer
 		mFrameVertexOffsets.Resize(frameCount);
 		mFrameIndexOffsets.Resize(frameCount);
 		mFrameUniformSlotCount.Resize(frameCount);
+		mFrameSliceCount.Resize(frameCount);
+		ClearAndDeleteItems!(mFrameUploads);
+		for (int i < frameCount)
+			mFrameUploads.Add(new .());
 
 		mInitialized = true;
 		return .Ok;
@@ -324,6 +358,7 @@ class VGRenderer
 		mFrameVertexOffsets[frameIndex] = 0;
 		mFrameIndexOffsets[frameIndex] = 0;
 		mFrameUniformSlotCount[frameIndex] = 0;
+		mFrameSliceCount[frameIndex] = 0;
 
 		// Any pending growth applies NOW, while this slot is free for reuse.
 		GrowFrameBuffers(frameIndex);
@@ -334,7 +369,9 @@ class VGRenderer
 		ReleaseLayerTargets(frameIndex);
 	}
 
-	/// Uploads one batch into the shared frame buffers, returning where it landed.
+	/// Uploads one batch into the shared frame buffers, returning where it landed. A batch whose
+	/// geometry the slot already holds there, from the last frame that used it, is not uploaded
+	/// again.
 	public VGRenderSlice Prepare(VGBatch batch, int32 frameIndex, uint32 width, uint32 height)
 	{
 		// The eviction list is the cache's invalidation signal, and it is processed even
@@ -368,17 +405,13 @@ class VGRenderer
 		let commandStart = (int32)mDrawCommands.Count;
 		let textureBase = (int32)mBatchTextures.Count;
 
-		let renderVertices = scope List<VGRenderVertex>();
-		renderVertices.Reserve(batch.Vertices.Count);
-		for (let vertex in batch.Vertices)
-			renderVertices.Add(.(vertex));
-
 		// The slice's layers: each kept to its parent (the canvas for the outermost), given a
 		// uniform slot of its own (its projection over its bounds) and a target size. Parents go
 		// first, by nesting depth: a backdrop blur makes a layer the parent of earlier ones.
 		let layerBase = (int32)mLayers.Count;
 		var nextUniformSlot = uniformSlot + 1;
-		let order = scope List<int32>(batch.Layers.Count);
+		let order = mLayerOrder;
+		order.Clear();
 		for (int l < batch.Layers.Count)
 		{
 			var prepared = PreparedLayer();
@@ -436,34 +469,17 @@ class VGRenderer
 				}
 			}
 		}
-		// A composite samples its layer's target where its geometry lies: texcoords from
-		// positions, over the target's bucketed size.
-		for (let command in batch.Commands)
-		{
-			if ((command.DrawMode != .Layer) || (command.CompositeLayer < 0))
-				continue;
-			let layer = mLayers[command.CompositeLayer + layerBase];
-			if (!layer.Valid)
-				continue; // the composite is skipped at Render
-			for (int k < command.IndexCount)
-			{
-				let at = (int)batch.Indices[command.StartIndex + k];
-				if (at >= renderVertices.Count)
-					continue;
-				var vertex = ref renderVertices[at];
-				vertex.TexCoord = .((vertex.Position[0] - layer.Bounds.X) / (float)layer.TargetWidth,
-					(vertex.Position[1] - layer.Bounds.Y) / (float)layer.TargetHeight);
-			}
-		}
-
-		if (vertexBytes > 0)
-			WriteBuffer(mVertexBuffers[frameIndex], vertexOffset, renderVertices.Ptr, vertexBytes);
-		if (boxBytes > 0)
-			WriteBuffer(mVertexBuffers[frameIndex], vertexOffset + vertexBytes, batch.BoxVertices.Ptr, boxBytes);
-		// Verbatim: they are relative to the slice's own vertex base, which the vertex
-		// buffer offset supplies.
-		if (indexBytes > 0)
-			WriteBuffer(mIndexBuffers[frameIndex], indexOffset, batch.Indices.Ptr, indexBytes);
+		var geometry = UploadedGeometry();
+		geometry.Revision = batch.Revision;
+		geometry.VertexCount = (int32)batch.Vertices.Count;
+		geometry.IndexCount = (int32)batch.Indices.Count;
+		geometry.BoxCount = (int32)batch.BoxVertices.Count;
+		geometry.VertexOffset = vertexOffset;
+		geometry.IndexOffset = indexOffset;
+		geometry.UniformSlot = uniformSlot;
+		geometry.Width = width;
+		geometry.Height = height;
+		UploadGeometry(batch, frameIndex, geometry, vertexBytes, layerBase);
 
 		// The commands index into a SHARED texture list, so their indices are rebased.
 		mBatchTextures.AddRange(batch.Textures);
@@ -644,7 +660,8 @@ class VGRenderer
 			return;
 
 		// A parent draws its children's composites, so the deepest layers go first.
-		let order = scope List<int32>(slice.LayerCount);
+		let order = mLayerOrder;
+		order.Clear();
 		for (int32 l = slice.LayerStart; l < slice.LayerStart + slice.LayerCount; l++)
 			order.Add(l);
 		for (int i = 1; i < order.Count; i++)
@@ -731,6 +748,9 @@ class VGRenderer
 		var currentStencilRef = -1;
 		// The vertex buffer sits at the slice's boxes.
 		var boxesBound = false;
+		// None set yet, so the first command sets its own.
+		var currentScissor = ScissorRect();
+		var scissorSet = false;
 
 		if (mCoverPipeline.IsValid)
 		{
@@ -773,10 +793,10 @@ class VGRenderer
 
 			if (pipeline != currentPipeline)
 			{
+				// The bind group stays: every pipeline here is built over the one layout, and a
+				// swap under the same layout keeps what is bound.
 				renderPass.SetPipeline(pipeline);
 				currentPipeline = pipeline;
-				// A pipeline swap invalidates the binding, so the next command rebinds.
-				currentTextureIndex = -2;
 			}
 
 			if ((mCoverPipeline.IsValid) || (mClipApplyPipeline.IsValid))
@@ -812,10 +832,18 @@ class VGRenderer
 			// A layer's clips are in canvas coordinates; its target starts at its bounds.
 			command.ClipRect.X -= originX;
 			command.ClipRect.Y -= originY;
-			if (!ApplyScissor(renderPass, command, viewportX, viewportY, width, height))
+			if (!ScissorFor(command, viewportX, viewportY, width, height, let scissor))
 			{
 				stats.ClippedOut++;
 				continue;
+			}
+			// The scissor is pass state rather than per draw, so it is set only where it differs.
+			if (!scissorSet || (scissor != currentScissor))
+			{
+				renderPass.SetScissor(scissor.X, scissor.Y, scissor.Width, scissor.Height);
+				currentScissor = scissor;
+				scissorSet = true;
+				stats.Scissors++;
 			}
 			// Analytic boxes draw unindexed from their own part of the vertex buffer.
 			let isBox = command.DrawMode == .Box;
@@ -838,20 +866,25 @@ class VGRenderer
 	public VGRenderStats LastRenderStats => mLastRenderStats;
 	/// What the last RenderLayers did: the layers it drew and their commands.
 	public VGRenderStats LastLayerStats => mLastLayerStats;
+	/// How many Prepares uploaded geometry. One that found its batch already in the slot's buffers
+	/// is not counted, which is what lets a test see the skip fire.
+	public uint64 GeometryUploadCount => mGeometryUploads;
 
-	/// Sets the scissor `command` draws under; false for a clip that leaves nothing of the
-	/// target (an empty rect, or one wholly off it), whose draw is not issued: an empty scissor
-	/// under a non empty viewport is a validation warning on D3D12.
-	private static bool ApplyScissor(IRenderPassEncoder renderPass, VGCommand command,
-		int32 viewportX, int32 viewportY, uint32 width, uint32 height)
+	/// The scissor `command` draws under: the whole viewport when it is not scissored. False for a
+	/// clip that leaves nothing of the target (an empty rect, or one wholly off it), whose draw is
+	/// not issued: an empty scissor under a non empty viewport is a validation warning on D3D12.
+	private static bool ScissorFor(VGCommand command, int32 viewportX, int32 viewportY, uint32 width, uint32 height,
+		out ScissorRect scissor)
 	{
+		scissor = ScissorRect();
 		// Scissored: a rectangle clip alone, or one inside a path clip (with the stencil).
 		let scissored = (command.ClipMode == .Scissor) || ((command.ClipMode == .Stencil) && command.Scissored);
 		if (!scissored)
 		{
-			// Back to the whole viewport: a previous command may have narrowed it, and the
-			// scissor is pass state rather than per draw.
-			renderPass.SetScissor(viewportX, viewportY, width, height);
+			scissor.X = viewportX;
+			scissor.Y = viewportY;
+			scissor.Width = width;
+			scissor.Height = height;
 			return true;
 		}
 
@@ -859,11 +892,8 @@ class VGRenderer
 		if ((command.ClipRect.Width <= 0.0f) || (command.ClipRect.Height <= 0.0f))
 			return false;
 
-		let scissor = ComputeScissor(command.ClipRect, viewportX, viewportY, width, height);
-		if ((scissor.Width == 0) || (scissor.Height == 0))
-			return false;
-		renderPass.SetScissor(scissor.X, scissor.Y, scissor.Width, scissor.Height);
-		return true;
+		scissor = ComputeScissor(command.ClipRect, viewportX, viewportY, width, height);
+		return (scissor.Width != 0) && (scissor.Height != 0);
 	}
 
 	// === the texture cache ===
@@ -1651,19 +1681,84 @@ class VGRenderer
 		mVertexBuffers[frameIndex] = vertexBuffer;
 		mIndexBuffers[frameIndex] = indexBuffer;
 		mFrameVertexCapacity[frameIndex] = mTargetVertexCapacity;
+		mFrameUploads[frameIndex].Clear(); // new buffers hold nothing
 	}
 
-	private void WriteBuffer(BufferHandle buffer, uint64 offset, void* data, uint32 size)
+	/// False when it could not be written; nothing to write is written.
+	private bool WriteBuffer(BufferHandle buffer, uint64 offset, void* data, uint32 size)
 	{
-		if ((!buffer.IsValid) || (size == 0))
-			return;
+		if (size == 0)
+			return true;
+		if (!buffer.IsValid)
+			return false;
 
 		let mapped = mDevice.Map(buffer);
 		if (mapped == null)
-			return;
+			return false;
 
 		Internal.MemCpy((uint8*)mapped + offset, data, (int)size);
 		mDevice.Unmap(buffer);
+		return true;
+	}
+
+	/// The batch's vertices into the mapped buffer, copied as they are (a VGVertex and a
+	/// VGRenderVertex have one layout), then each layer composite's texcoords, from positions over
+	/// its target's bucketed size. `layerBase` is where the batch's layers start in mLayers.
+	private bool WriteVertices(VGBatch batch, BufferHandle buffer, uint64 offset, int32 layerBase)
+	{
+		let count = batch.Vertices.Count;
+		if (count == 0)
+			return true;
+		if (!buffer.IsValid)
+			return false;
+		let mapped = mDevice.Map(buffer);
+		if (mapped == null)
+			return false;
+		let vertices = (VGRenderVertex*)((uint8*)mapped + offset);
+		Internal.MemCpy(vertices, batch.Vertices.Ptr, count * VGRenderVertex.SizeInBytes);
+		for (let command in batch.Commands)
+		{
+			if ((command.DrawMode != .Layer) || (command.CompositeLayer < 0))
+				continue;
+			let layer = mLayers[command.CompositeLayer + layerBase];
+			if (!layer.Valid)
+				continue; // the composite is skipped at Render
+			for (int k < command.IndexCount)
+			{
+				let at = (int)batch.Indices[command.StartIndex + k];
+				if (at >= count)
+					continue;
+				// Read from the batch, never from the mapping, which may be write combined.
+				let position = batch.Vertices[at].Position;
+				vertices[at].TexCoord = .((position.X - layer.Bounds.X) / (float)layer.TargetWidth,
+					(position.Y - layer.Bounds.Y) / (float)layer.TargetHeight);
+			}
+		}
+		mDevice.Unmap(buffer);
+		return true;
+	}
+
+	/// Writes `batch`'s geometry where `geometry` says, unless the slot holds exactly that already.
+	/// A slice that differs forgets the ones after it, whose bytes it may write over.
+	private void UploadGeometry(VGBatch batch, int32 frameIndex, UploadedGeometry geometry, uint32 vertexBytes,
+		int32 layerBase)
+	{
+		let uploads = mFrameUploads[frameIndex];
+		let slice = mFrameSliceCount[frameIndex]++;
+		if ((slice < uploads.Count) && uploads[slice].Equals(geometry))
+			return;
+		while (uploads.Count > slice)
+			uploads.PopBack();
+		mGeometryUploads++;
+		var written = WriteVertices(batch, mVertexBuffers[frameIndex], geometry.VertexOffset, layerBase);
+		written &= WriteBuffer(mVertexBuffers[frameIndex], geometry.VertexOffset + vertexBytes, batch.BoxVertices.Ptr,
+			(uint32)(batch.BoxVertices.Count * VGBoxVertex.SizeInBytes));
+		// Verbatim: relative to the slice's own vertex base, which the vertex buffer offset supplies.
+		written &= WriteBuffer(mIndexBuffers[frameIndex], geometry.IndexOffset, batch.Indices.Ptr,
+			(uint32)(batch.Indices.Count * sizeof(uint32)));
+		// Only at its own place: a slice after one that failed is not remembered.
+		if (written && (uploads.Count == slice))
+			uploads.Add(geometry);
 	}
 
 	/// The projection of a layer: device content from (x, y) over width by height onto its target.

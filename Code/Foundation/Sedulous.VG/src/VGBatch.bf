@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Threading;
 using Sedulous.Core;
 using Sedulous.Image;
 
@@ -11,6 +12,8 @@ namespace Sedulous.VG;
 /// this is a buffer being filled, not an object with an invariant to protect.
 class VGBatch
 {
+	private static int64 sNextRevision;
+
 	public List<VGVertex> Vertices = new .() ~ delete _;
 	public List<uint32> Indices = new .() ~ delete _;
 	public List<VGCommand> Commands = new .() ~ delete _;
@@ -37,6 +40,24 @@ class VGBatch
 	public float DistanceFieldAtlasWidth = 512.0f;
 	public float DistanceFieldAtlasHeight = 512.0f;
 
+	private uint64 mRevision = NextRevision();
+
+	/// Which content this is: unique among every batch, and new at each Clear. With the same
+	/// revision and the same counts a batch holds the same geometry, so a renderer that uploaded it
+	/// need not upload it again (a window whose GUI did not change draws its last batch again).
+	/// Appending changes the counts; a writer that edits geometry in place after it was drawn calls
+	/// MarkChanged.
+	public uint64 Revision => mRevision;
+
+	/// Says the geometry is no longer what was uploaded: an edit that leaves the counts alone.
+	public void MarkChanged()
+	{
+		mRevision = NextRevision();
+	}
+
+	/// One counter for every batch in the process, so no two share a revision.
+	private static uint64 NextRevision() => (uint64)Interlocked.Increment(ref sNextRevision);
+
 	public Span<VGVertex> GetVertexData() => Vertices;
 	public Span<uint32> GetIndexData() => Indices;
 
@@ -60,6 +81,7 @@ class VGBatch
 	/// needs, starting with the white fallback at index zero.
 	public void Clear()
 	{
+		MarkChanged();
 		Vertices.Clear();
 		Indices.Clear();
 		Commands.Clear();

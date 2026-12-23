@@ -206,4 +206,26 @@ class BatchTests
 		Test.Assert(clips.Depth == 0);
 		Test.Assert(clips.CurrentStencilRef == 0);
 	}
+
+	/// A renderer that uploaded a batch compares its revision and counts to skip uploading it again,
+	/// so two batches never share one, and a Clear or an in-place edit always gives a new one.
+	[Test]
+	public static void ARevisionNamesTheContentNewAtEachClearAndUniqueAmongBatches()
+	{
+		let a = scope VGBatch();
+		let b = scope VGBatch();
+		Test.Assert(a.Revision != b.Revision);
+
+		let first = a.Revision;
+		a.Vertices.Add(VGVertex.Solid(.(1.0f, 2.0f), .White));
+		Test.Assert(a.Revision == first, "appending changes the counts, which are compared too");
+
+		a.Clear();
+		let cleared = a.Revision;
+		Test.Assert(cleared != first);
+		Test.Assert(cleared != b.Revision);
+
+		a.MarkChanged();
+		Test.Assert(a.Revision != cleared);
+	}
 }
