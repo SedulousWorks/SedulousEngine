@@ -512,6 +512,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Text: a page whose style names a font family the project does not have no longer grows in
+  memory while it draws. Its text is drawn in the default font, and each size is now made once.
 - Web: a text field can be typed into in a browser build. A key press that types a character is
   text input while a field takes it, as on the desktop; shortcuts and named keys type nothing.
 - Saves: two copies of a game running at once (two play-in-editor instances, or a game started

@@ -96,12 +96,13 @@ class ResourceFontService : IFontService
 
 	public override CachedFont GetFont(StringView familyName, float pixelHeight)
 	{
-		if (let exact = FindExact(familyName, pixelHeight))
+		// A family with no bake is drawn in the default, so it is looked up as the default: a view
+		// made for it is cached under the default's name, and found there the next time.
+		let family = HasBase(familyName) ? familyName : (StringView)mDefaultFamily;
+		if (let exact = FindExact(family, pixelHeight))
 			return exact.Cached;
 
-		var entry = FindClosest(familyName, pixelHeight);
-		if (entry == null)
-			entry = FindClosest(mDefaultFamily, pixelHeight);
+		let entry = FindClosest(family, pixelHeight);
 		if (entry == null)
 			return null;
 
@@ -167,6 +168,17 @@ class ResourceFontService : IFontService
 				return entry;
 		}
 		return null;
+	}
+
+	/// Whether `family` has a base bake.
+	private bool HasBase(StringView family)
+	{
+		for (let entry in mEntries)
+		{
+			if (!entry.OwnsViews && (entry.Family == family))
+				return true;
+		}
+		return false;
 	}
 
 	/// Whether `family` has a base bake at least `pixelHeight` tall: a size below one is within its

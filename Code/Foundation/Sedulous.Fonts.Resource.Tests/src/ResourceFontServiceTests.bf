@@ -152,6 +152,17 @@ class ResourceFontServiceTests
 		Test.Assert(service.GetAtlasTexture(at16) != null);
 		Test.Assert(service.GetAtlasTexture(at16) === service.GetAtlasTexture(at12));
 
+		// A family with no bake is drawn in the default, and gets the same cached view: asked
+		// again, under any name, no new one is made. Each ask made another, a shaper with each,
+		// so a page naming such a family grew without end.
+		let missing20 = service.GetFont("NoSuchFamily", 20.0f);
+		Test.Assert(missing20 != null);
+		Test.Assert(missing20.Font.PixelHeight == 20.0f);
+		Test.Assert(service.GetFont("NoSuchFamily", 20.0f) === missing20);
+		Test.Assert(service.GetFont("OtherMissing", 20.0f) === missing20);
+		Test.Assert(service.GetFont("TestFamily", 20.0f) === missing20);
+		Test.Assert(service.GetFont("NoSuchFamily", 16.0f) === at16);
+
 		// Shaping runs over the view too.
 		let positions = scope List<GlyphPosition>();
 		Test.Assert(at16.Shaper.ShapeText(at16.Font, "A", positions) case .Ok(let width));
