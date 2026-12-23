@@ -3,6 +3,7 @@ using System.Threading;
 using System.Collections;
 using Bulkan;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.RHI;
 
 namespace Sedulous.RHI.Vulkan;
@@ -51,7 +52,7 @@ class VulkanBackend : IBackend
 				installed = installed || (StringView(&layer.layerName[0]) == "VK_LAYER_KHRONOS_validation");
 			if (!installed)
 			{
-				Log("[Vulkan] validation was asked for, but VK_LAYER_KHRONOS_validation is not installed: running without it");
+				GlobalLog(.Warning, "[Vulkan] validation was asked for, but VK_LAYER_KHRONOS_validation is not installed: running without it");
 				validation = false;
 			}
 		}
@@ -61,11 +62,13 @@ class VulkanBackend : IBackend
 		// command, and a profile taken with it on measures the layer rather than the engine.
 		if (validation)
 		{
-			Log("[Vulkan] validation layers: ENABLED - this build has device validation enabled, which is known to be slow. For real numbers use a build with device validation disabled (Release, or --no-gpu-validation).");
+			GlobalLog(.Information, "[Vulkan] validation layers: ENABLED - this build has device validation enabled, which is known to be slow. For real numbers use a build with device validation disabled (Release, or --no-gpu-validation).");
 		}
 		else
 		{
-			Log("[Vulkan] validation layers: DISABLED");
+			// Information, not standard error: a phone's log files every standard error line as an
+			// error.
+			GlobalLog(.Information, "[Vulkan] validation layers: DISABLED");
 		}
 
 		VkApplicationInfo appInfo = .();

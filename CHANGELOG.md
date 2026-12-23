@@ -498,6 +498,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Vulkan: the backend announces whether its validation layers are on through the engine's log as
+  information; it wrote it to standard error, which a phone's log files as an error.
 - Scripts: a native behaviour asset that names no class yet, as New Asset makes one when no class
   has its name, cooks to an empty class; its cook failed at every cook until the class was named.
 - Editor: an older project's files are placed in their groups' folders once the editor, the MCP

@@ -1,5 +1,6 @@
 using System;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.RHI;
 using Sedulous.RHI.Vulkan;
 
@@ -17,6 +18,39 @@ class VulkanBackendTests
 		if (VulkanRhi.CreateBackend(false) case .Ok(let backend))
 			return backend;
 		return null;
+	}
+
+	/// The backend announces its validation state as information, not as an error: a phone's log
+	/// files every standard error line as an error, and "validation layers: DISABLED" is no fault.
+	[Test]
+	public static void TheBackendAnnouncesItsValidationStateAsInformation()
+	{
+		let ring = scope RingLogger(32, .Trace);
+		bool previousOwned = false;
+		let previous = DetachGlobalLogger(out previousOwned);
+		InitGlobalLogger(ring);
+		let backend = TryCreate();
+		bool ringOwned = false;
+		DetachGlobalLogger(out ringOwned); // the ring is the test's
+		InitGlobalLogger(previous, previousOwned);
+		if (backend == null)
+		{
+			Console.WriteLine("SKIP: no Vulkan loader or instance on this machine");
+			return;
+		}
+		defer { backend.Destroy(); delete backend; }
+
+		bool announced = false;
+		let message = scope String();
+		for (int i < ring.Count)
+		{
+			ring.GetMessage(i, message..Clear());
+			if (!message.Contains("validation layers:"))
+				continue;
+			announced = true;
+			Test.Assert(ring.GetLevel(i) == .Information, message);
+		}
+		Test.Assert(announced, "the validation state is announced through the log");
 	}
 
 	[Test]
