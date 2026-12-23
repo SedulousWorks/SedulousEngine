@@ -505,6 +505,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Saves: two copies of a game running at once (two play-in-editor instances, or a game started
+  twice) no longer undo each other's changes to the global store. A write takes the file again
+  under a lock and keeps the values the other copy changed; a copy's own changes win.
 - Import: a model load makes its own loaders; two loads at once, such as an import beside a
   preview, could share one loader through the loader registry and read a file the other had
   freed.

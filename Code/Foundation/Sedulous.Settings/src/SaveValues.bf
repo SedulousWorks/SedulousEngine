@@ -15,6 +15,13 @@ enum SaveValueKind : uint8
 	Floats
 }
 
+/// Told of each change a SaveValues setter makes, by its key: the owner (a save file), which
+/// writes what changed and knows which values this copy of the game changed.
+interface ISaveValuesObserver
+{
+	void ValueChanged(StringView key);
+}
+
 /// A settings section whose fields are not known ahead: a game's saved values (a best time, a
 /// high score, an unlocked level, its own options), each a key and a typed value.
 ///
@@ -39,8 +46,8 @@ class SaveValues : ISerializable
 	private static readonly String[5] sKindNames = .("bool", "int", "float", "text", "floats");
 
 	private List<Entry> mEntries = new .() ~ DeleteContainerAndItems!(_);
-	/// BORROWED: the flag a change sets, the owner's; null for none.
-	private bool* mChangedFlag = null;
+	/// BORROWED: who is told of each change, the owner; null for none.
+	private ISaveValuesObserver mObserver = null;
 
 	/// Makes the section loadable by its type name. Safe to call again.
 	public static void Register(SerializableRegistry registry = null)
@@ -53,12 +60,12 @@ class SaveValues : ISerializable
 	public Entry this[int index] => mEntries[index];
 	public bool Has(StringView key) => Find(key) != null;
 
-	/// The flag a change sets: the owner's (its file's "changed"), so no caller has to remember to.
-	/// Null for none. The flag must outlive this, or be unset first.
-	public void SetChangedFlag(bool* changed) => mChangedFlag = changed;
+	/// Who is told of each change, by its key: the owner (its file), so no caller has to remember
+	/// to. Null for none. It must outlive this, or be unset first.
+	public void SetObserver(ISaveValuesObserver observer) => mObserver = observer;
 
 	// Each setter answers whether the stored value changed (a new key, another kind or another
-	// value), and sets the owner's flag when it did (SetChangedFlag).
+	// value), and tells the observer when it did.
 
 	public bool SetBool(StringView key, bool value)
 	{
@@ -66,7 +73,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Bool) || (entry.BoolValue != value);
 		Reset(entry, .Bool);
 		entry.BoolValue = value;
-		return Report(changed);
+		return Report(changed, key);
 	}
 
 	public bool SetInt(StringView key, int32 value)
@@ -75,7 +82,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Int) || (entry.IntValue != value);
 		Reset(entry, .Int);
 		entry.IntValue = value;
-		return Report(changed);
+		return Report(changed, key);
 	}
 
 	public bool SetFloat(StringView key, float value)
@@ -84,7 +91,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Float) || (entry.FloatValue != value);
 		Reset(entry, .Float);
 		entry.FloatValue = value;
-		return Report(changed);
+		return Report(changed, key);
 	}
 
 	public bool SetText(StringView key, StringView value)
@@ -93,7 +100,7 @@ class SaveValues : ISerializable
 		let changed = inserted || (entry.Kind != .Text) || (entry.TextValue != value);
 		Reset(entry, .Text);
 		entry.TextValue.Set(value);
-		return Report(changed);
+		return Report(changed, key);
 	}
 
 	public bool SetFloats(StringView key, Span<float> values)
@@ -104,7 +111,7 @@ class SaveValues : ISerializable
 			changed = entry.FloatsValue[i] != values[i];
 		Reset(entry, .Floats);
 		entry.FloatsValue.AddRange(values);
-		return Report(changed);
+		return Report(changed, key);
 	}
 
 	// A value read as another kind than it was written answers the fallback, except that an
@@ -158,19 +165,46 @@ class SaveValues : ISerializable
 		let at = LowerBound(key);
 		if ((at < mEntries.Count) && (mEntries[at].Key == key))
 		{
-			delete mEntries[at];
+			let removed = mEntries[at];
 			mEntries.RemoveAt(at);
-			return Report(true);
+			Report(true, key);
+			delete removed;
+			return true;
 		}
 		return false;
 	}
 
-	/// Answers whether there was anything to clear.
+	/// Answers whether there was anything to clear. The observer is told of each key removed.
 	public bool Clear()
 	{
 		let had = !mEntries.IsEmpty;
-		ClearAndDeleteItems!(mEntries);
-		return Report(had);
+		let removed = scope List<Entry>();
+		removed.AddRange(mEntries);
+		mEntries.Clear();
+		for (let entry in removed)
+			Report(true, entry.Key);
+		ClearAndDeleteItems!(removed);
+		return had;
+	}
+
+	/// Makes `key` what it is in `from`: its value copied, or removed when `from` has none.
+	/// Answers whether this changed. How two copies' stores meet: each copy's changed values over
+	/// the other's.
+	public bool SetFrom(SaveValues from, StringView key)
+	{
+		if (from === this)
+			return false;
+		let source = from.Find(key);
+		if (source == null)
+			return Remove(key);
+		switch (source.Kind)
+		{
+		case .Bool: return SetBool(key, source.BoolValue);
+		case .Int: return SetInt(key, source.IntValue);
+		case .Float: return SetFloat(key, source.FloatValue);
+		case .Text: return SetText(key, source.TextValue);
+		case .Floats: return SetFloats(key, source.FloatsValue);
+		}
 	}
 
 	public void Serialize(ISerializer ar)
@@ -254,10 +288,10 @@ class SaveValues : ISerializable
 		entry.FloatsValue.Clear();
 	}
 
-	private bool Report(bool changed)
+	private bool Report(bool changed, StringView key)
 	{
-		if (changed && (mChangedFlag != null))
-			*mChangedFlag = true;
+		if (changed && (mObserver != null))
+			mObserver.ValueChanged(key);
 		return changed;
 	}
 

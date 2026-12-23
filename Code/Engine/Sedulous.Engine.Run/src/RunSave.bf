@@ -14,13 +14,22 @@ namespace Sedulous.Engine.Run;
 /// One store's file and its values: the global store, a slot open for writing, or a slot read.
 /// The file is an ordinary settings file holding a SaveValues section and a SaveInfo section (when
 /// it was last saved), written whole and atomically.
-class SaveFile
+class SaveFile : ISaveValuesObserver
 {
 	private String mPath = new .() ~ delete _;
 	/// The file's whole settings store: its sections, and any section a newer build wrote, kept so
 	/// this build's write does not drop it.
 	private Settings mStore = new .() ~ delete _;
 	private bool mChanged = false;
+	/// The values this copy changed since it last wrote: the ones a merge puts over the file's.
+	private List<String> mChangedKeys = new .() ~ DeleteContainerAndItems!(_);
+	/// A section other than the values changed (MarkChanged): written as this copy has it.
+	private bool mSectionsChanged = false;
+	/// While a merge takes the file's values in, which are not this copy's changes.
+	private bool mMerging = false;
+	private bool mMergesOnWrite = false;
+	/// The saved time the file had when this copy last read or wrote it.
+	private int64 mKnownSavedAt = 0;
 	private uint64 mSerial = 0;
 
 	/// The types of a save file's sections (its values, its saved time, the bindings): a load makes
@@ -30,6 +39,17 @@ class SaveFile
 		SaveValues.Register();
 		SaveInfo.Register();
 		InputBindingOverrides.Register();
+	}
+
+	/// Reads the settings file at `path` into `store`. False when it cannot be opened or read; the
+	/// file is closed on return either way.
+	private static bool LoadInto(Settings store, StringView path)
+	{
+		RegisterSections(); // the load makes each section by its name
+		let file = scope FileStream(path, .Read);
+		let factory = XmlSerializerFactory();
+		defer delete factory;
+		return file.IsValid && (store.Load(file, factory) case .Ok);
 	}
 
 	/// Names the store's file and reads it. Absent is an empty store. Unreadable is an empty store
@@ -42,21 +62,17 @@ class SaveFile
 		mPath.Set(path);
 		delete mStore;
 		mStore = new .();
-		mChanged = false;
+		ForgetChanges();
+		mKnownSavedAt = 0;
 		if (mPath.IsEmpty || !FileExists(mPath))
 			return true;
 
-		RegisterSections();
-		bool read;
+		// Closed on return, before the file may be moved aside below.
+		if (LoadInto(mStore, mPath))
 		{
-			// Closed at the end of this block, before the file may be moved aside below.
-			let file = scope FileStream(mPath, .Read);
-			let factory = XmlSerializerFactory();
-			defer delete factory;
-			read = file.IsValid && (mStore.Load(file, factory) case .Ok);
-		}
-		if (read)
+			mKnownSavedAt = SavedAt;
 			return true;
+		}
 
 		delete mStore;
 		mStore = new .();
@@ -78,15 +94,14 @@ class SaveFile
 		mPath.Clear(); // a read names no file to write
 		delete mStore;
 		mStore = new .();
-		mChanged = false;
+		ForgetChanges();
 		if (!FileExists(path))
 			return false;
-		RegisterSections();
-		let file = scope FileStream(path, .Read);
-		let factory = XmlSerializerFactory();
-		defer delete factory;
-		if (file.IsValid && (mStore.Load(file, factory) case .Ok))
+		if (LoadInto(mStore, path))
+		{
+			mKnownSavedAt = SavedAt;
 			return true;
+		}
 		delete mStore;
 		mStore = new .();
 		return false;
@@ -100,7 +115,7 @@ class SaveFile
 		get
 		{
 			let values = mStore.Section<SaveValues>();
-			values.SetChangedFlag(&mChanged);
+			values.SetObserver(this);
 			return values;
 		}
 	}
@@ -118,9 +133,13 @@ class SaveFile
 		}
 	}
 
-	/// A change the next Flush writes. The values mark it themselves; a caller marks a change of
-	/// its own (a write wanted though nothing changed).
-	public void MarkChanged() => mChanged = true;
+	/// A change the next Flush writes to a section other than the values (the bindings), or a write
+	/// wanted though nothing changed. The values mark their own changes, by key.
+	public void MarkChanged()
+	{
+		mChanged = true;
+		mSectionsChanged = true;
+	}
 	public bool HasChanges => mChanged;
 
 	/// Which store this is, for a handle: a number no other store of the run has had.
@@ -139,6 +158,40 @@ class SaveFile
 			return false;
 		if (!mChanged)
 			return true;
+		if (mMergesOnWrite)
+			return MergeAndWrite(now);
+		WarnIfReplaced();
+		return WriteSaved(now);
+	}
+
+	/// Whether a write merges with the file as another copy left it (the global store), rather
+	/// than replacing it whole.
+	public void SetMergesOnWrite(bool merges) => mMergesOnWrite = merges;
+
+	/// A value this copy changed, which the next write puts over another copy's.
+	public void ValueChanged(StringView key)
+	{
+		if (mMerging)
+			return;
+		mChanged = true;
+		for (let known in mChangedKeys)
+		{
+			if (known == key)
+				return;
+		}
+		mChangedKeys.Add(new String(key));
+	}
+
+	private void ForgetChanges()
+	{
+		mChanged = false;
+		ClearAndDeleteItems!(mChangedKeys);
+		mSectionsChanged = false;
+	}
+
+	/// Writes the store with its saved time set to `now`; the changes forgotten once written.
+	private bool WriteSaved(int64 now)
+	{
 		let info = mStore.Section<SaveInfo>();
 		let before = info.SavedAt;
 		info.SavedAt = now;
@@ -147,8 +200,81 @@ class SaveFile
 			info.SavedAt = before;
 			return false;
 		}
-		mChanged = false;
+		ForgetChanges();
+		mKnownSavedAt = now;
 		return true;
+	}
+
+	/// Takes the file as another copy left it, puts this copy's changes over it and writes the
+	/// result, under the file's lock; this store becomes the merged one.
+	private bool MergeAndWrite(int64 now)
+	{
+		let held = scope SaveLock(mPath);
+		if (FileExists(mPath))
+		{
+			let onDisk = scope Settings();
+			if (LoadInto(onDisk, mPath))
+				TakeTheRest(onDisk);
+			else
+				GlobalLog(.Warning, "Save: could not read the save '{}' to merge with it; this copy's save replaces it", mPath);
+		}
+		let written = WriteSaved(now);
+		held.Release();
+		return written;
+	}
+
+	/// Every value this copy did not change as `onDisk` has it, and the other sections as it has
+	/// them when this copy changed none.
+	private void TakeTheRest(Settings onDisk)
+	{
+		let mine = Values;
+		let theirs = onDisk.Section<SaveValues>();
+		let keys = scope List<String>();
+		defer { ClearAndDeleteItems!(keys); }
+		void Note(StringView key)
+		{
+			for (let known in keys)
+			{
+				if (known == key)
+					return;
+			}
+			keys.Add(new String(key));
+		}
+		for (int i < mine.Count)
+			Note(mine[i].Key);
+		for (int i < theirs.Count)
+			Note(theirs[i].Key);
+		mMerging = true;
+		for (let key in keys)
+		{
+			bool changedHere = false;
+			for (let changed in mChangedKeys)
+				changedHere = changedHere || (changed == key);
+			if (!changedHere)
+				mine.SetFrom(theirs, key);
+		}
+		mMerging = false;
+		if (!mSectionsChanged)
+		{
+			// The same object the run's bindings hold, given the file's overrides.
+			let bindings = Bindings;
+			ClearAndDeleteItems!(bindings.Overrides);
+			for (let entry in onDisk.Section<InputBindingOverrides>().Overrides)
+				bindings.Set(entry.SetName, entry.ActionName, entry.Bindings);
+		}
+	}
+
+	/// Warns when another copy saved the file since this one read or wrote it.
+	private void WarnIfReplaced()
+	{
+		if (mPath.IsEmpty || !FileExists(mPath))
+			return;
+		let onDisk = scope Settings();
+		if (!LoadInto(onDisk, mPath))
+			return;
+		let info = onDisk.Find<SaveInfo>();
+		if ((info != null) && (info.SavedAt > mKnownSavedAt))
+			GlobalLog(.Warning, "Save: '{}' was saved by another copy of the game since this one read it; this save replaces it", mPath);
 	}
 
 	/// Writes the store as it is, its saved time unchanged: a slot made empty, never saved.
@@ -176,6 +302,53 @@ class SaveFile
 		// A browser keeps it only once pushed to the page's storage.
 		PersistUserData();
 		return true;
+	}
+}
+
+/// A save file's lock, held until Release or the lock goes; none when it cannot be had (a browser
+/// has one page per store, and no locks) or another copy kept it past the wait.
+class SaveLock
+{
+	private const int cTries = 400;
+	private const int cTryMilliseconds = 5;
+	private FileStream mFile = null ~ delete _;
+	private bool mHeld = false;
+
+	public this(StringView savePath)
+	{
+#if !BF_PLATFORM_WASM
+		let directory = PathParent(savePath, .. scope .());
+		if (!directory.IsEmpty)
+			CreateDirectory(directory);
+		let lockPath = scope String(savePath)..Append(".lock");
+		mFile = new FileStream(lockPath, .ReadWrite);
+		for (int i = 0; mFile.IsValid && (i < cTries); i++)
+		{
+			if (mFile.TryLock())
+			{
+				mHeld = true;
+				return;
+			}
+			System.Threading.Thread.Sleep(cTryMilliseconds);
+		}
+		GlobalLog(.Warning, "Save: could not lock the save '{}'; it is written without the lock", savePath);
+#endif
+	}
+
+	public ~this()
+	{
+		Release();
+	}
+
+	/// Lets the lock go and closes its file.
+	public void Release()
+	{
+		if (mFile == null)
+			return;
+		if (mHeld)
+			mFile.Unlock();
+		mHeld = false;
+		mFile.Close();
 	}
 }
 
@@ -245,6 +418,8 @@ class RunSaves
 	public this()
 	{
 		mGlobal.Serial = mNextSerial++;
+		// Every copy of the game shares it: a write keeps what another copy wrote since.
+		mGlobal.SetMergesOnWrite(true);
 	}
 
 	public ~this()

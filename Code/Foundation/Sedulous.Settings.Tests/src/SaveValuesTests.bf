@@ -169,43 +169,72 @@ class SaveValuesTests
 		Test.Assert(!values.Has("m.marker"));
 	}
 
+	/// Records each key a SaveValues reports changed.
+	class KeyRecorder : ISaveValuesObserver
+	{
+		public List<String> Keys = new .() ~ DeleteContainerAndItems!(_);
+		public void ValueChanged(StringView key) => Keys.Add(new String(key));
+	}
+
 	[Test]
-	public static void ASaveValueChangeSetsTheOwnersFlagAndNothingElseDoes()
+	public static void ASaveValueChangeTellsTheOwnerItsKeyAndNothingElseDoes()
 	{
 		let values = scope SaveValues();
-		bool changed = false;
-		values.SetChangedFlag(&changed);
+		let told = scope KeyRecorder();
+		values.SetObserver(told);
 		values.SetInt("a", 1);
-		Test.Assert(changed);
+		values.SetInt("a", 1);
+		values.SetFloat("b", 2.0f);
+		values.SetBool("c", true);
+		values.SetText("d", "e");
 		float[2] list = .(1.0f, 2.0f);
 		values.SetFloats("f", list);
-		changed = false;
-		values.SetInt("a", 1);
 		values.SetFloats("f", list);
 		values.Remove("missing");
-		Test.Assert(!changed);
-
-		changed = false;
-		values.SetFloat("b", 2.0f);
-		Test.Assert(changed);
-		changed = false;
-		values.SetBool("c", true);
-		Test.Assert(changed);
-		changed = false;
-		values.SetText("d", "e");
-		Test.Assert(changed);
-		changed = false;
+		Test.Assert(told.Keys.Count == 5);
+		Test.Assert(told.Keys[0] == "a");
+		Test.Assert(told.Keys[4] == "f");
 		values.Remove("a");
-		Test.Assert(changed);
-		changed = false;
-		values.Clear();
-		Test.Assert(changed);
-		changed = false;
-		values.Clear();
-		Test.Assert(!changed);
-
-		values.SetChangedFlag(null);
+		Test.Assert(told.Keys.Count == 6);
+		Test.Assert(told.Keys[5] == "a");
+		Test.Assert(values.Clear());
+		Test.Assert(!values.Clear());
+		Test.Assert(told.Keys.Count == 10, "a clear names each key it removes");
+		Test.Assert(told.Keys[6] == "b");
+		Test.Assert(told.Keys[9] == "f");
+		values.SetObserver(null);
 		values.SetInt("g", 3);
-		Test.Assert(!changed);
+		Test.Assert(told.Keys.Count == 10);
+	}
+
+	[Test]
+	public static void ASaveValueTakesAnotherStoresValueOrItsAbsence()
+	{
+		let from = scope SaveValues();
+		from.SetInt("i", 4);
+		from.SetText("t", "x");
+		float[2] list = .(1.0f, 2.5f);
+		from.SetFloats("l", list);
+
+		let to = scope SaveValues();
+		to.SetBool("i", true);
+		to.SetInt("gone", 7);
+		let told = scope KeyRecorder();
+		to.SetObserver(told);
+
+		Test.Assert(to.SetFrom(from, "i"));
+		Test.Assert(to.GetInt("i", 0) == 4);
+		Test.Assert(to.SetFrom(from, "t"));
+		Test.Assert(to.GetText("t", "") == "x");
+		Test.Assert(to.SetFrom(from, "l"));
+		let floats = scope List<float>();
+		Test.Assert(to.GetFloats("l", floats));
+		Test.Assert(floats.Count == 2);
+		Test.Assert(floats[1] == 2.5f);
+		Test.Assert(to.SetFrom(from, "gone"));
+		Test.Assert(!to.Has("gone"));
+		Test.Assert(!to.SetFrom(from, "i"), "already the same");
+		Test.Assert(!to.SetFrom(to, "i"), "a store is already itself");
+		Test.Assert(told.Keys.Count == 4);
 	}
 }
