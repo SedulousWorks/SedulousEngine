@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a particle effect component's `sizeScale` draws its effect's particles larger or
+  smaller at that placement (billboards, mesh particles and trail widths), so one effect serves a
+  small target and a large one.
 - Import: an imported clip plays once unless set to loop: a Loop setting in the import window's clip
   details, prefilled from the clip's earlier import. `asset_import` takes `parts`, each part's own
   settings by its name in the file (`{"Walk": {"Loop": true}}`).

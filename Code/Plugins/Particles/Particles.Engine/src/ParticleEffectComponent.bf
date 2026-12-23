@@ -29,7 +29,7 @@ enum ParticlePlayRequest : uint8
 ///
 /// The instance, the clone and the caches are OWNED BY THE MANAGER, because a component is a
 /// struct in a packed pool and cannot own heap data.
-[SerializableComponent("particle_effect", 2, 1)] // v2: AutoPlay; a v1 record plays
+[SerializableComponent("particle_effect", 3, 1)] // v2: AutoPlay, a v1 record plays; v3: SizeScale
 [DisplayName("Particle Effect")]
 [Category("Effects")]
 [Scriptable]
@@ -57,6 +57,12 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 	public Ref<Material> Material = .(Guid());
 	[Scriptable]
 	public float MeshScale = 1.0f;
+	/// How large this placement draws its particles against the effect's own sizes: one hit
+	/// effect, scaled up on a large target and down on a small one, without a second asset.
+	/// Billboards, mesh particles and trail widths alike; where they go is the emitter's.
+	[Scriptable]
+	[Description("How large this placement draws its particles, against the effect's own sizes.")]
+	public float SizeScale = 1.0f;
 
 	/// A light mode system adds a point light per particle, capped, so particles illuminate
 	/// what is around them. The intensity scales with the particle's alpha, so a light fades
@@ -123,6 +129,8 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 		SerializeValue(ar, "visible", ref Visible);
 		if ((ar.Mode == .Write) || (ar.Version >= 2)) // a v1 record reads as playing
 			SerializeValue(ar, "autoPlay", ref AutoPlay);
+		if ((ar.Mode == .Write) || (ar.Version >= 3)) // older records draw the effect's sizes
+			SerializeValue(ar, "sizeScale", ref SizeScale);
 	}
 
 	/// A fresh instance emits; this stops it when the player asked it to, or when nothing has

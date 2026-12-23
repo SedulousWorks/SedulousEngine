@@ -41,6 +41,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	/// The current component's emitter frame, which is what re bases a locally simulated
 	/// system at extract.
 	private Float4x4 mEmitterWorld = Float4x4.Identity();
+	/// The current component's SizeScale: every size its extract packs.
+	private float mSizeScale = 1.0f;
 	/// The scene's primary camera, taken each simulated tick: the alpha sort and the trail
 	/// ribbons work from it (the origin until a camera is found).
 	private Float3 mCameraPos = .(0, 0, 0);
@@ -301,6 +303,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			return;
 
 		mEmitterWorld = (mScene != null) ? mScene.GetWorldMatrix(owner) : Float4x4.Identity();
+		mSizeScale = component.SizeScale;
 
 		let effect = component.Instance.Effect;
 		for (int32 s = 0; s < effect.SystemCount; s++)
@@ -355,7 +358,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 			let center = (boundsMin + boundsMax) * 0.5f;
 			data.WorldCenter = center;
-			data.WorldRadius = Length(boundsMax - center) + LargestSize(system);
+			data.WorldRadius = Length(boundsMax - center) + LargestSize(system) * mSizeScale;
 		}
 	}
 
@@ -404,7 +407,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			if (localSpace)
 				position = TransformPoint(position, transform);
 
-			let size = (sizes != null) ? sizes[i] : Float2(0.1f, 0.1f);
+			let size = ((sizes != null) ? sizes[i] : Float2(0.1f, 0.1f)) * mSizeScale;
 
 			var instance = ref output[k];
 			instance.Position = position;
@@ -517,7 +520,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		let bound = (resource != null) ? resource.Effect.GetSystem(systemIndex) : null;
 		let effectMesh = (bound != null) ? bound.MeshRef.Get : null;
 		let mesh = (componentMesh != null) ? componentMesh : effectMesh;
-		let meshScale = (componentMesh != null) ? component.MeshScale : system.MeshScale;
+		let meshScale = ((componentMesh != null) ? component.MeshScale : system.MeshScale) * mSizeScale;
 
 		// The material follows the same rule. When the fallback is used, this refreshes the
 		// component's cache for the system so the snapshot can borrow a stable per submesh
@@ -727,8 +730,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 				// Nought at the newest end through one at the oldest.
 				let f0 = (float)k / (float)(count - 1);
 				let f1 = (float)(k + 1) / (float)(count - 1);
-				let w0 = Lerp(settings.WidthStart, settings.WidthEnd, f0) * 0.5f;
-				let w1 = Lerp(settings.WidthStart, settings.WidthEnd, f1) * 0.5f;
+				let w0 = Lerp(settings.WidthStart, settings.WidthEnd, f0) * 0.5f * mSizeScale;
+				let w1 = Lerp(settings.WidthStart, settings.WidthEnd, f1) * 0.5f * mSizeScale;
 
 				let a0 = Math.Clamp(1.0f - (now - p0.RecordTime) * inverseLife, 0.0f, 1.0f);
 				let a1 = Math.Clamp(1.0f - (now - p1.RecordTime) * inverseLife, 0.0f, 1.0f);
@@ -768,7 +771,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 		let center = (boundsMin + boundsMax) * 0.5f;
 		data.WorldCenter = center;
-		data.WorldRadius = Length(boundsMax - center) + settings.WidthStart;
+		data.WorldRadius = Length(boundsMax - center) + settings.WidthStart * mSizeScale;
 	}
 
 	/// The horizontal coordinate sits at the dot's opaque centre column, and the vertical runs
