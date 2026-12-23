@@ -9,6 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Saves: a game with player profiles keeps each player's slots apart. `Saves.SetPlayer(key)` makes
+  the slot calls reach that player's slots, in a folder of their own, while the global store stays
+  shared; `Player`, `Players`, `DeletePlayer` and `CopySlotFromPlayer` go with it. A saves folder
+  too deep for a player's files to open on Windows is refused when the player is set.
 - Particles: a particle effect component's `sizeScale` draws its effect's particles larger or
   smaller at that placement (billboards, mesh particles and trail widths), so one effect serves a
   small target and a large one.

@@ -388,6 +388,12 @@ class RunSaves
 	private const String cSlotPrefix = "slot-";
 	private const String cSlotSuffix = ".save.xml";
 	private const int cSlotNameMax = 32;
+	private const String cPlayersFolder = "players";
+	/// The longest name a whole-file write's temporary adds to a slot's path (TemporaryPathFor's
+	/// ".<process>-<n>.tmp", each number up to ten digits).
+	private const int cTemporarySuffixMax = 26;
+	/// Windows' MAX_PATH less its terminator: a longer path fails to open there.
+	private const int cWindowsPathMax = 259;
 
 	/// The clock a save's time comes from: Unix seconds. Tests set one.
 	public typealias Clock = function int64();
@@ -399,6 +405,16 @@ class RunSaves
 	}
 
 	private String mFolder = new .() ~ delete _;
+	/// The player whose slots these are (folded), empty for the slots outside any player.
+	private String mPlayer = new .() ~ delete _;
+#if BF_PLATFORM_WINDOWS
+	private int mPathLimit = cWindowsPathMax;
+#else
+	private int mPathLimit = int.MaxValue;
+#endif
+	/// A player was set in this run: a slot opened outside any player since is worth a warning.
+	private bool mPlayersUsed = false;
+	private bool mWarnedNoPlayer = false;
 	private SaveFile mGlobal = new .() ~ delete _;
 	private SaveFile mSlot ~ delete _;
 	private String mSlotName = new .() ~ delete _;
@@ -436,6 +452,9 @@ class RunSaves
 	{
 		DeleteAndNullify!(mSlot);
 		mSlotName.Clear();
+		mPlayer.Clear();
+		mPlayersUsed = false;
+		mWarnedNoPlayer = false;
 		ClearAndDeleteItems!(mReads);
 		ForgetAllTimes();
 		mFolder.Set(folder);
@@ -444,6 +463,91 @@ class RunSaves
 	}
 
 	public StringView Folder => mFolder;
+
+	/// Makes the slot calls reach `player`'s slots, in a folder of their own (players/<key>/); the
+	/// global store stays the one every player shares, where the game keeps its list of players.
+	/// The key is the game's own for the player (a profile's id it made, such as a GUID without its
+	/// dashes), named by the slot names' rule: 1 to 32 letters, digits, '-' and '_', case not
+	/// counting. Empty returns to the slots outside any player.
+	///
+	/// The open slot is written first by its rule and let go, and every slot read and time is
+	/// forgotten, so nothing of one player's reaches another's menu. False, and the player as it
+	/// was, when the key breaks the rule, there is no folder, or the player's slot files would be
+	/// longer than this platform opens.
+	public bool SetPlayer(StringView player)
+	{
+		let folded = scope String();
+		if (!player.IsEmpty)
+		{
+			if (!CheckSlotName(player, "SetPlayer", folded))
+				return false;
+			let longestName = scope String()..Append('x', cSlotNameMax);
+			let folder = PlayerFolder(mFolder, folded, .. scope String());
+			let longest = SlotFile(folder, longestName, .. scope String());
+			if (!PathIsAbsolute(longest))
+			{
+				let relative = scope String(longest);
+				longest.Clear();
+				PathJoin(GetCurrentDirectory(.. scope String()), relative, longest);
+			}
+			if (longest.Length + cTemporarySuffixMax > mPathLimit)
+			{
+				GlobalLog(.Warning, "Save: SetPlayer: the player's slot files would be too long for this system to open ('{}', {} characters with a write's temporary, over {}); keep the game's saves in a shorter folder",
+					longest, longest.Length + cTemporarySuffixMax, mPathLimit);
+				return false;
+			}
+		}
+		if (mPlayer == folded)
+			return true;
+		LetGoOfSlot(true);
+		ClearAndDeleteItems!(mReads);
+		ForgetAllTimes();
+		mPlayersUsed = mPlayersUsed || !folded.IsEmpty;
+		mPlayer.Set(folded);
+		return true;
+	}
+
+	/// The player whose slots the slot calls reach (folded), empty for those outside any player.
+	public StringView Player => mPlayer;
+
+	/// Every player with a slots folder (folded keys), in order, into `outPlayers`.
+	public void Players(List<String> outPlayers)
+	{
+		if (mFolder.IsEmpty)
+			return;
+		let found = scope List<String>();
+		ListDirectory(PathJoin(mFolder, cPlayersFolder, .. scope String()), scope [&] (entry, isDirectory) =>
+			{
+				if (isDirectory && IsSlotName(entry) && (FoldSlotName(entry, .. scope String()) == entry))
+					found.Add(new String(entry));
+			});
+		found.Sort(scope (lhs, rhs) => String.Compare(lhs, rhs, false));
+		outPlayers.AddRange(found);
+	}
+
+	/// Deletes a player's slots, their folder and all. Refused for the player set now (set another
+	/// first); false when there was none.
+	public bool DeletePlayer(StringView player)
+	{
+		let folded = scope String();
+		if (!CheckSlotName(player, "DeletePlayer", folded))
+			return false;
+		if (mPlayer == folded)
+		{
+			GlobalLog(.Warning, "Save: DeletePlayer: '{}' is the player set now; set another first", folded);
+			return false;
+		}
+		let folder = PlayerFolder(mFolder, folded, .. scope String());
+		let deleted = DirectoryExists(folder) && RemoveDirectoryRecursive(folder);
+		if (deleted)
+			PersistUserData();
+		return deleted;
+	}
+
+	/// The longest path a slot's file may have: a player whose slots would be longer is refused.
+	/// Windows' limit there, none elsewhere; tests set their own.
+	public void SetPathLimit(int limit) => mPathLimit = limit;
+
 	public SaveFile Global => mGlobal;
 	public SaveStoreHandle GlobalHandle => .(mGlobal.Serial);
 
@@ -459,6 +563,12 @@ class RunSaves
 		let folded = scope String();
 		if (!CheckSlotName(name, "OpenSlot", folded))
 			return .();
+		if (mPlayersUsed && mPlayer.IsEmpty && !mWarnedNoPlayer)
+		{
+			// Most likely a game with players that forgot to set one again.
+			mWarnedNoPlayer = true;
+			GlobalLog(.Warning, "Save: OpenSlot: '{}' opens outside any player, though this run has set one; SetPlayer chooses whose slots these are", folded);
+		}
 		if ((mSlot != null) && (mSlotName == folded))
 		{
 			mSlotWrites = writes;
@@ -530,7 +640,7 @@ class RunSaves
 			return;
 		let found = scope List<String>();
 		defer { ClearAndDeleteItems!(found); }
-		ListDirectory(mFolder, scope [&] (entry, isDirectory) =>
+		ListDirectory(SlotFolder(.. scope String()), scope [&] (entry, isDirectory) =>
 			{
 				if (!isDirectory && entry.StartsWith(cSlotPrefix) && entry.EndsWith(cSlotSuffix)
 					&& (entry.Length > cSlotPrefix.Length + cSlotSuffix.Length))
@@ -592,29 +702,50 @@ class RunSaves
 	/// Copies `from` over `to` (made or replaced), keeping its saved time. The open slot as `from`
 	/// is written first when it is written as it plays (one written at save points is copied as it
 	/// was last saved). Refused onto the open slot: its next write would undo the copy.
-	public bool CopySlot(StringView from, StringView to)
+	public bool CopySlot(StringView from, StringView to) => CopySlot(from, to, mPlayer, "CopySlot");
+
+	/// Copies `fromPlayer`'s slot `from` over the slot `to` of the player set now (empty for the
+	/// slots outside any player): a game taking slots made before it had players into a player's.
+	/// The same rules as CopySlot.
+	public bool CopySlotFromPlayer(StringView fromPlayer, StringView from, StringView to)
+	{
+		let player = scope String();
+		if (!fromPlayer.IsEmpty && !CheckSlotName(fromPlayer, "CopySlotFromPlayer", player))
+			return false;
+		return CopySlot(from, to, player, "CopySlotFromPlayer");
+	}
+
+	private bool CopySlot(StringView from, StringView to, StringView fromPlayer, StringView call)
 	{
 		let source = scope String();
 		let target = scope String();
-		if (!CheckSlotName(from, "CopySlot", source) || !CheckSlotName(to, "CopySlot", target))
+		if (!CheckSlotName(from, call, source) || !CheckSlotName(to, call, target))
 			return false;
+		let samePlayer = fromPlayer == mPlayer;
+		let sourceFolder = scope String();
+		if (fromPlayer.IsEmpty)
+			sourceFolder.Append(mFolder);
+		else
+			PlayerFolder(mFolder, fromPlayer, sourceFolder);
+		let sourcePath = SlotFile(sourceFolder, source, .. scope String());
 		if ((mSlot != null) && (mSlotName == target))
 		{
-			GlobalLog(.Warning, "Save: CopySlot: '{}' is the open slot, and its next write would undo the copy; close it first", target);
+			GlobalLog(.Warning, "Save: {}: '{}' is the open slot, and its next write would undo the copy; close it first", call, target);
 			return false;
 		}
-		if (source == target)
+		if (samePlayer && (source == target))
 			return HasSlot(source);
-		if ((mSlot != null) && (mSlotName == source) && (mSlotWrites == .AsItPlays))
+		if (samePlayer && (mSlot != null) && (mSlotName == source) && (mSlotWrites == .AsItPlays))
 			mSlot.Flush(Now);
 		let bytes = scope List<uint8>();
-		if (ReadFile(SlotPath(source, .. scope String()), bytes) case .Err)
+		if (ReadFile(sourcePath, bytes) case .Err)
 			return false;
 		ForgetReads(target);
 		ForgetTime(target); // the copy's time is the source's, read when next asked
+		CreateDirectory(SlotFolder(.. scope String()));
 		if (WriteFileAtomic(SlotPath(target, .. scope String()), bytes) case .Err)
 		{
-			GlobalLog(.Warning, "Save: CopySlot: could not write the slot '{}'", target);
+			GlobalLog(.Warning, "Save: {}: could not write the slot '{}'", call, target);
 			return false;
 		}
 		PersistUserData();
@@ -760,7 +891,24 @@ class RunSaves
 
 	private void GlobalPath(String outPath) => GlobalFile(mFolder, outPath);
 
-	private void SlotPath(StringView folded, String outPath) => SlotFile(mFolder, folded, outPath);
+	/// The folder of a player's slots in a saves folder (`player` a slot name, folded): one beside
+	/// the global store, which every player shares.
+	public static void PlayerFolder(StringView folder, StringView player, String outPath)
+	{
+		let players = PathJoin(folder, cPlayersFolder, .. scope String());
+		PathJoin(players, FoldSlotName(player, .. scope String()), outPath);
+	}
+
+	private void SlotPath(StringView folded, String outPath) => SlotFile(SlotFolder(.. scope String()), folded, outPath);
+
+	/// Where the slot calls reach: the player's folder, or the saves folder outside any player.
+	private void SlotFolder(String outPath)
+	{
+		if (mPlayer.IsEmpty)
+			outPath.Append(mFolder);
+		else
+			PlayerFolder(mFolder, mPlayer, outPath);
+	}
 
 	private void KnowTime(StringView folded, int64 savedAt)
 	{
@@ -1089,6 +1237,40 @@ class SavesFacade
 	/// onto the open slot, or when there is no such slot.
 	[Scriptable]
 	public bool CopySlot(StringView from, StringView to) => (mSaves != null) && mSaves.CopySlot(from, to);
+
+	/// Whose slots the slot calls reach: the game's key for the player (1 to 32 letters, digits,
+	/// '-' and '_'), "" for the slots outside any player. False, and the player as it was, when
+	/// refused.
+	[Scriptable]
+	public bool SetPlayer(StringView player) => (mSaves != null) && mSaves.SetPlayer(player);
+
+	/// The player set now (folded), "" for none.
+	[Scriptable]
+	public StringView Player() => (mSaves != null) ? mSaves.Player : "";
+
+	/// Fills `outPlayers` with every player that has slots, in order.
+	[Scriptable]
+	public void Players(List<StringView> outPlayers)
+	{
+		if (outPlayers == null)
+			return;
+		outPlayers.Clear();
+		ClearAndDeleteItems!(mNames);
+		if (mSaves == null)
+			return;
+		mSaves.Players(mNames);
+		for (let name in mNames)
+			outPlayers.Add(name);
+	}
+
+	/// Deletes a player's slots; refused for the player set now. False when there was none.
+	[Scriptable]
+	public bool DeletePlayer(StringView player) => (mSaves != null) && mSaves.DeletePlayer(player);
+
+	/// Copies another player's slot (or one outside any player, "") over a slot of the player set
+	/// now.
+	[Scriptable]
+	public bool CopySlotFromPlayer(StringView fromPlayer, StringView from, StringView to) => (mSaves != null) && mSaves.CopySlotFromPlayer(fromPlayer, from, to);
 
 	/// When the slot was last saved, in Unix seconds (UnixNow's clock); 0 when it never was or
 	/// there is none.
