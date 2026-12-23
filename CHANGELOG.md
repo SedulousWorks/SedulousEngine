@@ -498,6 +498,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Scripts: a native behaviour asset that names no class yet, as New Asset makes one when no class
+  has its name, cooks to an empty class; its cook failed at every cook until the class was named.
 - Editor: an older project's files are placed in their groups' folders once the editor, the MCP
   host, the cook and the export have registered every type; opening placed them before the
   pipeline's and the plugins' types were known, so the files of models, fonts, audio and other

@@ -475,4 +475,22 @@ static class ScriptAssemblyPipelineTests
 		let text = scope String();
 		Test.Assert(bed.Read("Code/Game.siproj", text) == "project Game");
 	}
+
+	/// A native behaviour asset made before its class is named (New Asset with no class of its name)
+	/// cooks to the empty class, which the engine reads as nothing to instantiate: no error.
+	[Test]
+	public static void ANativeBehaviorAssetNamingNoClassCooksToTheEmptyClass()
+	{
+		let bed = scope Bed("scratch_scriptassembly_native_unnamed");
+		let product = bed.OutputDb.RootGroup.CreateInstance("Unnamed", cClassType);
+		Test.Assert(product != null);
+		let context = scope AssetBuildContext();
+		bed.Context(context, product);
+		Test.Assert(scope NativeBehaviorAssetBuilder().Build(scope NativeBehaviorAsset(), context) case .Ok);
+		let object = product.ReadObject();
+		defer delete object;
+		let cooked = object as BehaviorClassSource;
+		Test.Assert(cooked != null);
+		Test.Assert(cooked.ClassName.IsEmpty);
+	}
 }

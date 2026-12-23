@@ -27,6 +27,10 @@ class NativeBehaviorAssetBuilder : IAssetBuilder
 		if (context.Output == null)
 			return .Err(.InvalidArgument);
 		let native = (NativeBehaviorAsset)asset;
+		// An asset made before its class is named (New Asset with no class of its name) cooks to the
+		// empty class: nothing to instantiate, which the engine reads as no class rather than a fault.
+		if (native.ClassName.IsEmpty)
+			return context.Output.WriteObject(scope BehaviorClassSource());
 		let type = NativeBehaviorTypes.FindClass(native.ClassName);
 		if (type == null)
 		{
