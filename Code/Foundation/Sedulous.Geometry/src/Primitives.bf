@@ -109,7 +109,9 @@ static class Primitives
 			}
 		}
 
-		mesh.Indices.Resize(seg * rng * 6);
+		// Two triangles a quad, and one in the rings at the poles, where a quad's pole edge has no
+		// length.
+		mesh.Indices.Resize(seg * (rng - 1) * 6);
 		let rowStride = seg + 1;
 		for (uint32 r < rng)
 		{
@@ -123,8 +125,10 @@ static class Primitives
 				// reverses the front face inward, and back face culling then hides the
 				// entire outer shell, which is a confusing thing to debug from a
 				// screenshot.
-				mesh.Indices.AddTriangle(i0, i1, i2);
-				mesh.Indices.AddTriangle(i1, i3, i2);
+				if (r != 0)
+					mesh.Indices.AddTriangle(i0, i1, i2);
+				if (r != rng - 1)
+					mesh.Indices.AddTriangle(i1, i3, i2);
 			}
 		}
 

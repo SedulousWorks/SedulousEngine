@@ -198,7 +198,8 @@ class GeometryTests
 
 		let sphere = Primitives.Sphere(1.0f, 16, 8);
 		defer delete sphere;
-		Test.Assert(sphere.IndexCount == 16 * 8 * 6);
+		// One triangle a segment in each ring at a pole, two in the others.
+		Test.Assert(sphere.IndexCount == 16 * 7 * 6);
 		for (let vertex in sphere.Vertices)
 			Test.Assert(Near(Length(vertex.Position), 1.0f, 0.01f), "every point sits on the radius");
 
@@ -252,7 +253,7 @@ class GeometryTests
 	{
 		let sphere = Primitives.Sphere(1.0f, 0, 0);
 		defer delete sphere;
-		Test.Assert(sphere.IndexCount == 3 * 2 * 6, "clamped to three segments and two rings");
+		Test.Assert(sphere.IndexCount == 3 * 1 * 6, "clamped to three segments and two rings, both at a pole");
 
 		let cylinder = Primitives.Cylinder(0.5f, 1.0f, 1);
 		defer delete cylinder;
@@ -420,11 +421,8 @@ class GeometryTests
 			let faceNormal = Cross(p1 - p0, p2 - p0);
 			let centroid = (p0 + p1 + p2) * (1.0f / 3.0f);
 
-			// A degenerate triangle at the poles has no meaningful normal; the ones with
-			// area have to point outward.
-			if (LengthSquared(faceNormal) <= 0.000001f)
-				continue;
-
+			// None is left without area at the poles, where a quad's pole edge has no length.
+			Test.Assert(Length(faceNormal) > 0.001f, scope $"triangle {t} has no area");
 			Test.Assert(Dot(faceNormal, centroid) > 0.0f,
 				scope $"triangle {t} winds inward, so culling would hide it");
 		}
