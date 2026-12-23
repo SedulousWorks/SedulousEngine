@@ -164,8 +164,9 @@ class CookPlanTests
 			Test.Assert(item.Source != scene);
 	}
 
-	/// A source no builder takes is unbuildable (scenes and prefabs are staged); one with a
-	/// builder that does not read is unreadable, and would never cook.
+	/// A source no builder takes is unbuildable; one with a builder that does not read is
+	/// unreadable, and would never cook. A type staged as it is (scenes and prefabs) is counted
+	/// apart from one nothing can build.
 	[Test]
 	public static void ASourceWithNoBuilderIsUnbuildableOneThatDoesNotReadIsUnreadable()
 	{
@@ -185,6 +186,14 @@ class CookPlanTests
 		Test.Assert(plan.Dirty.Count == 1, "good");
 		Test.Assert(plan.Unreadable == 1, "bad: it has a builder, and would never cook");
 		Test.Assert(plan.Unbuildable == 1, "loose: nothing builds its type");
+		Test.Assert(plan.Staged == 0);
+
+		// Its type staged as it is: no longer unbuildable.
+		fixture.Builders.RegisterStaged(typeof(CookWidgetProduct));
+		let stagedPlan = scope CookPlan();
+		driver.Plan(stagedPlan);
+		Test.Assert(stagedPlan.Unbuildable == 0);
+		Test.Assert(stagedPlan.Staged == 1);
 	}
 
 	private static bool Planned(CookPlan plan, Guid id)

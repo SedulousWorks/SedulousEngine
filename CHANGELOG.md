@@ -268,6 +268,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: `asset_cook`'s `unbuildable` counts only sources nothing can cook, as `project_health`'s
+  does; scenes and prefabs, which ship as their sources hold them, are staged, and the cook tool
+  says how many.
 - Fonts: an imported font bakes a distance field, which stays sharp at every size; it baked
   coverage atlases up to size 32, so larger text, a game's title say, drew at 32.
 - Scripts: a `Ray` names its start `Origin` (it was `Position`), and `PointAt(distance)` gives

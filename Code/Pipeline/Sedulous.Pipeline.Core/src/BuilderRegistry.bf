@@ -14,6 +14,8 @@ class BuilderRegistry
 	/// Beside mBuilders: each one's key.
 	private List<uint64> mKeys = new .() ~ delete _;
 	private uint64 mNextKey = 1;
+	/// The full names of the source types staged as they are (RegisterStaged).
+	private List<String> mStaged = new .() ~ DeleteContainerAndItems!(_);
 
 	/// Takes ownership of the builder; its key for Unregister (0, nothing added, for null).
 	public uint64 Register(IAssetBuilder builder)
@@ -66,6 +68,29 @@ class BuilderRegistry
 	}
 
 	public int Count => mBuilders.Count;
+
+	/// Names a source type that ships as its source holds it rather than through a builder (a scene
+	/// or prefab document, whose stream an export stages as it is): the cook counts its instances
+	/// as staged, not as sources nothing can build.
+	public void RegisterStaged(Type type)
+	{
+		if (type == null)
+			return;
+		let name = type.GetFullName(.. scope .());
+		if (!IsStaged(name))
+			mStaged.Add(new .(name));
+	}
+
+	/// Whether the source type named `typeName` is staged as it is (RegisterStaged).
+	public bool IsStaged(StringView typeName)
+	{
+		for (let staged in mStaged)
+		{
+			if (staged == typeName)
+				return true;
+		}
+		return false;
+	}
 
 	/// Every registered builder, in registration order. The registration tripwires audit the
 	/// whole set through this, asking things like whether every product type is a registered

@@ -117,8 +117,8 @@ class Program
 		let host = scope CookDriver(project.SourceDb, project.CookedDb, builders, sourcesMount, cacheMount, jobs);
 		let hostPlan = scope CookPlan();
 		host.Plan(hostPlan, rebuild);
-		Console.WriteLine("cook plan (host): {} dirty, {} up to date, {} orphan(s), {} without builders, {} unreadable",
-			hostPlan.Dirty.Count, hostPlan.UpToDate, hostPlan.Orphans.Count, hostPlan.Unbuildable, hostPlan.Unreadable);
+		Console.WriteLine("cook plan (host): {} dirty, {} up to date, {} orphan(s), {} staged, {} without builders, {} unreadable",
+			hostPlan.Dirty.Count, hostPlan.UpToDate, hostPlan.Orphans.Count, hostPlan.Staged, hostPlan.Unbuildable, hostPlan.Unreadable);
 		if (dryRun && hostOnly)
 		{
 			for (let item in hostPlan.Dirty)

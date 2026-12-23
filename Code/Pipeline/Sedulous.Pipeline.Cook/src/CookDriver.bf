@@ -256,7 +256,10 @@ class CookDriver
 		let builder = mBuilders.FindByTypeName(typeName);
 		if (builder == null)
 		{
-			plan.Unbuildable++;
+			if (mBuilders.IsStaged(typeName))
+				plan.Staged++;
+			else
+				plan.Unbuildable++;
 			return;
 		}
 

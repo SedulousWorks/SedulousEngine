@@ -173,6 +173,10 @@ static class PipelineRegistration
 		registry.Register(new ScriptAssemblyAssetBuilder());
 		registry.Register(new ScriptClassAssetBuilder());
 		registry.Register(new NativeBehaviorAssetBuilder());
+
+		// Scenes and prefabs are not built: their streams ship as the sources hold them.
+		registry.RegisterStaged(typeof(SceneDocument));
+		registry.RegisterStaged(typeof(PrefabDocument));
 	}
 
 	/// What the pipeline makes once an import has landed, beyond what the importer itself

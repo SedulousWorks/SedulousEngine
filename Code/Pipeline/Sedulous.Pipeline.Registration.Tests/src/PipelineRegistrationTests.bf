@@ -34,6 +34,21 @@ static class PipelineRegistrationTests
 			});
 	}
 
+	/// Scenes and prefabs ship as their sources hold them: the cook counts them as staged, not as
+	/// sources nothing can build.
+	[Test]
+	public static void ScenesAndPrefabsAreStagedNotUnbuildable()
+	{
+		let registry = scope BuilderRegistry();
+		PipelineRegistration.RegisterAllBuilders(registry, FindDataRoot(.. scope .()));
+		Test.Assert(registry.IsStaged(typeof(Sedulous.Scene.Resource.SceneDocument).GetFullName(.. scope .())));
+		Test.Assert(registry.IsStaged(typeof(Sedulous.Scene.Resource.PrefabDocument).GetFullName(.. scope .())));
+		registry.ForEach(scope (builder) =>
+			{
+				Test.Assert(!registry.IsStaged(builder.AssetType.GetFullName(.. scope .())), "a built type is not staged");
+			});
+	}
+
 	[Test]
 	public static void RegisterAllImportersPopulatesExactlyTheImporterCount()
 	{
