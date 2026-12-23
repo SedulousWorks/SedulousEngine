@@ -188,6 +188,17 @@ class ScreenshotCapture
 	/// at Path. Consumes the recording. The image is filled as well so a test can look at it.
 	public Result<void, ErrorCode> Complete(IDevice device, Image outImage)
 	{
+		if (ReadPixels(device, outImage) case .Err(let error))
+			return .Err(error);
+		return Save(outImage, mPath);
+	}
+
+	/// The first half of Complete, the part that needs the device: maps the readback once the
+	/// GPU has finished the copy and unpacks it into `outImage` (RGBA8), turned back to the
+	/// window as it shows. Consumes the recording. Save writes the image, and need not run on the
+	/// thread that owns the device.
+	public Result<void, ErrorCode> ReadPixels(IDevice device, Image outImage)
+	{
 		if (!mRecorded)
 			return .Err(.Internal); // nothing recorded
 		mRecorded = false;
@@ -215,11 +226,17 @@ class ScreenshotCapture
 				Swap!(width, height);
 		}
 		outImage.ReplaceData(width, height, .RGBA8, .(pixels.Ptr, pixels.Count));
-		let saved = ImageIO.SaveImage(outImage, mPath, .PNG);
+		return .Ok;
+	}
+
+	/// The second half of Complete: writes `image` as the PNG at `path`, and logs the outcome.
+	public static Result<void, ErrorCode> Save(Image image, StringView path)
+	{
+		let saved = ImageIO.SaveImage(image, path, .PNG);
 		if (saved case .Err)
-			GlobalLog(.Error, scope $"Screenshot: could not write '{mPath}'");
+			GlobalLog(.Error, scope $"Screenshot: could not write '{path}'");
 		else
-			GlobalLog(.Information, scope $"Screenshot: wrote '{mPath}' ({width}x{height})");
+			GlobalLog(.Information, scope $"Screenshot: wrote '{path}' ({image.Width}x{image.Height})");
 		return saved;
 	}
 

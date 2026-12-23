@@ -501,6 +501,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: `pie_screenshot` and `viewport_screenshot` no longer hold the page's frame while the
+  GPU finishes and the PNG is written, so a run of captures no longer stutters the game.
 - PIE: a game played by `pie_run` has a pointer: its scripted mouse moves over the game's render
   resolution, so picking can be tested from MCP; it had no pointer at all.
 - Import: a re-import keeps a material changed since the import (its shader and values); it

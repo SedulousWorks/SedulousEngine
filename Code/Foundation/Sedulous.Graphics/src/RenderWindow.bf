@@ -267,6 +267,8 @@ class RenderWindow
 		frame.WindowHeight = swaps ? frame.Width : frame.Height;
 		frame.Encoder = encoder;
 		frame.Pool = mPools[(int)frameIndex];
+		frame.Fence = mFences[(int)frameIndex];
+		frame.FenceValue = mFenceValues[(int)frameIndex] + 1; // EndFrame signals the slot's next value
 		frame.Backbuffer = mSwapChain.CurrentTexture;
 		frame.BackbufferView = mSwapChain.CurrentTextureView;
 		frame.BackbufferAlternateView = mSwapChain.CurrentAlternateTextureView;

@@ -423,7 +423,7 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 		// The capture, once the frame is whole: the scene, then the game's overlays over it.
 		if (rendered && mCapture.Armed && (host.Graphics != null))
 			mCapture.Record(host.Graphics.Raw, frame.Encoder, mViewport.ColorTexture, mViewport.ColorFormat, mCaptureWidth, mCaptureHeight, .ShaderRead,
-				mCaptureX, mCaptureY, mRenderWidth, mRenderHeight);
+				frame.Fence, frame.FenceValue, mCaptureX, mCaptureY, mRenderWidth, mRenderHeight);
 	}
 
 	public override void OnClose()
@@ -448,9 +448,9 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 		mApplicationRun = null;
 		if (mHost.Graphics != null)
 		{
-			// A copy recorded last frame completes first: freeing its buffer in flight is the
-			// device's error (the scene viewport's, 2026-10-25).
-			mCapture.Complete(mHost.Graphics.Raw);
+			// A copy in flight completes first: freeing its buffer while the copy is in flight is
+			// the device's error.
+			mCapture.Finish(mHost.Graphics.Raw);
 			mCapture.Release(mHost.Graphics.Raw); // the readback buffer, while the device lives
 		}
 	}

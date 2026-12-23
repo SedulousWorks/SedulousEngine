@@ -312,7 +312,8 @@ class SceneViewport
 			DrawScreens(ref frame, screensOf);
 		if (!rendered || !mCapture.Armed || (host.Graphics == null))
 			return;
-		mCapture.Record(host.Graphics.Raw, frame.Encoder, mView.ColorTexture, mView.ColorFormat, mCaptureWidth, mCaptureHeight, .ShaderRead);
+		mCapture.Record(host.Graphics.Raw, frame.Encoder, mView.ColorTexture, mView.ColorFormat, mCaptureWidth, mCaptureHeight, .ShaderRead,
+			frame.Fence, frame.FenceValue);
 		mCleanCapture = false;
 	}
 
@@ -335,7 +336,7 @@ class SceneViewport
 		mView.ColorState = .ShaderRead;
 	}
 
-	/// A capture recorded last frame, written once the GPU finished the copy.
+	/// Reads a recorded capture back once the GPU has run its frame, and settles a written one.
 	public void CompleteCapture(IApplicationHost host)
 	{
 		mCapture.Complete(((host != null) && (host.Graphics != null)) ? host.Graphics.Raw : null);
@@ -421,7 +422,7 @@ class SceneViewport
 		}
 		if ((host != null) && (host.Graphics != null) && (host.Graphics.Raw != null))
 		{
-			CompleteCapture(host);
+			mCapture.Finish(host.Graphics.Raw);
 			mCapture.Release(host.Graphics.Raw);
 		}
 	}

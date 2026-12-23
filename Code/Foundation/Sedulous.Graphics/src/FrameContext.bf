@@ -43,6 +43,11 @@ struct FrameContext
 	/// This frame's pool, for a consumer that wants a second encoder.
 	public ICommandPool Pool = null;
 
+	/// The fence this frame signals, with FenceValue, once the GPU has run it: what a consumer
+	/// reading back something it recorded waits on, rather than on the whole GPU.
+	public IFence Fence = null;
+	public uint64 FenceValue = 0;
+
 	public TextureHandle Backbuffer = .Invalid;
 	public TextureViewHandle BackbufferView = .Invalid;
 	/// The backbuffer viewed in its sRGB or UNORM twin (the window's swap chain asks for it);
