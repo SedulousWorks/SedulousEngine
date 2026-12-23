@@ -64,25 +64,47 @@ class ParticleModuleTests
 		Test.Assert(Near(streams.Velocities[0].X, 0.0f));
 	}
 
+	/// The alpha curve scales the alpha it is given, at the particle's life ratio, and leaves the
+	/// hue. (The system gives it the start colour each step: the case after this.)
 	[Test]
-	public static void AlphaOverLifetimeSetsTheEnvelopeRatherThanScalingIt()
+	public static void AlphaOverLifetimeScalesTheAlphaItIsGiven()
 	{
 		let streams = OneMidLifeParticle();
 		defer delete streams;
+		streams.Colors[0] = .(0.2f, 0.4f, 0.6f, 0.8f);
 
 		var rng = Sedulous.Core.Random(1);
 		var context = Context(ref rng, 0.016f);
 		let alpha = scope AlphaOverLifetimeBehavior();
-		alpha.Curve = ParticleCurveFloat.Linear(1.0f, 0.0f);
+		alpha.Curve = ParticleCurveFloat.Linear(1.0f, 0.0f); // a half at mid life
 
 		alpha.Update(streams, ref context);
-		let first = streams.Colors[0].W;
-		// Running it again at the SAME life ratio must give the same answer. A scaling
-		// implementation would compound to nothing within a few frames.
-		alpha.Update(streams, ref context);
-		alpha.Update(streams, ref context);
-		Test.Assert(Near(first, 0.5f));
-		Test.Assert(Near(streams.Colors[0].W, first));
+		Test.Assert(Near(streams.Colors[0].W, 0.4f));
+		Test.Assert(Near(streams.Colors[0].X, 0.2f));
+	}
+
+	/// The lifetime curves scale each particle's start colour, its random tint included, and do
+	/// not compound however many steps run: a start of (0.5, 1, 1, 0.8) under a colour curve of
+	/// (1, 0.5, 1, 1) and an alpha curve of a half reads (0.5, 0.5, 1, 0.4) step after step.
+	[Test]
+	public static void LifetimeColourCurvesScaleTheStartColourWithoutCompounding()
+	{
+		let system = scope ParticleSystem(8);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(100.0f, 100.0f);
+		system.AddInitializer<ColorInitializer>().Color = .Constant(.(0.5f, 1.0f, 1.0f, 0.8f));
+		system.AddBehavior<AlphaOverLifetimeBehavior>().Curve = .Constant(0.5f);
+		system.AddBehavior<ColorOverLifetimeBehavior>().Curve = .Constant(.(1.0f, 0.5f, 1.0f, 1.0f));
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 1;
+
+		for (int32 step < 5)
+		{
+			system.Update(0.0625f);
+			Test.Assert(system.AliveCount == 1);
+			let c = system.Streams.Colors[0];
+			Test.Assert(Near(c.X, 0.5f) && Near(c.Y, 0.5f) && Near(c.Z, 1.0f) && Near(c.W, 0.4f),
+				scope $"step {step}: {c.X} {c.Y} {c.Z} {c.W}");
+		}
 	}
 
 	[Test]

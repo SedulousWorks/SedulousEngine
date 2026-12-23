@@ -17,6 +17,8 @@ enum ParticleStreamId : uint8
 	case Rotation = 7;
 	case RotationSpeed = 8;
 	case Axis = 9;
+	/// The colour a particle was born with, kept for the lifetime curves to scale.
+	case StartColor = 10;
 	case Custom = 32;
 	case MaxStreams = 64;
 }

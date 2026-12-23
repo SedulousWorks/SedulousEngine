@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 10);
-		Test.Assert(ParticleEffectResource.DataVersion == 6);
-		Test.Assert(ParticleEffectAsset.DataVersion == 5);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 11);
+		Test.Assert(ParticleEffectResource.DataVersion == 7);
+		Test.Assert(ParticleEffectAsset.DataVersion == 6);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -484,6 +484,60 @@ class ParticleEffectCookTests
 		Test.Assert(context.Serializer.IsPayloadOk, old);
 		Test.Assert(read.Effect.GetSystem(0).Offset.Y == 0.0f);
 		Test.Assert(read.Effect.GetSystem(0).Emitter.StartDelay == 0.5f, "what follows still reads");
+	}
+
+	/// One system tinted `tint`, under no curve (0), an alpha curve (1) or a colour curve (2), as
+	/// the asset's text.
+	private static void WrittenWithCurve(Float4 tint, int curve, String outText)
+	{
+		let buffer = scope MemoryStream();
+		let context = scope XmlSerializerContext(buffer, .Write);
+		let asset = scope ParticleEffectAsset();
+		let system = asset.Effect.AddSystem(8);
+		system.AddInitializer<ColorInitializer>().Color = .Constant(tint);
+		if (curve == 1)
+			system.AddBehavior<AlphaOverLifetimeBehavior>().Curve = .Linear(1.0f, 0.0f);
+		else if (curve == 2)
+			system.AddBehavior<ColorOverLifetimeBehavior>().Curve = .Linear(.(1, 0, 0, 1), .(0, 0, 1, 0));
+		asset.Serialize(context.Serializer);
+		context.Flush(buffer);
+		outText.Set(StringView((char8*)buffer.Bytes.Ptr, buffer.Bytes.Length));
+	}
+
+	/// The start tint the asset `text` reads with: its first system's colour initializer's.
+	private static Float4 StartTint(StringView text)
+	{
+		let buffer = scope MemoryStream();
+		buffer.Write(.((uint8*)text.Ptr, text.Length));
+		buffer.Seek(0, .Begin);
+		let context = scope XmlSerializerContext(buffer, .Read);
+		let read = scope ParticleEffectAsset();
+		read.Serialize(context.Serializer);
+		Test.Assert(context.Serializer.IsPayloadOk, scope String(text));
+		let initializer = read.Effect.GetSystem(0).GetInitializer(0) as ColorInitializer;
+		Test.Assert(initializer != null);
+		return initializer.Color.Min;
+	}
+
+	private static bool Same(Float4 a, Float4 b) =>
+		(Abs(a.X - b.X) < 1e-6f) && (Abs(a.Y - b.Y) < 1e-6f) && (Abs(a.Z - b.Z) < 1e-6f) && (Abs(a.W - b.W) < 1e-6f);
+
+	/// An asset from before the lifetime curves scaled the start colour reads drawing as it did:
+	/// under an alpha curve its colour initializer's alpha becomes one (the curve replaced it),
+	/// under a colour curve the whole start colour white; a system without a curve keeps its own.
+	[Test]
+	public static void AVersionFiveAssetsCurveColoursDrawAsTheyDid()
+	{
+		Register();
+		let tint = Float4(0.78f, 0.72f, 0.62f, 0.75f);
+		let none = WrittenWithCurve(tint, 0, .. scope .());
+		let alpha = WrittenWithCurve(tint, 1, .. scope .());
+		let colour = WrittenWithCurve(tint, 2, .. scope .());
+
+		Test.Assert(Same(StartTint(alpha), tint), "written now, its own");
+		Test.Assert(Same(StartTint(AsVersion(none, 5, .. scope .())), tint), "no curve: its own");
+		Test.Assert(Same(StartTint(AsVersion(alpha, 5, .. scope .())), .(0.78f, 0.72f, 0.62f, 1.0f)), "the alpha the curve replaced");
+		Test.Assert(Same(StartTint(AsVersion(colour, 5, .. scope .())), .(1, 1, 1, 1)), "the colour the curve replaced");
 	}
 
 	/// What each system draws with is declared as a reference, so a cook of the effect cooks it.

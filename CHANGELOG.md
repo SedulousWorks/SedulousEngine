@@ -533,6 +533,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Particles: colour and alpha over lifetime scale the colour a particle was born with, so a colour
+  initializer's random tint and start alpha last its life; they replaced it. Older effects read
+  drawing as they did.
 - Particles: a looping emitter's interval bursts fall at the same times in every cycle; after the
   first cycle they came early.
 - Particles: a world-space effect spawns in its entity's facing. Its shapes, start velocities and

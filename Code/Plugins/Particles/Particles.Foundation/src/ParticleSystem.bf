@@ -375,6 +375,7 @@ class ParticleSystem
 			mHasPrevPosition = true;
 		}
 		SpawnParticles(Emitter.CalculateSpawnCount(deltaTime, Math.Max(mLodRateMultiplier, 0.0f)));
+		RestoreStartColors();
 
 		var context = ParticleUpdateContext();
 		context.TotalTime = mTotalTime;
@@ -477,6 +478,8 @@ class ParticleSystem
 		context.EmitterRotation = local ? Quaternion.Identity : Rotation;
 		context.Rng = &mRandom;
 		let positions = mStreams.Positions;
+		let colors = mStreams.Colors;
+		let startColors = mStreams.StartColors;
 
 		for (int32 n = 0; n < count; n++)
 		{
@@ -493,6 +496,9 @@ class ParticleSystem
 			// particle's last spot.
 			if (positions != null)
 				positions[index] = context.EmitterPosition;
+			// White unless an initializer colours it, rather than the slot's leftover.
+			if (colors != null)
+				colors[index] = .(1.0f, 1.0f, 1.0f, 1.0f);
 
 			for (let module in mInitializers)
 				module.Initialize(mStreams, index, ref context);
@@ -504,16 +510,30 @@ class ParticleSystem
 			{
 				if (mStreams.Velocities != null)
 					mStreams.Velocities[index] += inheritedVelocity;
-				if (mStreams.Colors != null)
+				if (colors != null)
 				{
-					let own = mStreams.Colors[index];
-					mStreams.Colors[index] = .(own.X * inheritedColor.X, own.Y * inheritedColor.Y,
+					let own = colors[index];
+					colors[index] = .(own.X * inheritedColor.X, own.Y * inheritedColor.Y,
 						own.Z * inheritedColor.Z, own.W * inheritedColor.W);
 				}
 			}
+			if ((startColors != null) && (colors != null))
+				startColors[index] = colors[index];
 
 			RecordBirthEvent(index);
 		}
+	}
+
+	/// Sets every particle's colour back to the one it was born with, for the lifetime curves to
+	/// scale this step: each multiplies rather than replaces, without compounding.
+	private void RestoreStartColors()
+	{
+		let colors = mStreams.Colors;
+		let startColors = mStreams.StartColors;
+		if ((colors == null) || (startColors == null))
+			return;
+		for (int32 i < mStreams.AliveCount)
+			colors[i] = startColors[i];
 	}
 
 	/// The hardcoded finalize: position follows velocity, and everything ages. Not a

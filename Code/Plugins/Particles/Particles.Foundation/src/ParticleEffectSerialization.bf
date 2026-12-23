@@ -24,9 +24,10 @@ static class ParticleEffectSerialization
 	/// system on every other system's births or deaths. 1: each system its sub-emitters. 2: each
 	/// system its stretch scale (older systems keep the 0.1 every stretched billboard drew with).
 	/// 3: each emitter its start delay (older ones start at once). 4: each system its offset (older
-	/// ones emit from their entity). 5: each system its depth bias (older ones have none). A cooked
-	/// product is always written and read in this one.
-	public const uint32 cLayout = 5;
+	/// ones emit from their entity). 5: each system its depth bias (older ones have none). 6: the
+	/// colour and alpha lifetime curves scale the start colour, where they replaced it (see
+	/// KeepOlderCurveColours). A cooked product is always written and read in this one.
+	public const uint32 cLayout = 6;
 
 	/// The object behind an interface reference. Beef has no direct conversion between an
 	/// interface and an unrelated class, so a polymorphic read has to come back through the
@@ -134,6 +135,41 @@ static class ParticleEffectSerialization
 		ar.EndArray();
 	}
 
+	/// A system from before the lifetime curves scaled the start colour draws as it did: a colour
+	/// curve replaced the whole colour, so its colour initializers become white; an alpha curve
+	/// replaced the alpha, so theirs becomes one. (Both curves in one system set the alpha in their
+	/// order before, and now multiply.)
+	private static void KeepOlderCurveColours(ParticleSystem system)
+	{
+		bool colourCurve = false;
+		bool alphaCurve = false;
+		for (int32 i < system.BehaviorCount)
+		{
+			let behavior = system.GetBehavior(i);
+			if (let colour = behavior as ColorOverLifetimeBehavior)
+				colourCurve = colourCurve || colour.Curve.IsActive;
+			if (let alpha = behavior as AlphaOverLifetimeBehavior)
+				alphaCurve = alphaCurve || alpha.Curve.IsActive;
+		}
+		if (!colourCurve && !alphaCurve)
+			return;
+		for (int32 i < system.InitializerCount)
+		{
+			let initializer = system.GetInitializer(i) as ColorInitializer;
+			if (initializer == null)
+				continue;
+			if (colourCurve)
+			{
+				initializer.Color = .Constant(.(1.0f, 1.0f, 1.0f, 1.0f));
+			}
+			else
+			{
+				initializer.Color.Min.W = 1.0f;
+				initializer.Color.Max.W = 1.0f;
+			}
+		}
+	}
+
 	/// One system. The budget and the seed come FIRST, because on a read they are what the
 	/// system has to be constructed with before anything else can be poured into it.
 	/// In `layout` (cLayout).
@@ -214,6 +250,8 @@ static class ParticleEffectSerialization
 
 		SerializeInitializers(ar, system);
 		SerializeBehaviors(ar, system);
+		if (reading && (layout < 6))
+			KeepOlderCurveColours(system);
 		if (!ar.IsPayloadOk || (layout < 1))
 			return;
 
