@@ -531,6 +531,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Particles: a looping emitter's interval bursts fall at the same times in every cycle; after the
+  first cycle they came early.
 - Particles: a world-space effect spawns in its entity's facing. Its shapes, start velocities and
   fixed mesh axis turn with the entity, so a breath or a slash authored once plays the same way in
   every direction; the particles still stay in the world once spawned.

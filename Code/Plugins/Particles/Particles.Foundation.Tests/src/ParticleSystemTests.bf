@@ -180,6 +180,43 @@ class ParticleSystemTests
 		Test.Assert(looping.CalculateSpawnCount(0.10f) > 0);
 	}
 
+	/// A looping window's interval bursts fall at the same times in every cycle: a one second window
+	/// bursting every quarter three times bursts at 0.25, 0.5, 0.75 and again at 1.25, 1.5, 1.75,
+	/// not early in the second cycle. A step longer than two windows covers each cycle's bursts.
+	[Test]
+	public static void ALoopingWindowsBurstsKeepTheirTimesEveryCycle()
+	{
+		ParticleEmitter Make()
+		{
+			let emitter = new ParticleEmitter();
+			emitter.Mode = .Burst;
+			emitter.BurstCount = 1;
+			emitter.BurstInterval = 0.25f;
+			emitter.BurstCycles = 3;
+			emitter.Duration = 1.0f;
+			emitter.Looping = true;
+			return emitter;
+		}
+
+		let emitter = Make();
+		defer delete emitter;
+		let times = scope System.Collections.List<float>();
+		let step = 1.0f / 16.0f;
+		for (int32 i = 1; i <= 32; i++)
+		{
+			if (emitter.CalculateSpawnCount(step) > 0)
+				times.Add((float)i * step);
+		}
+		float[6] expected = .(0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 1.75f);
+		Test.Assert(times.Count == 6, scope $"{times.Count} bursts");
+		for (int i < 6)
+			Test.Assert(Near(times[i], expected[i]), scope $"burst {i} at {times[i]}");
+
+		let hitch = Make();
+		defer delete hitch;
+		Test.Assert(hitch.CalculateSpawnCount(2.0f) == 6);
+	}
+
 	/// A step longer than a one-shot's whole window (a frame hitch) still fires its burst and its
 	/// rate's share, then the one-shot is done.
 	[Test]

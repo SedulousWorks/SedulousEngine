@@ -80,20 +80,26 @@ class ParticleEmitter
 			return emitted;
 		}
 
-		// A loop: past the window, wrap and re-arm the bursts.
+		// A loop: the step is split at each window's end. The part before it emits in the old cycle,
+		// then the new one re-arms the bursts and their timer, so each cycle's bursts fall at the
+		// same times from its start (a step longer than a window covers each).
 		if (Duration > 0.0f)
 		{
-			mCycleTime += deltaTime;
-			if (mCycleTime >= Duration)
+			int32 emitted = 0;
+			while (true)
 			{
-				// A loop rather than a modulo, so a step longer than the whole window still
-				// lands inside it.
-				while (mCycleTime >= Duration)
-					mCycleTime -= Duration;
-				// The new cycle re-arms the bursts, which is what makes a looping one-shot
-				// burst fire again.
+				let inside = Math.Min(deltaTime, Duration - mCycleTime);
+				emitted += Emit(inside, rateScale);
+				mCycleTime += inside;
+				deltaTime -= inside;
+				if (mCycleTime < Duration)
+					return emitted;
+				mCycleTime = 0.0f;
+				mBurstTimer = 0.0f;
 				mSingleBurstDone = false;
 				mBurstCyclesCompleted = 0;
+				if (deltaTime <= 0.0f)
+					return emitted;
 			}
 		}
 		return Emit(deltaTime, rateScale);
