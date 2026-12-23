@@ -144,9 +144,11 @@ static class ProjectFilePlacementTests
 		}
 
 		{
+			// The host places them (PlaceAllFiles) once its types are registered.
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);
 			defer delete project;
+			project.PlaceAllFiles();
 			let db = project.SourceDb;
 			Test.Assert(FileNameOf(db.GetInstance(heroId), .. scope .()) == "Code/Hero.as");
 			Test.Assert(FileExists(PathJoin(code, "Hero.as", .. scope .())));
@@ -172,6 +174,7 @@ static class ProjectFilePlacementTests
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
+		project.PlaceAllFiles();
 		Test.Assert(FileNameOf(project.SourceDb.GetInstance(heroId), .. scope .()) == "Code/Hero.as");
 		Test.Assert(project.PlaceInGroupFolders(scope Instance[](project.SourceDb.GetInstance(heroId), project.SourceDb.GetInstance(tilesId))) == 0);
 	}
@@ -210,12 +213,17 @@ static class ProjectFilePlacementTests
 			WriteText(PathJoin(sources, "Code/Old.txt", .. scope .()), "older");
 		}
 
-		// Opened again, as a project is: each asset's header is read by the scan, and only the one
-		// naming a file is read whole.
+		// Opened again, as a project is: each asset's header is read by the scan, and none whole. Its
+		// assets' types may not be registered yet (a plugin's, the pipeline's), and an asset of an
+		// unknown type does not read: the host places the files once they are, reading only the one
+		// naming a file.
 		CountedAsset.Made = 0;
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
+		Test.Assert(FileExists(PathJoin(sources, "Lone.png", .. scope .())), "opening places nothing");
+		Test.Assert(DirectoryExists(PathJoin(sources, "Code", .. scope .())));
+		project.PlaceAllFiles();
 		Test.Assert(FileExists(PathJoin(sources, "Art/Lone.png", .. scope .())), "the named one was placed");
 		Test.Assert(FileNameOf(project.SourceDb.GetInstance(loneId), .. scope .()) == "Art/Lone.png");
 		Test.Assert(CountedAsset.Made == 0, scope $"{CountedAsset.Made} reads of assets naming no file");

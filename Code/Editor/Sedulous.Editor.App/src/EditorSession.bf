@@ -217,6 +217,8 @@ class EditorSession
 		let project = mProject;
 		context.SetProject(project);
 		LoadPlugins(project, context);
+		// Every type the project's files are read as is registered now.
+		project.PlaceAllFiles();
 		ConfigureThumbnails();
 		{
 			// What the open-time header scans read: how many envelopes, in files of how many bytes.

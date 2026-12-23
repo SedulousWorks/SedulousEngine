@@ -94,6 +94,8 @@ class Program
 		let plugins = scope ToolPlugins(.Cook, project, PipelineRegistries(builders, null, null));
 		for (let refusal in plugins.Report.Refused)
 			Console.Error.WriteLine("Sedulous.Tools.Cook: {}", refusal.Reason);
+		// Every type the project's files are read as is registered now.
+		project.PlaceAllFiles();
 
 		let sourcesMount = scope NativeFileSystem(project.SourcesRoot(.. scope .()));
 		project.LinkSourceFolders(sourcesMount);

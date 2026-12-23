@@ -129,6 +129,8 @@ class Program
 		let plugins = scope ToolPlugins(.Export, project, PipelineRegistries(builders, null, null));
 		for (let refusal in plugins.Report.Refused)
 			Console.Error.WriteLine("Sedulous.Tools.Export: {}", refusal.Reason);
+		// Every type the project's files are read as is registered now.
+		project.PlaceAllFiles();
 
 		// The scene streams pre-transcoded over the FULL manager set, and the scanner the
 		// pruning walks with; both from the engine's scene surface.

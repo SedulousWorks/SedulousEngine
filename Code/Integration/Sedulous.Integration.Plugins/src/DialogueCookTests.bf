@@ -33,9 +33,14 @@ namespace Sedulous.Integration.Plugins;
 /// dialogue asset.
 static class DialogueCookTests
 {
-	/// A dialogue file in the project's sources and its asset, naming `cast` and `assets`; its guid.
-	static Guid AddDialogueFile(EditorProject project, Group group, StringView name, StringView text, Guid cast, Guid assets)
+	/// A dialogue file in Sources/Dialogue/ and its asset in the Dialogue group, whose folder that is (so
+	/// placing the project's files leaves it where it is), naming `cast` and `assets`; its guid.
+	static Guid AddDialogueFile(EditorProject project, StringView name, StringView text, Guid cast, Guid assets)
 	{
+		let root = project.SourceDb.RootGroup;
+		var group = root.GetGroup("Dialogue");
+		if (group == null)
+			group = root.CreateGroup("Dialogue");
 		let fileName = scope $"Dialogue/{name}.dialogue";
 		let path = project.SourceFile(fileName, .. scope .());
 		CreateDirectory(PathParent(path, .. scope .()));
@@ -77,7 +82,7 @@ static class DialogueCookTests
 
 		let listInstance = root.CreateInstance("Dialogue Assets", typeof(DialogueAssetListAsset).GetFullName(.. scope .()));
 
-		let gate = AddDialogueFile(project, root, "Gate",
+		let gate = AddDialogueFile(project, "Gate",
 			"conversation gate\n" +
 			"@ keeper worried: Who goes there?\n" +
 			"choice\n" +
@@ -91,7 +96,7 @@ static class DialogueCookTests
 			"cue lights dim\n" +
 			"jump lane in lane\n",
 			castInstance.Id, listInstance.Id);
-		lane = AddDialogueFile(project, root, "Lane",
+		lane = AddDialogueFile(project, "Lane",
 			"conversation gate\n" +
 			"@ visitor: The other gate.\n" +
 			"jump lane in lane\n" +
@@ -266,10 +271,10 @@ static class DialogueCookTests
 
 		// A file naming a mood the keeper lacks does not cook, nor one jumping to a conversation the
 		// other file lacks.
-		AddDialogueFile(session.Project, session.Project.SourceDb.RootGroup, "Wrong",
+		AddDialogueFile(session.Project, "Wrong",
 			"conversation wrong\n" +
 			"@ keeper angry: Out!\n", castId, assetsId);
-		AddDialogueFile(session.Project, session.Project.SourceDb.RootGroup, "Astray",
+		AddDialogueFile(session.Project, "Astray",
 			"conversation astray\n" +
 			"@ visitor: This way.\n" +
 			"jump nowhere in lane\n", castId, assetsId);
@@ -393,7 +398,7 @@ static class DialogueCookTests
 			Test.Assert((talk.Get("flagsRead").Count == 1) && (talk.Get("flagsRead").At(0).AsString() == "seen_gate"), text);
 		}
 		// A jump within the file names no file; a file whose source is gone reads as an error.
-		let loop = AddDialogueFile(session.Project, session.Project.SourceDb.RootGroup, "Loop",
+		let loop = AddDialogueFile(session.Project, "Loop",
 			"conversation loop\n" +
 			"@ visitor: Round again.\n" +
 			"jump loop\n", castId, assetsId);
