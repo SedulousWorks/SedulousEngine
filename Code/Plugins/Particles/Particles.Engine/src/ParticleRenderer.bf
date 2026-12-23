@@ -509,19 +509,20 @@ class ParticleRenderer : Renderer
 		if ((!vs.IsValid) || (!ps.IsValid))
 			return .Invalid;
 
-		// Five float4s, each carrying four of ParticleBillboardInstance's named fields (its layout
+		// Six float4s, each carrying four of ParticleBillboardInstance's named fields (its layout
 		// test); particle.vs.hlsl unpacks them by name.
-		var attributes = VertexAttribute[5](
+		var attributes = VertexAttribute[6](
 			.(.Float32x4, 0, 0),
 			.(.Float32x4, 16, 1),
 			.(.Float32x4, 32, 2),
 			.(.Float32x4, 48, 3),
-			.(.Float32x4, 64, 4));
+			.(.Float32x4, 64, 4),
+			.(.Float32x4, 80, 5));
 
 		var layout = VertexBufferLayout();
 		layout.Stride = sizeof(ParticleBillboardInstance);
 		layout.StepMode = .Instance;
-		layout.Attributes = .(&attributes[0], 5);
+		layout.Attributes = .(&attributes[0], 6);
 
 		let pso = CreatePipeline(mPipelineLayout, vs, ps, ref layout, colorFormat, mode);
 		if (!pso.IsValid)

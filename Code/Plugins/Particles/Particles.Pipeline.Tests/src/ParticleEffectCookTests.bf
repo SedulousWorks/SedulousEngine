@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 9);
-		Test.Assert(ParticleEffectResource.DataVersion == 5);
-		Test.Assert(ParticleEffectAsset.DataVersion == 4);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 10);
+		Test.Assert(ParticleEffectResource.DataVersion == 6);
+		Test.Assert(ParticleEffectAsset.DataVersion == 5);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -377,6 +377,8 @@ class ParticleEffectCookTests
 		Test.Assert(versionAt > 0, outText);
 		outText.Remove(versionAt, current.Length);
 		outText.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", version));
+		if (version < 5)
+			RemoveField(outText, "depthBias");
 		if (version < 4)
 			RemoveField(outText, "offset");
 		if (version < 3)
@@ -426,10 +428,10 @@ class ParticleEffectCookTests
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 
-	/// A system's offset persists through the asset's text; the same asset as version 3 wrote it
-	/// reads with none, and nothing after it shifts.
+	/// A system's offset and depth bias persist through the asset's text; the same asset as an
+	/// older layout wrote it reads with none of what came after, and nothing after them shifts.
 	[Test]
-	public static void AnOffsetPersistsAndAVersionThreeAssetHasNone()
+	public static void AnOffsetAndADepthBiasPersistAndOlderAssetsHaveNone()
 	{
 		Register();
 		let buffer = scope MemoryStream();
@@ -438,6 +440,7 @@ class ParticleEffectCookTests
 			let asset = scope ParticleEffectAsset();
 			let flash = asset.Effect.AddSystem(16);
 			flash.Offset = .(0.0f, 1.5f, 0.25f);
+			flash.DepthBias = 0.4f;
 			flash.Emitter.StartDelay = 0.5f;
 			asset.Serialize(context.Serializer);
 			context.Flush(buffer);
@@ -452,6 +455,22 @@ class ParticleEffectCookTests
 			Test.Assert(context.Serializer.IsPayloadOk);
 			Test.Assert(read.Effect.GetSystem(0).Offset.Y == 1.5f);
 			Test.Assert(read.Effect.GetSystem(0).Offset.Z == 0.25f);
+			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.4f);
+		}
+
+		// Written before a system carried its depth bias: none, and the offset still read.
+		{
+			let unbiased = AsVersion(text, 4, .. scope .());
+			Test.Assert(!unbiased.Contains("\"depthBias\""), unbiased);
+			let unbiasedBuffer = scope MemoryStream();
+			unbiasedBuffer.Write(.((uint8*)unbiased.Ptr, unbiased.Length));
+			unbiasedBuffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(unbiasedBuffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk, unbiased);
+			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.0f);
+			Test.Assert(read.Effect.GetSystem(0).Offset.Y == 1.5f);
 		}
 
 		let old = AsVersion(text, 3, .. scope .());

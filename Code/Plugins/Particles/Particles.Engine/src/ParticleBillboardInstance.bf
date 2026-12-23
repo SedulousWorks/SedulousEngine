@@ -5,9 +5,9 @@ namespace Particles;
 
 /// ONE packed billboard, laid out to match the particle shader's instance inputs exactly.
 ///
-/// Eighty bytes. The layout is the contract with the vertex shader rather than anything the
+/// Ninety-six bytes. The layout is the contract with the vertex shader rather than anything the
 /// simulation cares about, which is why it is packed here and not in the sim: the vertex layout
-/// reads it as five float4s at locations nought to four (ParticleRenderer's billboard pipeline),
+/// reads it as six float4s at locations nought to five (ParticleRenderer's billboard pipeline),
 /// and particle.vs.hlsl unpacks each into the fields named here, so their offsets are the
 /// shader's contract.
 [CRepr]
@@ -32,6 +32,11 @@ struct ParticleBillboardInstance
 	public Float3 Velocity = .(0, 0, 0);
 	/// The stretch scale. Nought is a plain billboard rather than a stretched one.
 	public float Stretch = 0.0f;
+	/// How far toward the camera its depth is tested, in world units; nought is where it is.
+	public float DepthBias = 0.0f;
+	public float Pad0 = 0.0f;
+	public float Pad1 = 0.0f;
+	public float Pad2 = 0.0f;
 
 	public this() {}
 

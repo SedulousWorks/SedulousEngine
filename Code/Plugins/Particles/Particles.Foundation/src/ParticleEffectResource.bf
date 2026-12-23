@@ -22,8 +22,8 @@ class ParticleEffectResource : ISerializable
 	/// and sizeY. Two (2026-10-29): each system its sub-emitters, no effect-level links. A product
 	/// from before is refused rather than misread, and cooked again (the builder's version moved).
 	/// Three: each system its stretch scale. Four: each emitter its start delay. Five: each system
-	/// its offset.
-	public const uint32 DataVersion = 5;
+	/// its offset. Six: each system its depth bias.
+	public const uint32 DataVersion = 6;
 
 	public ParticleEffect Effect => mEffect;
 

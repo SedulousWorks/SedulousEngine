@@ -178,6 +178,36 @@ class ParticleEffectRefTests
 			Test.Assert(Length(live.Streams.Positions[i] - Float3(12, 3, -40)) < 0.1f, scope $"particle {i} at the entity, not the origin");
 	}
 
+	/// A system's depth bias rides on each of its billboards to the vertex shader, which tests the
+	/// billboard's depth that much nearer the camera.
+	[Test]
+	public static void ASystemsDepthBiasReachesItsBillboards()
+	{
+		ParticleResources.RegisterAll();
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let resource = scope ParticleEffectResource();
+		let system = resource.Effect.AddSystem(8);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 2;
+		system.DepthBias = 0.75f;
+
+		let component = manager.Add(scene.CreateEntity("Hit"));
+		component.EffectAsset.SetDirect(resource);
+		scene.Update(0.016f);
+
+		let snapshot = scope ExtractedScene();
+		manager.ExtractRenderData(snapshot);
+		Test.Assert(snapshot.Size == 1);
+		let batch = (ParticleBillboardRenderData)snapshot.Items[0];
+		Test.Assert(batch.Count == 2);
+		Test.Assert(batch.Instances[0].DepthBias == 0.75f);
+		Test.Assert(batch.Instances[1].DepthBias == 0.75f);
+	}
+
 	/// The entity's rotation reaches its effect: a world space start velocity authored along Z
 	/// leaves along X from an entity turned a quarter about Y.
 	[Test]

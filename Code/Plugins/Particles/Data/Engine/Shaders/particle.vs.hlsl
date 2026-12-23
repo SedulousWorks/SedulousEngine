@@ -11,7 +11,7 @@ cbuffer ParticleView : register(b0, space0) {
     float    ProjWScale;    // Proj[2][3]: -1 perspective, 0 orthographic
     float    _particleViewPad0;
 };
-// The instance (ParticleBillboardInstance) arrives as five float4 attributes, each named for the
+// The instance (ParticleBillboardInstance) arrives as six float4 attributes, each named for the
 // fields it carries; Unpack gives every field its name before anything reads it.
 struct VSIn {
     float4 PositionWidth                   : TEXCOORD0;
@@ -19,6 +19,7 @@ struct VSIn {
     float4 Color                           : TEXCOORD2;
     float4 UVRect                          : TEXCOORD3;   // xy uv min, zw uv size
     float4 VelocityStretch                 : TEXCOORD4;
+    float4 DepthBiasPad                    : TEXCOORD5;   // x the depth bias, yzw padding
     uint   VertexID                        : SV_VertexID;
 };
 struct ParticleInstance {
@@ -30,6 +31,7 @@ struct ParticleInstance {
     float  SoftDistance;  // the soft-particle fade band (0 = off)
     float3 Velocity;      // world velocity
     float  Stretch;       // the stretch scale (0 = plain billboard)
+    float  DepthBias;     // how far toward the camera its depth is tested (0 = where it is)
 };
 ParticleInstance Unpack(VSIn i) {
     ParticleInstance p;
@@ -41,6 +43,7 @@ ParticleInstance Unpack(VSIn i) {
     p.SoftDistance = i.HeightRotationModeSoftDistance.w;
     p.Velocity     = i.VelocityStretch.xyz;
     p.Stretch      = i.VelocityStretch.w;
+    p.DepthBias    = i.DepthBiasPad.x;
     return p;
 }
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float4 col : COLOR0; float linZ : TEXCOORD1; float softDist : TEXCOORD2; };
@@ -91,6 +94,18 @@ VSOut main(VSIn i) {
     o.uv  = i.UVRect.xy + UVS[i.VertexID] * i.UVRect.zw;
     o.col = i.Color;
     o.linZ = -mul(float4(cornerWS, 1.0), View).z;   // positive view-space depth (soft particles)
+
+    // A depth bias tests the corner as if it were nearer along its own view ray: only the depth
+    // is rebuilt (from the projection's z terms), so x, y and w, where it lands and its size, stay.
+    // Never past a hair in front of the camera.
+    if (p.DepthBias > 0.0) {
+        float nearer = max(o.linZ - p.DepthBias, 1e-3);
+        float viewZ  = -nearer;
+        float clipZ  = viewZ * ProjZScale + ProjZOffset;
+        float clipW  = (ProjWScale == 0.0) ? 1.0 : viewZ * ProjWScale;
+        o.pos.z = (clipZ / clipW) * o.pos.w;
+        o.linZ  = nearer;                           // the soft fade measures from there too
+    }
     o.softDist = p.SoftDistance;                     // per-system soft-particle fade band (0 = off)
     return o;
 }

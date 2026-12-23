@@ -24,8 +24,9 @@ static class ParticleEffectSerialization
 	/// system on every other system's births or deaths. 1: each system its sub-emitters. 2: each
 	/// system its stretch scale (older systems keep the 0.1 every stretched billboard drew with).
 	/// 3: each emitter its start delay (older ones start at once). 4: each system its offset (older
-	/// ones emit from their entity). A cooked product is always written and read in this one.
-	public const uint32 cLayout = 4;
+	/// ones emit from their entity). 5: each system its depth bias (older ones have none). A cooked
+	/// product is always written and read in this one.
+	public const uint32 cLayout = 5;
 
 	/// The object behind an interface reference. Beef has no direct conversion between an
 	/// interface and an unrelated class, so a polymorphic read has to come back through the
@@ -181,6 +182,8 @@ static class ParticleEffectSerialization
 		SerializeValue(ar, "sort", ref system.SortParticles);
 		SerializeValue(ar, "soft", ref system.SoftParticles);
 		SerializeValue(ar, "softDistance", ref system.SoftDistance);
+		if (layout >= 5)
+			SerializeValue(ar, "depthBias", ref system.DepthBias);
 		if (layout >= 2)
 			SerializeValue(ar, "stretch", ref system.StretchScale);
 

@@ -453,6 +453,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 				velocity = TransformDirection(velocity, transform);
 			instance.Velocity = velocity;
 			instance.Stretch = stretch ? system.StretchScale : 0.0f;
+			instance.DepthBias = system.DepthBias;
+			instance.Pad0 = instance.Pad1 = instance.Pad2 = 0.0f;
 
 			boundsMin = .(Math.Min(boundsMin.X, position.X), Math.Min(boundsMin.Y, position.Y),
 				Math.Min(boundsMin.Z, position.Z));

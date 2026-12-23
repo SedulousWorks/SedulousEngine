@@ -16,7 +16,7 @@ class ParticleEffectAssetBuilder : IAssetBuilder
 	/// to re-cook. Five: curves of Core's keys and gradients, and size over lifetime as size,
 	/// separateAxes and sizeY (the product's data version 1). Six: each system its sub-emitters
 	/// (the product's data version 2).
-	public int32 Version => 9; // 7: each system its stretch scale; 8: each emitter its start delay; 9: each system its offset
+	public int32 Version => 10; // 7: each system its stretch scale; 8: each emitter its start delay; 9: each system its offset; 10: its depth bias
 
 	/// What each system draws with is a runtime REFERENCE (the factory binds it at load): its
 	/// texture, its mesh and its materials, by id, or a texture by its edit time path. Declared

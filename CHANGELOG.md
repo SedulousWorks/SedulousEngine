@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a billboard system has a depth bias, so its billboards are depth tested that far nearer
+  the camera: an impact flash shows in front of what it hits while a nearer wall still hides it.
 - Particles: each system has an offset, where it emits from in its entity's frame, so one effect
   can put a flash at chest height over a ring on the ground. It turns with the entity.
 - Animation: property tracks animate a mesh's material properties (a shield's fade, an aura's glow,

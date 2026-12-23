@@ -3,14 +3,14 @@ using System;
 namespace Particles.Tests;
 
 /// The billboard instance's layout is particle.vs.hlsl's contract: the vertex layout reads it as
-/// five float4s, and the shader unpacks each into the fields named here, so every offset is
+/// six float4s, and the shader unpacks each into the fields named here, so every offset is
 /// fixed. The view block is checked against the compiled shader in Integration.ShaderBlocks.
 class ParticleBillboardLayoutTests
 {
 	[Test]
 	public static void TheBillboardInstanceKeepsTheShadersOffsets()
 	{
-		Test.Assert(sizeof(ParticleBillboardInstance) == 80);
+		Test.Assert(sizeof(ParticleBillboardInstance) == 96);
 		Test.Assert(offsetof(ParticleBillboardInstance, Position) == 0);
 		Test.Assert(offsetof(ParticleBillboardInstance, Width) == 12);
 		Test.Assert(offsetof(ParticleBillboardInstance, Height) == 16);
@@ -21,5 +21,6 @@ class ParticleBillboardLayoutTests
 		Test.Assert(offsetof(ParticleBillboardInstance, UvRect) == 48);
 		Test.Assert(offsetof(ParticleBillboardInstance, Velocity) == 64);
 		Test.Assert(offsetof(ParticleBillboardInstance, Stretch) == 76);
+		Test.Assert(offsetof(ParticleBillboardInstance, DepthBias) == 80);
 	}
 }
