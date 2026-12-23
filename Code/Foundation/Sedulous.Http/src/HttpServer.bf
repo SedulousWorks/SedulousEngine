@@ -49,6 +49,9 @@ class HttpServer
 	public typealias RequestHandler = delegate HttpResponse(HttpRequest request);
 	public typealias StreamHandler = delegate void(HttpRequest request, SseStream stream);
 	public typealias AbandonHandler = delegate void(HttpRequest request);
+	/// A stopping server's last answer to a waiting request, or null for none. THE SERVER OWNS a
+	/// returned response.
+	public typealias StopHandler = delegate HttpResponse(HttpRequest request);
 
 	private HttpServerConfig mConfig = .();
 	private TcpListener mListener ~ delete _;
@@ -60,6 +63,8 @@ class HttpServer
 	/// Told of a request that was answered not yet and will never be answered: its peer left,
 	/// or the server stopped. Owned.
 	private AbandonHandler mAbandonHandler ~ delete _;
+	/// Asked, as the server stops, for a last answer to each waiting request. Owned.
+	private StopHandler mStopHandler ~ delete _;
 	private uint64 mNextSequence = 0;
 
 	public ~this()
@@ -92,7 +97,20 @@ class HttpServer
 	public void Stop()
 	{
 		for (let connection in mConnections)
-			NotifyAbandoned(connection);
+		{
+			HttpResponse last = null;
+			if (connection.Pending && (connection.Request != null) && (mStopHandler != null))
+				last = mStopHandler(connection.Request);
+			if (last != null)
+			{
+				WriteResponse(connection.Socket, last);
+				delete last;
+			}
+			else
+			{
+				NotifyAbandoned(connection);
+			}
+		}
 		ClearAndDeleteItems!(mConnections);
 
 		// Closed AND released: the consumer's reference stays valid and its writes turn into
@@ -127,6 +145,16 @@ class HttpServer
 	{
 		delete mAbandonHandler;
 		mAbandonHandler = handler;
+	}
+
+	/// Called, as the server stops, for each request still waiting: what it answers is sent before
+	/// the connection closes, and the request counts as answered rather than abandoned; nothing
+	/// abandons it. A waiting peer hears that it will not be answered rather than seeing its
+	/// connection close unexplained. Ownership transfers.
+	public void SetStopHandler(StopHandler handler)
+	{
+		delete mStopHandler;
+		mStopHandler = handler;
 	}
 
 	private void NotifyAbandoned(Connection connection)

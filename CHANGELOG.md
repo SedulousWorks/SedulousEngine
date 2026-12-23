@@ -493,6 +493,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- MCP: a call still waiting when the editor's MCP host stops (the project or the editor closing, or
+  the host stopped in the editor) is answered with an error saying why; its connection was closed
+  unanswered.
 - Render: a mesh's own value for a float2 or float3 material property is drawn; it was accepted and
   ignored, only a float or a float4 applying.
 - Scenes: an entity placed under one of a prefab instance's entities stays under it when the

@@ -27,6 +27,8 @@ class McpHttpHost
 	private McpServer mServer;
 	private HttpServer mHttp = new .() ~ delete _;
 	private String mToken = new .() ~ delete _;
+	/// Why the host is stopping, for the calls it ends unfinished.
+	private String mStopReason = new .() ~ delete _;
 	/// The host's OWN references, taken with AddRef. The server holds its own and drops them
 	/// on its own schedule, which is what lets these outlive a sweep on either side.
 	private List<SseStream> mListeners = new .() ~ ReleaseListeners(_);
@@ -73,6 +75,16 @@ class McpHttpHost
 		mHttp.SetHandler(new (request) => Handle(request));
 		// A call waiting on a tool whose caller left ends there: the tool's state for it goes.
 		mHttp.SetAbandonHandler(new (request) => { mServer.AbandonCall(request.Sequence); });
+		// A call still waiting when the host stops ends with an error saying why, so its agent is
+		// told rather than left with a closed connection.
+		mHttp.SetStopHandler(new (request) =>
+			{
+				let line = scope String();
+				if (!mServer.StopCall(request.Sequence, request.BodyText,
+					scope $"{mStopReason}, before this call finished", line))
+					return null;
+				return HttpResponse.Json(200, line);
+			});
 		mHttp.SetStreamHandler(new (request, stream) =>
 			{
 				// Confirmed immediately: a client treats the first bytes as proof the stream
@@ -84,8 +96,13 @@ class McpHttpHost
 		return true;
 	}
 
-	public void Stop()
+	public void Stop() => Stop("the MCP host stopped");
+
+	/// Stops, answering each call still waiting with an error that gives `why` ("the project
+	/// closed").
+	public void Stop(StringView why)
 	{
+		mStopReason.Set(why);
 		for (let listener in mListeners)
 		{
 			listener.Close();

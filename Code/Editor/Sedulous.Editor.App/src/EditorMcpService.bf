@@ -311,7 +311,7 @@ class EditorMcpService
 	{
 		mUserStarted = false;
 		mStopHeld = true;
-		Stop();
+		Stop("the MCP host was stopped in the editor");
 	}
 
 	/// The MCP preferences changed: the user's own Start or Stop no longer holds, and the host
@@ -344,14 +344,19 @@ class EditorMcpService
 			mHost.BoundPort, mServices.UserSettings.Section<EditorMcpSettings>().Token);
 	}
 
-	/// Stops and releases the host, before the project's services go: a waiting agent sees its
-	/// connection close. Nothing when none runs.
-	public void Stop()
+	/// Stops and releases the host, before the project's services go. Nothing when none runs.
+	public void Stop() => Stop("the MCP host stopped");
+
+	/// Stops, answering each call still waiting with an error that gives `why` ("the project
+	/// closed"), so no agent is left with a connection closed unexplained.
+	public void Stop(StringView why)
 	{
 		if ((mHost != null) && mHost.IsRunning)
 			mActivity.HostStopped(LocalNow()); // a host that never listened has nothing to stop
 		if ((mHost != null) && (mServices.PluginTools != null))
 			mServices.PluginTools.DetachServer(mHost.Server); // its plugins' tools leave before it goes
+		if (mHost != null)
+			mHost.Stop(why);
 		DeleteAndNullify!(mHost);
 		DeleteAndNullify!(mOperations);
 		mSession.Project = null;

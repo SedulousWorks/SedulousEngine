@@ -496,7 +496,7 @@ class EditorApplication : IApplication
 				DeleteAndNullify!(mHome);
 				mPages.CloseAll(); // their resources while the project's services live
 				if (mMcp != null)
-					mMcp.Stop(); // no agent call may run against services that are going away
+					mMcp.Stop("the project closed"); // no agent call may run against services that are going away; one waiting is told why
 				if (mExport != null)
 					mExport.SetProject(null);
 				mCreation.SetProject(null);
@@ -820,6 +820,8 @@ class EditorApplication : IApplication
 	public void StopParts()
 	{
 		mSession.Close();
+		if (mMcp != null)
+			mMcp.Stop("the editor closed");
 		DeleteAndNullify!(mMcp);
 		mCookService.Shutdown(); // joins a cook in flight
 		// The editor's long work: what waits is dropped, what runs is told and waited for (an export

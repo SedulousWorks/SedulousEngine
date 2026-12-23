@@ -134,6 +134,8 @@ class EditorMcpHost
 	}
 
 	public void Stop() => mHttp.Stop();
+	/// Stops, answering each call still waiting with an error that gives `why`.
+	public void Stop(StringView why) => mHttp.Stop(why);
 
 	/// One pump of the transport: answers a waiting call, re-enters a not finished one. Once
 	/// per frame, on the main thread.

@@ -475,4 +475,42 @@ class HttpServerTests
 		Test.Assert(stoppedDone);
 		Test.Assert(abandoned.Count == 2, "the request a stop drops is abandoned");
 	}
+
+	/// A request still waiting when the server stops gets the stop handler's answer, and counts as
+	/// answered, not abandoned.
+	[Test]
+	public static void ARequestWaitingWhenTheServerStopsGetsTheStopHandlersAnswer()
+	{
+		let server = scope HttpServer();
+		Test.Assert(server.Start(.()));
+		let port = server.BoundPort;
+
+		let abandoned = scope List<uint64>();
+		server.SetAbandonHandler(new [&abandoned] (request) => { abandoned.Add(request.Sequence); });
+		server.SetHandler(new (request) => null); // never answered
+		server.SetStopHandler(new (request) => HttpResponse.Json(503, scope $"{{\"stopped\":\"{request.Target}\"}}"));
+
+		HttpResponse outcome = null;
+		let client = scope Thread(new [&outcome, &port]() =>
+			{
+				let get = scope HttpRequest("GET", "/wait");
+				if (HttpClient.Fetch("127.0.0.1", port, get) case .Ok(let got))
+					outcome = got;
+			});
+		client.Start(false);
+		for (int i = 0; (i < cPumpLimit) && (server.PendingRequestCount == 0); i++)
+		{
+			server.Pump();
+			Thread.Sleep(1);
+		}
+		Test.Assert(server.PendingRequestCount == 1);
+		server.Stop();
+		client.Join();
+
+		Test.Assert(outcome != null);
+		defer delete outcome;
+		Test.Assert(outcome.Status == 503);
+		Test.Assert(outcome.BodyText == "{\"stopped\":\"/wait\"}");
+		Test.Assert(abandoned.IsEmpty, "answered by the stop, so not abandoned");
+	}
 }

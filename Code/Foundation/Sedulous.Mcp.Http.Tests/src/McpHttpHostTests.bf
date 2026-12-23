@@ -431,4 +431,60 @@ class McpHttpHostTests
 		Test.Assert(server.CallsInFlight == 0, "the hang-up abandoned it");
 		Test.Assert(Ticket.Deleted == 3, "and deleted its state");
 	}
+
+	/// A call still waiting when the host stops is told why: an error result under its own id, and
+	/// its state gone.
+	[Test]
+	public static void ACallStillWaitingWhenTheHostStopsIsToldWhy()
+	{
+		let server = scope McpServer();
+		int states = 0;
+		server.RegisterTool("forever", "never finishes", scope SchemaBuilder().Build(), .ReadOnly,
+			new [&states](call, arguments, outResult, outError) =>
+			{
+				if (!call.IsReentry)
+				{
+					call.State = new Ticket();
+					states++;
+				}
+				return .NotFinished;
+			});
+		Ticket.Deleted = 0;
+
+		let host = scope McpHttpHost(server);
+		McpHttpConfig config = .();
+		config.Token = cToken;
+		Test.Assert(host.Start(config));
+		let port = host.BoundPort;
+
+		int32 status = 0;
+		let body = scope String();
+		let client = scope Thread(new [&status, &port, &body]() =>
+			{
+				status = Fetch(port, Post(cToken, "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"forever\",\"arguments\":{}}}"), body);
+			});
+		client.Start(false);
+		for (int i = 0; (i < cPumpLimit) && (server.CallsInFlight < 1); i++)
+		{
+			host.Pump();
+			Thread.Sleep(1);
+		}
+		Test.Assert(server.CallsInFlight == 1);
+		host.Stop("the project closed");
+		client.Join();
+
+		Test.Assert(status == 200, scope $"status {status}");
+		let parsed = scope JsonParseResult();
+		JsonParser.Parse(body, parsed);
+		Test.Assert(parsed.Ok, body);
+		if (!parsed.Ok)
+			return;
+		Test.Assert(parsed.Value.Get("id").AsNumber() == 11.0);
+		let result = parsed.Value.Get("result");
+		Test.Assert(result.Get("isError").AsBool());
+		Test.Assert(result.Get("content").At(0).Get("text").AsString() == "the project closed, before this call finished");
+		Test.Assert(server.CallsInFlight == 0);
+		Test.Assert(states == 1);
+		Test.Assert(Ticket.Deleted == 1, "the call's state deleted");
+	}
 }

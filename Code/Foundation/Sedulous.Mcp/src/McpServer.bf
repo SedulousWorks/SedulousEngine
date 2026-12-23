@@ -304,6 +304,39 @@ class McpServer
 		}
 	}
 
+	/// The host is stopping with this call unfinished: it ends with an error result saying `why`,
+	/// its state deleted, and the response line to send its caller is written to `outResponse`.
+	/// `line` is the call's message, for its id. False, and nothing written, when the id names no
+	/// call in flight.
+	public bool StopCall(uint64 callId, StringView line, StringView why, String outResponse)
+	{
+		if (callId == 0)
+			return false;
+		for (int i < mCalls.Count)
+		{
+			if (mCalls[i].Call.Id != callId)
+				continue;
+			let parsed = scope JsonParseResult();
+			JsonParser.Parse(line, parsed);
+			let id = (parsed.Ok && parsed.Value.IsObject) ? parsed.Value.Get("id") : null;
+			let item = JsonValue.MakeObject();
+			item.Set("type", JsonValue.MakeString("text"));
+			item.Set("text", JsonValue.MakeString(why));
+			let content = JsonValue.MakeArray();
+			content.Add(item);
+			let result = JsonValue.MakeObject();
+			result.Set("isError", JsonValue.MakeBool(true));
+			result.Set("content", content);
+			Report(mCalls[i], .Finished, true, why);
+			EndCall(i);
+			let response = MakeResult(id, result);
+			defer delete response;
+			response.ToString(outResponse);
+			return true;
+		}
+		return false;
+	}
+
 	/// How many calls are in flight: answered NotFinished and not yet answered or abandoned.
 	public int CallsInFlight => mCalls.Count;
 
