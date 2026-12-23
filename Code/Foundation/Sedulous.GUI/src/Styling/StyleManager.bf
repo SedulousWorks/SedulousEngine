@@ -227,6 +227,7 @@ class StyleManager
 		mSubtrees.Add(subtree);
 		root.MarkStyleDirty(true);
 		mRelationsKnown = false;
+		mFontFacesLoaded = false; // a page's sheet may name faces of its own
 		return true;
 	}
 
@@ -1158,27 +1159,31 @@ class StyleManager
 		}
 	}
 
-	// The sheets' @font-face, through the host's loader: each under the name ChooseFace looks for
-	// (the family, its weight's name, " Italic").
+	// The sheets' @font-face, through the host's loader (the user agent's, the GUI's and each
+	// page's): each under the name ChooseFace looks for (the family, its weight's name, " Italic").
 	private void LoadFontFaces()
 	{
 		mFontFacesLoaded = true;
 		if (mFontFaceLoader == null)
 			return;
-		Sedulous.GUI.StyleSheet[2] sheets = .(mUserAgent, mSheet);
+		LoadFontFaces(mUserAgent);
+		LoadFontFaces(mSheet);
+		for (let subtree in mSubtrees)
+			LoadFontFaces(subtree.Sheet);
+	}
+
+	private void LoadFontFaces(Sedulous.GUI.StyleSheet sheet)
+	{
 		let face = scope String();
-		for (let sheet in sheets)
+		for (let rule in sheet.FontFaces)
 		{
-			for (let rule in sheet.FontFaces)
-			{
-				face.Set(rule.Family);
-				face.Append(TextLayoutDetail.WeightSuffix(rule.Weight));
-				if (rule.Italic)
-					face.Append(" Italic");
-				if ((mFontService != null) && mFontService.HasFamily(face))
-					continue;
-				mFontFaceLoader(face, rule.Source);
-			}
+			face.Set(rule.Family);
+			face.Append(TextLayoutDetail.WeightSuffix(rule.Weight));
+			if (rule.Italic)
+				face.Append(" Italic");
+			if ((mFontService != null) && mFontService.HasFamily(face))
+				continue;
+			mFontFaceLoader(face, rule.Source);
 		}
 	}
 

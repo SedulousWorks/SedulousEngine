@@ -67,6 +67,40 @@ class FontFaceTests
 	}
 
 	[Test]
+	public static void APagesSheetHasItsFacesAskedForWhenItIsSet()
+	{
+		let service = scope TrueTypeFontService();
+		let asked = scope List<String>();
+		defer { ClearAndDeleteItems!(asked); }
+		let styles = scope StyleManager();
+		styles.FontService = service;
+		styles.SetFontFaceLoader(new [&] (face, source) =>
+			{
+				let line = new String(face);
+				line.Append("=");
+				line.Append(source);
+				asked.Add(line);
+				return false;
+			});
+		let root = SceneFixtures.NewScene();
+		defer root.ReleaseRef();
+		let page = new UIWidget();
+		page.Tag = "panel";
+		root.AddChild(page);
+		defer page.ReleaseRef();
+		styles.ApplyTree(root);
+		Test.Assert(asked.IsEmpty);
+		let sheet = scope StyleSheet();
+		CSSParser.Parse("@font-face { font-family: Title; src: url(t.ttf); font-weight: 600; }", sheet);
+		Test.Assert(styles.SetSubtreeSheet(page, sheet));
+		styles.ApplyTree(root);
+		Test.Assert(asked.Count == 1);
+		Test.Assert(asked[0] == "Title SemiBold=t.ttf");
+		styles.ApplyTree(root);
+		Test.Assert(asked.Count == 1); // not again for the same sheet
+	}
+
+	[Test]
 	public static void AFaceLoadedThroughTheHostDrawsTheLabelThatAsksForItsWeight()
 	{
 		let service = scope TrueTypeFontService();
