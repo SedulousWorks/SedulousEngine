@@ -3,6 +3,7 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Scene;
+using Sedulous.Scene.Resource;
 
 namespace Particles.Tests;
 
@@ -122,5 +123,46 @@ class ParticleAutoPlayTests
 		Test.Assert(component.LightRange == 7.0f);
 		Test.Assert(component.AutoPlay);
 		Test.Assert(trailing == 77, "nothing past the version 1 fields was consumed");
+	}
+
+	[Test]
+	public static void AOneShotKeepsItsTransientEntityUntilItsLastParticleDies()
+	{
+		ParticleResources.RegisterAll();
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+		let transients = scene.AddSystem<TransientComponentManager>();
+		let root = scene.CreateEntity("Hit");
+		let sparks = scene.CreateEntity("Sparks");
+		scene.SetParent(sparks, root);
+		transients.Add(root);
+
+		let resource = new ParticleEffectResource();
+		defer delete resource;
+		let system = resource.Effect.AddSystem(64);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(0.5f, 0.5f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 8;
+		system.Emitter.Duration = 0.5f;
+		system.Emitter.Looping = false;
+		manager.Add(sparks).EffectAsset.SetDirect(resource);
+
+		let playback = manager.AsPlayback;
+		Test.Assert(playback != null);
+		Test.Assert(playback.IsPlaying(sparks), "set to play, not attached yet");
+
+		scene.Update(0.25f);
+		Test.Assert(scene.IsValid(root));
+		scene.Update(0.25f);
+		Test.Assert(scene.IsValid(root), "the sparks still live");
+		for (int i = 0; (i < 8) && scene.IsValid(root); i++)
+			scene.Update(0.25f);
+		Test.Assert(!scene.IsValid(root));
+
+		let held = scene.CreateEntity("Held");
+		let quiet = manager.Add(held);
+		quiet.AutoPlay = false;
+		quiet.EffectAsset.SetDirect(resource);
+		Test.Assert(!playback.IsPlaying(held));
 	}
 }

@@ -4,6 +4,7 @@ using Sedulous.Audio;
 using Sedulous.Core;
 using Sedulous.Engine.Audio;
 using Sedulous.Scene;
+using Sedulous.Scene.Resource;
 
 namespace Sedulous.Engine.Audio.Tests;
 
@@ -566,5 +567,28 @@ class AudioSceneTests
 			play.Frame(0.05f);
 		Test.Assert(play.Engine.IsPlaying(play.Sources.Get(entity).Voice), "back");
 		Test.Assert(!play.Sources.Get(entity).AwaitingVoice);
+	}
+
+	/// A sound that does not loop keeps a transient entity above it while its voice plays, and the
+	/// entity goes once the voice has ended.
+	[Test]
+	public static void ASoundKeepsItsTransientEntityUntilItEnds()
+	{
+		let play = scope AudioPlayScene();
+		let transients = play.Scene.AddSystem<TransientComponentManager>();
+		let clip = play.AddClip(0.25f);
+		let root = play.Scene.CreateEntity("hit");
+		transients.Add(root);
+		let sound = play.AddSource(clip, .(0.0f, 0.0f, 0.0f), true, false);
+		play.Scene.SetParent(sound, root);
+		play.Start();
+
+		Test.Assert(play.Audio.AsPlayback != null);
+		Test.Assert(play.Audio.AsPlayback.IsPlaying(sound));
+		play.Frame(0.1f);
+		Test.Assert(play.Scene.IsValid(root));
+		for (int i = 0; (i < 20) && play.Scene.IsValid(root); i++)
+			play.Frame(0.1f);
+		Test.Assert(!play.Scene.IsValid(root));
 	}
 }

@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Scenes: a Transient component removes its entity and children while the scene runs, once
+  nothing under it plays any more (its effects ran out, its sounds ended) or after a set time, so
+  an effect spawned for a hit does not stay behind.
 - Particles: an emitter's start delay holds a system back for that many seconds before it emits,
   its duration and bursts counting from the end of the wait, so the systems of one effect can
   start one after another. A looping system waits once; a restart waits again. Effects cook again.

@@ -17,7 +17,7 @@ namespace Particles;
 /// It advances every instance in the animation phase, before extraction, and then packs what
 /// is alive into render data when its scene's turn to extract comes.
 class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleEffectComponent>,
-	IRenderDataProvider
+	IRenderDataProvider, IScenePlayback
 {
 	/// The most point lights ONE light mode system contributes in a frame.
 	///
@@ -77,6 +77,29 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 	/// Particles run in an editor as well as in a player, so this is NOT simulation gated.
 	public override bool IsSimulationOnly => false;
+
+	public override IScenePlayback AsPlayback => this;
+
+	bool IScenePlayback.IsPlaying(EntityHandle entity) => PlaysOrWillPlay(entity);
+
+	/// True while the effect is still emitting or still has live particles, and while one set to
+	/// play has not attached yet (its effect still loading), so a transient entity spawned with it
+	/// is not taken for finished before it starts. An effect that failed to load has ended.
+	/// IsPlaying, which scripts ask, counts an attached effect alone.
+	public bool PlaysOrWillPlay(EntityHandle entity)
+	{
+		let component = Get(entity);
+		if (component == null)
+			return false;
+		if (component.Instance != null)
+			return !component.Instance.IsFinished;
+		let willPlay = (component.PlayRequest == .Play) || ((component.PlayRequest == .None) && component.AutoPlay);
+		if (!willPlay)
+			return false;
+		if ((component.Effect != null) || (component.EffectAsset.Get != null))
+			return true;
+		return (component.EffectAsset.Id != Guid.Empty) && (component.EffectAsset.State != .Failed);
+	}
 
 	public void SetBillboardRendererId(uint16 id)
 	{

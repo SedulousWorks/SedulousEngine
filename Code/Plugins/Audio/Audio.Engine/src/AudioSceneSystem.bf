@@ -19,7 +19,7 @@ namespace Sedulous.Engine.Audio;
 /// The tick runs after the transforms are final: it plays what activation armed, syncs each
 /// live voice's position and velocity, reaps the finished one shots, works out the listener
 /// pose, and settles the reverb.
-class AudioSceneSystem : SceneSystem, IAudioReleaser
+class AudioSceneSystem : SceneSystem, IAudioReleaser, IScenePlayback
 {
 	/// BORROWED: the scene outlives its systems.
 	private Scene mScene = null;
@@ -190,10 +190,14 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser
 			mEngine.SetVoicePitch(component.Voice, pitch, seconds);
 	}
 
+	public override IScenePlayback AsPlayback => this;
+
+	/// Whether the source's voice is playing, or a looping one waits for a voice to come free.
 	public bool IsPlaying(EntityHandle entity)
 	{
 		let component = Component(entity);
-		return (component != null) && (mEngine != null) && mEngine.IsPlaying(component.Voice);
+		return (component != null)
+			&& (component.AwaitingVoice || ((mEngine != null) && mEngine.IsPlaying(component.Voice)));
 	}
 
 	/// Swaps the source's clip to the resource with this id, bound through the manager the
