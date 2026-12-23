@@ -95,6 +95,7 @@ static class PipelineRegistration
 		SequenceResources.RegisterAll();
 		RenderProfileResources.RegisterAll();
 		RenderSequenceTracks.Register();
+		RenderPropertyTargets.Register();
 		AnimationSequenceTracks.Register();
 		SceneResources.RegisterAll();
 		ScriptResources.RegisterAll();

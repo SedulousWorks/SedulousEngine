@@ -361,10 +361,11 @@ registered kind. `sequence_edit` takes `edits`, a list applied in order and writ
 refused edit refuses the whole call, naming which and why, and writes nothing): `length`,
 `add_part` / `remove_part`, `add_track` (a `kind` by either name; `part` when the kind plays on
 one; a property track's `source` - `component` (the default: a component of the part's entity),
-`settings` (a scene's settings, played on no part) or one a plugin registers - its `target` -
-`Transform` or a component's type name (`LightComponent`, not its shown name `Light`; a name that
-is neither is refused), or a settings id such as `environment` - `property` and, for
-anything but the transform, `valueKind` Float, Float3, Color or Quat), `remove_track`, `key` (`track`, `channel` by
+`settings` (a scene's settings, played on no part), `material` (the part's mesh material) or one a
+plugin registers - its `target` - `Transform` or a component's type name (`LightComponent`, not its
+shown name `Light`; a name that is neither is refused), a settings id such as `environment`, or a
+material slot such as `0` - `property` (for a material, a property as the material editor names it:
+`EmissiveColor`, an effect's `Wind.Strength`) and, for anything but the transform, `valueKind` Float, Float3, Color or Quat), `remove_track`, `key` (`track`, `channel` by
 name or index, `time`, a curve's `value`, and the key's `interpolation` - Constant, Linear or Cubic,
 the default - and `tangent` - Auto, the default, Smooth, Flat for an ease in and out, or Broken -
 which `sequence_read` shows on each key) and `remove_key`, `section` (`track`, `start`, `length`,

@@ -530,7 +530,7 @@ static class SequenceTools
 			property.Property.PropertyPath.Set(Text(edit, "property"));
 			if (PropertyTargetSources.Find(property.Property.Source) == null)
 			{
-				outError.AppendF("add_track: no target source '{}' (component, settings, or one a plugin registers)",
+				outError.AppendF("add_track: no target source '{}' (component, settings, material, or one a plugin registers)",
 					property.Property.Source);
 				delete track;
 				return false;

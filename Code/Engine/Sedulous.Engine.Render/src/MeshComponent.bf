@@ -126,6 +126,21 @@ struct MeshComponent : ISerializable, IComponentResources
 		MaterialOverrides.Add(entry);
 	}
 
+	/// The value set for a property in `slot` for this mesh alone; false when none is.
+	public bool FindMaterialProperty(uint32 slot, StringView name, out Float4 value)
+	{
+		for (let entry in MaterialOverrides)
+		{
+			if ((entry.Slot == slot) && (entry.Name == name))
+			{
+				value = entry.Value;
+				return true;
+			}
+		}
+		value = .(0, 0, 0, 0);
+		return false;
+	}
+
 	/// Puts a property back to the material's own value; false if it was not set.
 	public bool ClearMaterialProperty(uint32 slot, StringView name) mut
 	{

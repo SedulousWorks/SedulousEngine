@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Animation: property tracks animate a mesh's material properties (a shield's fade, an aura's glow,
+  a beam's scroll) through the `material` source: a track names a material slot and a property as
+  the material editor shows it, custom shaders' included, and writes it for that mesh alone.
 - Animation: an Animation Effects component plays effect prefabs on its entity's clip events, at a
   bone or at the entity, with an offset, staying where they start or following the bone, with no
   game code.

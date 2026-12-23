@@ -378,6 +378,39 @@ class Material
 		return copy;
 	}
 
+	/// A uniform property's declaration and its default value, by name as the material editor
+	/// shows it (`Roughness`, an effect's `Wind.Strength`). The value fills `value` from X, the
+	/// rest left zero (a float in X, a Float2 in X and Y). False for a name the material does not
+	/// have, a texture or a sampler, or a default not written yet.
+	public bool FindUniformDefault(StringView name, out MaterialPropertyDef property, out Float4 value)
+	{
+		value = .(0, 0, 0, 0);
+		Span<uint8> source;
+		if (FindEffectProperty(name, out property, let group))
+		{
+			source = mEffectGroups[group].Defaults;
+		}
+		else
+		{
+			let index = GetPropertyIndex(name);
+			if ((index < 0) || !mProperties[index].IsUniform)
+			{
+				property = .();
+				return false;
+			}
+			property = mProperties[index];
+			source = mDefaultUniformData;
+		}
+		let bytes = Math.Min((int)property.Size, sizeof(Float4));
+		if ((int)property.Offset + bytes > source.Length)
+		{
+			property = .();
+			return false;
+		}
+		Internal.MemCpy(&value, source.Ptr + property.Offset, bytes);
+		return true;
+	}
+
 	public void ClearEffectGroups()
 	{
 		ClearAndDeleteItems!(mEffectGroups);

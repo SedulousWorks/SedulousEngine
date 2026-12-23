@@ -99,6 +99,16 @@ class MeshComponentManager : ResourceBindingComponentManager<MeshComponent>, ISc
 		return true;
 	}
 
+	/// The material the entity's mesh draws `slot` with; null for no mesh, no such slot, or one
+	/// not loaded yet.
+	public Material MaterialIn(EntityHandle entity, int slot)
+	{
+		let mesh = Get(entity);
+		if ((mesh == null) || (mesh.Materials == null) || (slot < 0) || (slot >= mesh.Materials.Count))
+			return null;
+		return mesh.Materials[slot].Get;
+	}
+
 	public bool EntityBounds(Scene scene, EntityHandle entity, out AABB outBounds)
 	{
 		outBounds = AABB.Empty();

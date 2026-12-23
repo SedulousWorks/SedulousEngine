@@ -23,6 +23,7 @@ static class RenderDomain
 			ImageResources.Module,
 			ShaderResources.Module,
 			RenderProfileResources.Module,
-			RenderSequenceTracks.Module)));
+			RenderSequenceTracks.Module,
+			RenderPropertyTargets.Module)));
 	private static DomainModule sModule ~ delete _;
 }
