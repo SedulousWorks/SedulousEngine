@@ -129,9 +129,10 @@ static class ParticleEffectSerialization
 	/// system has to be constructed with before anything else can be poured into it.
 	/// `effectLinks`: the layout before a system owned its sub-emitters (see SerializeEffect), with
 	/// none. `stretch`: false for the layout before a system carried its stretch scale, which then
-	/// keeps the 0.1 every stretched billboard drew with.
+	/// keeps the 0.1 every stretched billboard drew with. `startDelay`: false for the layout before
+	/// an emitter carried its start delay, which then starts at once.
 	public static void SerializeSystem(ISerializer ar, ParticleEffect effect, int32 index, bool effectLinks = false,
-		bool stretch = true)
+		bool stretch = true, bool startDelay = true)
 	{
 		let reading = (ar.Mode == .Read);
 		int32 maxParticles = reading ? 0 : effect.GetSystem(index).MaxParticles;
@@ -198,6 +199,8 @@ static class ParticleEffectSerialization
 		SerializeValue(ar, "isEmitting", ref system.Emitter.IsEmitting);
 		SerializeValue(ar, "duration", ref system.Emitter.Duration);
 		SerializeValue(ar, "looping", ref system.Emitter.Looping);
+		if (startDelay)
+			SerializeValue(ar, "startDelay", ref system.Emitter.StartDelay);
 		ar.EndObject();
 
 		SerializeInitializers(ar, system);
@@ -228,9 +231,9 @@ static class ParticleEffectSerialization
 	/// the effect's own list of links each into a system on every other system's births or deaths
 	/// (the authoring asset's data version 0); read, each becomes a sub-emitter of every system but
 	/// the one it spawns into, as it behaved, and one into nothing (which did nothing) is dropped.
-	/// `stretch`: false for the layout before a system carried its stretch scale (SerializeSystem).
+	/// `stretch` and `startDelay`: as SerializeSystem's.
 	public static void SerializeEffect(ISerializer ar, ParticleEffect effect, bool effectLinks = false,
-		bool stretch = true)
+		bool stretch = true, bool startDelay = true)
 	{
 		let reading = (ar.Mode == .Read);
 		if (reading)
@@ -243,7 +246,7 @@ static class ParticleEffectSerialization
 		for (uint32 i = 0; i < systemCount; i++)
 		{
 			ar.BeginObject();
-			SerializeSystem(ar, effect, (int32)i, reading && effectLinks, stretch);
+			SerializeSystem(ar, effect, (int32)i, reading && effectLinks, stretch, startDelay);
 			ar.EndObject();
 		}
 		ar.EndArray();

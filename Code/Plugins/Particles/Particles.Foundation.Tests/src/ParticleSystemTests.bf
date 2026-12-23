@@ -178,6 +178,78 @@ class ParticleSystemTests
 		Test.Assert(looping.CalculateSpawnCount(0.10f) > 0);
 	}
 
+	/// A start delay holds every emission off, the bursts too; the part of a step past its end
+	/// emits; the window counts from its end; a loop does not wait again; a reset waits again.
+	/// Step lengths are powers of two, so the sums are exact.
+	[Test]
+	public static void AStartDelayHoldsEmissionAndTheWindowStartsAfterIt()
+	{
+		let @burst = scope ParticleEmitter();
+		@burst.Mode = .Burst;
+		@burst.BurstCount = 10;
+		@burst.StartDelay = 0.5f;
+		Test.Assert(@burst.Waiting);
+		Test.Assert(@burst.CalculateSpawnCount(0.25f) == 0);
+		Test.Assert(@burst.CalculateSpawnCount(0.5f) == 10);
+		Test.Assert(!@burst.Waiting);
+
+		// A rate of 8 a second: the half second past the delay's end emits 4, not the step's 8.
+		let oneShot = scope ParticleEmitter();
+		oneShot.Mode = .Continuous;
+		oneShot.SpawnRate = 8.0f;
+		oneShot.StartDelay = 0.5f;
+		oneShot.Duration = 1.0f;
+		oneShot.Looping = false;
+		Test.Assert(oneShot.CalculateSpawnCount(1.0f) == 4);
+		// The window runs a whole second from the delay's end: a second and a quarter in, a
+		// quarter second of it is left.
+		Test.Assert(oneShot.CalculateSpawnCount(0.25f) == 2);
+		Test.Assert(!oneShot.CycleDone);
+		Test.Assert(oneShot.CalculateSpawnCount(0.5f) == 0);
+		Test.Assert(oneShot.CycleDone);
+
+		let loop = scope ParticleEmitter();
+		loop.Mode = .Continuous;
+		loop.SpawnRate = 8.0f;
+		loop.StartDelay = 0.5f;
+		loop.Duration = 1.0f;
+		loop.Looping = true;
+		Test.Assert(loop.CalculateSpawnCount(0.5f) == 0);
+		Test.Assert(loop.CalculateSpawnCount(1.0f) == 8);
+		Test.Assert(loop.CalculateSpawnCount(0.5f) == 4, "into the second cycle with no second wait");
+
+		loop.Reset();
+		Test.Assert(loop.Waiting);
+		Test.Assert(loop.CalculateSpawnCount(0.25f) == 0);
+	}
+
+	/// A system with a start delay has nothing alive until it ends, and a restart waits again. A
+	/// prewarm runs as the system's first seconds would, so it spends the delay before anything
+	/// else.
+	[Test]
+	public static void ASystemStaysEmptyUntilItsStartDelayEndsAndPrewarmSpendsIt()
+	{
+		let system = scope ParticleSystem(1000, 7);
+		BuildFountain(system);
+		system.Emitter.StartDelay = 0.5f;
+		system.Update(0.25f);
+		Test.Assert(system.AliveCount == 0);
+		system.Update(0.5f);
+		Test.Assert(system.AliveCount > 0);
+
+		system.Reset();
+		system.Update(0.25f);
+		Test.Assert(system.AliveCount == 0);
+
+		let prewarmed = scope ParticleSystem(1000, 7);
+		BuildFountain(prewarmed);
+		prewarmed.Emitter.StartDelay = 0.5f;
+		prewarmed.PrewarmTime = 1.0f;
+		prewarmed.Update(0.0f);
+		Test.Assert(prewarmed.AliveCount > 0);
+		Test.Assert(!prewarmed.Emitter.Waiting);
+	}
+
 	[Test]
 	public static void TheSameSeedGivesTheSameParticles()
 	{

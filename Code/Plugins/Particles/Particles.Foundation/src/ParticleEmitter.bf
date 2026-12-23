@@ -25,6 +25,11 @@ class ParticleEmitter
 	public int32 BurstCycles = 0;
 	[DisplayName("Emits"), Description("Off: it emits only when another system's sub-emitter link spawns it")]
 	public bool IsEmitting = true;
+	/// Seconds from the system's start before it emits anything: the window, its loop and the
+	/// bursts begin when it ends, so the systems of one effect can start one after another (a
+	/// flash, then a ring, then debris). Once per start; a loop does not wait again.
+	[Description("Seconds before it starts emitting")]
+	public float StartDelay = 0.0f;
 	/// The emission window in seconds. Nought emits forever.
 	[Description("Seconds it emits; 0 emits on and on")]
 	public float Duration = 0.0f;
@@ -32,6 +37,7 @@ class ParticleEmitter
 	[Description("With a duration: emits for it again and again")]
 	public bool Looping = true;
 
+	private float mDelayElapsed = 0.0f;
 	private float mCycleTime = 0.0f;
 	private float mSpawnAccumulator = 0.0f;
 	private float mBurstTimer = 0.0f;
@@ -48,6 +54,18 @@ class ParticleEmitter
 	{
 		if (!IsEmitting)
 			return 0;
+
+		// The start delay swallows time first; the part of a step past its end is what the window
+		// and the bursts see, so a delay that ends mid-step loses none of the step.
+		var deltaTime;
+		if (mDelayElapsed < StartDelay)
+		{
+			let waited = Math.Min(StartDelay - mDelayElapsed, deltaTime);
+			mDelayElapsed += waited;
+			deltaTime -= waited;
+			if (mDelayElapsed < StartDelay)
+				return 0;
+		}
 
 		if (Duration > 0.0f)
 		{
@@ -108,6 +126,9 @@ class ParticleEmitter
 		return count;
 	}
 
+	/// Whether the start delay is still running.
+	public bool Waiting => mDelayElapsed < StartDelay;
+
 	/// A one-shot whose duration has run out (its cycle starts over on Reset).
 	public bool CycleDone => (Duration > 0.0f) && !Looping && (mCycleTime >= Duration);
 
@@ -123,5 +144,6 @@ class ParticleEmitter
 		mBurstCyclesCompleted = 0;
 		mSingleBurstDone = false;
 		mCycleTime = 0.0f;
+		mDelayElapsed = 0.0f;
 	}
 }

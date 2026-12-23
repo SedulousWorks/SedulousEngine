@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 7);
-		Test.Assert(ParticleEffectResource.DataVersion == 3);
-		Test.Assert(ParticleEffectAsset.DataVersion == 2);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 8);
+		Test.Assert(ParticleEffectResource.DataVersion == 4);
+		Test.Assert(ParticleEffectAsset.DataVersion == 3);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -323,19 +323,11 @@ class ParticleEffectCookTests
 			Test.Assert(read.Effect.GetSystem(0).StretchScale == 0.6f, "written now, its own");
 		}
 
-		// The same asset as version 1 wrote it: no stretch, its version 1.
+		// The same asset as version 1 wrote it: no stretch and no start delay, its version 1.
 		let old = scope String(text);
-		let stretchAt = old.IndexOf("\"stretch\"");
-		Test.Assert(stretchAt > 0);
-		let lineStart = old.Substring(0, stretchAt).LastIndexOf('<');
-		let lineEnd = old.IndexOf("</f32>", stretchAt) + "</f32>".Length;
-		old.Remove(lineStart, lineEnd - lineStart);
-		Test.Assert(!old.Contains("\"stretch\""), old);
-		// The asset's own envelope comes first: its version is the first one written.
-		let versionAt = old.IndexOf("<u32 name=\"version\">2</u32>");
-		Test.Assert(versionAt > 0, old);
-		old.Remove(versionAt, "<u32 name=\"version\">2</u32>".Length);
-		old.Insert(versionAt, "<u32 name=\"version\">1</u32>");
+		RemoveValue(old, "stretch");
+		RemoveValue(old, "startDelay");
+		SetAssetVersion(old, ParticleEffectAsset.DataVersion, 1);
 		let oldBuffer = scope MemoryStream();
 		oldBuffer.Write(.((uint8*)old.Ptr, old.Length));
 		oldBuffer.Seek(0, .Begin);
@@ -344,6 +336,72 @@ class ParticleEffectCookTests
 		read.Serialize(context.Serializer);
 		Test.Assert(context.Serializer.IsPayloadOk, old);
 		Test.Assert(read.Effect.GetSystem(0).StretchScale == 0.1f, "the 0.1 it drew with");
+		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
+	}
+
+	/// `text` without the one value `name`, a float, it holds.
+	private static void RemoveValue(String text, StringView name)
+	{
+		let key = scope String()..AppendF("\"{}\"", name);
+		let at = text.IndexOf(key);
+		Test.Assert(at > 0, text);
+		let lineStart = text.Substring(0, at).LastIndexOf('<');
+		let lineEnd = text.IndexOf("</f32>", at) + "</f32>".Length;
+		text.Remove(lineStart, lineEnd - lineStart);
+		Test.Assert(!text.Contains(key), text);
+	}
+
+	/// `text` with the asset's own version `from` written as `to`. The asset's envelope comes
+	/// first: its version is the first one written.
+	private static void SetAssetVersion(String text, uint32 from, uint32 to)
+	{
+		let was = scope String()..AppendF("<u32 name=\"version\">{}</u32>", from);
+		let versionAt = text.IndexOf(was);
+		Test.Assert(versionAt > 0, text);
+		text.Remove(versionAt, was.Length);
+		text.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", to));
+	}
+
+	/// An emitter's start delay persists through the asset's text; the same asset as version 2
+	/// wrote it (no start delay) reads with none, and nothing after it shifts.
+	[Test]
+	public static void AStartDelayPersistsAndAVersionTwoAssetHasNone()
+	{
+		Register();
+		let buffer = scope MemoryStream();
+		{
+			let context = scope XmlSerializerContext(buffer, .Write);
+			let asset = scope ParticleEffectAsset();
+			let ring = asset.Effect.AddSystem(16);
+			ring.Emitter.StartDelay = 0.25f;
+			ring.PrewarmTime = 2.5f;
+			asset.Serialize(context.Serializer);
+			context.Flush(buffer);
+		}
+		let text = scope String((char8*)buffer.Bytes.Ptr, buffer.Bytes.Length);
+		Test.Assert(text.Contains("\"startDelay\""), text);
+		{
+			buffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(buffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk);
+			Test.Assert(read.Effect.SystemCount == 1);
+			Test.Assert(read.Effect.GetSystem(0).Emitter.StartDelay == 0.25f);
+		}
+
+		let old = scope String(text);
+		RemoveValue(old, "startDelay");
+		SetAssetVersion(old, ParticleEffectAsset.DataVersion, 2);
+		let oldBuffer = scope MemoryStream();
+		oldBuffer.Write(.((uint8*)old.Ptr, old.Length));
+		oldBuffer.Seek(0, .Begin);
+		let context = scope XmlSerializerContext(oldBuffer, .Read);
+		let read = scope ParticleEffectAsset();
+		read.Serialize(context.Serializer);
+		Test.Assert(context.Serializer.IsPayloadOk, old);
+		Test.Assert(read.Effect.SystemCount == 1);
+		Test.Assert(read.Effect.GetSystem(0).Emitter.StartDelay == 0.0f);
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 

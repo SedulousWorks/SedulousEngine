@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: an emitter's start delay holds a system back for that many seconds before it emits,
+  its duration and bursts counting from the end of the wait, so the systems of one effect can
+  start one after another. A looping system waits once; a restart waits again. Effects cook again.
 - GUI: a game's sheets can declare `@font-face`. Its `src` is a font asset's guid, as every `url()`
   in a game's sheet is, and a label asking for that family, weight and style draws with it. A face
   declared in a page's own sheet loads too.
