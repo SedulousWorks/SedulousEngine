@@ -490,8 +490,9 @@ class RenderFrame
 			for (let renderer in mRegistry.Unique)
 				renderer.ResolveMeshSceneDepth(context, meshScene, .Pick, mPickResolved);
 		}
+		var state = DrawEmitState();
 		for (let draw in mPickResolved)
-			DrawEmitter.EmitDraw(pass, draw);
+			DrawEmitter.EmitDraw(pass, draw, ref state);
 	}
 
 	/// Collects a view over a scene. Its sorted draw list is built NOW; the recording is
@@ -590,8 +591,9 @@ class RenderFrame
 				renderer.ResolveMeshSceneDepth(context, meshScene, .Prepass, mPrepassResolved);
 		}
 
+		var state = DrawEmitState();
 		for (let draw in mPrepassResolved)
-			DrawEmitter.EmitDraw(encoder, draw);
+			DrawEmitter.EmitDraw(encoder, draw, ref state);
 	}
 
 	/// Re-emits a caster list as depth only draws from a light's point of view.
@@ -732,8 +734,9 @@ class RenderFrame
 				renderer.ResolveMeshSceneDepth(context, meshScene, .Shadow, mShadowResolved);
 		}
 
+		var state = DrawEmitState();
 		for (let draw in mShadowResolved)
-			DrawEmitter.EmitDraw(encoder, draw);
+			DrawEmitter.EmitDraw(encoder, draw, ref state);
 	}
 
 	/// Builds a scene's camera INDEPENDENT caster list, opaque and masked, grouped so the depth

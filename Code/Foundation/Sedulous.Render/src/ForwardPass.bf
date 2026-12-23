@@ -381,8 +381,9 @@ class ForwardPass
 			let bundleEncoder = encoder.CreateRenderBundleEncoder(desc);
 			if (bundleEncoder != null)
 			{
+				var state = DrawEmitState();
 				for (let draw in mResolved)
-					DrawEmitter.EmitDraw(bundleEncoder, draw);
+					DrawEmitter.EmitDraw(bundleEncoder, draw, ref state);
 				mBundles.Add(bundleEncoder.Finish());
 			}
 		}
@@ -429,8 +430,9 @@ class ForwardPass
 
 				let first = c * grain;
 				let last = Min((c + 1) * grain, total);
+				var state = DrawEmitState(); // this chunk's bundle's own
 				for (int32 k = first; k < last; k++)
-					DrawEmitter.EmitDraw(bundleEncoder, mResolved[k]);
+					DrawEmitter.EmitDraw(bundleEncoder, mResolved[k], ref state);
 
 				mBundles[c] = bundleEncoder.Finish();
 			});

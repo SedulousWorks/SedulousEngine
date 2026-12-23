@@ -184,7 +184,8 @@ class RendererRegistryTests
 	{
 		let recorder = scope RecordingRenderEncoder();
 
-		DrawEmitter.EmitDraw(recorder, .());
+		var state = DrawEmitState();
+		DrawEmitter.EmitDraw(recorder, .(), ref state);
 		Test.Assert(recorder.DrawCount == 0);
 		Test.Assert(recorder.PipelineCount == 0);
 	}
