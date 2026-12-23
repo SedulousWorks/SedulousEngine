@@ -33,6 +33,12 @@ class ModelManifestAsset : Asset
 	[Appended]
 	public List<Guid> Imported = new .() ~ delete _;
 
+	/// Parallel to the manifest's materials: a hash of each material's file as the import wrote
+	/// it, zero for none. A re-import keeps a material whose file no longer matches, which is one
+	/// the user has changed since (its shader, its values), and refreshes one that does.
+	[Appended]
+	public List<uint64> MaterialWritten = new .() ~ delete _;
+
 	/// A .gltf's sidecars, which sit beside it and move with it; a .glb holds its own.
 	public override void CompanionFiles(StringView fileOnDisk, List<String> outFiles)
 	{

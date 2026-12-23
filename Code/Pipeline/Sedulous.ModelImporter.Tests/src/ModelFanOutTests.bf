@@ -3,6 +3,7 @@ using System.Collections;
 using Sedulous.Content;
 using Sedulous.Core;
 using Sedulous.Core.IO;
+using Sedulous.Materials.Pipeline;
 using Sedulous.Model;
 using Sedulous.Texture.Pipeline;
 
@@ -214,6 +215,103 @@ class ModelFanOutTests
 			Test.Assert(fixture.Db.GetInstance(stone) == null, "the dropped part's material is gone");
 			Test.Assert(fixture.Db.GetInstance(rock) != null, "its mesh, moved out of the model's folder, stays");
 			Test.Assert(fixture.Db.GetInstance(notesId) != null, "what someone else put there stays");
+		}
+	}
+
+	/// The one-part kit with its material recoloured.
+	const String cKitRecoloured = """
+		{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+		"nodes":[{"name":"Gem","mesh":0}],
+		"meshes":[{"name":"Gem","primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+		"materials":[{"name":"Shiny","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],
+		"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+		"bufferViews":[{"buffer":0,"byteLength":36}],
+		"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+		""";
+
+	private static MaterialAsset ReadMaterialAsset(ImportFixture fixture, Guid id)
+	{
+		let instance = fixture.Db.GetInstance(id);
+		Test.Assert(instance != null);
+		let object = instance.ReadObject();
+		Test.Assert(object != null);
+		let asset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(object)) as MaterialAsset;
+		Test.Assert(asset != null);
+		return asset;
+	}
+
+	private static uint64 UniformsHash(MaterialAsset asset) =>
+		HashBytes(asset.Source.UniformDefaults.Ptr, asset.Source.UniformDefaults.Count);
+
+	/// Clears what the manifest recorded of the materials it wrote, as a manifest from before the
+	/// record has none.
+	private static void ForgetWritten(Instance model)
+	{
+		let manifest = ImportFixture.ReadManifest(model);
+		Test.Assert(manifest != null);
+		defer delete manifest;
+		manifest.MaterialWritten.Clear();
+		Test.Assert(model.WriteObject(manifest) case .Ok);
+	}
+
+	/// A material the user changed after the import (its shader, its values) is kept by a
+	/// re-import, where it was reset to the import's; one left as the import wrote it takes what
+	/// the file says now. A manifest from before imports recorded what they wrote keeps a material
+	/// whose shader someone chose.
+	[Test]
+	public static void AReImportKeepsAMaterialChangedSinceAndRefreshesOneThatWasNot()
+	{
+		for (let olderManifest in bool[2](false, true))
+		{
+			let fixture = scope ImportFixture(olderManifest ? "scratch_model_reimport_material_old" : "scratch_model_reimport_material");
+			let model = ImportKit(fixture, cKitOnePart);
+			let manifest = ImportFixture.ReadManifest(model);
+			Test.Assert(manifest != null);
+			defer delete manifest;
+			Test.Assert(manifest.Manifest.MaterialGuid.Count == 1);
+			Test.Assert(manifest.MaterialWritten.Count == 1);
+			Test.Assert(manifest.MaterialWritten[0] != 0);
+			let shiny = manifest.Manifest.MaterialGuid[0];
+			let imported = ReadMaterialAsset(fixture, shiny);
+			defer delete imported;
+			let importedShader = scope String(imported.Source.ShaderName);
+			Test.Assert(importedShader != "unlit");
+			let before = UniformsHash(imported);
+			if (olderManifest)
+				ForgetWritten(model);
+
+			// Left as written, it follows the file: the second import's colour reaches it.
+			Test.Assert(ImportKit(fixture, cKitRecoloured).Id == model.Id);
+			let refreshed = ReadMaterialAsset(fixture, shiny);
+			defer delete refreshed;
+			Test.Assert(refreshed.Source.ShaderName == importedShader);
+			let recoloured = UniformsHash(refreshed);
+			Test.Assert(recoloured != before, "the file's new colour reaches a material left as written");
+
+			// Changed by the user: a shader of their choosing. A re-import keeps it, values and all.
+			refreshed.Source.ShaderName.Set("unlit");
+			Test.Assert(fixture.Db.GetInstance(shiny).WriteObject(refreshed) case .Ok);
+			if (olderManifest)
+				ForgetWritten(model);
+			ImportKit(fixture, cKitOnePart);
+			let kept = ReadMaterialAsset(fixture, shiny);
+			defer delete kept;
+			Test.Assert(kept.Source.ShaderName == "unlit", "a shader the user chose stays");
+			Test.Assert(UniformsHash(kept) == recoloured, "and so do its values");
+
+			// The kept material's record carries forward, so a later re-import still sees the change.
+			if (!olderManifest)
+			{
+				let after = ImportFixture.ReadManifest(model);
+				Test.Assert(after != null);
+				defer delete after;
+				Test.Assert(after.MaterialWritten.Count == 1);
+				Test.Assert(after.MaterialWritten[0] != 0);
+				ImportKit(fixture, cKitRecoloured);
+				let still = ReadMaterialAsset(fixture, shiny);
+				defer delete still;
+				Test.Assert(still.Source.ShaderName == "unlit");
+			}
 		}
 	}
 

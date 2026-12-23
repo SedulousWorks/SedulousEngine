@@ -632,10 +632,14 @@ class ModelFileImporter : IFileImporter
 				textureGuids.Add(.Empty);
 		}
 
+		// What an earlier import of this model wrote, which a re-import keeps the user's changes
+		// against and removes what it no longer makes by.
+		let before = PreviousManifest(modelGroup, stem);
+		defer { if (before != null) delete before; }
 		if (opt.ImportMaterials)
 		{
-			ModelImportMaterials.Import(model, modelGroup, textureGuids, alphaCopies, manifest, claimed,
-				deferredWrites, opt);
+			ModelImportMaterials.Import(model, modelGroup, textureGuids, alphaCopies, manifestAsset, before,
+				fileName, claimed, deferredWrites, opt);
 		}
 		if (opt.ImportAnimations)
 			ModelImportSkeleton.Import(model, modelGroup, manifest, claimed, opt);
@@ -663,8 +667,6 @@ class ModelFileImporter : IFileImporter
 			if (let made = modelGroup.GetInstanceIgnoringCase(name))
 				manifestAsset.Imported.Add(made.Id);
 		}
-		let before = PreviousManifest(modelGroup, stem);
-		defer { if (before != null) delete before; }
 
 		// A previous import's manifest is reused (its guid survives a re-import); a different type
 		// squatting the name (an import from before the name was reserved) keeps its instance,

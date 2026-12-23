@@ -501,6 +501,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Import: a re-import keeps a material changed since the import (its shader and values); it
+  reset every material it made to the built-in the import picks.
 - Import: re-importing a changed model removes the meshes, materials, textures and clips it no
   longer has from the model's folder; they stayed in the project and went on cooking.
 - Fonts: text drawn larger than a coverage font's largest bake is scaled from the glyph the bake
