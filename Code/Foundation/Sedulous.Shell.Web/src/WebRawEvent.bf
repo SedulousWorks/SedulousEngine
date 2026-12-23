@@ -20,6 +20,8 @@ struct WebRawEvent
 		case Touch;
 		/// Focus or visibility lost: every held key, button and finger lets go.
 		case ReleaseAll;
+		/// A key press typed a character while the window takes text.
+		case Text;
 	}
 
 	/// Which end of a touch this is: a start, a move, or an end or cancel.
@@ -43,4 +45,7 @@ struct WebRawEvent
 	public float ScrollY;
 	public uint64 TouchId;
 	public TouchPhase Phase;
+	public const int cTextCapacity = 32;
+	/// Text: the character, UTF-8, null terminated.
+	public char8[cTextCapacity] Text;
 }

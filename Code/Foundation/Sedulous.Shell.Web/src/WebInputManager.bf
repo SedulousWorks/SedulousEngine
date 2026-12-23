@@ -27,6 +27,9 @@ class WebInputManager : IInputManager
 
 	private String mSelector = new .() ~ delete _;
 	private uint32 mMainWindow;
+	/// BORROWED: whose text input (StartTextInput) decides whether a key press types: the
+	/// canvas's window.
+	private IWindow mTextWindow;
 	private float mPointerScaleX = 1.0f;
 	private float mPointerScaleY = 1.0f;
 	/// The canvas's backing size: touches normalize over it.
@@ -66,6 +69,9 @@ class WebInputManager : IInputManager
 	/// One canvas, so whatever is hovered or focused is that window.
 	public uint32 HoverWindow => mMainWindow;
 	public uint32 FocusedWindow => mMainWindow;
+
+	/// The window whose text input decides whether a key press types: the canvas's.
+	public void SetTextWindow(IWindow window) => mTextWindow = window;
 
 	/// Wires the listeners to the page. Called once by the shell, after the canvas exists.
 	public void RegisterCallbacks(StringView selector, uint32 mainWindowId)
@@ -188,6 +194,14 @@ class WebInputManager : IInputManager
 			key.Key = raw.Key;
 			key.Modifiers = raw.Modifiers;
 			mEvents.Add(key);
+
+		case .Text:
+			InputEvent text = .();
+			text.Kind = .TextInput;
+			text.Window = mMainWindow;
+			var typed = raw.Text;
+			InputEvent.CopyEventText(ref text.Text, &typed[0]);
+			mEvents.Add(text);
 
 		case .MouseMove:
 			let x = raw.X * mPointerScaleX;
@@ -411,6 +425,22 @@ class WebInputManager : IInputManager
 			event.MetaKey);
 		raw.Down = eventType == EmscriptenEventType.KeyDown;
 		self.mQueue.Add(raw);
+		// While the window takes text, a key that types a character is a text event too: what a
+		// text field reads, as SDL's text input gives the desktop.
+		if (raw.Down && (self.mTextWindow != null) && self.mTextWindow.IsTextInputActive)
+		{
+			let key = StringView(&event.Key[0]);
+			let typed = InputEvent.TypedCharacterLength(key, raw.Modifiers);
+			if ((typed > 0) && (typed < WebRawEvent.cTextCapacity))
+			{
+				WebRawEvent text = .();
+				text.Type = .Text;
+				for (int i < typed)
+					text.Text[i] = key[i];
+				self.mQueue.Add(text);
+				return true; // typed into the field: not the browser's (AltGr included)
+			}
+		}
 		return false;
 	}
 

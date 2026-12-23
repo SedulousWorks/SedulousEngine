@@ -25,7 +25,10 @@ class WebShell : IShell
 		mWindows = new WebWindowManager(selector, settings);
 
 		if (mWindows.MainWindow != null)
+		{
 			mInput.RegisterCallbacks(selector, mWindows.MainWindow.Id);
+			mInput.SetTextWindow(mWindows.MainWindow);
+		}
 	}
 
 	public IWindowManager WindowManager => mWindows;

@@ -512,6 +512,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Web: a text field can be typed into in a browser build. A key press that types a character is
+  text input while a field takes it, as on the desktop; shortcuts and named keys type nothing.
 - Saves: two copies of a game running at once (two play-in-editor instances, or a game started
   twice) no longer undo each other's changes to the global store. A write takes the file again
   under a lock and keeps the values the other copy changed; a copy's own changes win.
