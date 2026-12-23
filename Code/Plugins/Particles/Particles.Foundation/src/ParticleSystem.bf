@@ -34,6 +34,10 @@ class ParticleSystem
 	public SimulationMode DesiredMode = .CPU;
 	[DisplayName("Space")]
 	public ParticleSpace SimulationSpace = .World;
+	/// Where it emits from, in its entity's frame: a flash at chest height over a ring on the
+	/// ground, in one effect. It turns with the entity as the shapes do.
+	[Description("Where it emits from, relative to its entity")]
+	public Float3 Offset = .(0, 0, 0);
 	public ParticleBlendMode BlendMode = .Alpha;
 	public ParticleRenderMode RenderMode = .Billboard;
 
@@ -369,7 +373,7 @@ class ParticleSystem
 		var context = ParticleUpdateContext();
 		context.TotalTime = mTotalTime;
 		context.DeltaTime = deltaTime;
-		context.EmitterPosition = Position;
+		context.EmitterPosition = EmitterOrigin;
 		context.EmitterVelocity = EmitterVelocity;
 		context.Rng = &mRandom;
 		mSimulator.Simulate(mStreams, mBehaviors, ref context);
@@ -421,6 +425,10 @@ class ParticleSystem
 
 	// ---- Internals -------------------------------------------------------------------------
 
+	/// Where its particles are born from and its forces centre: the offset point, in the world for
+	/// a world space system and in the entity's own frame for a local one.
+	private Float3 EmitterOrigin => (SimulationSpace == .Local) ? Offset : (Position + RotateVector(Rotation, Offset));
+
 	/// The emitter's own velocity, which a velocity initializer can inherit: its displacement
 	/// over the last step, divided by that step's time, however long the system has run.
 	private Float3 EmitterVelocity
@@ -458,7 +466,7 @@ class ParticleSystem
 
 		var context = ParticleUpdateContext();
 		context.TotalTime = mTotalTime;
-		context.EmitterPosition = local ? Float3.Zero : Position;
+		context.EmitterPosition = EmitterOrigin;
 		context.EmitterVelocity = EmitterVelocity;
 		context.EmitterRotation = local ? Quaternion.Identity : Rotation;
 		context.Rng = &mRandom;

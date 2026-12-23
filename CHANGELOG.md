@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: each system has an offset, where it emits from in its entity's frame, so one effect
+  can put a flash at chest height over a ring on the ground. It turns with the entity.
 - Animation: property tracks animate a mesh's material properties (a shield's fade, an aura's glow,
   a beam's scroll) through the `material` source: a track names a material slot and a property as
   the material editor shows it, custom shaders' included, and writes it for that mesh alone.

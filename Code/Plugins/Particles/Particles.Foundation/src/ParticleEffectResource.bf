@@ -21,8 +21,9 @@ class ParticleEffectResource : ISerializable
 	/// One: curves of Core's keys and gradients, and size over lifetime as size, separateAxes
 	/// and sizeY. Two (2026-10-29): each system its sub-emitters, no effect-level links. A product
 	/// from before is refused rather than misread, and cooked again (the builder's version moved).
-	/// Three: each system its stretch scale. Four: each emitter its start delay.
-	public const uint32 DataVersion = 4;
+	/// Three: each system its stretch scale. Four: each emitter its start delay. Five: each system
+	/// its offset.
+	public const uint32 DataVersion = 5;
 
 	public ParticleEffect Effect => mEffect;
 

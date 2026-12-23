@@ -213,6 +213,34 @@ class ParticleEffectTests
 		Test.Assert(Near(system.Streams.StartVelocities[0].Z, 3.0f, 1e-4f), "local space spawns unturned");
 	}
 
+	/// The offset is where a system emits from in its entity's frame: in the world it turns with the
+	/// entity; in local space it is the spawn point itself.
+	[Test]
+	public static void ASystemEmitsFromItsOffsetTurnedWithItsEntity()
+	{
+		let effect = scope ParticleEffect("offset");
+		let system = effect.AddSystem(16);
+		system.Offset = .(2.0f, 1.0f, 0.0f);
+		system.AddInitializer<PositionInitializer>(); // a point
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 1;
+
+		let instance = scope ParticleEffectInstance(effect);
+		instance.Position = .(10.0f, 0.0f, 0.0f);
+		instance.Rotation = Quaternion.FromAxisAngle(Float3.UnitY, 1.5707964f); // X turns to -Z
+		instance.Update(0.0f);
+		Test.Assert(system.AliveCount == 1);
+		let world = system.Streams.Positions[0];
+		Test.Assert(Near(world.X, 10.0f, 1e-4f) && Near(world.Y, 1.0f, 1e-4f) && Near(world.Z, -2.0f, 1e-4f));
+
+		system.Reset();
+		system.SimulationSpace = .Local;
+		instance.Update(0.0f);
+		Test.Assert(system.AliveCount == 1);
+		Test.Assert(Length(system.Streams.Positions[0] - Float3(2.0f, 1.0f, 0.0f)) < 1e-4f);
+	}
+
 	/// A world space system with nothing to place its particles bears them at the emitter,
 	/// not at the origin or where a dead particle last was.
 	[Test]

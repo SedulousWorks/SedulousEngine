@@ -376,7 +376,7 @@ class ParticleEffectResourceTests
 		resource.Serialize(reader);
 		Test.Assert(!reader.IsPayloadOk, "an old product is refused");
 		Test.Assert(resource.Effect.SystemCount == 0, "and nothing of it read");
-		Test.Assert(ParticleEffectResource.DataVersion == 4);
+		Test.Assert(ParticleEffectResource.DataVersion == 5);
 	}
 
 	[Test]
