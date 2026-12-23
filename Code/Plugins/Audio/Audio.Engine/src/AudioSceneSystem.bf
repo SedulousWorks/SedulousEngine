@@ -95,6 +95,7 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser, IScenePlayback
 		// where it was authored rather than at the origin.
 		sources.ForEachEdit(scope (component, entity) =>
 			{
+				component.StartPending = false;
 				if (!component.AutoPlay)
 					return;
 
@@ -269,6 +270,14 @@ class AudioSceneSystem : SceneSystem, IAudioReleaser, IScenePlayback
 		if (component.ActiveSuspended)
 		{
 			component.ActiveSuspended = false;
+			if (component.AutoPlay)
+				PlayComponent(component, entity);
+		}
+		// Added while the scene runs (a spawned prefab's sound): an automatic source starts on its
+		// first frame active, as one there at the scene's start did.
+		if (component.StartPending)
+		{
+			component.StartPending = false;
 			if (component.AutoPlay)
 				PlayComponent(component, entity);
 		}

@@ -524,6 +524,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Audio: an auto-play sound added while the scene runs, such as one in a spawned prefab, starts on
+  its first frame instead of staying silent.
 - Particles: a one-shot emitter no longer loses its burst when a frame is longer than its whole
   duration (a hitch over a short hit effect); the part of the frame inside the window emits.
 - Fonts: a distance-field font whose glyphs' outlines cross themselves (common in rounded display

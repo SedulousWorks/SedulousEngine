@@ -591,4 +591,35 @@ class AudioSceneTests
 			play.Frame(0.1f);
 		Test.Assert(!play.Scene.IsValid(root));
 	}
+
+	/// A source added while the scene runs, as a spawned prefab's is, starts on its first frame
+	/// when it plays on its own; one added inactive waits for its activation; one that does not
+	/// play on its own stays quiet.
+	[Test]
+	public static void ASourceAddedWhileTheSceneRunsStartsWhenItPlaysOnItsOwn()
+	{
+		let play = scope AudioPlayScene();
+		let clip = play.AddClip(1.0f);
+		play.Start();
+		play.Frame();
+
+		let spawned = play.AddSource(clip, .(1.0f, 0.0f, 0.0f), true, false);
+		let quiet = play.AddSource(clip, .(2.0f, 0.0f, 0.0f), false);
+		let hidden = play.AddSource(clip, .(3.0f, 0.0f, 0.0f), true, false);
+		play.Scene.SetActive(hidden, false);
+		play.Frame();
+
+		Test.Assert(play.Engine.IsPlaying(play.Sources.Get(spawned).Voice));
+		Test.Assert(!play.Sources.Get(quiet).Voice.IsValid);
+		Test.Assert(!play.Sources.Get(hidden).Voice.IsValid);
+
+		play.Scene.SetActive(hidden, true);
+		play.Frame();
+		Test.Assert(play.Engine.IsPlaying(play.Sources.Get(hidden).Voice));
+
+		// Once: a source that has had its start is not started again.
+		let first = play.Sources.Get(spawned).Voice;
+		play.Frame();
+		Test.Assert(play.Sources.Get(spawned).Voice == first);
+	}
 }
