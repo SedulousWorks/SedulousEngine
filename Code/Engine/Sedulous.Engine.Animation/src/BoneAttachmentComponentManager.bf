@@ -83,6 +83,28 @@ class BoneAttachmentComponentManager : SerializableComponentManager<BoneAttachme
 		}
 	}
 
+	/// Where the named bone of the animator at, above or below `near` (as an attachment finds it)
+	/// stands in the world now. False with no animator, before its first pose, or for a bone its
+	/// skeleton does not have.
+	public bool TryGetBoneWorld(EntityHandle near, StringView bone, out Float4x4 world)
+	{
+		world = Float4x4.Identity();
+		if (mScene == null)
+			return false;
+		if (IkScene.FindAnimator(mScene, near, let animator) != .Found)
+			return false;
+		let palette = Palette(animator.Entity);
+		if ((animator.Skeleton == null) || palette.IsEmpty)
+			return false;
+		let index = animator.Skeleton.FindBone(bone);
+		if ((index < 0) || (index >= palette.Length))
+			return false;
+		let found = animator.Skeleton.GetBone(index);
+		let bindModel = (found != null) ? Inverse(found.InverseBindPose) : Float4x4.Identity();
+		world = bindModel * palette[index] * mScene.ComposeWorldMatrix(animator.ModelEntity);
+		return true;
+	}
+
 	/// The palette of the animator on `animator` (a graph before a single clip, as they tick),
 	/// empty until its player has posed.
 	private Span<Float4x4> Palette(EntityHandle animator)

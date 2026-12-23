@@ -59,8 +59,9 @@ static class EngineScriptSurfaceTests
 		// it reports, the navigation plugin's. 155 = less `Physics` (PhysicsFacade), the physics
 		// components and the values they speak, the physics plugin's. 146 = less `Audio` and
 		// `scene.Audio` (AudioFacade, AudioSceneFacade), the audio components and the values they
-		// speak, the audio plugin's. 147 = + SurfaceHit, what scene.Render.Pick finds.
-		Test.Assert(EngineScriptSurface.TypeCount == 147, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// speak, the audio plugin's. 147 = + SurfaceHit, what scene.Render.Pick finds. 149 = +
+		// AnimationEffectsComponent and the AnimationEffect rows it lists, the effects clip events play.
+		Test.Assert(EngineScriptSurface.TypeCount == 149, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]

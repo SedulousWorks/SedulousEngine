@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Animation: an Animation Effects component plays effect prefabs on its entity's clip events, at a
+  bone or at the entity, with an offset, staying where they start or following the bone, with no
+  game code.
 - Scenes: a Transient component removes its entity and children while the scene runs, once
   nothing under it plays any more (its effects ran out, its sounds ended) or after a set time, so
   an effect spawned for a hit does not stay behind.

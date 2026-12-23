@@ -80,6 +80,7 @@ class AnimationSubsystem : Subsystem, ISceneObserver
 			ClearAndDeleteItems!(mEvents);
 			scene.GetSystem<AnimationGraphComponentManager>()?.DrainEvents(mEvents);
 			scene.GetSystem<SkeletalAnimationComponentManager>()?.DrainEvents(mEvents);
+			scene.GetSystem<AnimationEffectsComponentManager>()?.Play(mEvents);
 			if (!scene.WantsEntityEvents)
 				continue;
 			for (let ended in mEnded)
