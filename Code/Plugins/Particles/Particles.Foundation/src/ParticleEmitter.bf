@@ -67,16 +67,25 @@ class ParticleEmitter
 				return 0;
 		}
 
+		// A one-shot: the part of the step inside the window emits, and the window closes after it,
+		// so a step longer than the whole window (a hitch) still fires its burst.
+		if ((Duration > 0.0f) && !Looping)
+		{
+			let left = Duration - mCycleTime;
+			let inside = (left <= 0.0f) ? 0.0f : Math.Min(deltaTime, left);
+			mCycleTime += deltaTime;
+			let emitted = Emit(inside, rateScale);
+			if (mCycleTime >= Duration)
+				IsEmitting = false; // a one-shot done: the effect can finish
+			return emitted;
+		}
+
+		// A loop: past the window, wrap and re-arm the bursts.
 		if (Duration > 0.0f)
 		{
 			mCycleTime += deltaTime;
 			if (mCycleTime >= Duration)
 			{
-				if (!Looping)
-				{
-					IsEmitting = false; // a one-shot done: the effect can finish
-					return 0;
-				}
 				// A loop rather than a modulo, so a step longer than the whole window still
 				// lands inside it.
 				while (mCycleTime >= Duration)
@@ -87,12 +96,17 @@ class ParticleEmitter
 				mBurstCyclesCompleted = 0;
 			}
 		}
+		return Emit(deltaTime, rateScale);
+	}
 
+	/// The particles `time` seconds of emission bring: the rate's, and the bursts due.
+	private int32 Emit(float time, float rateScale)
+	{
 		int32 count = 0;
 
 		if ((Mode == .Continuous) || (Mode == .ContinuousAndBurst))
 		{
-			mSpawnAccumulator += SpawnRate * rateScale * deltaTime;
+			mSpawnAccumulator += SpawnRate * rateScale * time;
 			let whole = (int32)mSpawnAccumulator;
 			count += whole;
 			// The fraction is KEPT, which is the whole point of the accumulator.
@@ -111,7 +125,7 @@ class ParticleEmitter
 			}
 			else
 			{
-				mBurstTimer += deltaTime;
+				mBurstTimer += time;
 				// A while rather than an if, so a long step fires every burst it covers.
 				while ((mBurstTimer >= BurstInterval)
 					&& ((BurstCycles == 0) || (mBurstCyclesCompleted < BurstCycles)))

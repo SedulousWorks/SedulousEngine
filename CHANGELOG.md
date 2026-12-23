@@ -524,6 +524,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Particles: a one-shot emitter no longer loses its burst when a frame is longer than its whole
+  duration (a hitch over a short hit effect); the part of the frame inside the window emits.
 - Fonts: a distance-field font whose glyphs' outlines cross themselves (common in rounded display
   fonts) no longer shows specks inside those glyphs. Cooked fonts re-cook to pick the fix up.
 - Text: a page whose style names a font family the project does not have no longer grows in

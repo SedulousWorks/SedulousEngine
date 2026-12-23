@@ -166,8 +166,10 @@ class ParticleSystemTests
 		oneShot.SpawnRate = 100.0f;
 		oneShot.Duration = 0.1f;
 		oneShot.Looping = false;
-		Test.Assert(oneShot.CalculateSpawnCount(0.05f) == 5);
-		Test.Assert(oneShot.CalculateSpawnCount(0.10f) == 0);
+		Test.Assert(oneShot.CalculateSpawnCount(0.05f) == 5); // inside the window
+		Test.Assert(oneShot.CalculateSpawnCount(0.10f) == 5); // its part inside the window, then it closes
+		Test.Assert(oneShot.CycleDone);
+		Test.Assert(oneShot.CalculateSpawnCount(0.05f) == 0);
 
 		let looping = scope ParticleEmitter();
 		looping.Mode = .Continuous;
@@ -176,6 +178,23 @@ class ParticleSystemTests
 		looping.Looping = true;
 		Test.Assert(looping.CalculateSpawnCount(0.05f) == 5);
 		Test.Assert(looping.CalculateSpawnCount(0.10f) > 0);
+	}
+
+	/// A step longer than a one-shot's whole window (a frame hitch) still fires its burst and its
+	/// rate's share, then the one-shot is done.
+	[Test]
+	public static void AStepLongerThanAOneShotsWindowStillFiresItsBurst()
+	{
+		let flash = scope ParticleEmitter();
+		flash.Mode = .ContinuousAndBurst;
+		flash.SpawnRate = 40.0f;
+		flash.BurstCount = 6;
+		flash.Duration = 0.1f;
+		flash.Looping = false;
+		Test.Assert(flash.CalculateSpawnCount(0.15f) == 10); // the burst, and the rate over the 0.1 s inside
+		Test.Assert(flash.CycleDone);
+		Test.Assert(!flash.IsEmitting);
+		Test.Assert(flash.CalculateSpawnCount(0.15f) == 0);
 	}
 
 	/// A start delay holds every emission off, the bursts too; the part of a step past its end
@@ -205,8 +224,9 @@ class ParticleSystemTests
 		// quarter second of it is left.
 		Test.Assert(oneShot.CalculateSpawnCount(0.25f) == 2);
 		Test.Assert(!oneShot.CycleDone);
-		Test.Assert(oneShot.CalculateSpawnCount(0.5f) == 0);
+		Test.Assert(oneShot.CalculateSpawnCount(0.5f) == 2);
 		Test.Assert(oneShot.CycleDone);
+		Test.Assert(oneShot.CalculateSpawnCount(0.5f) == 0);
 
 		let loop = scope ParticleEmitter();
 		loop.Mode = .Continuous;
