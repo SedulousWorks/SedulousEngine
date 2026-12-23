@@ -38,10 +38,23 @@ class ResourceFontServiceTests
 		Test.Assert(at12.Font.PixelHeight == 12.0f);
 		Test.Assert(at12.Shaper != null, "a shaper came with it");
 
-		// Closest, through the default family, for a size nothing was baked at.
-		let at100 = service.GetFont(100.0f);
-		Test.Assert(at100 != null);
-		Test.Assert(at100.Font.PixelHeight == 24.0f);
+		// Closest, through the default family, for a size within the ramp nothing was baked at.
+		let at20 = service.GetFont(20.0f);
+		Test.Assert(at20 != null);
+		Test.Assert(at20.Font.PixelHeight == 24.0f);
+		let at16 = service.GetFont("TestFamily", 16.0f);
+		Test.Assert(at16 != null);
+		Test.Assert(at16.Font.PixelHeight == 12.0f, "within the ramp: the nearest bake as it is");
+
+		// Past the largest bake: a view scaled up from it, the size asked for (softer), made once.
+		let at48 = service.GetFont("TestFamily", 48.0f);
+		Test.Assert(at48 != null);
+		Test.Assert(at48.Font.PixelHeight == 48.0f);
+		Test.Assert(service.GetAtlasTexture(at48) === service.GetAtlasTexture("TestFamily", 24.0f));
+		Test.Assert(service.GetFont("TestFamily", 48.0f) === at48);
+		// A scaled view is no bake: a size under it but past the largest bake is scaled up too.
+		let at40 = service.GetFont("TestFamily", 40.0f);
+		Test.Assert((at40 != null) && (at40.Font.PixelHeight == 40.0f));
 
 		// A family nobody registered falls back to the default rather than returning null,
 		// so a missing font renders in something rather than not at all.

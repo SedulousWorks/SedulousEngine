@@ -495,6 +495,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Fonts: a bitmap (raster-ramp) font's text larger than its largest bake is drawn at the size asked
+  for, scaled up from that bake; it was drawn at the largest bake, so a big title came out small.
 - GUI: an exported game whose project names no default UI font draws its text in the built-in font,
   which now ships inside the engine; it drew no text at all.
 - MCP: a call still waiting when the editor's MCP host stops (the project or the editor closing, or

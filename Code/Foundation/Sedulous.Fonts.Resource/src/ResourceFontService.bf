@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.Logging;
 using Sedulous.Fonts;
 using Sedulous.Fonts.TrueType;
 using Sedulous.Image;
@@ -104,14 +105,21 @@ class ResourceFontService : IFontService
 		if (entry == null)
 			return null;
 
+		if ((entry.Cached == null) || (entry.Cached.Atlas == null) || (entry.PixelHeight == pixelHeight))
+			return entry.Cached;
 		// A distance field serves every size from ONE bake, so rather than hand back the
-		// bake-size tables, synthesize a scaled view for the size actually asked for. A
-		// coverage atlas cannot do this: it is sharp only near the size it was baked at.
-		if ((entry.Cached != null) && (entry.Cached.Atlas != null)
-			&& (entry.Cached.Atlas.Mode == .DistanceField)
-			&& (entry.PixelHeight != pixelHeight))
+		// bake-size tables, synthesize a scaled view for the size actually asked for.
+		if (entry.Cached.Atlas.Mode == .DistanceField)
 			return SynthesizeScaled(entry, pixelHeight);
-
+		// A coverage atlas is sharp only near the sizes it was baked at, so a size within its ramp
+		// takes the nearest bake as it is. A size past the largest is drawn scaled up from it:
+		// softer, but the size asked for, where the largest bake drew a title far too small.
+		if (!HasBakeAtLeast(entry.Family, pixelHeight))
+		{
+			GlobalLog(.Information, "Fonts: '{}' has no bake as large as {} px, so its text there is scaled up from {} px and drawn softer; a distance-field bake is sharp at every size",
+				entry.Family, pixelHeight, entry.PixelHeight);
+			return SynthesizeScaled(entry, pixelHeight);
+		}
 		return entry.Cached;
 	}
 
@@ -161,6 +169,18 @@ class ResourceFontService : IFontService
 		return null;
 	}
 
+	/// Whether `family` has a base bake at least `pixelHeight` tall: a size below one is within its
+	/// ramp.
+	private bool HasBakeAtLeast(StringView family, float pixelHeight)
+	{
+		for (let entry in mEntries)
+		{
+			if (!entry.OwnsViews && (entry.Family == family) && (entry.PixelHeight >= pixelHeight))
+				return true;
+		}
+		return false;
+	}
+
 	/// The nearest BASE entry. Synthesized ones are skipped: they are results of an earlier
 	/// request, and letting one be the base for the next would scale a scaled view.
 	///
@@ -186,7 +206,7 @@ class ResourceFontService : IFontService
 		return best;
 	}
 
-	/// A per-size view over a distance field base, CACHED so the next request for this size
+	/// A per-size view over a base bake (a distance field's, or a coverage ramp's largest), CACHED so the next request for this size
 	/// finds it exactly rather than building another.
 	///
 	/// The views borrow the base's product-owned font and atlas; the CachedFont owns the two
