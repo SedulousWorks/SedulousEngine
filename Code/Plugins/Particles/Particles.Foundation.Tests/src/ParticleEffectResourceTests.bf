@@ -307,7 +307,7 @@ class ParticleEffectResourceTests
 			for (uint32 i < systems)
 			{
 				writer.BeginObject();
-				ParticleEffectSerialization.SerializeSystem(writer, fx, (int32)i, true);
+				ParticleEffectSerialization.SerializeSystem(writer, fx, (int32)i, 0);
 				writer.EndObject();
 			}
 			writer.EndArray();
@@ -328,7 +328,7 @@ class ParticleEffectResourceTests
 		buffer.Seek(0, .Begin);
 		let reader = scope BinarySerializer(buffer, .Read);
 		let read = scope ParticleEffect();
-		ParticleEffectSerialization.SerializeEffect(reader, read, true);
+		ParticleEffectSerialization.SerializeEffect(reader, read, 0);
 		Test.Assert(reader.IsPayloadOk);
 		Test.Assert(read.SystemCount == 3);
 		// As it behaved: every other system's events spawned into the third.
@@ -360,7 +360,7 @@ class ParticleEffectResourceTests
 			for (uint32 i < systems)
 			{
 				writer.BeginObject();
-				ParticleEffectSerialization.SerializeSystem(writer, fx, (int32)i, true);
+				ParticleEffectSerialization.SerializeSystem(writer, fx, (int32)i, 0);
 				writer.EndObject();
 			}
 			writer.EndArray();

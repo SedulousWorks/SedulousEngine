@@ -19,13 +19,10 @@ namespace Particles;
 class ParticleEffectAsset : Asset, ISerializable
 {
 	public static readonly uint64 TypeId = TypeIdOf("Particles.ParticleEffectAsset");
-	/// One (2026-10-29): each system its sub-emitters. Version 0 (stored before the asset had an
-	/// envelope of its own) kept the effect's links, each into a system on every other system's
-	/// births or deaths: its legacy reader moves them onto the systems (SerializeEffect's
-	/// effectLinks), which a keyed backend (the source assets' text) can tell has no envelope. Two:
-	/// each system its stretch scale; an older asset's systems keep the 0.1 they drew with. Three:
-	/// each emitter its start delay; an older asset's emitters start at once.
-	public const uint32 DataVersion = 3;
+	/// The effect's layout (ParticleEffectSerialization.cLayout): an asset reads in the one it was
+	/// written in. Version 0, stored before the asset had an envelope of its own, is what a keyed
+	/// backend (the source assets' text) reads when it finds none.
+	public const uint32 DataVersion = ParticleEffectSerialization.cLayout;
 
 	public ParticleEffect Effect = new .() ~ delete _;
 
@@ -56,10 +53,9 @@ class ParticleEffectAsset : Asset, ISerializable
 		{
 			ar.Key("fileName");
 			FileName.Serialize(ar);
-			// A version 0 asset's effect-level links read onto its systems.
-			let reading = (ar.Mode == .Read);
-			ParticleEffectSerialization.SerializeEffect(ar, Effect, reading && (ar.Version < 1), !reading || (ar.Version >= 2),
-				!reading || (ar.Version >= 3));
+			// The authored effect graph, read in the layout it was written in (its data version).
+			ParticleEffectSerialization.SerializeEffect(ar, Effect,
+				(ar.Mode == .Read) ? ar.Version : ParticleEffectSerialization.cLayout);
 			ar.Key("texturePaths");
 			SerializeList(ar, mSystemTexturePaths);
 		}
