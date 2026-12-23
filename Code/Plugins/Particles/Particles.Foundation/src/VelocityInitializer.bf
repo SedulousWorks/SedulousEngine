@@ -42,7 +42,8 @@ class VelocityInitializer : ParticleInitializer
 			rng.NextFloat(-Randomness.Y, Randomness.Y),
 			rng.NextFloat(-Randomness.Z, Randomness.Z));
 
-		let velocity = BaseVelocity + jitter + direction * ShapeDirectionSpeed
+		// Authored in the emitter's frame; the emitter's own motion is already in the world's.
+		let velocity = RotateVector(context.EmitterRotation, BaseVelocity + jitter + direction * ShapeDirectionSpeed)
 			+ context.EmitterVelocity * VelocityInheritance;
 		streams.Velocities[index] = velocity;
 		streams.StartVelocities[index] = velocity;

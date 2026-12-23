@@ -17,6 +17,9 @@ struct ParticleUpdateContext
 	public float DeltaTime = 0.0f;
 	public Float3 EmitterPosition = .(0, 0, 0);
 	public Float3 EmitterVelocity = .(0, 0, 0);
+	/// Which way the emitter faces: a world-space spawn's shapes, start velocities and fixed mesh
+	/// axis turn by it. Identity for a local-space system, whose draw turns it.
+	public Quaternion EmitterRotation = .Identity;
 	public Random* Rng = null;
 
 	public this() {}

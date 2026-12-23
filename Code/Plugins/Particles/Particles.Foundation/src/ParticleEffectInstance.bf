@@ -9,6 +9,8 @@ namespace Particles;
 class ParticleEffectInstance
 {
 	public Float3 Position = .(0, 0, 0);
+	/// Which way the effect faces, handed to every system with its position.
+	public Quaternion Rotation = .Identity;
 	public bool IsActive = true;
 
 	private ParticleEffect mEffect;
@@ -30,6 +32,7 @@ class ParticleEffectInstance
 		{
 			let system = mEffect.GetSystem(i);
 			system.Position = Position;
+			system.Rotation = Rotation;
 			system.Update(deltaTime, cameraPosition);
 		}
 

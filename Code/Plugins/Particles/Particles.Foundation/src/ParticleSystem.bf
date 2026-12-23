@@ -89,6 +89,10 @@ class ParticleSystem
 	public Float3 Position = .(0, 0, 0);
 	[Hidden]
 	public Float3 PrevPosition = .(0, 0, 0);
+	/// Which way the emitter faces: a world-space spawn's shape and start velocity turn by it, so
+	/// an effect authored once plays the same way whichever way its entity faces.
+	[Hidden]
+	public Quaternion Rotation = .Identity;
 
 	public ParticleEmitter Emitter = new .() ~ delete _;
 
@@ -456,6 +460,7 @@ class ParticleSystem
 		context.TotalTime = mTotalTime;
 		context.EmitterPosition = local ? Float3.Zero : Position;
 		context.EmitterVelocity = EmitterVelocity;
+		context.EmitterRotation = local ? Quaternion.Identity : Rotation;
 		context.Rng = &mRandom;
 		let positions = mStreams.Positions;
 

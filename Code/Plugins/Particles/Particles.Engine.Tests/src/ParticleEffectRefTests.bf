@@ -178,6 +178,38 @@ class ParticleEffectRefTests
 			Test.Assert(Length(live.Streams.Positions[i] - Float3(12, 3, -40)) < 0.1f, scope $"particle {i} at the entity, not the origin");
 	}
 
+	/// The entity's rotation reaches its effect: a world space start velocity authored along Z
+	/// leaves along X from an entity turned a quarter about Y.
+	[Test]
+	public static void AnEffectSpawnsInItsEntitysFacing()
+	{
+		ParticleResources.RegisterAll();
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let resource = scope ParticleEffectResource();
+		let system = resource.Effect.AddSystem(8);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.AddInitializer<VelocityInitializer>().BaseVelocity = .(0.0f, 0.0f, 2.0f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 1;
+
+		let entity = scene.CreateEntity("Breath");
+		var turned = scene.GetLocalTransform(entity);
+		turned.Rotation = Quaternion.FromAxisAngle(Float3.UnitY, 1.5707964f);
+		scene.SetLocalTransform(entity, turned);
+		let component = manager.Add(entity);
+		component.EffectAsset.SetDirect(resource);
+		scene.Update(0.016f);
+
+		Test.Assert(component.Instance != null);
+		let live = component.Instance.Effect.GetSystem(0);
+		Test.Assert(live.AliveCount == 1);
+		Test.Assert(Math.Abs(live.Streams.StartVelocities[0].X - 2.0f) < 1e-4f);
+		Test.Assert(Math.Abs(live.Streams.StartVelocities[0].Z) < 1e-4f);
+	}
+
 	/// The manager's playback controls. Stop lets what is alive run out; SetPaused freezes it
 	/// where it stands.
 	[Test]

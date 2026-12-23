@@ -26,6 +26,7 @@ class PositionInitializer : ParticleInitializer
 		Float3 position;
 		Float3 direction;
 		Shape.Sample(ref *context.Rng, out position, out direction);
-		streams.Positions[index] = LocalSpace ? position : (context.EmitterPosition + position);
+		streams.Positions[index] = LocalSpace ? position
+			: (context.EmitterPosition + RotateVector(context.EmitterRotation, position));
 	}
 }

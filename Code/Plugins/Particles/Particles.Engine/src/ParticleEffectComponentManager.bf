@@ -295,6 +295,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			return;
 
 		component.Instance.Position = mScene.GetWorldPosition(owner);
+		component.Instance.Rotation = mScene.GetWorldRotation(owner);
 		component.Instance.Update(deltaTime, mCameraPos);
 	}
 

@@ -35,7 +35,8 @@ class MeshOrientationInitializer : ParticleInitializer
 		}
 		else
 		{
-			axis = (LengthSquared(FixedAxis) > 1.0e-6f) ? Normalized(FixedAxis) : Float3.UnitY;
+			axis = RotateVector(context.EmitterRotation,
+				(LengthSquared(FixedAxis) > 1.0e-6f) ? Normalized(FixedAxis) : Float3.UnitY);
 		}
 		streams.Axes[index] = axis;
 	}

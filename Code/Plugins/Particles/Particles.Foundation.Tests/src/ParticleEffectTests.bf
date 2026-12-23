@@ -177,6 +177,42 @@ class ParticleEffectTests
 		Test.Assert(Length(system.Streams.Positions[0]) < 1.0f);
 	}
 
+	/// A world space spawn is authored in the emitter's frame: turned a quarter about Y, the shape's
+	/// X runs along -Z and a velocity along Z runs along X; a local space system spawns unturned.
+	[Test]
+	public static void AWorldSpaceSpawnTurnsWithTheEmittersRotation()
+	{
+		let effect = scope ParticleEffect("turned");
+		let system = effect.AddSystem(100);
+		system.AddInitializer<PositionInitializer>().Shape = .Edge(2.0f);
+		system.AddInitializer<VelocityInitializer>().BaseVelocity = .(0.0f, 0.0f, 3.0f);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 50;
+
+		let instance = scope ParticleEffectInstance(effect);
+		instance.Position = .(10.0f, 0.0f, 0.0f);
+		instance.Rotation = Quaternion.FromAxisAngle(Float3.UnitY, 1.5707964f);
+		instance.Update(0.0f);
+		Test.Assert(system.AliveCount == 50);
+		float farthest = 0.0f;
+		for (int32 i < system.AliveCount)
+		{
+			let position = system.Streams.Positions[i];
+			let velocity = system.Streams.StartVelocities[i];
+			Test.Assert(Near(position.X, 10.0f, 1e-4f), "the edge turned off X");
+			Test.Assert(Near(velocity.X, 3.0f, 1e-4f) && Near(velocity.Z, 0.0f, 1e-4f), "Z turned to X");
+			farthest = Math.Max(farthest, Math.Abs(position.Z));
+		}
+		Test.Assert(farthest > 0.5f, "the edge runs along Z");
+
+		system.Reset();
+		system.SimulationSpace = .Local;
+		instance.Update(0.0f);
+		Test.Assert(Near(system.Streams.StartVelocities[0].X, 0.0f, 1e-4f));
+		Test.Assert(Near(system.Streams.StartVelocities[0].Z, 3.0f, 1e-4f), "local space spawns unturned");
+	}
+
 	/// A world space system with nothing to place its particles bears them at the emitter,
 	/// not at the origin or where a dead particle last was.
 	[Test]
