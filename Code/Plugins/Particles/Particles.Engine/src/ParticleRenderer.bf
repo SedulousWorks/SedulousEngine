@@ -471,6 +471,15 @@ class ParticleRenderer : Renderer
 		}
 	}
 
+	/// The pixel shader a blend mode draws with: multiply has its own, which leaves the scene alone
+	/// where the particle is clear (the Multiply blend multiplies by whatever it outputs).
+	private static StringView PixelShaderFor(bool trail, ParticleBlendMode mode)
+	{
+		if (mode == .Multiply)
+			return trail ? "particletrail_multiply" : "particle_multiply";
+		return trail ? "particletrail" : "particle";
+	}
+
 	private static StringView BlendLabel(ParticleBlendMode mode)
 	{
 		switch (mode)
@@ -485,8 +494,9 @@ class ParticleRenderer : Renderer
 	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
 		var entry = ref mBillboard[(int)mode];
-		// A reload bumps the version, which is what rebuilds a stale pipeline.
-		let shaderVersion = mShaders.Version("particle");
+		let pixelShader = PixelShaderFor(false, mode);
+		// A reload of either stage bumps the version, which is what rebuilds a stale pipeline.
+		let shaderVersion = mShaders.Version("particle") + mShaders.Version(pixelShader);
 		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
@@ -495,7 +505,7 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant("particle", .Vertex, .None);
-		let ps = mShaders.GetVariant("particle", .Fragment, .None);
+		let ps = mShaders.GetVariant(pixelShader, .Fragment, .None);
 		if ((!vs.IsValid) || (!ps.IsValid))
 			return .Invalid;
 
@@ -526,7 +536,9 @@ class ParticleRenderer : Renderer
 	private RenderPipelineHandle EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
 		var entry = ref mTrail[(int)mode];
-		let shaderVersion = mShaders.Version("particletrail");
+		let pixelShader = PixelShaderFor(true, mode);
+		// A reload of either stage rebuilds.
+		let shaderVersion = mShaders.Version("particletrail") + mShaders.Version(pixelShader);
 		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
 			&& (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
@@ -535,7 +547,7 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant("particletrail", .Vertex, .None);
-		let ps = mShaders.GetVariant("particletrail", .Fragment, .None);
+		let ps = mShaders.GetVariant(pixelShader, .Fragment, .None);
 		if ((!vs.IsValid) || (!ps.IsValid))
 			return .Invalid;
 

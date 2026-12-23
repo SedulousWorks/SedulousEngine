@@ -630,6 +630,8 @@ class ShaderBlockLayoutTests
 		Check("particle", .Vertex, .None, "type.ParticleView", sParticleView);
 		Check("particle", .Fragment, .None, "type.ParticleView", sParticleView);
 		Check("particletrail", .Vertex, .None, "type.ParticleView", sParticleView);
+		// Multiply's own pixel shader, the shading shared with the others through particle_ps.hlsli.
+		Check("particle_multiply", .Fragment, .None, "type.ParticleView", sParticleView);
 		Check("terrain", .Fragment, .None, "type.TerrainView", sTerrainView);
 		Check("terrain", .Vertex, .None, "type.TerrainView", .(&sTerrainView[0], 4));
 		Check("terrain_depth", .Vertex, .None, "type.TerrainView", .(&sTerrainView[0], 2));
@@ -639,6 +641,9 @@ class ShaderBlockLayoutTests
 		Check("terrain_pick", .Vertex, .None, "type.TerrainChunk", sTerrainChunk);
 		Check("vg", .Vertex, .None, "type.VGUniforms", sVGUniforms);
 		Check("vg_blur", .Fragment, .None, "type.VGBlur", sVGBlur);
+
+		// The multiply trail's pixel shader has no block to check; it cooks.
+		Test.Assert(pack.Find("particletrail_multiply", .Fragment, .None, .SpirV) case .Ok);
 	}
 
 	/// A built-in material's cbuffer Material has no Beef struct: MaterialBuilder lays its uniforms

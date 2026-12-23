@@ -527,6 +527,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Particles: a multiply particle leaves the scene alone where it is clear, and fades by its
+  alpha, instead of drawing as a dark square.
 - Audio: an auto-play sound added while the scene runs, such as one in a spawned prefab, starts on
   its first frame instead of staying silent.
 - Particles: a one-shot emitter no longer loses its burst when a frame is longer than its whole
