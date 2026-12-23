@@ -177,6 +177,8 @@ class EditorApplication : IApplication
 
 	/// Screenshots of the editor's windows: --screenshot, editor_screenshot, View > Screenshot.
 	private EditorWindowCapture mWindowCapture = new .() ~ delete _;
+	/// The main window's place between runs.
+	private EditorWindowPlace mWindowPlace = new .() ~ delete _;
 	/// The window's focus listener's token (0: none), which has Content/ looked at on a return.
 	private uint32 mFocusListener = 0;
 	/// The auto-exit, auto-rebuild and screenshot accumulator.
@@ -630,6 +632,17 @@ class EditorApplication : IApplication
 			mInheritedTools.Apply(exportSettings);
 	}
 
+	/// The main window where the user left it, or a first run's place.
+	private void PlaceMainWindow(IApplicationHost host)
+	{
+		let shell = host.Shell;
+		let windows = (shell != null) ? shell.WindowManager : null;
+		let main = (shell != null) ? shell.MainWindow : null;
+		if ((windows == null) || (main == null))
+			return;
+		mWindowPlace.Apply(main, EditorWindowPlace.Initial(mEditorSettings, windows.Screens), windows.Capabilities.PlacesWindows);
+	}
+
 	public void OnStartup(IApplicationHost host)
 	{
 		mHost = host;
@@ -650,6 +663,9 @@ class EditorApplication : IApplication
 		LoadEditorSettings();
 		// Domains reach their own sections through the context.
 		mContext.UserEditorSettings = mEditorSettings;
+		// The main window, still hidden, goes where the user left it (on a first run, most of the
+		// screen and maximized), so it shows there.
+		PlaceMainWindow(host);
 
 		ReportStartup("Preparing the interface", 0.30f);
 		let look = scope EditorLook();
@@ -1727,6 +1743,9 @@ class EditorApplication : IApplication
 
 	public void OnUpdate(IApplicationHost host, float dt)
 	{
+		// How the user leaves the main window, once it is up.
+		if (!mStarting && (host.Shell != null) && (host.Shell.WindowManager != null))
+			mWindowPlace.Observe(host.Shell.MainWindow, host.Shell.WindowManager.Capabilities.PlacesWindows);
 		// Each step is scoped, so a frame capture accounts for the whole update.
 		using (ProfileScope("Editor.Pumps"))
 		{
@@ -1999,6 +2018,9 @@ class EditorApplication : IApplication
 	{
 		if ((host.Graphics != null) && (host.Graphics.Raw != null))
 			mWindowCapture.Release(host.Graphics.Raw); // the readback buffers, while the device lives
+		// The main window as the user leaves it, for the next run.
+		if (mWindowPlace.Remember(mEditorSettings))
+			EditorSettingsStore.SaveToUserData(mEditorSettings).IgnoreError();
 		// The shell outlives the application: its close handler reaches this no more.
 		if (mStarted && (host.Shell != null))
 			host.Shell.SetMainWindowCloseHandler(null);
