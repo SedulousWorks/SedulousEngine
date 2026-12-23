@@ -140,6 +140,83 @@ class ModelFanOutTests
 		}
 	}
 
+	/// A kit of two parts, and the same file re-exported with one of them gone.
+	const String cKitTwoParts = """
+		{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1]}],
+		"nodes":[{"name":"Gem","mesh":0},{"name":"Rock","mesh":1}],
+		"meshes":[{"name":"Gem","primitives":[{"attributes":{"POSITION":0},"material":0}]},
+		{"name":"Rock","primitives":[{"attributes":{"POSITION":0},"material":1}]}],
+		"materials":[{"name":"Shiny","pbrMetallicRoughness":{"baseColorFactor":[0.1,0.5,0.7,1]}},
+		{"name":"Stone","pbrMetallicRoughness":{"baseColorFactor":[0.4,0.4,0.4,1]}}],
+		"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+		"bufferViews":[{"buffer":0,"byteLength":36}],
+		"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+		""";
+	const String cKitOnePart = """
+		{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+		"nodes":[{"name":"Gem","mesh":0}],
+		"meshes":[{"name":"Gem","primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+		"materials":[{"name":"Shiny","pbrMetallicRoughness":{"baseColorFactor":[0.1,0.5,0.7,1]}}],
+		"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+		"bufferViews":[{"buffer":0,"byteLength":36}],
+		"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+		""";
+
+	/// Imports Kit.gltf as `document`, over whatever an earlier import of it left.
+	private static Instance ImportKit(ImportFixture fixture, StringView document)
+	{
+		let dropped = scope String();
+		fixture.WriteDroppedFile("Kit.gltf", document, dropped);
+		let imported = scope ModelFileImporter().Import(dropped, fixture.Context, fixture.RootGroup, null, null, null);
+		Test.Assert(imported case .Ok);
+		return imported.Value;
+	}
+
+	/// A re-import reuses what it makes again, by name, so identities survive; what the earlier
+	/// import made and this one does not (a part the file dropped, its material) is removed, where
+	/// it once stayed in the source database and went on cooking. What someone else put in the
+	/// model's folder stays, and so does what was moved out of it. A manifest from before imports recorded what they made gives what it
+	/// lists instead.
+	[Test]
+	public static void ReImportingAChangedFileRemovesWhatItNoLongerHas()
+	{
+		for (let olderManifest in bool[2](false, true))
+		{
+			let fixture = scope ImportFixture(olderManifest ? "scratch_model_reimport_stale_old" : "scratch_model_reimport_stale");
+			let first = ImportKit(fixture, cKitTwoParts);
+			let manifest = ImportFixture.ReadManifest(first);
+			Test.Assert(manifest != null);
+			defer delete manifest;
+			Test.Assert(manifest.Manifest.MeshGuid.Count == 2);
+			Test.Assert(manifest.Manifest.MaterialGuid.Count == 2);
+			let gem = manifest.Manifest.MeshGuid[0];
+			let rock = manifest.Manifest.MeshGuid[1];
+			let shiny = manifest.Manifest.MaterialGuid[0];
+			let stone = manifest.Manifest.MaterialGuid[1];
+			Test.Assert(manifest.Imported.Count >= 4, scope $"{manifest.Imported.Count} recorded");
+			if (olderManifest)
+			{
+				manifest.Imported.Clear();
+				Test.Assert(first.WriteObject(manifest) case .Ok);
+			}
+			let notes = first.OwningGroup.CreateInstance("Notes", "Sedulous.Materials.Pipeline.MaterialAsset");
+			Test.Assert(notes != null);
+			let notesId = notes.Id;
+			let firstId = first.Id;
+			// The dropped part's mesh, moved out of the model's folder: no longer the import's to
+			// remove.
+			Test.Assert(fixture.Db.MoveInstance(rock, fixture.RootGroup) case .Ok);
+
+			let second = ImportKit(fixture, cKitOnePart);
+			Test.Assert(second.Id == firstId, "the manifest keeps its identity");
+			Test.Assert(fixture.Db.GetInstance(gem) != null);
+			Test.Assert(fixture.Db.GetInstance(shiny) != null);
+			Test.Assert(fixture.Db.GetInstance(stone) == null, "the dropped part's material is gone");
+			Test.Assert(fixture.Db.GetInstance(rock) != null, "its mesh, moved out of the model's folder, stays");
+			Test.Assert(fixture.Db.GetInstance(notesId) != null, "what someone else put there stays");
+		}
+	}
+
 	/// A model whose material is named like the model itself (the platformer kit's Gem_Blue.gltf
 	/// has a material "Gem_Blue"): the material takes a suffix, and the manifest keeps the file's
 	/// name and its own instance, rather than being written into the material's.

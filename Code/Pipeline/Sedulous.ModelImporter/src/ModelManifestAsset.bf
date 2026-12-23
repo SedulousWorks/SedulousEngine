@@ -27,6 +27,12 @@ class ModelManifestAsset : Asset
 	/// a re-import merges onto the fresh plan instead of asking again.
 	public ImportPlan ImportSelection = new .() ~ delete _;
 
+	/// What the import that wrote this made in the model's folder, by identity: its meshes,
+	/// materials, textures, skeleton, clips and contributions. A re-import removes what the one
+	/// before it made and it no longer does, so parts a changed file dropped do not pile up.
+	[Appended]
+	public List<Guid> Imported = new .() ~ delete _;
+
 	/// A .gltf's sidecars, which sit beside it and move with it; a .glb holds its own.
 	public override void CompanionFiles(StringView fileOnDisk, List<String> outFiles)
 	{

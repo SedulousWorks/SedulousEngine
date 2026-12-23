@@ -654,6 +654,18 @@ class ModelFileImporter : IFileImporter
 		ModelImportContributions.KeepAbsent(modelGroup, stem, manifest);
 		ModelImportNodes.Import(model, manifest);
 
+		// What this import made, recorded so the next one can tell what it no longer makes. The
+		// manifest's own name is reserved in the list, not made.
+		for (let name in claimed)
+		{
+			if (Group.NamesEqualIgnoringCase(name, stem))
+				continue;
+			if (let made = modelGroup.GetInstanceIgnoringCase(name))
+				manifestAsset.Imported.Add(made.Id);
+		}
+		let before = PreviousManifest(modelGroup, stem);
+		defer { if (before != null) delete before; }
+
 		// A previous import's manifest is reused (its guid survives a re-import); a different type
 		// squatting the name (an import from before the name was reserved) keeps its instance,
 		// and the manifest takes the next free name, as does a part holding it in another case.
@@ -677,6 +689,66 @@ class ModelFileImporter : IFileImporter
 		}
 		if (instance.WriteObject(manifestAsset) case .Err(let writeError))
 			return .Err(writeError);
+		if (before != null)
+			RemoveNoLongerMade(modelGroup, before, manifestAsset, fileName);
 		return .Ok(instance);
+	}
+
+	/// The manifest an earlier import of this model wrote, or null for a first import. The
+	/// caller deletes it.
+	private static ModelManifestAsset PreviousManifest(Group group, StringView stem)
+	{
+		let previous = group.GetInstanceIgnoringCase(stem);
+		if ((previous == null) || (previous.TypeName != cManifestType))
+			return null;
+		let object = previous.ReadObject();
+		if (let manifest = object as ModelManifestAsset)
+			return manifest;
+		if (object != null)
+			delete object;
+		return null;
+	}
+
+	/// Deletes what the previous import made in the model's folder and this one did not: the
+	/// meshes, materials, textures and clips of parts the file no longer has. A part this import
+	/// still makes keeps its instance, matched by name, and so its identity. Only the model's own
+	/// folder is touched, so an asset moved out of it, or one it borrowed, stays.
+	private static void RemoveNoLongerMade(Group group, ModelManifestAsset before, ModelManifestAsset now,
+		StringView fileName)
+	{
+		let kept = scope HashSet<Guid>();
+		for (let id in now.Imported)
+			kept.Add(id);
+		let listed = scope List<Guid>();
+		if (before.Imported.IsEmpty)
+			ListedBy(before.Manifest, listed);
+		let earlier = before.Imported.IsEmpty ? listed : before.Imported;
+
+		let db = group.Database;
+		int removed = 0;
+		for (let id in earlier)
+		{
+			if ((id == Guid.Empty) || kept.Contains(id))
+				continue;
+			let stale = db.GetInstance(id);
+			if ((stale == null) || (stale.OwningGroup !== group) || (stale.TypeName == cManifestType))
+				continue;
+			if (db.DeleteInstance(id) case .Ok)
+				removed++;
+		}
+		if (removed > 0)
+			Sedulous.Core.Logging.GlobalLog(.Information, "Import: '{}': removed {} asset(s) the model no longer has", fileName, removed);
+	}
+
+	/// What a manifest written before imports recorded what they made still names: its meshes,
+	/// materials and their albedo textures, skeleton, clips and contributions.
+	private static void ListedBy(Sedulous.Model.Resource.ModelManifestSource manifest, List<Guid> outIds)
+	{
+		outIds.AddRange(manifest.MeshGuid);
+		outIds.AddRange(manifest.MaterialGuid);
+		outIds.AddRange(manifest.MaterialAlbedo);
+		outIds.Add(manifest.SkeletonGuid);
+		outIds.AddRange(manifest.AnimationGuid);
+		outIds.AddRange(manifest.ExtraGuid);
 	}
 }

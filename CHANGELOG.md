@@ -501,6 +501,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Import: re-importing a changed model removes the meshes, materials, textures and clips it no
+  longer has from the model's folder; they stayed in the project and went on cooking.
 - Fonts: text drawn larger than a coverage font's largest bake is scaled from the glyph the bake
   places; its glyphs came out twice as large again as their spacing and overlapped.
 - Vulkan: the backend announces whether its validation layers are on through the engine's log as
