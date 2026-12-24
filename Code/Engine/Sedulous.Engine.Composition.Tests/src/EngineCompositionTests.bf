@@ -40,14 +40,14 @@ static class EngineCompositionTests
 		}
 		Test.Assert(sawInput);
 
-		// Nineteen resource modules, each id once: the GUI's documents and sheets among them, its
-		// vector images and fonts, the sequences, the heightfield, and the sequence track kinds of
-		// the render and the animation. The particle effect's, the terrain's, the navigation zone's,
+		// Twenty resource modules, each id once: the GUI's documents and sheets among them, its
+		// vector images and fonts, the sequences, the heightfield, the sequence track kinds of the
+		// render and the animation, and the render's property targets. The particle effect's, the terrain's, the navigation zone's,
 		// physics' and audio's (its clips, cues and bus layouts and its sound track) are their
 		// plugins'.
 		let resources = scope List<ResourceModule>();
 		EngineComposition.ResourceModules(resources);
-		Test.Assert(resources.Count == 19, scope $"{resources.Count} resource modules");
+		Test.Assert(resources.Count == 20, scope $"{resources.Count} resource modules");
 		for (int i < resources.Count)
 		{
 			for (int j = i + 1; j < resources.Count; j++)
