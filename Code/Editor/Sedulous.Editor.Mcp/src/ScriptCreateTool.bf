@@ -4,15 +4,16 @@ using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
+using Sedulous.Pipeline.Core;
 using Sedulous.Script.Pipeline;
 using Sedulous.Script;
 
 namespace Sedulous.Editor.Mcp;
 
-/// script_create: the editor's New Asset recipe, headless. The chosen backend's own starter
-/// for the kind of behavior, never hand written text, goes to Code/<group>/<name>.<ext>, and a script asset
-/// envelope names it. The name uniquifies rather than overwrites. The description teaches
-/// the loop: edit the FILE, script_validate, asset_cook to make the class attachable.
+/// script_create: a new script file from the chosen backend's own starter for the kind of
+/// behavior, never hand written text, at Code/<folder>/<name>.<ext>, its class named after the
+/// file. A script is its file: there is no asset. The name uniquifies rather than overwrites. The
+/// description teaches the loop: edit the FILE, script_validate, attach it by the key it answers.
 static class ScriptCreateTool
 {
 	private static StringView[3] cKinds = .("entity", "scene", "run");
@@ -34,13 +35,13 @@ static class ScriptCreateTool
 	public static void Register(McpServer server, ProjectSession session)
 	{
 		let schema = scope SchemaBuilder();
-		schema.Str("name", "the asset name (also the source file stem)", true);
+		schema.Str("name", "the file's stem, which names the class", true);
 		schema.Str("language", "the script language: one whose plugin the project enables (angelscript); an unknown one is refused with the list", true);
 		schema.Enum("kind", cKinds, "the kind of behavior whose starter it seeds (default entity)");
-		schema.Str("group", "source-DB group path to place it in (slash-joined; default root)");
+		schema.Str("folder", "the folder within Code/ to write it in (slash-joined; default Code/ itself)");
 		server.RegisterTool("script_create",
 			"""
-			Create a new script asset from the backend's starter template: writes Code/<group>/<name>.<ext> (the project's code folder, in the group's folder there) with the kind's starter source, its class named after the asset, and creates the script asset referencing it. Kinds: 'entity' (an EntityBehavior, set on an entity's Behavior component), 'scene' (a SceneBehavior, set in the scene's Scene Behavior settings), 'run' (a RunBehavior, the game's own object, set as the project's run behavior). Returns the asset guid and the source file path - edit the FILE to write your gameplay code, use script_validate as the loop, then asset_cook to make the class attachable.
+			Create a new script file from the backend's starter template: writes Code/<folder>/<name>.<ext> with the kind's starter source, its class named after the file. Kinds: 'entity' (an EntityBehavior, set on an entity's Behavior component), 'scene' (a SceneBehavior, set in the scene's Scene Behavior settings), 'run' (a RunBehavior, the game's own object, set as the project's run behavior). Returns the behavior's key (what behavior_add and the settings name it by) and the file - edit the FILE to write your gameplay code and use script_validate as the loop. No cook is needed to attach it.
 			""",
 			schema.Build(), .Creates,
 			new (arguments, outResult, outError) => Create(session, arguments, outResult, outError));
@@ -68,34 +69,40 @@ static class ScriptCreateTool
 			return false;
 		}
 		let kind = ParseKind(McpTools.ArgString(arguments, "kind", .. scope .()));
-
-		// The same creation File > New and asset_create run: the starter written to the project's
-		// Code/ folder, a behaviour's class named after the asset, the asset pointing at the file.
-		let root = session.Project.SourceDb.RootGroup;
-		let group = McpTools.ResolveGroupPath(root, McpTools.ArgString(arguments, "group", .. scope .()));
-		let instance = ScriptCreators.CreateScript(.(group, root, session.Project.SourcesMount, requestedName), language, suffix, kind,
-			ScriptCreators.BaseNameOf(kind));
-		if (instance == null)
+		let folder = McpTools.ArgString(arguments, "folder", .. scope .());
+		if (!folder.IsEmpty && !PathStaysInside(folder))
 		{
-			outError.AppendF("could not create '{}': the source file under '{}' or the asset did not write (log_read says which)", requestedName, session.Project.CodeRoot(.. scope .()));
+			outError.AppendF("folder '{}' is not a path within Code/", folder);
 			return false;
 		}
-		let name = instance.Name;
-		// The file it wrote, as its asset names it (Code/<group>/<name>.<ext>, or .2 on a clash).
-		let fileName = scope String();
-		{
-			let written = instance.ReadObject();
-			defer delete written;
-			if (let asset = written as ScriptClassAsset)
-				fileName.Set(asset.FileName.Value);
-		}
-		let path = session.Project.SourceFile(fileName, .. scope .());
 
-		outResult.Set("guid", McpTools.GuidToJson(instance.Id));
-		outResult.Set("name", JsonValue.MakeString(name));
+		let fileName = scope String();
+		if (!ScriptCreators.CreateScriptFile(session.Project.SourcesMount, language, folder, requestedName, kind, fileName))
+		{
+			outError.AppendF("could not create '{}': the name is not one plain file name, or the file under '{}' did not write (log_read says which)",
+				requestedName, session.Project.CodeRoot(.. scope .()));
+			return false;
+		}
+		// The key the code gives it: its path within Code/.
+		let key = scope String();
+		{
+			let records = scope List<CodeRecord>();
+			defer { ClearAndDeleteItems!(records); }
+			session.Project.ListCode(records);
+			for (let record in records)
+			{
+				if ((record.Asset != null) && (record.Asset.FileName.Value == fileName) && !record.Key.IsEmpty)
+				{
+					key.Set(record.Key);
+					break;
+				}
+			}
+		}
+
+		outResult.Set("key", JsonValue.MakeString(key));
 		outResult.Set("language", JsonValue.MakeString(language));
 		outResult.Set("kind", JsonValue.MakeString(KindName(kind)));
-		outResult.Set("sourceFile", JsonValue.MakeString(path));
+		outResult.Set("sourceFile", JsonValue.MakeString(session.Project.SourceFile(fileName, .. scope .())));
 		outResult.Set("fileName", JsonValue.MakeString(fileName));
 		return true;
 	}

@@ -13,8 +13,8 @@ using static Sedulous.Integration.Mcp.McpCalls;
 namespace Sedulous.Integration.Mcp;
 
 /// script_validate and script_create over the real cooks: every kind's starter compiles
-/// through the tool, broken source reports a line, a created asset's file validates, and
-/// names uniquify.
+/// through the tool, broken source reports a line, a created file validates and is named by its
+/// key, and names uniquify.
 static class ScriptToolsTests
 {
 	[Test]
@@ -92,7 +92,7 @@ static class ScriptToolsTests
 	}
 
 	[Test]
-	public static void ScriptCreateSeedsAStarterAssetThatValidatesAndUniquifies()
+	public static void ScriptCreateSeedsAStarterFileNamedByItsKeyThatValidatesAndUniquifies()
 	{
 		let dir = Scratch("mcp_script_project", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
@@ -117,11 +117,13 @@ static class ScriptToolsTests
 		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Scripts"));
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
 
-		let created = CallOk(server, "script_create", With(With(With(Obj(), "name", "Mover"), "language", "angelscript"), "group", "gameplay"));
+		let created = CallOk(server, "script_create", With(With(With(Obj(), "name", "Mover"), "language", "angelscript"), "folder", "gameplay"));
 		defer delete created;
-		Test.Assert(created.Get("name").AsString() == "Mover");
-		// A new script is in the project's Code/ folder, in its group's folder there.
+		// A new script is in the project's Code/ folder, in the folder asked for there; its key is
+		// its path within Code/, and it has no asset.
+		Test.Assert(created.Get("key").AsString() == "gameplay/Mover.as", scope String(created.Get("key").AsString()));
 		Test.Assert(created.Get("fileName").AsString() == "Code/gameplay/Mover.as");
+		Test.Assert(created.Get("guid") == null);
 		Test.Assert(created.Get("kind").AsString() == "entity");
 		let sourceFile = scope String(created.Get("sourceFile").AsString());
 		Test.Assert(FileExists(sourceFile), "the starter is on disk");
@@ -133,28 +135,34 @@ static class ScriptToolsTests
 		let validated = CallOk(server, "script_validate", With(With(Obj(), "source", source), "language", "angelscript"));
 		defer delete validated;
 		Test.Assert(validated.Get("valid").AsBool());
-		Test.Assert(validated.Get("className").AsString() == "Mover", "the class is named after its asset");
+		Test.Assert(validated.Get("className").AsString() == "Mover", "the class is named after its file");
 
-		// The asset is in the source database, in its group.
-		let info = CallOk(server, "asset_info", With(Obj(), "guid", created.Get("guid").AsString()));
-		defer delete info;
-		Test.Assert(info.Get("type").AsString() == typeof(ScriptClassAsset).GetFullName(.. scope .()));
-		Test.Assert(info.Get("group").AsString() == "gameplay");
-
-		// A second Mover uniquifies rather than overwriting.
-		let second = CallOk(server, "script_create", With(With(With(Obj(), "name", "Mover"), "language", "angelscript"), "group", "gameplay"));
+		// A second Mover gets a file of its own rather than overwriting.
+		let second = CallOk(server, "script_create", With(With(With(Obj(), "name", "Mover"), "language", "angelscript"), "folder", "gameplay"));
 		defer delete second;
-		Test.Assert(second.Get("name").AsString() != "Mover");
-		Test.Assert(second.Get("guid").AsString() != created.Get("guid").AsString());
+		Test.Assert(second.Get("key").AsString() == "gameplay/Mover.2.as", scope String(second.Get("key").AsString()));
+		Test.Assert(FileExists(scope String(second.Get("sourceFile").AsString())));
 
-		// A name that is not an identifier becomes one: the class still reads as the asset.
+		// At the top of Code/ with no folder; a folder that leaves Code/ is refused, and so is a
+		// name that is not one file name.
+		let top = CallOk(server, "script_create", With(With(Obj(), "name", "Wolf"), "language", "angelscript"));
+		defer delete top;
+		Test.Assert(top.Get("key").AsString() == "Wolf.as", scope String(top.Get("key").AsString()));
+		let outside = scope String();
+		CallErr(server, "script_create", With(With(With(Obj(), "name", "Wolf"), "language", "angelscript"), "folder", "../Outside"), outside);
+		Test.Assert(outside.Contains("not a path within Code/"), outside);
+		let nested = scope String();
+		CallErr(server, "script_create", With(With(Obj(), "name", "a/Wolf"), "language", "angelscript"), nested);
+		Test.Assert(nested.Contains("not one plain file name"), nested);
+
+		// A name that is not an identifier becomes one: the class still reads as the file.
 		let spaced = CallOk(server, "script_create", With(With(Obj(), "name", "3d Player-Controller"), "language", "angelscript"));
 		defer delete spaced;
 		let spacedSource = scope String();
 		Test.Assert(File.ReadAllText(scope String(spaced.Get("sourceFile").AsString()), spacedSource) case .Ok);
 		Test.Assert(spacedSource.Contains("class _3dPlayerController"), spacedSource);
 
-		// The run kind seeds a run behavior named after the asset.
+		// The run kind seeds a run behavior named after the file.
 		let game = CallOk(server, "script_create", With(With(With(Obj(), "name", "Main"), "language", "angelscript"), "kind", "run"));
 		defer delete game;
 		let gameSource = scope String();

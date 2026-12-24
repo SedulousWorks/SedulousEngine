@@ -306,6 +306,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- MCP: `script_create` writes a file under Code/ (`folder` says where) and answers the behavior's
+  `key`; it makes no asset, and the behavior can be attached at once, before any cook.
 - Editor: a script opens by its file in its code page, with its check, problems and API browser,
   wherever it is opened from.
 - Scripts: code is files. A behavior is named by what it is, with its language: a script by its

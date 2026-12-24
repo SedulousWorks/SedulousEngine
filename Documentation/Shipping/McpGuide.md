@@ -334,7 +334,7 @@ two folders) is overwritten for neither, so a `replace` over one of them copies 
 OS file each came from is kept in the project's ignored `.cache/imports.txt`.
 A project's folders read as its asset groups do: a copy lands in its group's folder
 (`Sources/<group>/`, `Code/<group>/` for code; a model's files, sidecars too, in its own group's),
-and a new file from `asset_create` or `script_create` likewise. Moving an asset to another group or
+and a new file from `asset_create` likewise. Moving an asset to another group or
 renaming a group in the editor moves its file with it (a .gltf's sidecars with it); a file assets in
 different groups share stays where it is. Opening an older project puts every file in its group's
 folder once.
@@ -464,10 +464,10 @@ values (Wind's Strength, Speed and Height) are floats in the group's own `values
 signatures. A property is listed only when a script can use it: a type's own and its bases',
 writable only where its setter is bound (an asset reference, a skeletal animation's `Clip`, reads
 and writes as the Guid it holds). A member with `readOnly: true` (a network identity's
-`Authority`, for one) reads and refuses assignment. `script_create` seeds a starter asset (`kind`: an entity, scene or run behavior; its file in the
-project's Code/ folder, `Code/<group>/<name>.<ext>`), then
-edit the returned source FILE, loop on `script_validate`, and `asset_cook` to make the
-class attachable. Their `language` is one the host has a cook for; an unknown one is refused with
+`Authority`, for one) reads and refuses assignment. `script_create` writes a starter file under `Code/` (`kind`: an entity, scene or run behavior;
+`folder`: where within `Code/`, `Code/<folder>/<name>.<ext>`) and answers its `key`; edit the
+returned source FILE, loop on `script_validate`, and attach it by the key (no cook is needed
+first). A script is its file: there is no script asset. Their `language` is one the host has a cook for; an unknown one is refused with
 the list. A script whose language's plugin the project does not enable is counted under
 `asset_cook`'s `skipped`, not `failed`: it is not broken, and the log names the plugin to enable.
 A script file may declare several classes (data, helpers); the one it plays is

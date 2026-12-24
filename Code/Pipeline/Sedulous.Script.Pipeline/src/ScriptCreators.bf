@@ -108,6 +108,35 @@ static class ScriptCreators
 			outClass.Insert(0, '_');
 	}
 
+	/// A new script: the language cook's starter for a behavior of `kind`, its class named for
+	/// `name`, written through `sources` to "<name>.<extension>" in `folder` (a path within the
+	/// project's code folder; empty: its top), or to the first free "<name>.2.<extension>" on. Its
+	/// source path ("Code/Enemies/Wolf.as") into `outFileName`; false when the language has no
+	/// cook or extension, the name is not one plain file name, or the write is refused.
+	public static bool CreateScriptFile(NativeFileSystem sources, StringView languageId, StringView folder, StringView name,
+		BehaviorKind kind, String outFileName)
+	{
+		let cook = ScriptLanguageCooks.Find(languageId);
+		let suffix = ScriptLanguageCooks.ExtensionOf(languageId, .. scope .());
+		if ((cook == null) || suffix.IsEmpty || !PathIsPlainComponent(name))
+			return false;
+		let inCode = folder.IsEmpty ? scope String(SourceGroups.Code) : PathJoin(SourceGroups.Code, folder, .. scope .());
+		let fileName = PathJoin(inCode, scope $"{name}.{suffix}", .. scope .());
+		let path = sources.FullPath(fileName, .. scope .());
+		for (int n = 2; FileExists(path); n++)
+		{
+			PathJoin(inCode, scope $"{name}.{n}.{suffix}", fileName..Clear());
+			sources.FullPath(fileName, path..Clear());
+		}
+		let starter = scope String();
+		cook.NewAssetTemplate(kind, ClassNameFor(name, BaseNameOf(kind), .. scope .()), starter);
+		System.IO.Directory.CreateDirectory(PathParent(path, .. scope .())).IgnoreError();
+		if (!(WriteFile(path, .((uint8*)starter.Ptr, starter.Length)) case .Ok))
+			return false;
+		outFileName.Append(fileName);
+		return true;
+	}
+
 	/// A new class from the language cook's starter for `kind`: the source file in the project's
 	/// Code/ folder, in its group's folder there (the next free name when another file has that
 	/// one), and the asset pointing at it. Refused without a sources folder or for a name that is
