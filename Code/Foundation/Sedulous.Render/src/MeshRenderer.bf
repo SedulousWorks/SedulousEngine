@@ -215,6 +215,8 @@ class MeshRenderer : Renderer
 	private List<SkinnedRef> mSkinnedScratch = new .() ~ delete _;
 	/// A depth like draw's ranges, reused.
 	private List<DepthLikeRange> mDepthRanges = new .() ~ delete _;
+	/// A pass's depth like runs, joined where they draw alike.
+	private InstancedDrawMerger mDepthMerger = new .() ~ delete _;
 
 	/// Every plain mesh's record (world, last frame's world, tint), written once a frame before
 	/// any pass and only when it changed; its CPU mirror is the motion history. Every mesh draw
@@ -1580,43 +1582,59 @@ class MeshRenderer : Renderer
 		StringView label = (pass == .Prepass) ? "depth (mesh scene)"
 			: ((pass == .Shadow) ? "shadow (mesh scene)" : "pick (mesh scene)");
 		let retained = RetainedOf(scene);
+		// Batches whose draws are the same but for the instances they read (objects of different
+		// materials that a depth like pass draws alike) are joined: one draw over all their
+		// instances, which go into the offsets ring together.
+		mDepthMerger.Clear();
 		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (head, mesh, skinned, slots, objects) =>
 			{
 				if ((pass == .Prepass) && (head.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
-				let count = (uint32)slots.Length;
-				let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
-				if (!offsets.Ok)
-				{
-					WarnInstanceRingFull(label, count);
+				let run = mDepthMerger.Open();
+				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, instances, pick, run);
+				let group = mDepthMerger.Join();
+				if (group < 0)
 					return;
-				}
-				if (pick)
+				let count = (uint32)slots.Length;
+				for (uint32 k < count)
 				{
-					// Each instance writes its own entity (index plus one, generation).
-					let pickOffsetData = (MeshPickDrawOffsets*)offsets.Ptr;
-					for (uint32 k < count)
+					let bones = skinned ? SceneBones(retained, objects[k]) : null;
+					if (pick)
 					{
+						// Each instance writes its own entity (index plus one, generation).
 						let entity = scene.Description(objects[k]).EntityId;
-						let bones = skinned ? SceneBones(retained, objects[k]) : null;
-						pickOffsetData[k] = .(slots[k], (bones != null) ? bones.Base : 0, EntityTag.Generation(entity),
-							EntityTag.Index(entity) + 1);
+						mDepthMerger.Add(group, MeshPickDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+							EntityTag.Generation(entity), EntityTag.Index(entity) + 1));
 					}
-				}
-				else
-				{
-					let offsetData = (MeshDrawOffsets*)offsets.Ptr;
-					for (uint32 k < count)
+					else
 					{
-						let bones = skinned ? SceneBones(retained, objects[k]) : null;
-						offsetData[k] = .(slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
-							0.0f);
+						mDepthMerger.Add(group, MeshDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+							(bones != null) ? bones.PrevBase : 0, 0.0f));
 					}
 				}
-				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, offsets.ByteOffset, count, instances,
-					pick, outDraws);
-				mSceneDraws++;
 			});
+		mSceneDraws += EmitMergedDepth(label, outDraws);
+	}
+
+	/// Places mDepthMerger's groups in the offsets ring and appends the joined draws; answers how
+	/// many groups were placed.
+	private uint32 EmitMergedDepth(StringView label, List<ResolvedDraw> outDraws)
+	{
+		uint32 placed = 0;
+		for (int32 g < (int32)mDepthMerger.GroupCount)
+		{
+			let count = mDepthMerger.CountOf(g);
+			let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
+			if (!offsets.Ok)
+			{
+				WarnInstanceRingFull(label, count);
+				continue;
+			}
+			mDepthMerger.Place(g, offsets.Ptr, (uint32)offsets.ByteOffset);
+			placed++;
+		}
+		mDepthMerger.Emit(outDraws);
+		return placed;
 	}
 
 	/// Writes every distinct skinned palette of every scene the frame draws into the pool ONCE
@@ -2541,6 +2559,9 @@ class MeshRenderer : Renderer
 		}
 		let shadowViewOffset = shadowView.ByteOffset;
 
+		// Runs whose draws are the same but for their instances (items of different materials that
+		// a depth like pass draws alike) are joined into one draw, placed once every run is resolved.
+		mDepthMerger.Clear();
 		var i = 0;
 		while (i < items.Length)
 		{
@@ -2586,6 +2607,7 @@ class MeshRenderer : Renderer
 
 			i = j;
 		}
+		EmitMergedDepth("depth/shadow", outDraws);
 	}
 
 	/// The instanced path: one draw for a run sharing a mesh and material.
@@ -2762,47 +2784,63 @@ class MeshRenderer : Renderer
 			&& head.Mesh.IsSkinned && (mesh.SkinBuffer.IsValid) && head.BoneSlotted;
 		if (!RunHasSlots(items, first, count))
 			return;
-		let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
-		if (!offsets.Ok)
+
+		// The camera's prepass feeds the forward (FillInstanceCache), which reuses each run's draw
+		// offsets for its own draws, run by run: a run binds them at a dynamic offset, which has to
+		// keep the ring's alignment, so it keeps a range of its own and is not joined. The pick's
+		// are its own, never shared with the forward, which reads the previous bone base.
+		if (context.FillInstanceCache)
 		{
-			WarnInstanceRingFull("depth/shadow", count);
+			let offsets = mOffsetsRing.AllocateRange(count, mOffsetsAlign);
+			if (!offsets.Ok)
+			{
+				WarnInstanceRingFull("depth/shadow", count);
+				return;
+			}
+			let offsetData = (MeshDrawOffsets*)offsets.Ptr;
+			let pickOffsetData = (MeshPickDrawOffsets*)offsets.Ptr;
+			for (uint32 k < count)
+			{
+				if (pick)
+					pickOffsetData[k] = PickRecordOf(items, first, k, skinned);
+				else
+					offsetData[k] = DepthRecordOf(items, first, k, skinned);
+			}
+			mInstShareCache[InstShareKey(head, context.View)] =
+				.() { OffsetsByteOffset = offsets.ByteOffset, Count = count };
+			EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, offsets.ByteOffset, count,
+				mInstanceBindGroup, pick, outDraws);
 			return;
 		}
 
-		// One ring entry per instance in either pass's layout (both sixteen bytes): the pick fill is
-		// the pass's own, never shared with the forward, which reads the previous bone base.
-		let offsetData = (MeshDrawOffsets*)offsets.Ptr;
-		let pickOffsetData = (MeshPickDrawOffsets*)offsets.Ptr;
-
-		// When this prepass FEEDS the forward, the forward reuses its draw offsets: each names
-		// the item's record in the instance table.
-		let feedsForward = context.FillInstanceCache;
-
-		for (uint32 k = 0; k < count; k++)
+		let run = mDepthMerger.Open();
+		EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, mInstanceBindGroup, pick, run);
+		let group = mDepthMerger.Join();
+		if (group < 0)
+			return;
+		for (uint32 k < count)
 		{
-			let md = (MeshRenderData)items[first + (int)k].Data;
-
-			uint32 boneBase = 0;
-			uint32 prevBase = 0;
-			if (skinned && md.BoneSlotted)
-			{
-				boneBase = md.BoneBase;
-				prevBase = md.PrevBoneBase;
-			}
 			if (pick)
-				pickOffsetData[k] = .(md.InstanceSlot, boneBase, EntityTag.Generation(md.EntityId), EntityTag.Index(md.EntityId) + 1);
+				mDepthMerger.Add(group, PickRecordOf(items, first, k, skinned));
 			else
-				offsetData[k] = .(md.InstanceSlot, boneBase, prevBase, 0.0f);
+				mDepthMerger.Add(group, DepthRecordOf(items, first, k, skinned));
 		}
+	}
 
-		if (feedsForward)
-		{
-			mInstShareCache[InstShareKey(head, context.View)] =
-				.() { OffsetsByteOffset = offsets.ByteOffset, Count = count };
-		}
+	/// The depth like record of a run's `k`th item: its instance and, when skinned, its bone bases.
+	private static MeshDrawOffsets DepthRecordOf(Span<DrawItem> items, int first, uint32 k, bool skinned)
+	{
+		let md = (MeshRenderData)items[first + (int)k].Data;
+		let boned = skinned && md.BoneSlotted;
+		return .(md.InstanceSlot, boned ? md.BoneBase : 0, boned ? md.PrevBoneBase : 0, 0.0f);
+	}
 
-		EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, offsets.ByteOffset, count,
-			mInstanceBindGroup, pick, outDraws);
+	/// The pick's record of a run's `k`th item: its instance, its bone base and its entity.
+	private static MeshPickDrawOffsets PickRecordOf(Span<DrawItem> items, int first, uint32 k, bool skinned)
+	{
+		let md = (MeshRenderData)items[first + (int)k].Data;
+		let boned = skinned && md.BoneSlotted;
+		return .(md.InstanceSlot, boned ? md.BoneBase : 0, EntityTag.Generation(md.EntityId), EntityTag.Index(md.EntityId) + 1);
 	}
 
 	/// The depth like pass's draws of an instanced run or batch (depth prepass, shadows, pick),

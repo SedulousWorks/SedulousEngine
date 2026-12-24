@@ -415,7 +415,12 @@ class MeshSceneTests
 		renderer.UploadMeshScene(meshes, fixture.Encoder);
 		renderer.ResolveMeshSceneDepth(RenderRecordContext(), meshes, .Shadow, second);
 		renderer.FinishFrame();
-		Test.Assert(second.Count == 2, scope $"{second.Count} draws for two batches: the new one found");
+		// The two materials draw alike in a shadow, so their batches join in one draw: what shows
+		// the new batch found is its instance in it.
+		uint32 instances = 0;
+		for (let draw in second)
+			instances += draw.InstanceCount;
+		Test.Assert(instances == 2, scope $"{instances} instances drawn for two batches: the new one found");
 	}
 
 	[Test]

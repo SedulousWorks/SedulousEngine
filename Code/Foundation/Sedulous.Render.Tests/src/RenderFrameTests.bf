@@ -871,6 +871,135 @@ class RenderFrameTests
 		Test.Assert(mixed > alike, "the blue slotted cubes draw in a run of their own");
 	}
 
+	/// A shadow joins casters whose materials differ but draw alike in depth. Eight cubes of one
+	/// mesh, each with a material of its own: the forward draws them apart, and so does the
+	/// camera's prepass, whose ranges the forward reuses. A shadow cascade binds no material for a
+	/// plain opaque mesh, so it draws them as one, as it does eight of one material: what distinct
+	/// materials cost over a shared one is the same with the sun's shadow as without.
+	[Test]
+	public static void AShadowJoinsCastersWhoseMaterialsDifferButDrawAlikeInDepth()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let shadows = scope ShadowSystem(fixture.Device, 2);
+		Test.Assert(shadows.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, null, shadows);
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		Material[8] own = .();
+		for (int n < 8)
+			own[n] = MakeLitMaterial();
+		defer { for (let material in own) delete material; }
+
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(bool distinct, bool sun)
+		{
+			let scene = scope ExtractedScene();
+			for (int32 n < 8)
+			{
+				let data = scene.Add<MeshRenderData>();
+				data.World = Float4x4.Translation(.((float)n - 4.0f, 0, 0));
+				data.WorldCenter = .((float)n - 4.0f, 0, 0);
+				data.WorldRadius = 1.0f;
+				data.Mesh = cube;
+				data.Material = distinct ? own[n] : own[0];
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
+					null, 0);
+				data.Category = RenderCategories.Opaque;
+			}
+			if (sun)
+				scene.SetDirectionalShadow(.() { Direction = Normalized(Float3(0.3f, -1.0f, 0.2f)), Valid = true });
+			let before = fixture.Device.Counters().Draws;
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+				.BGRA8Unorm, 256, 256);
+			frame.End();
+			return fixture.Device.Counters().Draws - before;
+		}
+		let extraWithout = DrawsOf(true, false) - DrawsOf(false, false);
+		let extraWith = DrawsOf(true, true) - DrawsOf(false, true);
+		Test.Assert(extraWithout > 0, "the forward and its prepass draw each material apart");
+		Test.Assert(DrawsOf(false, true) > DrawsOf(false, false), "the sun's cascades do draw");
+		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
+	}
+
+	/// As for items, from a retained mesh scene: eight cubes each with a material of its own draw
+	/// apart in the forward, and as one in the prepass and the shadow, which bind no material for
+	/// a plain opaque mesh. The extra a material each costs is the same with the sun's shadow as
+	/// without, and less than a draw a cube for each pass.
+	[Test]
+	public static void AMeshScenesDepthLikePassesJoinObjectsWhoseMaterialsDifferButDrawAlike()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let shadows = scope ShadowSystem(fixture.Device, 2);
+		Test.Assert(shadows.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, null, shadows);
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		Material[8] own = .();
+		for (int n < 8)
+			own[n] = MakeLitMaterial();
+		defer { for (let material in own) delete material; }
+
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(bool distinct, bool sun)
+		{
+			let meshes = scope MeshScene();
+			defer meshRenderer.ForgetMeshScene(meshes);
+			Material[8] slots = .();
+			for (int n < 8)
+			{
+				slots[n] = distinct ? own[n] : own[0];
+				var description = MeshObjectDescription();
+				description.Mesh = cube;
+				description.Materials = .(&slots[n], 1);
+				meshes.Add(description, Float4x4.Translation(.((float)n - 4.0f, 0, 0)), cube.Bounds);
+			}
+			let scene = scope ExtractedScene();
+			if (sun)
+				scene.SetDirectionalShadow(.() { Direction = Normalized(Float3(0.3f, -1.0f, 0.2f)), Valid = true });
+			uint64 draws = 0;
+			for (uint32 f < 2) // the first frame uploads the scene; the second is measured
+			{
+				meshes.BeginFrame();
+				let before = fixture.Device.Counters().Draws;
+				frame.Begin(fixture.Encoder, frameIndex++ % 2);
+				let view = frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+					.BGRA8Unorm, 256, 256);
+				Test.Assert(view != null);
+				view.SetMeshScene(meshes);
+				frame.End();
+				draws = fixture.Device.Counters().Draws - before;
+			}
+			return draws;
+		}
+		let shared = DrawsOf(false, false);
+		let extraWithout = DrawsOf(true, false) - shared;
+		let extraWith = DrawsOf(true, true) - DrawsOf(false, true);
+		Test.Assert(shared > 0);
+		Test.Assert(extraWithout > 0, "the forward draws each material apart");
+		Test.Assert(extraWithout < 2 * 7, scope $"the prepass joins them: a forward's extra alone, not {extraWithout}");
+		Test.Assert(DrawsOf(false, true) > shared, "the sun's cascades do draw");
+		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
+	}
+
 	/// Skinned and unskinned instances of one mesh draw in runs of their own: a run took its
 	/// skinning from its head, so a still instance in a skinned run drew skinned at bone base 0,
 	/// and a skinned one in a still run drew unposed.

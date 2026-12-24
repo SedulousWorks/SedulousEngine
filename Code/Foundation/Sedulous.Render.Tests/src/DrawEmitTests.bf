@@ -119,4 +119,60 @@ class DrawEmitTests
 		Test.Assert(bundle.Binds == 8);
 		Test.Assert(bundle.Draws == 2);
 	}
+
+	private static int32 Run(InstancedDrawMerger merger, BindGroupHandle material, float threshold)
+	{
+		let draws = merger.Open();
+		var draw = Sphere();
+		draw.MaterialSet = material;
+		draw.AlphaThreshold = threshold;
+		draw.DrawOffset = 999; // a run's own offset and count are not compared
+		draw.InstanceCount = 999;
+		draws.Add(draw);
+		return merger.Join();
+	}
+
+	/// Runs that record the same commands join, their instances one draw's; a cut-out, or another
+	/// threshold, keeps its own.
+	[Test]
+	public static void RunsThatRecordTheSameCommandsJoinTheirInstancesOneDraws()
+	{
+		let merger = scope InstancedDrawMerger();
+		// Two materials whose depth draws bind nothing of theirs: one group. A cut-out keeps its
+		// own, and so does a different cut-out threshold.
+		let a = Run(merger, .Invalid, -1.0f);
+		let b = Run(merger, .Invalid, -1.0f);
+		let cut = Run(merger, .(40, 1), 0.5f);
+		let cutOther = Run(merger, .(40, 1), 0.25f);
+		Test.Assert(a == b);
+		Test.Assert(cut != a);
+		Test.Assert(cutOther != cut);
+		Test.Assert(merger.GroupCount == 3);
+
+		// Instances land in each group's place in the order they came; a group placed nowhere
+		// draws nothing.
+		merger.Add(a, MeshDrawOffsets(1, 0, 0, 0.0f));
+		merger.Add(cut, MeshDrawOffsets(2, 0, 0, 0.0f));
+		merger.Add(b, MeshPickDrawOffsets(3, 0, 7, 8));
+		merger.Add(cutOther, MeshDrawOffsets(4, 0, 0, 0.0f));
+		Test.Assert(merger.CountOf(a) == 2);
+		MeshDrawOffsets[2] joined = .();
+		MeshDrawOffsets[1] lone = .();
+		merger.Place(a, &joined, 512);
+		merger.Place(cut, &lone, 1024);
+		let outDraws = scope System.Collections.List<ResolvedDraw>();
+		Test.Assert(merger.Emit(outDraws) == 2);
+		Test.Assert(outDraws.Count == 2);
+		Test.Assert(outDraws[0].DrawOffset == 512);
+		Test.Assert(outDraws[0].InstanceCount == 2);
+		Test.Assert(outDraws[1].DrawOffset == 1024);
+		Test.Assert(outDraws[1].InstanceCount == 1);
+		Test.Assert(joined[0].InstanceIndex == 1);
+		Test.Assert(joined[1].InstanceIndex == 3);
+		Test.Assert(lone[0].InstanceIndex == 2);
+
+		// A run that resolved to nothing joins nothing.
+		merger.Open();
+		Test.Assert(merger.Join() == -1);
+	}
 }
