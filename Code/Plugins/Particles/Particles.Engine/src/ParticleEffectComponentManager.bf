@@ -632,11 +632,13 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		for (int32 i = 0; i < alive; i++)
 		{
 			let position = (positions != null) ? positions[i] : Float3.Zero;
-			let size = ((sizes != null) ? sizes[i].X : 0.1f) * meshScale;
+			// Its height from the size's Y and its width and depth from X, so a size authored with
+			// separate axes squashes or stretches the mesh as it does a billboard.
+			let size = ((sizes != null) ? sizes[i] : Float2(0.1f, 0.1f)) * meshScale;
 
 			var transform = Transform();
 			transform.Position = position;
-			transform.Scale = .(size, size, size);
+			transform.Scale = .(size.X, size.Y, size.X);
 			if (rotations != null)
 			{
 				let axis = (axes != null) ? axes[i] : Float3.UnitY;

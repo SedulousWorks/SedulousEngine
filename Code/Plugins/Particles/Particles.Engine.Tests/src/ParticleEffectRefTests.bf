@@ -545,4 +545,51 @@ class ParticleEffectRefTests
 		Test.Assert(batch.Material === whole, "slot nought, the whole mesh's");
 		Test.Assert((batch.SubmeshMaterialCount == 2) && (batch.SubmeshMaterials[1] === second));
 	}
+
+	/// A mesh particle scales by its size with separate axes: X across and through the mesh, Y up
+	/// it, times the mesh scale.
+	[Test]
+	public static void AMeshParticleTakesItsHeightFromItsSizesY()
+	{
+		ParticleResources.RegisterAll();
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let mesh = scope Sedulous.Geometry.StaticMesh();
+		let resource = scope ParticleEffectResource();
+		let system = resource.Effect.AddSystem(4);
+		system.RenderMode = .Mesh;
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.AddInitializer<SizeInitializer>();
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 1;
+
+		let component = manager.Add(scene.CreateEntity("Shards"));
+		component.EffectAsset.SetDirect(resource);
+		component.Mesh.SetDirect(mesh);
+		component.MeshScale = 2.0f;
+		scene.Update(0.016f);
+
+		Test.Assert(component.Instance != null);
+		let live = component.Instance.Effect.GetSystem(0);
+		Test.Assert(live.AliveCount == 1);
+		live.Streams.Sizes[0] = .(0.25f, 1.0f);
+		live.Streams.Positions[0] = .Zero;
+		if (let rotations = live.Streams.Rotations)
+			rotations[0] = 0.0f;
+
+		let snapshot = scope ExtractedScene();
+		manager.ExtractRenderData(snapshot);
+		Test.Assert(snapshot.Size == 1);
+		let batch = snapshot.Items[0] as MultiMeshRenderData;
+		Test.Assert((batch != null) && (batch.InstanceCount == 1));
+		let world = batch.Transforms[0];
+		for (int r < 3)
+		{
+			let length = Length(Float3(world.M[r][0], world.M[r][1], world.M[r][2]));
+			let expected = (r == 1) ? 2.0f : 0.5f;
+			Test.Assert(Math.Abs(length - expected) < 1e-4f, scope $"row {r}: {length}");
+		}
+	}
 }

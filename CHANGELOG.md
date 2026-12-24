@@ -539,6 +539,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Particles: a mesh particle takes its height from its size's Y and its width and depth from X, so
+  a size with separate axes squashes or stretches the mesh as it does a billboard.
 - Materials: an additive material adds its colour weighted by its alpha, so an additive mesh
   particle fades with its tint; it blended One/One and could only darken. A fully opaque additive
   material draws as before.
