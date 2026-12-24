@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Editor: the Assets panel shows the project's code below Content, as it is on disk: a Code node
+  for Code/ and a Plugins node for the project's own plugin packages. A file opens where the Code
+  Editor preference says; its menu offers the other editor, the file manager and its path.
 - Particles: a trail can stretch its texture along its length (Texture: Stretch), newest end to
   oldest, so a streak or gradient runs along the ribbon; Column, the default, draws as before.
 - Particles: a sub-emitter can fire every so long of a particle's life (Interval) or every so far

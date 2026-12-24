@@ -8,15 +8,16 @@ using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
+using Sedulous.Engine.Project;
 
 namespace Sedulous.Editor.App;
 
 // EditorCodeOpener: where the editor opens code, by the user's Code Editor preference
 // (EditorCodeEditorSettings). An outside editor gets its command with the file, line, column and
 // the project's Code/ folder put in; the built-in editor opens the asset's page at the line, and a
-// file in the Code folder that is no asset (a .csproj) as plain text. A command that does not start
-// falls back to the built-in editor, saying so. The Code folder opens in the outside editor's
-// folder command, or the system's file manager. Every way the user opens code
+// file in the Code folder or under Plugins/ that is no asset (a .csproj) as plain text. A command
+// that does not start falls back to the built-in editor, saying so. The Code folder opens in the
+// outside editor's folder command, or the system's file manager. Every way the user opens code
 // comes here (the Assets browser, a log line, the menu); an agent's page_open keeps its page.
 
 /// What an EditorCodeOpener works over. The context is borrowed; the delegates are its own.
@@ -89,6 +90,17 @@ class EditorCodeOpener
 		return Open(project.SourceFile(instance.SourceName, .. scope .()), 0, 0, builtIn);
 	}
 
+	/// Whether code opens in an outside editor (the Code Editor preference names one).
+	public bool OpensOutside
+	{
+		get
+		{
+			if (mServices.Context == null)
+				return false;
+			return CodeEditorCommands.Of(Preference(), scope .(), scope .());
+		}
+	}
+
 	/// Whether the asset's file is code (it lives in the project's Code/ folder).
 	public static bool IsCode(Instance instance)
 	{
@@ -129,7 +141,7 @@ class EditorCodeOpener
 	}
 
 	// The asset whose file `file` is opens its page at the line; another file in the Code folder
-	// opens as plain text.
+	// or under Plugins/ opens as plain text.
 	private bool OpenBuiltIn(EditorProject project, StringView file, uint32 line, uint32 column)
 	{
 		let name = SourceNameOf(project, file, .. scope .());
@@ -137,8 +149,7 @@ class EditorCodeOpener
 		EditorPage page = null;
 		if ((instance != null) && (mServices.OpenPage != null))
 			page = mServices.OpenPage(instance);
-		else if ((instance == null) && (mServices.OpenFile != null) &&
-			SourcePath.AfterFolder(name, SourceGroups.Code, let inCode) && !inCode.IsEmpty && FileExists(file))
+		else if ((instance == null) && (mServices.OpenFile != null) && InCodeFolder(project, file, name) && FileExists(file))
 			page = mServices.OpenFile(file);
 		if (page == null)
 		{
@@ -167,6 +178,19 @@ class EditorCodeOpener
 		sources.Replace('\\', '/');
 		if (SourcePath.AfterFolder(path, sources, let sourcesRest) && !sourcesRest.IsEmpty)
 			outName.Append(sourcesRest);
+	}
+
+	// Whether a file that is no asset opens as plain text here: one under the code folder (its
+	// source path `name` starts Code/) or under the project's own plugin packages (Plugins/).
+	private static bool InCodeFolder(EditorProject project, StringView file, StringView name)
+	{
+		if (SourcePath.AfterFolder(name, SourceGroups.Code, let inCode) && !inCode.IsEmpty)
+			return true;
+		let path = scope String(file);
+		path.Replace('\\', '/');
+		let plugins = PathJoin(project.Directory, ProjectLayout.PluginsDir, .. scope .());
+		plugins.Replace('\\', '/');
+		return SourcePath.AfterFolder(path, plugins, let inPlugins) && !inPlugins.IsEmpty;
 	}
 
 	private static Instance FindBySource(Group group, StringView name)

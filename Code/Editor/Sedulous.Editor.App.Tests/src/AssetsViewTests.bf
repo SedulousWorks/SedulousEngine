@@ -58,7 +58,7 @@ class BrowserMeshBuilder : IAssetBuilder
 /// name edited in place, by the models and by F2 or the menu's Rename, a refused name saying why
 /// and keeping the edit open, the rows of a database moved since never edited; and a drag of the
 /// assets dropped by the pointer on a group's row, the tree and a breadcrumb segment, saying
-/// "Move into ..." or why not.
+/// "Move into ..." or why not. And the code folders' nodes below Content.
 static class AssetsViewTests
 {
 	/// The frame read from the repository's Data with the elements the editor's window registers
@@ -128,6 +128,13 @@ static class AssetsViewTests
 		/// The asset whose thumbnail is ready (none: empty), and what it shows (ours: one reference).
 		public Guid Pictured = .Empty;
 		public Sedulous.GUI.Drawable Picture = null ~ _?.ReleaseRef();
+		/// The code folders shown (none: no code nodes), borrowed; what the code nodes opened,
+		/// "<file> builtIn" or "<file>"; what went to the desktop; whether the preference names an
+		/// outside editor.
+		public CodeTree Code = null;
+		public List<String> CodeOpened = new .() ~ DeleteContainerAndItems!(_);
+		public List<String> PathsOpened = new .() ~ DeleteContainerAndItems!(_);
+		public bool CodeOutside = false;
 
 		public this(StringView dir, bool withCook = false, bool cooksMeshes = false, bool forSheet = false, bool asksNames = false)
 		{
@@ -227,6 +234,10 @@ static class AssetsViewTests
 			if (AsksNames)
 				services.AskName = new [=bed] (request) => { bed.Asked.Add(request); };
 			services.Import = new [=bed] (group) => { bed.ImportInto.Add(group); };
+			services.Code = new [=bed] () => bed.Code;
+			services.OpenCode = new [=bed] (file, builtIn) => { bed.CodeOpened.Add(builtIn ? new $"{file} builtIn" : new String(file)); };
+			services.CodeOpensOutside = new [=bed] () => bed.CodeOutside;
+			services.OpenPath = new [=bed] (path) => { bed.PathsOpened.Add(new String(path)); };
 			let view = new AssetsView(services, LoadAssets());
 			Test.Assert((view.Content != null) && (view.List != null) && (view.Tree != null) && (view.Crumbs != null));
 			view.Content.EditLayoutStyle(scope (s) =>
@@ -1671,5 +1682,107 @@ static class AssetsViewTests
 		Test.Assert(crate != null);
 		Test.Assert(!crate.ShowsAlwaysExport);
 		Test.Assert(crate.AlwaysExportPart.Displayed, "its column kept");
+	}
+
+	/// The code folders show below Content: Code and Plugins, each top open the first time, a
+	/// folder within closed until opened and kept as it was when the folders change on disk. A file
+	/// opens on activation, its menu offering the other editor and the file manager, and copying its
+	/// path; a code node is no group (its selection navigates nowhere, Delete deletes nothing).
+	[Test]
+	public static void TheProjectsCodeShowsBelowContentAndOpensFromTheTree()
+	{
+		let bed = scope Bed("scratch_assets_view_code");
+		let view = bed.View;
+		let tree = view.Tree;
+		let dir = bed.Project.Directory;
+		for (let path in StringView[3]("Code/Enemies/Boss.as", "Code/.editorconfig", "Plugins/Weather/Plugin.xml"))
+		{
+			let full = PathJoin(dir, path, .. scope .());
+			Test.Assert(CreateDirectory(PathParent(full, .. scope .())));
+			Test.Assert(System.IO.File.WriteAllText(full, "x") case .Ok);
+		}
+		let code = scope CodeTree(dir);
+		code.Load(Span<String>());
+		bed.Code = code;
+		defer { bed.Code = null; }
+		view.Refresh(); // the code folders appeared
+		let content = bed.TreeItem("Content");
+		let codeTop = bed.TreeItem("Code");
+		let plugins = bed.TreeItem("Plugins");
+		Test.Assert(codeTop >= 0);
+		Test.Assert(plugins >= 0);
+		Test.Assert(content < codeTop);
+		Test.Assert(codeTop < plugins);
+		Test.Assert(tree.IsItemExpanded(codeTop));
+		Test.Assert(tree.IsItemExpanded(plugins));
+		Test.Assert(bed.TreeItem(".editorconfig") < 0);
+		// Enemies is listed and closed, so Boss.as is not an item yet.
+		let enemies = bed.TreeItem("Enemies");
+		Test.Assert(enemies >= 0);
+		Test.Assert(!tree.IsItemExpanded(enemies));
+		Test.Assert(bed.TreeItem("Boss.as") < 0);
+		tree.SetIdExpanded((ItemId)tree.GetItemIndex(enemies).InternalId, true);
+		let boss = bed.TreeItem("Boss.as");
+		Test.Assert(boss >= 0);
+
+		// Selecting a code node shows no group, and Delete over it asks nothing.
+		tree.SelectedItem = boss;
+		Test.Assert(view.CurrentGroup == bed.Top);
+		tree.ActivateItemFromAccess(boss);
+		Test.Assert(bed.CodeOpened.Count == 1);
+		let bossFile = PathJoin(dir, "Code/Enemies/Boss.as", .. scope .());
+		Test.Assert(bed.CodeOpened[0] == bossFile);
+		Test.Assert(tree.FocusElement());
+		bed.Press(.Delete);
+		Test.Assert(view.OpenConfirm == null);
+
+		// Its menu: the preference is the built-in editor, so the other way is the desktop's program.
+		bed.RightClick(bed.Middle(tree, boss));
+		var menu = view.OpenMenu;
+		Test.Assert(menu != null);
+		Test.Assert(view.CurrentGroup == bed.Top, "a code node pressed shows no group");
+		Test.Assert(MenuRows.ItemNamed(menu, "Open") != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor") == null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Delete Group...") == null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Open in Outside Editor") != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Open in Outside Editor").HandleActivate());
+		Test.Assert(bed.PathsOpened.Count == 1);
+		Test.Assert(bed.PathsOpened[0] == bossFile);
+		// An outside editor preferred: the other way is the built-in one.
+		bed.CodeOutside = true;
+		bed.RightClick(bed.Middle(tree, boss));
+		menu = view.OpenMenu;
+		Test.Assert(menu != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor") != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor").HandleActivate());
+		Test.Assert(bed.CodeOpened.Count == 2);
+		Test.Assert(bed.CodeOpened[1] == scope $"{bossFile} builtIn");
+		// Reveal shows the file's folder; Copy Path copies its path within the project.
+		bed.RightClick(bed.Middle(tree, boss));
+		menu = view.OpenMenu;
+		Test.Assert(menu != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Reveal in File Manager") != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Reveal in File Manager").HandleActivate());
+		Test.Assert(bed.PathsOpened.Count == 2);
+		Test.Assert(bed.PathsOpened[1] == PathJoin(dir, "Code/Enemies", .. scope .()));
+		bed.RightClick(bed.Middle(tree, boss));
+		menu = view.OpenMenu;
+		Test.Assert(menu != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Copy Path").HandleActivate());
+		Test.Assert(bed.Clipboard.GetText(.. scope .()) == "Code/Enemies/Boss.as");
+		menu.Close();
+		bed.Root.MutationQueue.Drain();
+
+		// A file new on disk: the tree builds again, Enemies still open.
+		let grunt = PathJoin(dir, "Code/Enemies/Grunt.as", .. scope .());
+		Test.Assert(System.IO.File.WriteAllText(grunt, "x") case .Ok);
+		Test.Assert(code.Apply(scope List<String>() { "Code/Enemies/Grunt.as" }, Span<String>()));
+		view.Refresh();
+		Test.Assert(bed.TreeItem("Grunt.as") >= 0);
+		Test.Assert(bed.TreeItem("Boss.as") >= 0);
+
+		bed.Code = null;
+		view.Refresh();
+		Test.Assert(bed.TreeItem("Code") < 0);
 	}
 }

@@ -170,6 +170,20 @@ static class CodeOpenerTests
 		Test.Assert(bed.Warnings[0].StartsWith("my editor"));
 	}
 
+	/// Whether code opens outside follows the preference: none, or the built-in editor, is inside.
+	[Test]
+	public static void CodeOpensOutsideWhenThePreferenceNamesAnOutsideEditor()
+	{
+		let bed = scope Bed();
+		Test.Assert(!bed.Opener.OpensOutside);
+		bed.Prefer("vscode");
+		Test.Assert(bed.Opener.OpensOutside);
+		bed.Prefer("command", "ed {file}");
+		Test.Assert(bed.Opener.OpensOutside);
+		bed.Prefer(EditorCodeEditorSettings.BuiltIn);
+		Test.Assert(!bed.Opener.OpensOutside);
+	}
+
 	[Test]
 	public static void TheCodeFolderOpensInTheFolderCommandElseTheFileManager()
 	{
@@ -194,7 +208,7 @@ static class CodeOpenerTests
 	}
 
 	[Test]
-	public static void AFileInTheCodeFolderThatIsNoAssetOpensAsPlainText()
+	public static void AFileInTheCodeFolderOrUnderPluginsThatIsNoAssetOpensAsPlainText()
 	{
 		let bed = scope Bed();
 		let files = scope List<String>();
@@ -219,11 +233,19 @@ static class CodeOpenerTests
 		Test.Assert(files[0] == project);
 		Test.Assert(bed.Page.Line == 2);
 
-		// A file outside the Code folder, or one not there, is not opened.
+		// The project's own plugin packages are code too (the Assets panel's Plugins node).
+		let manifest = PathJoin(bed.Project.Directory, "Plugins/Weather/Plugin.xml", .. scope .());
+		Test.Assert(System.IO.Directory.CreateDirectory(PathParent(manifest, .. scope .())) case .Ok);
+		Test.Assert(System.IO.File.WriteAllText(manifest, "<Plugin/>") case .Ok);
+		Test.Assert(opener.Open(manifest, 0, 0));
+		Test.Assert(files.Count == 2);
+		Test.Assert(files[1] == manifest);
+
+		// A file outside those folders, or one not there, is not opened.
 		let outside = PathJoin(bed.Project.SourcesRoot(.. scope .()), "notes.txt", .. scope .());
 		Test.Assert(System.IO.File.WriteAllText(outside, "x") case .Ok);
 		Test.Assert(!opener.Open(outside, 0, 0));
 		Test.Assert(!opener.Open(PathJoin(codeRoot, "gone.luaurc", .. scope .()), 0, 0));
-		Test.Assert(files.Count == 1);
+		Test.Assert(files.Count == 2);
 	}
 }

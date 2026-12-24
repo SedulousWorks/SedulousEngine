@@ -115,6 +115,8 @@ class EditorSession
 	private ReferenceCookRounds mReferenceRounds = new .() ~ delete _;
 	/// The thumbnails' GPU stage while a project is open over an embedded runtime.
 	private ThumbnailStage mThumbnailStage = null ~ delete _;
+	/// The project's code folders, with the cook, from StartCook.
+	private CodeFolders mCodeFolders = null ~ delete _;
 
 	/// TAKES OWNERSHIP of the services.
 	public this(EditorSessionServices services)
@@ -299,6 +301,8 @@ class EditorSession
 		context.Tasks.Finish();
 		DeleteAndNullify!(mServices.Cook.OnCookFinished); // it reaches this session
 		DeleteAndNullify!(mServices.Cook.OnContentChanged);
+		DeleteAndNullify!(mServices.Cook.OnSourcesSwept);
+		DeleteAndNullify!(mCodeFolders); // after the pool's work, which may read it
 		DeleteAndNullify!(mServices.Cook.SettingsAssets); // it reaches this session's context
 		DeleteAndNullify!(mThumbnailStage); // unstages and drops its GPU objects while the renderer lives
 		mServices.Thumbnails.Reset(); // in-flight slots outlive harmlessly; the entries drop
@@ -353,6 +357,16 @@ class EditorSession
 	/// The thumbnails' GPU stage while a project is open over an embedded runtime: the
 	/// application stages a job each frame and renders it in the scene renderer's bracket.
 	public ThumbnailStage Stage => mThumbnailStage;
+	/// The project's code folders as they are on disk (the Assets panel's Code and Plugins
+	/// nodes); null with no project, or until their first walk has ended.
+	public CodeTree Code => (mCodeFolders != null) ? mCodeFolders.Tree : null;
+
+	/// Once a frame: the code folders' own watch.
+	public void UpdateCodeFolders()
+	{
+		if (mCodeFolders != null)
+			mCodeFolders.Update();
+	}
 
 	/// Writes the per-project store, the views' state captured into it first (not while they
 	/// close: what they were is already in it).
@@ -559,6 +573,14 @@ class EditorSession
 		// the asset selection; the assets view follows the database's revision.
 		delete cook.OnContentChanged;
 		cook.OnContentChanged = new [=context](changes, removed) => { context.ApplyContentChanges(changes, removed); };
+		// The code folders follow what the cook's sweep finds under Code/, and walk Plugins/
+		// themselves.
+		delete mCodeFolders;
+		mCodeFolders = new CodeFolders(mProject.Directory);
+		mCodeFolders.Start(context.Tasks, context.WatchLane);
+		let folders = mCodeFolders;
+		delete cook.OnSourcesSwept;
+		cook.OnSourcesSwept = new [=folders](changed) => { folders.TakeSourceChanges(changed); };
 	}
 
 	/// Rebuilt products swap in behind their handles (live scenes see them, no reopen), then the

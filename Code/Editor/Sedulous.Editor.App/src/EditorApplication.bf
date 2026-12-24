@@ -903,6 +903,14 @@ class EditorApplication : IApplication
 			assets.Create = new (creator, group, name) => { mCreation.CreateAndOpen(creator, group, name); };
 			assets.AskName = new (request) => { AskName(request); };
 			assets.Import = new (group) => { PickFilesToImport(group); };
+			assets.Code = new () => mSession.Code;
+			assets.OpenCode = new (file, builtIn) => { mCodeOpener.Open(file, 0, 0, builtIn); };
+			assets.CodeOpensOutside = new () => mCodeOpener.OpensOutside;
+			assets.OpenPath = new (path) =>
+				{
+					if (let dialogs = ShellDialogs())
+						dialogs.OpenPath(path);
+				};
 			mAssets = new AssetsView(assets, mWindow.LoadMarkup(AssetsView.cMarkupPath));
 			// A slot's reveal (and any other) shows the asset where it lives, the panel to the front.
 			delete mContext.RevealAsset;
@@ -1795,6 +1803,7 @@ class EditorApplication : IApplication
 		using (ProfileScope("Editor.Cook"))
 		{
 			mCookService.Update(scope (line) => { mContext.SetStatus(line); });
+			mSession.UpdateCodeFolders();
 			if (mExport != null)
 				mExport.Pump();
 		}

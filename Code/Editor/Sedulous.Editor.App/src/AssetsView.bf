@@ -1,11 +1,13 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Content;
 using Sedulous.Pipeline.Core;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
+using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.App;
 
@@ -32,6 +34,12 @@ namespace Sedulous.Editor.App;
 // Group, Import... of files picked with the OS's dialog, cook or rebuild it, or all at the top).
 // Delete asks first, naming what goes. F2 or the menus' Rename edit a row's name or a tree group's
 // in place, through their models: a refused name says why and keeps the edit open.
+//
+// Below Content the tree shows the project's code as it is on disk (CodeTree): a Code node for
+// Code/ and a Plugins node for the project's own plugin packages, each top open the first time and
+// each folder kept as the user left it. A file opens on activation where the Code Editor
+// preference says; its menu offers the other way, the file manager and its path. A code node is
+// no group: its selection navigates nowhere and Delete deletes nothing.
 
 /// What the Assets panel works over.
 class AssetsViewServices
@@ -63,6 +71,18 @@ class AssetsViewServices
 	public delegate void(NameRequest request) AskName ~ delete _;
 	/// Asks for files to import into a group (the OS's picker); unset: no Import.... Owned.
 	public delegate void(Group group) Import ~ delete _;
+	/// The project's code folders as they are on disk (the Code and Plugins nodes, below
+	/// Content); unset, or null while they load: no such nodes. Owned.
+	public delegate CodeTree() Code ~ delete _;
+	/// Opens a code file (a path on disk) where the Code Editor preference says, or in the
+	/// built-in editor when `builtIn`; unset: the code nodes' files do not open. Owned.
+	public delegate void(StringView file, bool builtIn) OpenCode ~ delete _;
+	/// Whether code opens in an outside editor (the preference): a file's menu offers the
+	/// built-in one then, and the desktop's program for the file otherwise. Owned.
+	public delegate bool() CodeOpensOutside ~ delete _;
+	/// Opens a path with the desktop: a file in its program, a folder in the file manager;
+	/// unset: no such items. Owned.
+	public delegate void(StringView path) OpenPath ~ delete _;
 }
 
 class AssetsView
@@ -71,6 +91,9 @@ class AssetsView
 	public const String cMarkupPath = "Editor/Assets.xml";
 	/// What the top group is called: it has no name of its own.
 	public const String cTopGroup = "Content";
+	/// A code file's glyphs: one a script language reads, any other.
+	private const String cScriptIcon = "Editor/Icons/script.svg";
+	private const String cFileIcon = "Editor/Icons/file.svg";
 	private const float cTileWidth = 96.0f;
 	private const float cTileHeight = 92.0f;
 	/// A group's row id has it; an asset's never does. The bit above it is kept clear on both.
@@ -237,6 +260,17 @@ class AssetsView
 	private List<Row> mRows = new .() ~ delete _;
 	/// By the tree's node id.
 	private List<Group> mTreeGroups = new .() ~ delete _;
+	/// By the tree's node id, beside the groups: the code entry a node shows, and a code folder's
+	/// path (empty: none).
+	private List<CodeEntry> mTreeCode = new .() ~ delete _;
+	private List<String> mTreeCodeFolders = new .() ~ DeleteContainerAndItems!(_);
+	/// The code folders open in the tree, by path, and the code folders' tops shown once (each
+	/// opens the first time).
+	private HashSet<String> mCodeOpen = new .() ~ DeleteContainerAndItems!(_);
+	private HashSet<String> mCodeTopsShown = new .() ~ DeleteContainerAndItems!(_);
+	/// The tree the code nodes show, and its version when they were built.
+	private CodeTree mCodeTree = null;
+	private uint64 mCodeVersion = 0;
 	private GroupTreeModel mGroupModel ~ delete _;
 	private RowModel mModel ~ delete _;
 
@@ -255,16 +289,27 @@ class AssetsView
 		{
 			mTree.Model = mGroupModel;
 			// The user's choice only: a selection from code reports nothing.
+			// A code node shows nothing in the content.
 			mTree.SetOnSelectionChanged(new (index) =>
 				{
 					let node = index.InternalId;
-					if ((node >= 0) && (node < mTreeGroups.Count))
+					if ((node >= 0) && (node < mTreeGroups.Count) && (mTreeGroups[(int)node] != null))
 						Navigate(mTreeGroups[(int)node]);
 				});
-			// The group it shows (a right press has selected the one under it); Delete deletes it.
+			// A code file opens.
+			mTree.SetOnActivated(new (index) =>
+				{
+					let entry = TreeCodeAt(index);
+					if ((entry != null) && !entry.IsFolder)
+						OpenCode(entry.Path, false);
+				});
+			// The code node's menu, or the group it shows (a right press has selected the one under
+			// it); Delete deletes a group.
 			mTreeMenuListener = mTree.AddEventListener(.ContextMenu, new (e) =>
 				{
-					if ((mServices.Operations != null) && (mCurrent != null) && Contains(mCurrent))
+					if (let code = SelectedTreeCode())
+						ShowCodeMenu(mTree, ((MouseEvent)e).Position, code);
+					else if ((mServices.Operations != null) && (mCurrent != null) && Contains(mCurrent))
 						ShowGroupMenu(mTree, ((MouseEvent)e).Position, mCurrent, true);
 					e.Handled = true;
 				});
@@ -272,7 +317,8 @@ class AssetsView
 				{
 					let key = (KeyEvent)e;
 					// The tree's own: an edit's field keeps its Delete.
-					if ((e.Target === mTree) && ((KeyCode)key.KeyCode == .Delete) && (key.Modifiers == 0) && (mCurrent != null) && Contains(mCurrent))
+					if ((e.Target === mTree) && ((KeyCode)key.KeyCode == .Delete) && (key.Modifiers == 0) && (mCurrent != null) && Contains(mCurrent) &&
+						(SelectedTreeCode() == null))
 					{
 						ConfirmDeleteGroup(mCurrent);
 						e.Handled = true;
@@ -375,6 +421,7 @@ class AssetsView
 			mTree.RemoveEventListener(mTreeKeyListener);
 			mTree.Model = null;
 			mTree.SetOnSelectionChanged(null);
+			mTree.SetOnActivated(null);
 		}
 		if (let state = Find<UIWidget>("assets-state"))
 			state.RemoveEventListener(mStateMenuListener);
@@ -399,8 +446,11 @@ class AssetsView
 		let db = Sources();
 		let revision = (db != null) ? db.Revision : 0;
 		let cooked = (mServices.Cook != null) ? mServices.Cook.Revision : 0;
+		let code = (mServices.Code != null) ? mServices.Code() : null;
 		if ((db !== mDb) || (revision != mDbRevision))
 			Rebuild();
+		else if ((code !== mCodeTree) || ((code != null) && (code.Version != mCodeVersion)))
+			BuildTree(); // the code folders changed on disk
 		else if (cooked != mCookRevision)
 		{
 			mCookRevision = cooked;
@@ -719,30 +769,107 @@ class AssetsView
 		return mSearch.IsEmpty || AssetFilter.Matches(instance, mSearch);
 	}
 
-	// The group tree: a node per group, the top one Content, all open.
+	// The tree: a node per group, the top one Content, all open; then the code folders (Code,
+	// Plugins) as they are on disk, each folder open as the user left it, a code folder's top open
+	// the first time it shows.
 	private void BuildTree()
 	{
 		if (mTree == null)
 			return;
+		// By the folders' paths: the entries shown may be gone from the tree by now.
+		for (int node < mTreeCodeFolders.Count)
+		{
+			let folder = mTreeCodeFolders[node];
+			if (folder.IsEmpty)
+				continue;
+			if (mTree.IsIdExpanded((ItemId)node))
+				AddPath(mCodeOpen, folder);
+			else if (mCodeOpen.GetAndRemoveAlt((StringView)folder) case .Ok(let key))
+				delete key;
+		}
 		mGroupModel.Clear();
 		mTreeGroups.Clear();
+		mTreeCode.Clear();
+		ClearAndDeleteItems!(mTreeCodeFolders);
 		if (let db = Sources())
 			AddTreeGroup(db.RootGroup, TreeModel.Root);
+		mCodeTree = (mServices.Code != null) ? mServices.Code() : null;
+		mCodeVersion = (mCodeTree != null) ? mCodeTree.Version : 0;
+		if (mCodeTree != null)
+		{
+			for (let folder in CodeTree.Folders)
+			{
+				if (let top = mCodeTree.Root(folder))
+				{
+					if (AddPath(mCodeTopsShown, top.Path))
+						AddPath(mCodeOpen, top.Path);
+					AddTreeCode(top, TreeModel.Root);
+				}
+			}
+		}
 		for (int node < mTreeGroups.Count)
-			mTree.SetIdExpanded((ItemId)node, true);
+		{
+			let entry = mTreeCode[node];
+			mTree.SetIdExpanded((ItemId)node, (mTreeGroups[node] != null) || ((entry != null) && mCodeOpen.ContainsAlt((StringView)entry.Path)));
+		}
 		if (mCurrent != null)
 			SelectTreeGroup(mCurrent);
+	}
+
+	/// Adds a copy of `path` to `paths`; false when it was there.
+	private static bool AddPath(HashSet<String> paths, StringView path)
+	{
+		if (!paths.TryAddAlt(path, let entry))
+			return false;
+		*entry = new String(path);
+		return true;
 	}
 
 	private void AddTreeGroup(Group group, int32 parent)
 	{
 		let node = mGroupModel.AddNode(parent, (group.Parent == null) ? (StringView)cTopGroup : group.Name);
 		mGroupModel.SetIcon(node, GroupIcons.Of(group));
-		while (mTreeGroups.Count <= node)
-			mTreeGroups.Add(null);
+		Pad(node);
 		mTreeGroups[node] = group;
 		for (let child in group.Groups)
 			AddTreeGroup(child, node);
+	}
+
+	private void AddTreeCode(CodeEntry entry, int32 parent)
+	{
+		let node = mGroupModel.AddNode(parent, entry.Name);
+		mGroupModel.SetIcon(node, CodeIcon(entry));
+		Pad(node);
+		mTreeCode[node] = entry;
+		if (entry.IsFolder)
+			mTreeCodeFolders[node].Set(entry.Path);
+		for (let child in entry.Children)
+			AddTreeCode(child, node);
+	}
+
+	// The node tables all reach `node`.
+	private void Pad(int32 node)
+	{
+		while (mTreeGroups.Count <= node)
+		{
+			mTreeGroups.Add(null);
+			mTreeCode.Add(null);
+			mTreeCodeFolders.Add(new String());
+		}
+	}
+
+	// A folder, a file a script language reads, or any other file.
+	private static StringView CodeIcon(CodeEntry entry)
+	{
+		if (entry.IsFolder)
+			return GroupIcons.cFolder;
+		let dot = entry.Name.LastIndexOf('.');
+		if ((dot <= 0) || (dot == entry.Name.Length - 1))
+			return cFileIcon;
+		let suffix = scope String(entry.Name, dot + 1);
+		suffix.ToLower();
+		let language = ScriptLanguageCooks.LanguageOf(suffix, .. scope .());
+		return language.IsEmpty ? cFileIcon : cScriptIcon;
 	}
 
 	/// Its tree row selected; from code, so no navigation follows.
@@ -1123,6 +1250,72 @@ class AssetsView
 			let db = Sources();
 			return (db != null) && (db === mDb) && (db.Revision == mDbRevision);
 		}
+	}
+
+	/// The code entry a tree node shows; null too once the code tree has changed since the nodes
+	/// were built: their entries may be gone, and the next Refresh builds them again.
+	private CodeEntry TreeCodeAt(ModelIndex index)
+	{
+		let code = (mServices.Code != null) ? mServices.Code() : null;
+		if ((code == null) || (code !== mCodeTree) || (code.Version != mCodeVersion))
+			return null;
+		let node = index.InternalId;
+		return ((node >= 0) && (node < mTreeCode.Count)) ? mTreeCode[(int)node] : null;
+	}
+
+	/// The code entry selected in the tree; null when a group is, or nothing.
+	private CodeEntry SelectedTreeCode()
+	{
+		let item = (mTree != null) ? mTree.SelectedItem : -1;
+		return (item < 0) ? null : TreeCodeAt(mTree.GetItemIndex(item));
+	}
+
+	// A code node's menu: open a file (where the preference says, or the other way), reveal it in
+	// the file manager, copy its path within the project.
+	private void ShowCodeMenu(Node owner, Float2 at, CodeEntry entry)
+	{
+		let menu = NewMenu();
+		if (!entry.IsFolder && (mServices.OpenCode != null))
+		{
+			let open = new String(entry.Path);
+			menu.AddItem("Open", new [=this, =open] () => { OpenCode(open, false); } ~ delete open);
+			if ((mServices.CodeOpensOutside != null) && mServices.CodeOpensOutside())
+			{
+				let builtIn = new String(entry.Path);
+				menu.AddItem("Open in Built-in Editor", new [=this, =builtIn] () => { OpenCode(builtIn, true); } ~ delete builtIn);
+			}
+			else if (mServices.OpenPath != null)
+			{
+				let outside = new String(entry.Path);
+				menu.AddItem("Open in Outside Editor", new [=this, =outside] () => { mServices.OpenPath(OnDisk(outside, .. scope .())); } ~ delete outside);
+			}
+			menu.AddSeparator();
+		}
+		if (mServices.OpenPath != null)
+		{
+			let folder = new String((entry.IsFolder || (entry.Parent == null)) ? entry.Path : entry.Parent.Path);
+			menu.AddItem("Reveal in File Manager", new [=this, =folder] () => { mServices.OpenPath(OnDisk(folder, .. scope .())); } ~ delete folder);
+		}
+		let copied = new String(entry.Path);
+		menu.AddItem("Copy Path", new [=this, =copied] () => { CopyText(copied, "path"); } ~ delete copied);
+		menu.Open(owner, owner.RootNode.ConvertToNodeSpace(at)); // a menu opens in the root's space
+	}
+
+	/// Opens a code file by its path within the project.
+	private void OpenCode(StringView path, bool builtIn)
+	{
+		if ((mServices.OpenCode != null) && (mServices.Context != null) && (mServices.Context.Project != null))
+			mServices.OpenCode(OnDisk(path, .. scope .()), builtIn);
+	}
+
+	/// A path within the project, on disk.
+	private void OnDisk(StringView path, String outPath)
+	{
+		let project = (mServices.Context != null) ? mServices.Context.Project : null;
+		if (project != null)
+			PathJoin(project.Directory, path, outPath);
+		else
+			outPath.Append(path);
 	}
 
 	/// The group a tree node shows, while the tree is live; null otherwise.
