@@ -492,7 +492,7 @@ class EditorProjectOperations : IProjectOperations
 				ExportDriver.CollectSceneStreams(project.SourceDb.RootGroup, context.SceneStreamStager, export.Shared.SceneStreams);
 			if (export.Shared.Preset.PruneToReachable && (context != null) && (context.SceneRefScanner != null))
 			{
-				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
+				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs); };
 				let seeds = scope List<ExportRoot>();
 				defer ClearAndDeleteItems(seeds);
 				ExportDriver.CollectExportRoots(project, context.Plugins, export.Shared.Preset.Platform, seeds);
@@ -502,7 +502,7 @@ class EditorProjectOperations : IProjectOperations
 			// Not pruning, with plugin content: the reach a plugin's content ships by.
 			if (!export.Shared.Preset.PruneToReachable && !project.PluginLinks.IsEmpty && (context != null) && (context.SceneRefScanner != null))
 			{
-				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
+				SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs); };
 				let seeds = scope List<ExportRoot>();
 				defer ClearAndDeleteItems(seeds);
 				ExportDriver.ContentRoots(project, context.Plugins, export.Shared.Preset.Platform, seeds);

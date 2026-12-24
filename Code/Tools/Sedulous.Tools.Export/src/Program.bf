@@ -140,7 +140,7 @@ class Program
 		SceneExportSupport.CollectSceneStreams(project.SourceDb.RootGroup, sceneStreams);
 		SceneReferenceScanner scanner = scope (instance, db, outReferences) =>
 			{
-				SceneExportSupport.ScanSceneReferences(instance, db, outReferences.Resources, outReferences.Prefabs);
+				SceneExportSupport.ScanSceneReferences(instance, db, outReferences.Resources, outReferences.Prefabs, outReferences.Behaviors);
 			};
 
 		let presets = scope ExportPresetSet();

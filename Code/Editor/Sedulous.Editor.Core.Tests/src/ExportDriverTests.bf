@@ -901,6 +901,49 @@ static class ExportDriverTests
 		Test.Assert((record != null) && (record.ClassName == "Game") && (record.Language == "angelscript"));
 	}
 
+	/// A pruned export cooks the project's code whole, as it ships it, though no scene reaches it
+	/// as an asset: from a clean cache the run behavior's class is in the dist's pak.
+	[Test]
+	public static void APrunedExportCooksAndShipsTheCodeNoSceneReaches()
+	{
+		let fx = scope ExportProjectFixture("scratch_export_pruned_code");
+		Sedulous.Pipeline.Registration.PipelineRegistration.RegisterPipelineTypes();
+		defer Sedulous.Pipeline.Registration.PipelineRegistration.Teardown();
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
+		let source = "class Game : RunBehavior\n{\n\tvoid onStart() {}\n\tvoid onUpdate(float dt) {}\n}\n";
+		let code = fx.Project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(code));
+		Test.Assert(WriteFile(PathJoin(code, "Game.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
+		let entry = new EnabledPlugin();
+		entry.Id.Set("angelscript");
+		fx.Project.Settings.Plugins.Add(entry);
+		fx.Project.Settings.RunBehaviorLanguage.Set("angelscript");
+		fx.Project.Settings.RunBehaviorClass.Set("Game.as");
+		Test.Assert(fx.Project.SaveSettings() case .Ok);
+		fx.Builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+
+		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
+		let pruned = ExportProjectFixture.HostPreset("Pruned", "pruned");
+		defer delete pruned;
+		pruned.PruneToReachable = true;
+		// A player that runs the script's language.
+		let templatesRoot = PathJoin(fx.ToolDir, "templates", .. scope .());
+		MeterTemplate(templatesRoot, "1.0.0", "1.0.0", true, "angelscript");
+		fx.Templates.Refresh(templatesRoot, fx.ToolDir);
+		pruned.TemplateId.Set("meter-template");
+		let result = scope ExportResult();
+		Test.Assert(ExportDriver.ExportOne(fx.Project, pruned, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, result, null, true, null, fx.Scanner) case .Ok, result.Refusal);
+		Test.Assert(result.Pruning.Pruned);
+		SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
+		let pak = scope PakFileSystem(PathJoin(result.OutputDir, ProjectLayout.DistContentPak, .. scope .()));
+		let db = OpenDistPak(result.OutputDir, pak, binary);
+		defer delete db;
+		Test.Assert(db.GetInstance(fx.UnreferencedMeshId) == null, "still pruned");
+		let product = db.ReadObject(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Game.as"));
+		Test.Assert(product != null, "the code cooked and shipped");
+		delete product;
+	}
+
 	/// A preset's own render resolution replaces the project's in its dist, and leaves the
 	/// window it does not override as the project had it.
 	[Test]

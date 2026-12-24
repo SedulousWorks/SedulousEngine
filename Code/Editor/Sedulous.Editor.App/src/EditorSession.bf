@@ -113,6 +113,7 @@ class EditorSession
 	private bool mClosingViews = false;
 	private ResourceManager mResources = null ~ delete _;
 	private ReferenceCookRounds mReferenceRounds = new .() ~ delete _;
+	private NamedBehaviorCheck mBehaviorCheck = new .() ~ delete _; // run after the code changes (CheckNamedBehaviors)
 	/// The thumbnails' GPU stage while a project is open over an embedded runtime.
 	private ThumbnailStage mThumbnailStage = null ~ delete _;
 	/// The project's code folders, with the cook, from StartCook.
@@ -337,6 +338,7 @@ class EditorSession
 		DeleteAndNullify!(mStore);
 		context.SetProject(null);
 		DeleteAndNullify!(mProject);
+		mBehaviorCheck.Reset(); // the next project is checked afresh
 		context.SetStatus("Project closed.");
 	}
 
@@ -596,8 +598,27 @@ class EditorSession
 		}
 		ApplyGameUiDefaults();
 		CookRevealedReferences();
+		CheckNamedBehaviors();
 		if (mServices.OnCookFinished != null)
 			mServices.OnCookFinished();
+	}
+
+	/// After the code changes, every behavior the project names is checked against it: each one no
+	/// file or class provides is a warning in the Console, with where it is named, and the editor
+	/// says how many.
+	private void CheckNamedBehaviors()
+	{
+		let context = mServices.Context;
+		if ((mProject == null) || (context.SceneRefScanner == null))
+			return;
+		SceneReferenceScanner scanner = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs); };
+		let missing = scope List<MissingBehavior>();
+		defer { ClearAndDeleteItems!(missing); }
+		if (!mBehaviorCheck.RunIfCodeChanged(mProject, context.Plugins, scanner, missing) || missing.IsEmpty)
+			return;
+		for (let entry in missing)
+			GlobalLog(.Warning, "Editor: {}", NamedBehaviors.Describe(entry, .. scope .()));
+		context.Notify(.Warning, scope $"The project names {missing.Count} behavior{(missing.Count == 1) ? "" : "s"} its code does not provide (see Console).");
 	}
 
 	/// The reload just now built products that may hold references no earlier bind could see (a

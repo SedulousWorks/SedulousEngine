@@ -92,6 +92,34 @@ static class FullFlowTests
 		Test.Assert(health.Get("sound").AsBool());
 		Test.Assert(health.Get("dirty").AsInt() == 0, scope $"{health.Get("dirty").AsInt()} dirty");
 		Test.Assert(health.Get("failedCooks").AsInt() == 0);
+		Test.Assert(health.Get("missingBehaviors").Count == 0);
+
+		// A scene naming a behavior the code provides, and one it does not (a misspelt key): only
+		// the second is missing, placed by its scene and entity, with the key it likely meant.
+		{
+			let code = session.Project.CodeRoot(.. scope .());
+			Directory.CreateDirectory(code).IgnoreError();
+			File.WriteAllText(PathJoin(code, "Mover.as", .. scope .()), starter).IgnoreError();
+			let authored = scope Scene("level2");
+			EngineSceneComposition.AddAllSceneManagers(authored);
+			let behaviors = authored.GetSystem<Sedulous.Engine.Behavior.BehaviorComponentManager>();
+			Test.Assert(behaviors != null);
+			Test.Assert(behaviors.AddBehavior(authored.CreateEntity("hero"), "angelscript", "Mover.as"));
+			Test.Assert(behaviors.AddBehavior(authored.CreateEntity("ghost"), "angelscript", "Movr.as"));
+			let level2 = session.Project.SourceDb.RootGroup.CreateInstance("level2", McpTools.cSceneDocument);
+			Test.Assert(level2 != null);
+			Test.Assert(SceneStorage.SaveScene(authored, level2) case .Ok);
+		}
+		let named = CallOk(server, "project_health", Obj());
+		defer delete named;
+		Test.Assert(!named.Get("sound").AsBool());
+		let missing = named.Get("missingBehaviors");
+		Test.Assert(missing.Count == 1, missing.ToString(.. scope .()));
+		Test.Assert(missing.At(0).Get("where").AsString() == "level2, entity ghost", scope String(missing.At(0).Get("where").AsString()));
+		Test.Assert(missing.At(0).Get("language").AsString() == "angelscript");
+		Test.Assert(missing.At(0).Get("class").AsString() == "Movr.as");
+		Test.Assert((missing.At(0).Get("nearest").Count == 1) && (missing.At(0).Get("nearest").At(0).AsString() == "Mover.as"));
+		Test.Assert(named.Get("danglingRefs").Count == 0, "a behavior is code, not an asset reference");
 	}
 
 	/// EngineTools registers exactly cEngineToolCount tools: the surface every host serves,

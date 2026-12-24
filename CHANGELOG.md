@@ -306,6 +306,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Export: a project whose scenes, prefabs or settings name a behavior its code does not provide is
+  refused, each one named with where it is and the names closest to it. MCP: `project_health`
+  lists them as `missingBehaviors`, and a behavior is no longer counted as a dangling reference.
+  The editor says so in the Console after the code changes.
 - MCP: `script_create` writes a file under Code/ (`folder` says where) and answers the behavior's
   `key`; it makes no asset, and the behavior can be attached at once, before any cook.
 - Editor: a script opens by its file in its code page, with its check, problems and API browser,

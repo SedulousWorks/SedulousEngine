@@ -5,6 +5,8 @@ using Sedulous.Content;
 using Sedulous.Resource;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
+using Sedulous.Script.Resource;
+using Sedulous.Engine.Behavior;
 
 namespace Sedulous.Engine.Composition;
 
@@ -55,14 +57,18 @@ static class SceneExportSupport
 	/// A scene's or prefab's DIRECT references: the component resource Refs, through a
 	/// factory less ResourceManager whose every bind lands unresolved, and the ids its systems
 	/// name without binding (a script property's asset), into `outResources`; the parked
-	/// prefab instance ids into `outPrefabs`. False when the stored stream does not load.
+	/// prefab instance ids into `outPrefabs`; and the behaviors it names, by their keys, into
+	/// `outBehaviors` when given (owned by the caller). A behavior's class is code, named by its
+	/// key, not an asset: its id is never among the resources. False when the stored stream does
+	/// not load.
 	///
 	/// The placed prefab instances are spawned from `db` before the scan, with the scene's
 	/// overrides applied, so what an instance's override names (a mesh swapped, a script
 	/// property set on one placement) is a reference of the scene's. What the prefab itself
 	/// names comes along too, which its own scan also finds. A prefab missing from `db` is
 	/// skipped with the warning a scene load gives.
-	public static bool ScanSceneReferences(Instance instance, ContentDatabase db, List<Guid> outResources, List<Guid> outPrefabs)
+	public static bool ScanSceneReferences(Instance instance, ContentDatabase db, List<Guid> outResources, List<Guid> outPrefabs,
+		List<BehaviorUse> outBehaviors = null)
 	{
 		let scratch = scope Scene("__export_scan");
 		EngineSceneComposition.AddAllSceneManagers(scratch);
@@ -81,6 +87,28 @@ static class SceneExportSupport
 			};
 			ScenePrefabs.ResolveScenePrefabs(scratch, resolver);
 		}
+		// The behaviors it names, by key: the entities' (a placed prefab's included), then the
+		// scene's own.
+		let behaviors = scope List<BehaviorUse>();
+		defer { ClearAndDeleteItems!(behaviors); }
+		if (let components = scratch.GetSystem<BehaviorComponentManager>())
+		{
+			components.ForEach(scope [&](component, owner) =>
+			{
+				if (component.Behaviors == null)
+					return;
+				for (let attached in component.Behaviors)
+				{
+					if (!attached.ClassKey.IsEmpty)
+						behaviors.Add(new BehaviorUse(attached.ClassKey, scratch.GetEntityName(owner)));
+				}
+			});
+		}
+		if (let sceneBehavior = scratch.GetSystem<BehaviorSystem>())
+		{
+			if (!sceneBehavior.Settings.ClassKey.IsEmpty)
+				behaviors.Add(new BehaviorUse(sceneBehavior.Settings.ClassKey, ""));
+		}
 		let collector = scope ResourceManager(db);
 		// Unresolved is the answer here: each bind would otherwise log a missing factory.
 		collector.ReportsMissingFactories = false;
@@ -93,6 +121,21 @@ static class SceneExportSupport
 		{
 			if (!outResources.Contains(id))
 				outResources.Add(id);
+		}
+		// A behavior's class is code, named by its key, not an asset.
+		for (let use in behaviors)
+		{
+			let id = use.Key.Id;
+			for (int i = outResources.Count - 1; i >= 0; i--)
+			{
+				if (outResources[i] == id)
+					outResources.RemoveAt(i);
+			}
+		}
+		if (outBehaviors != null)
+		{
+			outBehaviors.AddRange(behaviors);
+			behaviors.Clear(); // the caller's now
 		}
 		return true;
 	}

@@ -187,9 +187,16 @@ static class ExportDriver
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		let jobs = scope JobSystem();
 		let driver = scope CookDriver(project.SourceDb, project.CookedDb, builders, sourcesMount, cacheMount, jobs);
-		driver.SetCode(project.ListCode(.. scope .()));
+		let code = project.ListCode(.. scope .());
+		// The code ships whole, and no scene reaches it as an asset (a behavior is named by its
+		// key), so its records are roots of the plan too.
+		let roots = scope List<Guid>(planRoots.Length + code.Count);
+		roots.AddRange(planRoots);
+		for (let record in code)
+			roots.Add(record.Id);
+		driver.SetCode(code);
 		let plan = scope CookPlan();
-		driver.PlanFor(planRoots, plan, rebuild);
+		driver.PlanFor(roots, plan, rebuild);
 		outReachable.AddRange(plan.Reachable);
 		// Whether it cooks or only plans (the editor's job, after its own cook): an asset the game
 		// uses that does not read would ship missing.
@@ -697,6 +704,23 @@ static class ExportDriver
 		{
 			GlobalLog(.Error, "Export: preset '{}': {}", preset.Name, result.Refusal);
 			return .Err(.InvalidArgument);
+		}
+		// Every behavior the project names is one its code provides: a missing one would leave its
+		// entity doing nothing in the game. Run where the scenes can be read here (a host that reads
+		// them on its own thread checks before it starts the export).
+		if (scanner != null)
+		{
+			let missing = scope List<MissingBehavior>();
+			defer { ClearAndDeleteItems!(missing); }
+			NamedBehaviors.Check(project, plugins, scanner, missing);
+			if (!missing.IsEmpty)
+			{
+				result.Refusal.Append("the project names behaviors its code does not provide:");
+				for (let entry in missing)
+					NamedBehaviors.Describe(entry, result.Refusal..Append("\n  "));
+				GlobalLog(.Error, "Export: preset '{}': {}", preset.Name, result.Refusal);
+				return .Err(.InvalidArgument);
+			}
 		}
 		let subdir = preset.OutputSubdir.IsEmpty ? ExportStaging.SanitizeName(preset.Name, .. scope :: .()) : StringView(preset.OutputSubdir);
 		PathJoin(outRoot, subdir, result.OutputDir);

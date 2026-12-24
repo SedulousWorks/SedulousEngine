@@ -630,7 +630,11 @@ read the file before trusting it, and leave the judgement of how it looks to the
 
 **Export**: `project_health` first, to catch breakage before a long cook, then
 `project_export` (`preset` optional; the default is the first, or the host platform preset
-when the project has no `export_presets.xml`). The dist lands under `<project>/Dist` unless
+when the project has no `export_presets.xml`). A behavior a scene, a prefab or a setting names by
+a key no file or class of the code provides is in `project_health`'s `missingBehaviors`, each with
+where it is named and the `nearest` keys that exist, and an export refuses until each is fixed:
+name the right key where it is named (`behavior_add` on the entity, `project_settings_set` for a
+setting) or write the missing file. The dist lands under `<project>/Dist` unless
 `out` says otherwise: the player, its runtime libraries, `Content.pak`, `player.xml` and
 `Data/Engine/Shaders/shaders.dpak`. A web export, its template and serving it: `docs://Web.md`.
 A project's custom shaders ship as bytecode in the dist's shader pack, their HLSL left out unless

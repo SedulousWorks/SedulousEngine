@@ -191,10 +191,10 @@ class SceneThumbnailTests
 			context.ProjectEditorSettings = null;
 			context.SetProject(null);
 		}
-		context.SceneRefScanner = new [=mesh, &scans](instance, db, outResources, outPrefabs) =>
+		context.SceneRefScanner = new [=mesh, &scans](instance, db, outReferences) =>
 			{
 				scans++;
-				outResources.Add(mesh);
+				outReferences.Resources.Add(mesh);
 				return true;
 			};
 		context.AwaitsCook = new [=mesh, &cooked](id) => (id == mesh) && !cooked;
@@ -375,9 +375,9 @@ class SceneThumbnailTests
 			context.ProjectEditorSettings = null;
 			context.SetProject(null);
 		}
-		context.SceneRefScanner = new [=terrain](instance, db, outResources, outPrefabs) =>
+		context.SceneRefScanner = new [=terrain](instance, db, outReferences) =>
 			{
-				outResources.Add(terrain);
+				outReferences.Resources.Add(terrain);
 				return true;
 			};
 		context.AwaitsCook = new [=splat, &cooked](id) => (id == splat) && !cooked;

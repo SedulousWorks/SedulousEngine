@@ -9,6 +9,8 @@ using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Cook;
 using Sedulous.Engine.Project;
 using Sedulous.Runtime;
+using Sedulous.Script.Resource;
+using Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Mcp;
 
@@ -17,7 +19,9 @@ namespace Sedulous.Editor.Mcp;
 /// whose target no longer exists in the source database), broken sources (a buildable
 /// asset whose envelope no longer deserializes, a scene whose stream no longer loads), and
 /// the cook state (the plan's dirty split, orphaned products, sources with no builder, and
-/// records whose last cook FAILED). `sound` is true only when nothing is broken: dirty is
+/// records whose last cook FAILED), and each behavior a scene, a prefab or a setting names by its
+/// key that no file or class of the project's code provides, with the nearest keys that exist.
+/// `sound` is true only when nothing is broken: dirty is
 /// normal workflow state and never unsounds a project.
 static class ProjectHealthTool
 {
@@ -56,6 +60,8 @@ static class ProjectHealthTool
 		/// Every edge from a plugin's asset (one under Plugins/<id>), for the check of what it may
 		/// reach.
 		public List<(Instance from, Guid to)> PluginEdges = new .() ~ delete _;
+		/// Every behavior a scene or prefab names, and those the settings name.
+		public List<NamedBehavior> Behaviors = new .() ~ DeleteContainerAndItems!(_);
 	}
 
 	public static void Register(McpServer server, ProjectSession session, BuilderRegistry builders)
@@ -65,7 +71,7 @@ static class ProjectHealthTool
 		context.Builders = builders;
 		server.RegisterTool("project_health",
 			"""
-			Full project soundness sweep: dangling references (any asset/scene/settings edge whose target is missing from the source database), sources that no longer deserialize, scenes/prefabs that no longer load, plus the cook state (dirty vs up-to-date, orphaned products, sources with no builder, last-cook failures). Also lists warnings (without flipping sound): what an asset's builder flags as a likely mistake though it cooks, such as a sound cue with no clip. Returns sound=true only when nothing is broken; a dirty count alone is normal - run asset_cook to clear it. A plugin's content (Plugins/<id>) adds pluginIdClashes, a guid its record shares with another (answering: the one a reference reaches), and pluginReferences, its asset referring to one outside its plugin and those it depends on. Call after destructive changes (delete/rename) or before an export to catch breakage early; fix dangling refs by re-pointing or restoring the missing asset (asset_uses on the missing guid's users shows impact).
+			Full project soundness sweep: dangling references (any asset/scene/settings edge whose target is missing from the source database), sources that no longer deserialize, scenes/prefabs that no longer load, plus the cook state (dirty vs up-to-date, orphaned products, sources with no builder, last-cook failures). Also lists warnings (without flipping sound): what an asset's builder flags as a likely mistake though it cooks, such as a sound cue with no clip. Returns sound=true only when nothing is broken; a dirty count alone is normal - run asset_cook to clear it. A plugin's content (Plugins/<id>) adds pluginIdClashes, a guid its record shares with another (answering: the one a reference reaches), and pluginReferences, its asset referring to one outside its plugin and those it depends on. missingBehaviors lists each behavior a scene, a prefab or a setting names that no file or class of the project's code provides ({where, language, class, nearest}: the keys closest to it, as what was likely meant). Call after destructive changes (delete/rename) or before an export to catch breakage early; fix dangling refs by re-pointing or restoring the missing asset (asset_uses on the missing guid's users shows impact).
 			""",
 			scope SchemaBuilder().Build(), .ReadOnly,
 			new (arguments, outResult, outError) => Health(context, outResult, outError),
@@ -106,6 +112,25 @@ static class ProjectHealthTool
 					lastDangling.Set(name);
 				}
 			});
+
+		// Behaviors named where no file or class provides them: the scenes' and the settings'.
+		NamedBehaviors.CollectSettingBehaviors(project, session.Plugins, sweep.Behaviors);
+		let missing = scope List<MissingBehavior>();
+		defer { ClearAndDeleteItems!(missing); }
+		NamedBehaviors.FindMissing(project, sweep.Behaviors, missing);
+		let missingBehaviors = JsonValue.MakeArray();
+		for (let entry in missing)
+		{
+			let item = JsonValue.MakeObject();
+			item.Set("where", JsonValue.MakeString(entry.Where));
+			item.Set("language", JsonValue.MakeString(entry.Key.Language));
+			item.Set("class", JsonValue.MakeString(entry.Key.Key));
+			let nearest = JsonValue.MakeArray();
+			for (let key in entry.Nearest)
+				nearest.Add(JsonValue.MakeString(key));
+			item.Set("nearest", nearest);
+			missingBehaviors.Add(item);
+		}
 
 		// Cook state: the plan only, no build, plus the persisted records' failure flags.
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
@@ -164,11 +189,13 @@ static class ProjectHealthTool
 
 		let sound = sweep.DanglingRefs.IsEmpty && sweep.Undeserializable.IsEmpty
 			&& sweep.UnreadableScenes.IsEmpty && (settingsDangling.Count == 0)
-			&& plan.Orphans.IsEmpty && (failedCooks == 0) && (idClashes.Count == 0) && (pluginReferences.Count == 0);
+			&& plan.Orphans.IsEmpty && (failedCooks == 0) && (idClashes.Count == 0) && (pluginReferences.Count == 0)
+			&& missing.IsEmpty;
 
 		outResult.Set("sound", JsonValue.MakeBool(sound));
 		outResult.Set("danglingRefs", dangling);
 		outResult.Set("projectSettingsDangling", settingsDangling);
+		outResult.Set("missingBehaviors", missingBehaviors);
 		outResult.Set("undeserializable", Instances(sweep.Undeserializable));
 		outResult.Set("unreadableScenes", Instances(sweep.UnreadableScenes));
 		let warnings = JsonValue.MakeArray();
@@ -271,11 +298,16 @@ static class ProjectHealthTool
 			{
 				let resources = scope List<Guid>();
 				let prefabs = scope List<Guid>();
-				if (!SceneReferences.Collect(instance, db, resources, prefabs))
+				let behaviors = scope List<BehaviorUse>();
+				defer { ClearAndDeleteItems!(behaviors); }
+				if (!Sedulous.Editor.Mcp.SceneReferences.Collect(instance, db, resources, prefabs, behaviors))
 				{
 					sweep.UnreadableScenes.Add(instance);
 					continue;
 				}
+				let path = instance.GetPath(.. scope .());
+				for (let use in behaviors)
+					sweep.Behaviors.Add(new NamedBehavior(NamedBehaviors.Place(path, use, .. scope .()), use.Key.Language, use.Key.Key));
 				AppendDangling(instance, resources, "scene-resource", db, sweep);
 				AppendDangling(instance, prefabs, "prefab-instance", db, sweep);
 				AppendPluginEdges(instance, resources, sweep);

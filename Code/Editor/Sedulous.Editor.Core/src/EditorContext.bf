@@ -194,11 +194,12 @@ class EditorContext : IAssetEditSink
 	/// instance or on failure, and the exporter then stages the source verbatim. MAIN
 	/// THREAD only.
 	public delegate bool(Instance instance, List<uint8> outBytes) SceneStreamStager ~ delete _;
-	/// The export reachability seam: the assets a scene or prefab references, its component
-	/// resource Refs into `outResources` and its nested prefab instance ids into
-	/// `outPrefabs`. Registered by the scene editor plugin. MAIN THREAD only, which is why
-	/// the editor pre-scans on the main thread and hands the set to the background job.
-	public delegate bool(Instance instance, ContentDatabase db, List<Guid> outResources, List<Guid> outPrefabs) SceneRefScanner ~ delete _;
+	/// The export reachability seam: what a scene or prefab references, for the export closure
+	/// and the project's checks: its component resource Refs, its nested prefab instance ids and
+	/// the behaviors it names by key, into `outReferences`. Registered by the scene editor plugin.
+	/// MAIN THREAD only, which is why the editor pre-scans on the main thread and hands the set to
+	/// the background job.
+	public delegate bool(Instance instance, ContentDatabase db, SceneReferences outReferences) SceneRefScanner ~ delete _;
 	/// The debugger's value lookup for hover inspection: an identifier's display text,
 	/// "value : Type", or empty when unavailable. Installed by the Game page for the run.
 	public delegate void(StringView identifier, String outText) ScriptValueProbe ~ delete _;

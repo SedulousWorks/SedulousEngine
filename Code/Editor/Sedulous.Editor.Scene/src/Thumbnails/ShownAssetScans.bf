@@ -3,6 +3,7 @@ using System.Collections;
 using Sedulous.Content;
 using Sedulous.Resource;
 using Sedulous.Editor.Core;
+using Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Scene;
 
@@ -37,8 +38,9 @@ class ShownAssetScans
 			known.Assets.Clear();
 			if ((context != null) && (context.Project != null) && (context.SceneRefScanner != null))
 			{
-				let prefabs = scope List<Guid>(); // their contents are spawned into the scan already
-				context.SceneRefScanner(instance, context.Project.SourceDb, known.Assets, prefabs);
+				let references = scope SceneReferences(); // the prefabs' contents are spawned into the scan already
+				context.SceneRefScanner(instance, context.Project.SourceDb, references);
+				known.Assets.AddRange(references.Resources);
 			}
 		}
 		outIds.AddRange(known.Assets);

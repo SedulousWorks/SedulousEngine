@@ -44,11 +44,11 @@ static class SceneServices
 			return SceneTranscode.ToBinary(stream, scratch, outBytes, isScene) case .Ok;
 		};
 		delete context.SceneRefScanner;
-		context.SceneRefScanner = new (instance, db, outResources, outPrefabs) =>
+		context.SceneRefScanner = new (instance, db, outReferences) =>
 		{
 			if (!SceneExportSupport.IsSceneLike(instance))
 				return false;
-			return SceneExportSupport.ScanSceneReferences(instance, db, outResources, outPrefabs);
+			return SceneExportSupport.ScanSceneReferences(instance, db, outReferences.Resources, outReferences.Prefabs, outReferences.Behaviors);
 		};
 
 		// A model's prefab and scene, the pipeline's generation every host runs, then what only

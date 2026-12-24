@@ -167,7 +167,7 @@ class InlineProjectOperations : IProjectOperations
 		SceneExportSupport.CollectSceneStreams(project.SourceDb.RootGroup, sceneStreams);
 		SceneReferenceScanner scanner = scope (instance, db, outReferences) =>
 			{
-				SceneExportSupport.ScanSceneReferences(instance, db, outReferences.Resources, outReferences.Prefabs);
+				SceneExportSupport.ScanSceneReferences(instance, db, outReferences.Resources, outReferences.Prefabs, outReferences.Behaviors);
 			};
 		if (ExportDriver.ExportOne(project, request.Preset, templates, builders, request.OutRoot, dataRoot,
 			request.Rebuild, outResult, null, true, sceneStreams, scanner, null, session.ExportHooks, session.Plugins) case .Err)

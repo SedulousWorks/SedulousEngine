@@ -312,6 +312,23 @@ class EditorExport
 				ExportPresetsFile.Defaults(mPresets);
 		}
 
+		// Every behavior the project names is one its code provides: checked here, where the scenes
+		// can be read, as the job cannot.
+		if (context.SceneRefScanner != null)
+		{
+			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs); };
+			let missing = scope List<MissingBehavior>();
+			defer { ClearAndDeleteItems!(missing); }
+			NamedBehaviors.Check(project, context.Plugins, adapter, missing);
+			if (!missing.IsEmpty)
+			{
+				for (let entry in missing)
+					GlobalLog(.Error, "Export: {}", NamedBehaviors.Describe(entry, .. scope .()));
+				context.Notify(.Error, scope $"Not exported: the project names {missing.Count} behavior{(missing.Count == 1) ? "" : "s"} its code does not provide (see Console).");
+				return;
+			}
+		}
+
 		// The main-thread reachability pre-scan: pruning needs the scene-to-asset edges, which
 		// means loading scenes, unsafe off the main thread. When a preset prunes and the scene
 		// editor supplied a scanner, the reachable closure expands now and the guid set goes
@@ -320,7 +337,7 @@ class EditorExport
 		mReachableValid = false;
 		if (AnyPresetPrunes(all, presetName) && (context.SceneRefScanner != null))
 		{
-			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs.Resources, refs.Prefabs); };
+			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs); };
 			let seeds = scope List<ExportRoot>();
 			defer ClearAndDeleteItems(seeds); // the caller owns the roots
 			// One reachable set serves every preset the job exports, so it starts from the roots
@@ -356,7 +373,7 @@ class EditorExport
 		mContentReachValid = false;
 		if (!project.PluginLinks.IsEmpty && (context.SceneRefScanner != null))
 		{
-			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs.Resources, refs.Prefabs); };
+			SceneReferenceScanner adapter = scope (inst, db, refs) => { context.SceneRefScanner(inst, db, refs); };
 			let seeds = scope List<ExportRoot>();
 			defer ClearAndDeleteItems(seeds);
 			let platformRoots = scope List<ExportRoot>();

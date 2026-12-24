@@ -76,3 +76,21 @@ class BehaviorClassKey
 
 	public static bool operator!=(BehaviorClassKey lhs, BehaviorClassKey rhs) => !(lhs == rhs);
 }
+
+/// A behavior a scene or prefab names: its language and key, and the entity it is set on, by name
+/// (empty: the scene's own behavior).
+class BehaviorUse
+{
+	public BehaviorClassKey Key = new .() ~ delete _;
+	public String Entity = new .() ~ delete _;
+
+	public this()
+	{
+	}
+
+	public this(BehaviorClassKey key, StringView entity)
+	{
+		Key.CopyFrom(key);
+		Entity.Set(entity);
+	}
+}

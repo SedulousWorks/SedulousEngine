@@ -185,6 +185,37 @@ static class SettingFields
 		}
 	}
 
+	/// Every behavior `record`'s settings name: a text setting with the SettingBehavior attribute
+	/// holds the behavior's key, and the text setting that attribute names its language (empty when
+	/// the settings have no such setting), each with the setting's key. Unset ones are skipped.
+	public static void ForEachBehavior(Object record, delegate void(StringView key, StringView language, StringView behaviorKey) visit)
+	{
+		let fields = scope List<FieldInfo>();
+		Of(record.GetType(), fields);
+		let key = scope String();
+		for (let field in fields)
+		{
+			KindOf(field, let kind);
+			if (kind != .Text)
+				continue;
+			SettingBehaviorAttribute behavior;
+			if (!(field.GetCustomAttribute<SettingBehaviorAttribute>() case .Ok(out behavior)))
+				continue;
+			let named = *(String*)Address(record, field);
+			if (named.IsEmpty)
+				continue;
+			StringView language = default;
+			for (let other in fields)
+			{
+				KindOf(other, let otherKind);
+				if ((otherKind == .Text) && (Key(other, .. scope .()) == behavior.LanguageSetting))
+					language = *(String*)Address(record, other);
+			}
+			Key(field, key..Clear());
+			visit(key, language, named);
+		}
+	}
+
 	/// Every asset the settings of the plugins `host` loaded name, each with its plugin's id and
 	/// the setting's key; unset (nil) ones are skipped. A plugin that is not loaded is skipped: its
 	/// settings are bytes no type here reads. Export roots, asset_uses and project_health walk this

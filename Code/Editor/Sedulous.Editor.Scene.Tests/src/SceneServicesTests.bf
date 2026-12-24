@@ -79,10 +79,9 @@ class SceneServicesTests
 			verbatim = wire[i] == text[i];
 		Test.Assert(!verbatim, "transcoded, not the source as it is");
 
-		let resources = scope List<Guid>();
-		let prefabs = scope List<Guid>();
-		Test.Assert(context.SceneRefScanner(level, project.SourceDb, resources, prefabs));
-		Test.Assert(prefabs.IsEmpty);
+		let references = scope SceneReferences();
+		Test.Assert(context.SceneRefScanner(level, project.SourceDb, references));
+		Test.Assert(references.Prefabs.IsEmpty);
 
 		// Not a model's import: the prefab listener lets it by, saying nothing.
 		int notices = 0;
@@ -129,7 +128,7 @@ class SceneServicesTests
 			Test.Assert(SceneStorage.SaveScene(authored, level) case .Ok);
 		}
 
-		SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
+		SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs); };
 		let seeds = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(seeds); }
 		let seed = new ExportRoot();
@@ -137,8 +136,13 @@ class SceneServicesTests
 		seeds.Add(seed);
 		let reachable = scope List<Guid>();
 		ExportDriver.ExpandReachableRoots(project, seeds, adapter, reachable);
-		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as")),
-			"the scene and the class it binds, by the id its key makes");
+		Test.Assert(reachable.Contains(level.Id), "the scene");
+		Test.Assert(!reachable.Contains(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as")),
+			"the class it binds is code, named by its key: no asset (the export ships the code whole)");
+		let references = scope SceneReferences();
+		Test.Assert(context.SceneRefScanner(level, project.SourceDb, references));
+		Test.Assert((references.Behaviors.Count == 1) && (references.Behaviors[0].Key.Key == "Scripts/Dropper.as") && (references.Behaviors[0].Entity == "Spawner"),
+			"the behaviour, by its key, with the entity it is on");
 		Test.Assert(reachable.Contains(pickup.Id), "the prefab a behaviour's override names");
 		Test.Assert(reachable.Contains(theme.Id), "the asset the Level's override names");
 		Test.Assert(!reachable.Contains(unused.Id), "an entity override names no asset, and nothing else names it");
@@ -201,14 +205,22 @@ class SceneServicesTests
 			Test.Assert(SceneStorage.SaveScene(authored, level) case .Ok);
 		}
 
-		// The scene's scan alone: the placement's asset, and the prefab it places.
-		let resources = scope List<Guid>();
-		let prefabs = scope List<Guid>();
-		Test.Assert(context.SceneRefScanner(level, project.SourceDb, resources, prefabs));
+		// The scene's scan alone: the placement's asset, and the prefab it places; the placement's
+		// behaviour is code, reported by its key with the entity it is on, and its class's id is no
+		// resource.
+		let references = scope SceneReferences();
+		Test.Assert(context.SceneRefScanner(level, project.SourceDb, references));
+		let prefabs = references.Prefabs;
+		let resources = references.Resources;
 		Test.Assert((prefabs.Count == 1) && (prefabs[0] == crate.Id), "the placed prefab's id, as before");
 		Test.Assert(resources.Contains(onPlacement.Id), "the asset the placement's override names");
+		let dropper = BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as");
+		Test.Assert(!resources.Contains(dropper), "code, named by its key");
+		Test.Assert(references.Behaviors.Count == 1, "the placement's behaviour, by its key");
+		Test.Assert((references.Behaviors[0].Key.Language == "angelscript") && (references.Behaviors[0].Key.Key == "Scripts/Dropper.as"));
+		Test.Assert(references.Behaviors[0].Entity == "Body");
 
-		SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs.Resources, refs.Prefabs); };
+		SceneReferenceScanner adapter = scope (instance, db, refs) => { context.SceneRefScanner(instance, db, refs); };
 		let seeds = scope List<ExportRoot>();
 		defer { ClearAndDeleteItems(seeds); }
 		let seed = new ExportRoot();
@@ -216,8 +228,8 @@ class SceneServicesTests
 		seeds.Add(seed);
 		let reachable = scope List<Guid>();
 		ExportDriver.ExpandReachableRoots(project, seeds, adapter, reachable);
-		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(crate.Id)
-			&& reachable.Contains(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as")), "the class the placement binds, by the id its key makes");
+		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(crate.Id));
+		Test.Assert(!reachable.Contains(dropper), "the class the placement binds is code, named by its key");
 		Test.Assert(reachable.Contains(onPlacement.Id), "the placement's asset");
 		Test.Assert(reachable.Contains(inPrefab.Id), "the prefab's own asset, through the prefab");
 		Test.Assert(!reachable.Contains(unused.Id), "an asset nothing names stays out");
