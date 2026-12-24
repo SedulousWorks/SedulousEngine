@@ -36,6 +36,12 @@ class ScriptClassAssetBuilder : IAssetBuilder
 		let cook = ScriptLanguageCooks.Find(authored.Language);
 		if ((cook != null) && cook.BuildsInAssembly)
 		{
+			if (authored.Assembly != .Empty)
+			{
+				outDeps.Reads.Add(authored.Assembly);
+				outDeps.References.Add(authored.Assembly);
+				return;
+			}
 			// A scan's context carries the source database as Database (a build's as SourceDatabase).
 			let sourceDb = (context.SourceDatabase != null) ? context.SourceDatabase : context.Database;
 			let project = ScriptAssemblies.FindFor(sourceDb, authored.Language, authored.FileName.Value);
@@ -125,28 +131,33 @@ class ScriptClassAssetBuilder : IAssetBuilder
 		AssetBuildContext context, BehaviorClassSource record, List<String> problems)
 	{
 		let file = authored.FileName.Value;
-		let project = ScriptAssemblies.FindFor(context.SourceDatabase, authored.Language, file);
-		if (project == null)
+		var projectId = authored.Assembly;
+		if (projectId == .Empty)
 		{
-			GlobalLog(.Error, "Cook: '{}': no {} project holds it (a project file in its folder or one above)", file, authored.Language);
-			return .Err(.NotFound);
+			let project = ScriptAssemblies.FindFor(context.SourceDatabase, authored.Language, file);
+			if (project == null)
+			{
+				GlobalLog(.Error, "Cook: '{}': no {} project holds it (a project file in its folder or one above)", file, authored.Language);
+				return .Err(.NotFound);
+			}
+			projectId = project.Id;
 		}
-		let built = (context.Database != null) ? context.Database.GetInstance(project.Id) : null;
+		let built = (context.Database != null) ? context.Database.GetInstance(projectId) : null;
 		let stored = (built != null) ? built.ReadObject() : null;
 		defer { if (stored != null) delete stored; }
 		let assembly = stored as ScriptAssemblySource;
 		if (assembly == null)
 		{
-			GlobalLog(.Error, "Cook: '{}': its project '{}' has not built", file, project.GetPath(.. scope .()));
+			GlobalLog(.Error, "Cook: '{}': its project has not built", file);
 			return .Err(.NotFound);
 		}
-		if (!cook.CookFromAssembly(source, file, assembly, record, problems))
+		if (!cook.CookFromAssembly(source, file, authored.AssemblyClass, assembly, record, problems))
 		{
 			for (let p in problems)
 				GlobalLog(ScriptProblems.IsWarning(p) ? .Warning : .Error, "Cook: {}", p);
 			return .Err(.InvalidArgument);
 		}
-		record.Assembly = project.Id;
+		record.Assembly = projectId;
 		return .Ok;
 	}
 }

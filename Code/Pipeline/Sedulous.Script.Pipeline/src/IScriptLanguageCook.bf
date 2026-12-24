@@ -79,8 +79,15 @@ interface IScriptLanguageCook
 	/// CookFromAssembly, from what the project's build described, and not with Cook.
 	bool BuildsInAssembly => false;
 
-	/// Cooks the class `source` plays from `assembly`, its project's built assembly: its handlers and properties into `outRecord`, problems into
+	/// Cooks the class `className` of `source` (empty: the one it plays) from `assembly`, its
+	/// project's built assembly: its handlers and properties into `outRecord`, problems into
 	/// `problems`. False when the assembly does not declare it.
-	bool CookFromAssembly(StringView source, StringView sourceName, ScriptAssemblySource assembly,
+	bool CookFromAssembly(StringView source, StringView sourceName, StringView className, ScriptAssemblySource assembly,
 		BehaviorClassSource outRecord, List<String> problems) => false;
+
+	/// The classes `source` declares, each by the name the language's host knows it by, appended
+	/// to `outNames` (the caller's, each new), for a language whose classes build together
+	/// (BuildsInAssembly), where each class is a behavior of its own whichever file holds it.
+	/// None by default.
+	void ListClasses(StringView source, List<String> outNames) { }
 }

@@ -78,11 +78,21 @@ class StandInClassCook : IScriptLanguageCook
 
 	public bool BuildsInAssembly => true;
 
-	public bool CookFromAssembly(StringView source, StringView sourceName, ScriptAssemblySource assembly,
+	// Each "class X" line declares X.
+	public void ListClasses(StringView source, List<String> outNames)
+	{
+		for (var line in source.Split('\n'))
+		{
+			if (line.StartsWith("class "))
+				outNames.Add(new String(line, 6));
+		}
+	}
+
+	public bool CookFromAssembly(StringView source, StringView sourceName, StringView className, ScriptAssemblySource assembly,
 		BehaviorClassSource outRecord, List<String> problems)
 	{
 		let at = source.IndexOf("class ");
-		let name = (at < 0) ? StringView() : StringView(source, at + 6);
+		let name = !className.IsEmpty ? className : ((at < 0) ? StringView() : StringView(source, at + 6));
 		let declared = assembly.FindClass(name);
 		if (declared == null)
 		{
@@ -95,6 +105,18 @@ class StandInClassCook : IScriptLanguageCook
 			outRecord.Handlers.Add(new String(handler));
 		return true;
 	}
+}
+
+/// A language whose files stand alone, each a class of its own; it cooks nothing.
+class PlainClassCook : IScriptLanguageCook
+{
+	public void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource) { }
+
+	public bool Cook(StringView source, StringView sourceName, BehaviorClassSource outRecord, List<String> problems,
+		IScriptIncludeReader includes = null) => false;
+
+	public bool Check(StringView source, StringView sourceName, String outClassName, List<String> problems, Span<StringView> hidden,
+		IScriptIncludeReader includes = null) => true;
 }
 
 /// A language whose classes build together into their project's assembly, through the neutral
@@ -167,6 +189,7 @@ static class ScriptAssemblyPipelineTests
 
 		public void Write(StringView path, StringView text)
 		{
+			Test.Assert(CreateDirectory(PathParent(PathJoin(Src, path, .. scope .()), .. scope .())));
 			Test.Assert(Sources.Save(path, .((uint8*)text.Ptr, text.Length)) case .Ok);
 		}
 
@@ -492,5 +515,67 @@ static class ScriptAssemblyPipelineTests
 		let cooked = object as BehaviorClassSource;
 		Test.Assert(cooked != null);
 		Test.Assert(cooked.ClassName.IsEmpty);
+	}
+
+	/// The code's records are each script, project and class, by what names it: a class of a
+	/// language that builds per project by its name, naming its assembly; a file standing alone by
+	/// its path within Code/; what the caller passes by, none. A class moved to another file keeps
+	/// its id and goes where it is now.
+	[Test]
+	public static void TheCodesRecordsAreEachScriptProjectAndClassByWhatNamesIt()
+	{
+		let bed = scope Bed("scratch_script_assembly_code_records");
+		ScriptLanguageCooks.Register("plain", "pl", new PlainClassCook());
+		defer ScriptLanguageCooks.Unregister("plain");
+
+		bed.Write("Code/Game/Game.siproj", "project");
+		bed.Write("Code/Game/Enemies/Turret.si", "class Game.Turret\nclass Game.Shot");
+		bed.Write("Code/Game/bin/Built.si", "class Game.Built");
+		bed.Write("Code/Scripts/Coin.pl", "coin");
+		bed.Write("Code/notes.txt", "no language");
+		delegate bool(StringView pathInCode, bool folder) passBy = scope (pathInCode, folder) => folder && (PathFilename(pathInCode, .. scope .()) == "bin");
+		CodeRecord find(List<CodeRecord> records, Guid id)
+		{
+			for (let record in records)
+			{
+				if (record.Id == id)
+					return record;
+			}
+			return null;
+		}
+
+		let records = scope List<CodeRecord>();
+		defer { ClearAndDeleteItems!(records); }
+		CodeRecords.List(bed.Sources, passBy, records);
+		Test.Assert(records.Count == 4);
+		let assembly = BehaviorKeys.ScriptAssemblyId(cLanguage, "Game");
+		let project = find(records, assembly);
+		Test.Assert(project != null);
+		Test.Assert(project.Path == "Code/Game/Game.siproj");
+		// Each class of a project's language is a record of its own, by its name, naming its assembly.
+		let turret = find(records, BehaviorKeys.BehaviorClassId(cLanguage, "Game.Turret"));
+		Test.Assert(turret != null);
+		Test.Assert(turret.Path == "Code/Game/Enemies/Game.Turret");
+		let turretClass = turret.Asset as ScriptClassAsset;
+		Test.Assert(turretClass != null);
+		Test.Assert(turretClass.FileName.Value == "Code/Game/Enemies/Turret.si");
+		Test.Assert(turretClass.AssemblyClass == "Game.Turret");
+		Test.Assert(turretClass.Assembly == assembly);
+		Test.Assert(find(records, BehaviorKeys.BehaviorClassId(cLanguage, "Game.Shot")) != null);
+		Test.Assert(find(records, BehaviorKeys.BehaviorClassId(cLanguage, "Game.Built")) == null, "passed by");
+		// A file standing alone is a record named by its path within Code/.
+		let coin = find(records, BehaviorKeys.BehaviorClassId("plain", "Scripts/Coin.pl"));
+		Test.Assert(coin != null);
+		Test.Assert(coin.Path == "Code/Scripts/Coin.pl");
+
+		// A class moved to another file keeps its id (its key is its name) and goes where it is now.
+		bed.Write("Code/Game/Enemies/Turret.si", "class Game.Shot");
+		bed.Write("Code/Game/Turret.si", "class Game.Turret");
+		let moved = scope List<CodeRecord>();
+		defer { ClearAndDeleteItems!(moved); }
+		CodeRecords.List(bed.Sources, passBy, moved);
+		let movedTurret = find(moved, BehaviorKeys.BehaviorClassId(cLanguage, "Game.Turret"));
+		Test.Assert(movedTurret != null);
+		Test.Assert(movedTurret.Path == "Code/Game/Game.Turret");
 	}
 }

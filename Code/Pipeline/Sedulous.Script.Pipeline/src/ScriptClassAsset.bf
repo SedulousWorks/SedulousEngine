@@ -16,6 +16,13 @@ class ScriptClassAsset : Asset
 	/// The backend id, "angelscript".
 	[DisplayName("Language")]
 	public String Language = new .() ~ delete _;
+	/// For a language whose classes build together into their project's assembly, a file may
+	/// hold several behaviors: the one this record cooks, by its full type name, and the assembly
+	/// it is built into. Empty for a script that plays the one class deriving from a kind.
+	[Appended, Hidden]
+	public String AssemblyClass = new .() ~ delete _;
+	[Appended, Hidden]
+	public Guid Assembly = .Empty;
 
 	public override bool IsCode => true;
 }
