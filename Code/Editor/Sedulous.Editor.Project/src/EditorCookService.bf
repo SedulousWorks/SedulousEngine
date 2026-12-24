@@ -140,6 +140,12 @@ class EditorCookService
 	/// for the call. Owned.
 	public delegate void(ContentChanges changes, Span<ContentWatcher.RemovedRecord> removed) OnContentChanged ~ delete _;
 
+	/// The files a sweep of Sources/ found added, changed or removed (paths in the sources mount:
+	/// Code/... for the code folder), on the main thread, as each sweep ends and before the cook
+	/// acts on them; the view of the code folders follows it (CodeFolders). Valid for the call.
+	/// Owned.
+	public delegate void(Span<String> changed) OnSourcesSwept ~ delete _;
+
 	/// The external contributor to the mutation lock, wired by the app: a background EXPORT
 	/// reads the source database's structure and packs cooked files from its worker, so
 	/// mutations and new cooks hold off exactly as during a cook.
@@ -500,7 +506,12 @@ class EditorCookService
 				if (mTasks != null)
 					StartSourcesSweep();
 				else
+				{
+					let before = mWatchChanged.Count;
 					mWatcher.Poll(mWatchChanged);
+					if ((OnSourcesSwept != null) && (mWatchChanged.Count > before))
+						OnSourcesSwept(.(mWatchChanged.Ptr + before, mWatchChanged.Count - before));
+				}
 			}
 		}
 		ActOnSourceChanges();
@@ -557,6 +568,8 @@ class EditorCookService
 			{
 				mSourcesSweep.ReleaseRef();
 				mSourcesSweep = null;
+				if ((OnSourcesSwept != null) && !mSourcesFound.IsEmpty)
+					OnSourcesSwept(mSourcesFound);
 				mWatchChanged.AddRange(mSourcesFound); // the strings move
 				DeleteAndNullify!(mSourcesFound);
 				ActOnSourceChanges();

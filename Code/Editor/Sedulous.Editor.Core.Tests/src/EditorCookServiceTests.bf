@@ -274,7 +274,7 @@ static class EditorCookServiceTests
 
 	/// Under Code/, what a language's tools write (the folders its cook names) and a hidden folder
 	/// are not walked: a build from an outside editor writing there starts no cook, while a file
-	/// beside them does.
+	/// beside them does, and is told to OnSourcesSwept.
 	[Test]
 	public static void ALanguagesBuildOutputAndHiddenFoldersUnderCodeAreNotSwept()
 	{
@@ -294,6 +294,13 @@ static class EditorCookServiceTests
 		cook.Initialize(project, builders);
 		defer cook.Shutdown();
 		cook.SetTasks(tasks, lane);
+		let swept = scope List<String>();
+		defer { ClearAndDeleteItems!(swept); }
+		cook.OnSourcesSwept = new [&](changed) =>
+			{
+				for (let path in changed)
+					swept.Add(new String(path));
+			};
 
 		let code = project.CodeRoot(.. scope .());
 		for (let path in StringView[3]("obj/Debug/Generated.cs", "Tools/obj/project.assets.json", ".vscode/launch.json"))
@@ -307,11 +314,15 @@ static class EditorCookServiceTests
 		tasks.Finish();
 		// Given the time a cook takes, none comes.
 		Test.Assert(!PumpUntil(cook, scope [&]() => { tasks.Finish(); return cook.Revision != 0; }));
+		Test.Assert(swept.IsEmpty);
 
 		Test.Assert(System.IO.File.WriteAllText(PathJoin(code, "Notes.txt", .. scope .()), "written outside") case .Ok);
 		cook.PollSoon();
 		cook.Update();
 		tasks.Finish();
 		Test.Assert(PumpUntil(cook, scope [&]() => { tasks.Finish(); return (cook.Revision == 1) && cook.IsIdle; }));
+		// What the sweep found is told as it is found, in the mount's paths (the code tree follows it).
+		Test.Assert(swept.Count == 1);
+		Test.Assert(swept[0] == "Code/Notes.txt");
 	}
 }
