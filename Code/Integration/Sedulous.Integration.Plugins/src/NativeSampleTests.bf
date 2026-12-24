@@ -280,14 +280,10 @@ static class NativeSampleTests
 		entry.Platforms.Add(new .("Linux64"));
 		project.Settings.Plugins.Add(entry);
 		let source = "class Spinner\n{\n\tSpinComponent@ spin;\n}\n";
-		let sources = project.SourcesRoot(.. scope .());
-		CreateDirectory(PathJoin(sources, "scripts", .. scope .()));
-		Test.Assert(WriteFile(PathJoin(sources, "scripts/Spinner.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
-		let instance = project.SourceDb.RootGroup.CreateInstance("Spinner", typeof(ScriptClassAsset).GetFullName(.. scope .()));
-		let asset = scope ScriptClassAsset();
-		asset.FileName.Set("scripts/Spinner.as");
-		asset.Language.Set("angelscript");
-		Test.Assert(instance.WriteObject(asset) case .Ok);
+		// The script under Code/: code, as the export's checks find it.
+		let code = project.CodeRoot(.. scope .());
+		CreateDirectory(PathJoin(code, "scripts", .. scope .()));
+		Test.Assert(WriteFile(PathJoin(code, "scripts/Spinner.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 
 		let engineServices = scope EnginePluginServices();
 		let subsystems = scope SubsystemManager();
@@ -299,7 +295,7 @@ static class NativeSampleTests
 
 		let web = scope String();
 		ExportPlugins.CheckScriptsOn(project, host, "Web", web);
-		Test.Assert(web.Contains("script 'scripts/Spinner.as' cannot run on Web, where plugin(s) 'nativesample' are not enabled"), web);
+		Test.Assert(web.Contains("script 'Code/scripts/Spinner.as' cannot run on Web, where plugin(s) 'nativesample' are not enabled"), web);
 		let linux = scope String();
 		ExportPlugins.CheckScriptsOn(project, host, "Linux64", linux);
 		Test.Assert(linux.IsEmpty, linux);

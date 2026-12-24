@@ -43,6 +43,7 @@ class ProjectOwner
 			});
 		// Every type the project's files are read as is registered now.
 		project.PlaceAllFiles();
+		project.NameBehaviorsByKey(); // after the files are in place: a project made when code was assets
 		session.Project = project;
 		session.PluginParts = PluginParts;
 		session.Plugins = Plugins.Host;

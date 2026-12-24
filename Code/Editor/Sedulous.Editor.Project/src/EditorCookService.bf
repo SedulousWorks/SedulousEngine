@@ -109,9 +109,6 @@ class EditorCookService
 	private List<String> mWatchChanged = new .() ~ DeleteContainerAndItems!(_);
 	/// The window came back: Sources/ is looked at on the next Update, whatever the clock says.
 	private bool mSourcesPollSoon = false;
-	/// The importers new code found under Code/ is imported with (EditorProject.AdoptNewCode, at
-	/// each watch poll); null (the default) adopts nothing. Borrowed.
-	private ImporterRegistry mImporters = null;
 	private int64 mLastWatchPoll = 0;
 	private ContentWatcher mContentWatcher = null;
 	private ContentChanges mContentChanges = new .() ~ delete _;
@@ -162,9 +159,6 @@ class EditorCookService
 
 	/// Wires to the open project. `builders` outlives the service; the executable assembles
 	/// the registry before the project opens.
-	/// The importers new code under Code/ is imported with as it appears. Borrowed: it outlives this.
-	public void SetImporters(ImporterRegistry importers) => mImporters = importers;
-
 	public void Initialize(EditorProject project, BuilderRegistry builders)
 	{
 		Shutdown();
@@ -606,9 +600,6 @@ class EditorCookService
 	{
 		if (mWatchChanged.IsEmpty || MutationLocked)
 			return;
-		// New code an outside editor made becomes an asset before the cook takes it.
-		if ((mImporters != null) && (mProject != null))
-			mProject.AdoptNewCode(mWatchChanged, mImporters);
 		GlobalLog(.Information, "Cook: {} source file(s) changed - recooking", mWatchChanged.Count);
 		ClearAndDeleteItems(mWatchChanged);
 		RequestCook(false);

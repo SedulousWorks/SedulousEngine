@@ -359,76 +359,65 @@ static class ProjectFilePlacementTests
 		Test.Assert(FileExists(PathJoin(sources, "shared.png", .. scope .())));
 	}
 
-	/// A script made in an outside editor under Code/ becomes an asset where it lies: in the group
-	/// its folder names (made), its file not copied; a second report adopts nothing more; a file no
-	/// code importer takes, one outside Code/, one removed, and the language's declarations
-	/// written there for an outside editor are left alone.
-	[Test]
-	public static void NewCodeUnderCodeBecomesAnAssetWhereItLies()
+	/// The keys of the project's code records in `language`, in the order listed.
+	static void CodeKeys(EditorProject project, StringView language, List<String> outKeys)
 	{
-		ScriptPipeline.RegisterAll(); // the script asset, read back
+		let records = project.ListCode(.. scope .());
+		defer { ClearAndDeleteItems!(records); }
+		for (let record in records)
+			if (record.Language == language)
+				outKeys.Add(new .(record.Key));
+	}
+
+	/// The code is the files under Code/: a script is code where it lies, in any folder, while a
+	/// file no language takes and the declarations written there for an outside editor are none.
+	[Test]
+	public static void TheFilesWrittenForAnOutsideEditorAreNoCode()
+	{
+		ScriptPipeline.RegisterAll();
 		ScriptLanguageCooks.Register("adopted", "ad", new AdoptedLanguageCook());
-		let dir = Scratch("scratch_editor_adopt_code", .. scope .());
+		let dir = Scratch("scratch_editor_code_tooling", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
 		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
-		let importers = scope ImporterRegistry();
-		importers.Register(new ScriptFileImporter());
 
 		let code = project.CodeRoot(.. scope .());
 		CreateDirectory(code);
 		WriteText(PathJoin(code, "Enemies/Boss.ad", .. scope .()), "class Boss {}");
 		WriteText(PathJoin(code, "Notes.txt", .. scope .()), "not code");
 		WriteText(PathJoin(code, "engine.d.ad", .. scope .()), "class Declared {}");
-		String[5] changed = .("Code/Enemies/Boss.ad", "Code/Notes.txt", "Code/Gone.ad", "Models/Crate.png", "Code/engine.d.ad");
-		Test.Assert(project.AdoptNewCode(changed, importers) == 1);
-		Test.Assert(project.SourceDb.RootGroup.GetInstance("engine.d") == null, "the declarations are not adopted");
-
-		let enemies = project.SourceDb.RootGroup.GetGroup("Enemies");
-		Test.Assert(enemies != null);
-		let boss = enemies.GetInstance("Boss");
-		Test.Assert(boss != null);
-		let object = boss.ReadObject();
-		defer delete object;
-		let asset = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(object)) as ScriptClassAsset;
-		Test.Assert(asset != null);
-		Test.Assert(asset.FileName.Value == "Code/Enemies/Boss.ad", scope String(asset.FileName.Value));
-		Test.Assert(!FileExists(PathJoin(code, "Enemies/Boss.2.ad", .. scope .())), "no copy beside it");
-
-		// Reported again: it is an asset's now.
-		Test.Assert(project.AdoptNewCode(changed, importers) == 0);
+		let keys = CodeKeys(project, "adopted", .. scope .());
+		defer { ClearAndDeleteItems!(keys); }
+		Test.Assert((keys.Count == 1) && (keys[0] == "Enemies/Boss.ad"), "the declarations are no code");
+		Test.Assert(project.SourceDb.RootGroup.GetGroup("Enemies") == null, "code is no asset");
 	}
 
 	/// What a language's own tools write under Code/ (the folders its cook names, where a build
 	/// from an outside editor puts generated sources) and a hidden folder (.vscode/) are not the
-	/// project's code: a script there is not adopted, at any depth, while the script beside them
-	/// is. They used to become assets in groups named obj and Debug.
+	/// project's code: a script there is no code record, at any depth, while the script beside
+	/// them is.
 	[Test]
-	public static void ALanguagesBuildOutputAndHiddenFoldersUnderCodeAreNotAdopted()
+	public static void ALanguagesBuildOutputAndHiddenFoldersUnderCodeAreNoCode()
 	{
 		ScriptPipeline.RegisterAll();
 		ScriptLanguageCooks.Register("adopted", "ad", new AdoptedLanguageCook());
 		ScriptLanguageCooks.Register("build-output-test", "bo", new BuildOutputLanguageCook());
 		defer ScriptLanguageCooks.Unregister("build-output-test");
-		let dir = Scratch("scratch_editor_adopt_build_output", .. scope .());
+		let dir = Scratch("scratch_editor_code_build_output", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
 		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
-		let importers = scope ImporterRegistry();
-		importers.Register(new ScriptFileImporter());
 
-		String[4] changed = .("Code/Enemies/Boss.ad", "Code/obj/Debug/Generated.ad", "Code/Tools/obj/Generated.ad",
+		String[4] files = .("Code/Enemies/Boss.ad", "Code/obj/Debug/Generated.ad", "Code/Tools/obj/Generated.ad",
 			"Code/.vscode/Tool.ad");
-		for (let path in changed)
+		for (let path in files)
 			WriteText(project.SourceFile(path, .. scope .()), "class Boss {}");
-		Test.Assert(project.AdoptNewCode(changed, importers) == 1);
-		Test.Assert(project.SourceDb.RootGroup.GetGroup("obj") == null);
-		Test.Assert(project.SourceDb.RootGroup.GetGroup("Tools") == null);
-		Test.Assert(project.SourceDb.RootGroup.GetGroup(".vscode") == null);
-		Test.Assert(project.SourceDb.RootGroup.GetGroup("Enemies") != null);
+		let keys = CodeKeys(project, "adopted", .. scope .());
+		defer { ClearAndDeleteItems!(keys); }
+		Test.Assert((keys.Count == 1) && (keys[0] == "Enemies/Boss.ad"));
 	}
 }

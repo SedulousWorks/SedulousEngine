@@ -221,6 +221,7 @@ class EditorSession
 		LoadPlugins(project, context);
 		// Every type the project's files are read as is registered now.
 		project.PlaceAllFiles();
+		project.NameBehaviorsByKey(); // after the files are in place: a project made when code was assets
 		ConfigureThumbnails();
 		{
 			// What the open-time header scans read: how many envelopes, in files of how many bytes.
@@ -531,7 +532,6 @@ class EditorSession
 		let cook = mServices.Cook;
 		let builders = mServices.Builders;
 		cook.Initialize(mProject, builders);
-		cook.SetImporters(context.Importers); // new code under Code/ is imported as it appears
 		cook.SetTasks(context.Tasks, context.WatchLane); // the watchers' sweeps off the frame
 		// Pages request re-cooks after saving builder-backed assets.
 		delete context.OnCookRequested;

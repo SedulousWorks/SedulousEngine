@@ -78,10 +78,9 @@ static class ExportDriver
 		}
 		let settings = project.Settings;
 		Add(settings.DefaultSceneId, .DefaultScene);
-		// The run behavior's class, under the id its key makes: a code record's, which the cook
-		// plans by it.
-		if (!settings.RunBehaviorClass.IsEmpty)
-			Add(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId(settings.RunBehaviorLanguage, settings.RunBehaviorClass), .StartupScript);
+		// The run behavior ships with the rest of the code (the products of the project's code
+		// always ship); what it loads by asset reference is reached from the scenes and the
+		// settings below, as for any behavior.
 		Add(settings.DefaultInputMapId, .ManifestDefault);
 		Add(settings.DefaultUiFontId, .ManifestDefault);
 		for (let id in settings.UiFontIds)
@@ -329,6 +328,16 @@ static class ExportDriver
 		// does not ship though a reference to it is kept as written.
 		let leftOut = scope HashSet<String>();
 		defer { for (let path in leftOut) delete path; }
+		// The code ships whole: every product cooked from the project's code, whatever names it,
+		// as every class of an assembly is in it. Nothing in the content names these products'
+		// sources.
+		let code = scope HashSet<Guid>();
+		{
+			let records = project.ListCode(.. scope .());
+			defer { ClearAndDeleteItems!(records); }
+			for (let record in records)
+				code.Add(record.Id);
+		}
 		{
 			SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 			let staging = scope ContentDatabase(stagingMount, binary, ProjectLayout.CookedAssetExtension);
@@ -359,7 +368,7 @@ static class ExportDriver
 			ExportStaging.CollectAllInstances(project.CookedDb.RootGroup, products);
 			for (let product in products)
 			{
-				if (project.SourceDb.GetInstance(product.Id) == null)
+				if (!code.Contains(product.Id) && (project.SourceDb.GetInstance(product.Id) == null))
 				{
 					leftOut.Add(product.GetPath(.. new String()));
 					continue;
@@ -390,7 +399,7 @@ static class ExportDriver
 			ExportStaging.CollectAllInstances(project.CookedDb.RootGroup, cooked);
 			for (let product in cooked)
 			{
-				if (reachable.Contains(product.Id) && (project.SourceDb.GetInstance(product.Id) != null))
+				if (code.Contains(product.Id) || (reachable.Contains(product.Id) && (project.SourceDb.GetInstance(product.Id) != null)))
 				{
 					reachablePaths.Add(product.GetPath(.. new String()));
 					keptProducts++;

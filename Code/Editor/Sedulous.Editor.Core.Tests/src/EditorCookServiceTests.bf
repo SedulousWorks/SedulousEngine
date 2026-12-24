@@ -53,10 +53,11 @@ static class EditorCookServiceTests
 		cook.Update(scope [&](line) => { lines.Add(new String(line)); });
 	}
 
-	/// A script whose language's plugin is not loaded is skipped, not failed: the summary counts
-	/// it apart, and the Assets panel's badge says Skipped.
+	/// Code cooks from the files under Code/: a code asset an older project kept is passed by,
+	/// neither cooked, failed nor skipped, until the project names its behaviors by key and
+	/// removes it.
 	[Test]
-	public static void AScriptInALanguageNotLoadedIsSkippedAndItsBadgeSaysSo()
+	public static void ACodeAssetAnOlderProjectKeptIsPassedBy()
 	{
 		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_editor_cook_skipped", .. scope .());
 		RemoveDirectoryRecursive(dir);
@@ -85,8 +86,9 @@ static class EditorCookServiceTests
 		cook.RequestCook();
 		PumpUntilIdle(cook, lines);
 		let summary = cook.LastCookSummary;
-		Test.Assert((summary.Skipped == 1) && (summary.Failed == 0), scope $"{summary.Skipped} skipped, {summary.Failed} failed");
-		Test.Assert(cook.BadgeFor(instance) == .Skipped);
+		Test.Assert((summary.Cooked == 0) && (summary.Skipped == 0) && (summary.Failed == 0),
+			scope $"{summary.Cooked} cooked, {summary.Skipped} skipped, {summary.Failed} failed");
+		Test.Assert(project.CookedDb.GetInstance(instance.Id) == null);
 	}
 
 	[Test]
@@ -109,11 +111,11 @@ static class EditorCookServiceTests
 		let importers = scope ImporterRegistry();
 		PipelineRegistration.RegisterAllImporters(importers);
 
-		// A script dropped in through its importer: buildable, so it has a badge.
-		let dropped = PathJoin(dir, "Mover.as", .. scope .());
-		File.WriteAllText(dropped, "class Mover\n{\n\tEntity self;\n\tScene@ scene;\n\tvoid onUpdate(float dt) {}\n}\n").IgnoreError();
-		let context = scope ImportContext(project.SourcesMount); // a script lands in Code/, which the cook's mount reads
-		let imported = importers.FindFor("as").Import(dropped, context, project.SourceDb.RootGroup, null, null, null);
+		// A vector image dropped in through its importer: buildable, so it has a badge.
+		let dropped = PathJoin(dir, "Badge.svg", .. scope .());
+		File.WriteAllText(dropped, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\" fill=\"#f00\"/></svg>\n").IgnoreError();
+		let context = scope ImportContext(project.SourcesMount);
+		let imported = importers.FindFor("svg").Import(dropped, context, project.SourceDb.RootGroup, null, null, null);
 		Test.Assert(imported case .Ok);
 		let instance = imported.Value;
 		let scene = project.SourceDb.RootGroup.CreateInstance("level", "Sedulous.Scene.Resource.SceneDocument");
@@ -151,7 +153,7 @@ static class EditorCookServiceTests
 		{
 			if (line.StartsWith("cooking 1 asset"))
 				sawPlanned = true;
-			if (line.StartsWith("cooked ") && line.Contains("Mover"))
+			if (line.StartsWith("cooked ") && line.Contains("Badge"))
 				sawCooked = true;
 		}
 		Test.Assert(sawPlanned && sawCooked, "the progress lines reached the status");

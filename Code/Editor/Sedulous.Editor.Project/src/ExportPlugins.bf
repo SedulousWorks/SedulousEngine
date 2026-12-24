@@ -149,17 +149,11 @@ static class ExportPlugins
 		}
 		// A script runs only where its language's plugin is enabled: one in a language the project
 		// does not enable here would not run in the game the export makes.
-		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
-		let instances = scope List<Instance>();
-		EditorProject.CollectInstances(project.SourceDb.RootGroup, instances);
-		for (let instance in instances)
+		let records = project.ListCode(.. scope .());
+		defer { ClearAndDeleteItems!(records); }
+		for (let record in records)
 		{
-			if (instance.TypeName != scriptType)
-				continue;
-			let object = instance.ReadObject();
-			defer delete object;
-			let script = object as ScriptClassAsset;
-			let language = ((script == null) || script.Language.IsEmpty) ? StringView("angelscript") : StringView(script.Language);
+			StringView language = record.Language;
 			bool official = false;
 			for (let former in ProjectSettings.LanguagesBecamePlugins)
 				official = official || (former.Id == language);
@@ -168,7 +162,7 @@ static class ExportPlugins
 				enabledHere = enabledHere || (id == language);
 			if (official && !enabledHere)
 			{
-				outChoice.Refusal.AppendF("script '{}' is written in {}, and the project does not enable plugin '{}' on {}", instance.Name, language, language, platform);
+				outChoice.Refusal.AppendF("script '{}' is written in {}, and the project does not enable plugin '{}' on {}", record.Path, language, language, platform);
 				return;
 			}
 		}
@@ -205,7 +199,7 @@ static class ExportPlugins
 
 	/// Why `platform` cannot run the project's scripts, appended to `outWhy` (nothing when it can):
 	/// the plugins `plugins` loaded that the project does not enable there are absent, so every
-	/// script asset is checked against the surfaces without their types, and the first that fails
+	/// script under Code/ is checked against the surfaces without their types, and the first that fails
 	/// is named with the plugins and its first problem. Nothing is checked when the platform has
 	/// every plugin loaded (or there is no host).
 	public static void CheckScriptsOn(EditorProject project, PluginHost plugins, StringView platform, String outWhy)
@@ -221,16 +215,11 @@ static class ExportPlugins
 		let views = scope List<StringView>();
 		for (let name in hidden)
 			views.Add(name);
-		let instances = scope List<Instance>();
-		ExportStaging.CollectAllInstances(project.SourceDb.RootGroup, instances);
-		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
-		for (let instance in instances)
+		let records = project.ListCode(.. scope .());
+		defer { ClearAndDeleteItems!(records); }
+		for (let record in records)
 		{
-			if (instance.TypeName != scriptType)
-				continue;
-			let object = instance.ReadObject();
-			defer delete object;
-			let script = object as ScriptClassAsset;
+			let script = record.Asset as ScriptClassAsset;
 			if (script == null)
 				continue;
 			let cook = ScriptLanguageCooks.Find(script.Language.IsEmpty ? "angelscript" : StringView(script.Language));
@@ -243,7 +232,7 @@ static class ExportPlugins
 			if (cook.Check(StringView((char8*)bytes.Ptr, bytes.Count), script.FileName.Value, className, problems, (Span<StringView>)views,
 				scope SourcesIncludeReader(project.SourcesMount)))
 				continue;
-			outWhy.AppendF("script '{}' cannot run on {}, where plugin(s) {} are not enabled", script.FileName.Value, platform, absent);
+			outWhy.AppendF("script '{}' cannot run on {}, where plugin(s) {} are not enabled", record.Path, platform, absent);
 			if (!problems.IsEmpty)
 				outWhy.AppendF(": {}", problems[0]);
 			return;

@@ -618,22 +618,25 @@ static class ExportDriverTests
 	public static void AScriptInALanguageTheProjectDoesNotEnableOnThePlatformIsRefused()
 	{
 		let fx = scope ExportProjectFixture("scratch_export_script_language");
-		Sedulous.Script.Pipeline.ScriptPipeline.RegisterAll(); // a script reads back as its asset
+		Sedulous.Script.Pipeline.ScriptPipeline.RegisterAll();
+		// The script's language, its cook registered as the angelscript plugin registers it (this
+		// host loads no plugins): a file in it under Code/ is code.
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let templatesRoot = PathJoin(fx.ToolDir, "templates", .. scope .());
 		MeterTemplate(templatesRoot, "1.0.0", "1.0.0", true, "angelscript");
 		fx.Templates.Refresh(templatesRoot, fx.ToolDir);
 		let template = fx.Templates.FindById("meter-template");
 		Test.Assert(template != null);
-		let script = fx.Project.SourceDb.RootGroup.CreateInstance("Mover", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
-		let asset = scope Sedulous.Script.Pipeline.ScriptClassAsset();
-		asset.FileName.Set("Mover.as");
-		asset.Language.Set("angelscript");
-		Test.Assert(script.WriteObject(asset) case .Ok);
+		// A script under Code/: code, as the export's checks find it.
+		let code = fx.Project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(code));
+		let source = "class Mover {}\n";
+		Test.Assert(WriteFile(PathJoin(code, "Mover.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 		let host = BuildLayout.HostPlatformName;
 
 		let refused = scope PlayerChoice();
 		ExportPlugins.ChoosePlayer(fx.Project, template, host, refused);
-		Test.Assert(refused.Refusal == scope $"script 'Mover' is written in angelscript, and the project does not enable plugin 'angelscript' on {host}", refused.Refusal);
+		Test.Assert(refused.Refusal == scope $"script 'Code/Mover.as' is written in angelscript, and the project does not enable plugin 'angelscript' on {host}", refused.Refusal);
 
 		// Enabled on another platform only: still not here.
 		let entry = new EnabledPlugin();
@@ -654,8 +657,9 @@ static class ExportDriverTests
 		// A language no official plugin brings: not refused for it.
 		fx.Project.Settings.Plugins.Remove(entry);
 		delete entry;
-		asset.Language.Set("cobol");
-		Test.Assert(script.WriteObject(asset) case .Ok);
+		Sedulous.Script.Pipeline.ScriptLanguageCooks.Register("adopted", "ad", new AdoptedLanguageCook());
+		Test.Assert(File.Delete(PathJoin(code, "Mover.as", .. scope .())) case .Ok);
+		Test.Assert(WriteFile(PathJoin(code, "Mover.ad", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 		let other = scope PlayerChoice();
 		ExportPlugins.ChoosePlayer(fx.Project, template, host, other);
 		Test.Assert(other.Refusal.IsEmpty, other.Refusal);
@@ -858,7 +862,7 @@ static class ExportDriverTests
 	}
 
 	[Test]
-	public static void AStartupScriptAssetCooksIntoTheDistPakAndBindsLikeThePlayer()
+	public static void ARunBehaviorUnderCodeCooksIntoTheDistPakAndBindsLikeThePlayer()
 	{
 		let fx = scope ExportProjectFixture("scratch_export_script");
 		Sedulous.Pipeline.Registration.PipelineRegistration.RegisterPipelineTypes();
@@ -867,12 +871,10 @@ static class ExportDriverTests
 		// host loads no plugins).
 		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let source = "class Game : RunBehavior\n{\n\tvoid onStart() {}\n\tvoid onUpdate(float dt) {}\n}\n";
-		Test.Assert(WriteFile(PathJoin(fx.Project.SourcesRoot(.. scope .()), "Game.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
-		let scriptInstance = fx.Project.SourceDb.RootGroup.CreateInstance("Game", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
-		let asset = scope Sedulous.Script.Pipeline.ScriptClassAsset();
-		asset.FileName.Set("Game.as");
-		asset.Language.Set("angelscript");
-		Test.Assert(scriptInstance.WriteObject(asset) case .Ok);
+		// The game script under Code/: code, named by its path within it.
+		let code = fx.Project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(code));
+		Test.Assert(WriteFile(PathJoin(code, "Game.as", .. scope .()), .((uint8*)source.Ptr, source.Length)) case .Ok);
 		fx.Project.Settings.RunBehaviorLanguage.Set("angelscript");
 		fx.Project.Settings.RunBehaviorClass.Set("Game.as");
 		Test.Assert(fx.Project.SaveSettings() case .Ok);
@@ -882,7 +884,8 @@ static class ExportDriverTests
 		let stats = scope ExportStats();
 		Test.Assert(ExportDriver.ExportProject(fx.Project, distDir, fx.Builders, false, stats) case .Ok);
 		Test.Assert((stats.Cooked == 3) && (stats.CookFailed == 0), scope $"{stats.Cooked} cooked, {stats.CookFailed} failed");
-		// The player's path: the manifest names the script by guid, the pak holds its class.
+		// The player's path: the manifest names the run behavior by its key, the pak holds its
+		// class under the id the key makes.
 		let distRoot = scope NativeFileSystem(distDir);
 		let manifest = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(distRoot, manifest, ProjectLayout.DistManifestFile) case .Ok);
@@ -892,7 +895,7 @@ static class ExportDriverTests
 		let db = OpenDistPak(distDir, pak, binary);
 		defer delete db;
 		let product = db.ReadObject(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId(manifest.RunBehaviorLanguage, manifest.RunBehaviorClass));
-		Test.Assert(product != null, "the script class is in the pak by the source's guid");
+		Test.Assert(product != null, "the script class is in the pak by its key's id");
 		defer delete product;
 		let record = Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(product)) as Sedulous.Script.Resource.BehaviorClassSource;
 		Test.Assert((record != null) && (record.ClassName == "Game") && (record.Language == "angelscript"));
