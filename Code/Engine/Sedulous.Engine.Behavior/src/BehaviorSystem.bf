@@ -154,6 +154,9 @@ class BehaviorSystem : SceneSystem, IEntityEventSink
 	public override Type SettingsType => typeof(SceneBehaviorSettings);
 	public override void* SettingsInstance => Internal.UnsafeCastToPtr(mSettings);
 	public override StringView SettingsId => "sceneBehavior";
+	/// 2: the behavior named by its language and key; 1 named its class asset's id.
+	public override uint32 SettingsDataVersion => 2;
+	public override uint32 SettingsMinReadDataVersion => 1;
 	public override void SerializeSettings(ISerializer ar) => mSettings.Serialize(ar);
 
 	public override void ResolveResources(ResourceManager manager)

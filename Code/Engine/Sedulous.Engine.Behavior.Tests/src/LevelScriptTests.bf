@@ -139,8 +139,7 @@ static class LevelScriptTests
 	public static void TheSettingsRoundTrip()
 	{
 		let play = scope ScriptPlayScene();
-		let id = Guid.Create();
-		play.Scripts.Settings.BehaviorClass.SetId(id);
+		play.Scripts.Settings.SetClass("angelscript", "Levels/Arena.as");
 		play.Scripts.Settings.Enabled = false;
 		play.Scripts.Settings.SetOverride(ScriptPropertyNames.HashOf("gravity"), .Float(2));
 
@@ -159,7 +158,8 @@ static class LevelScriptTests
 			Test.Assert(reader.IsOk);
 		}
 		let settings = loaded.GetSystem<BehaviorSystem>().Settings;
-		Test.Assert(settings.BehaviorClass.Id == id);
+		Test.Assert((settings.ClassKey.Language == "angelscript") && (settings.ClassKey.Key == "Levels/Arena.as"));
+		Test.Assert(settings.BehaviorClass.Id == BehaviorKeys.BehaviorClassId("angelscript", "Levels/Arena.as"), "its class, under the key's id");
 		Test.Assert(!settings.Enabled);
 		Test.Assert(settings.FindOverride(ScriptPropertyNames.HashOf("gravity")).Value.Number == 2);
 	}

@@ -63,9 +63,10 @@ class BehaviorsFacade : SceneFacade
 	[Scriptable]
 	public void Emit(StringView eventName, Float4 payload) => System?.Emit(eventName, payload);
 
-	/// A behaviour of the class, by asset id, on the entity: started on the next tick.
+	/// A behaviour on the entity, started on the next tick: the one `key` names in `language` (a
+	/// script's path within Code/, a native class's full name).
 	[Scriptable]
-	public bool AddBehavior(EntityHandle entity, Guid behaviorClass) => Components?.AddBehavior(entity, behaviorClass) ?? false;
+	public bool AddBehavior(EntityHandle entity, StringView language, StringView key) => Components?.AddBehavior(entity, language, key) ?? false;
 }
 
 /// `scene.Prefabs`: instantiating an authored prefab.

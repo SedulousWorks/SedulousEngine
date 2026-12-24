@@ -111,18 +111,17 @@ class SceneServicesTests
 		SceneServices.Register(context, host);
 
 		let root = project.SourceDb.RootGroup;
-		let dropper = root.CreateInstance("Dropper", "Sedulous.Script.Pipeline.ScriptClassAsset");
 		let pickup = root.CreateInstance("Pickup", typeof(PrefabDocument).GetFullName(.. scope .()));
 		let theme = root.CreateInstance("Theme", "Sedulous.Audio.Resource.AudioClipData");
 		let unused = root.CreateInstance("Unused", "Sedulous.Audio.Resource.AudioClipData");
 		let level = root.CreateInstance("Level", typeof(SceneDocument).GetFullName(.. scope .()));
-		Test.Assert((dropper != null) && (pickup != null) && (theme != null) && (unused != null) && (level != null));
+		Test.Assert((pickup != null) && (theme != null) && (unused != null) && (level != null));
 		{
 			let authored = scope Sedulous.Scene.Scene("authored");
 			EngineSceneComposition.AddAllSceneManagers(authored);
 			let spawner = authored.CreateEntity("Spawner");
 			let scripts = authored.GetSystem<BehaviorComponentManager>();
-			Test.Assert(scripts.AddBehavior(spawner, dropper.Id));
+			Test.Assert(scripts.AddBehavior(spawner, "angelscript", "Scripts/Dropper.as"));
 			let behavior = scripts.Get(spawner).Behaviors[0];
 			behavior.SetOverride(ScriptPropertyNames.HashOf("drop"), .Asset(pickup.Id));
 			behavior.SetOverride(ScriptPropertyNames.HashOf("target"), .Entity(unused.Id));
@@ -138,7 +137,8 @@ class SceneServicesTests
 		seeds.Add(seed);
 		let reachable = scope List<Guid>();
 		ExportDriver.ExpandReachableRoots(project, seeds, adapter, reachable);
-		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(dropper.Id), "the scene and the script it binds");
+		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as")),
+			"the scene and the class it binds, by the id its key makes");
 		Test.Assert(reachable.Contains(pickup.Id), "the prefab a behaviour's override names");
 		Test.Assert(reachable.Contains(theme.Id), "the asset the Level's override names");
 		Test.Assert(!reachable.Contains(unused.Id), "an entity override names no asset, and nothing else names it");
@@ -163,13 +163,12 @@ class SceneServicesTests
 		SceneServices.Register(context, host);
 
 		let root = project.SourceDb.RootGroup;
-		let dropper = root.CreateInstance("Dropper", "Sedulous.Script.Pipeline.ScriptClassAsset");
 		let crate = root.CreateInstance("Crate", typeof(PrefabDocument).GetFullName(.. scope .()));
 		let inPrefab = root.CreateInstance("InPrefab", "Sedulous.Audio.Resource.AudioClipData");
 		let onPlacement = root.CreateInstance("OnPlacement", "Sedulous.Audio.Resource.AudioClipData");
 		let unused = root.CreateInstance("Unused", "Sedulous.Audio.Resource.AudioClipData");
 		let level = root.CreateInstance("Level", typeof(SceneDocument).GetFullName(.. scope .()));
-		Test.Assert((dropper != null) && (crate != null) && (inPrefab != null) && (onPlacement != null) && (unused != null) && (level != null));
+		Test.Assert((crate != null) && (inPrefab != null) && (onPlacement != null) && (unused != null) && (level != null));
 		let drop = ScriptPropertyNames.HashOf("drop");
 		{
 			// The prefab: a body whose behaviour's own override names one asset.
@@ -180,7 +179,7 @@ class SceneServicesTests
 			EngineSceneComposition.AddAllSceneManagers(author);
 			let body = author.CreateEntity("Body");
 			let scripts = author.GetSystem<BehaviorComponentManager>();
-			Test.Assert(scripts.AddBehavior(body, dropper.Id));
+			Test.Assert(scripts.AddBehavior(body, "angelscript", "Scripts/Dropper.as"));
 			scripts.Get(body).Behaviors[0].SetOverride(drop, .Asset(inPrefab.Id));
 			let payload = scope MemoryStream();
 			Test.Assert(PrefabCapture.Capture(author, body, payload) case .Ok);
@@ -217,7 +216,8 @@ class SceneServicesTests
 		seeds.Add(seed);
 		let reachable = scope List<Guid>();
 		ExportDriver.ExpandReachableRoots(project, seeds, adapter, reachable);
-		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(crate.Id) && reachable.Contains(dropper.Id));
+		Test.Assert(reachable.Contains(level.Id) && reachable.Contains(crate.Id)
+			&& reachable.Contains(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Dropper.as")), "the class the placement binds, by the id its key makes");
 		Test.Assert(reachable.Contains(onPlacement.Id), "the placement's asset");
 		Test.Assert(reachable.Contains(inPrefab.Id), "the prefab's own asset, through the prefab");
 		Test.Assert(!reachable.Contains(unused.Id), "an asset nothing names stays out");

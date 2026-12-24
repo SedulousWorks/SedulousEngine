@@ -197,10 +197,9 @@ static class BehaviorPropertyTests
 	{
 		let play = scope ScriptPlayScene();
 		let mover = play.Class("Mover", cMover);
-		let classId = Guid.Create();
 		let e = play.AddBehavior(mover);
 		let behavior = play.BehaviorOf(e);
-		behavior.BehaviorClass.SetId(classId);
+		behavior.SetClass("native", "Game.Mover");
 		behavior.UpdateInterval = 0.25f;
 		behavior.Enabled = false;
 		behavior.SetOverride(ScriptPropertyNames.HashOf("speed"), .Float(7));
@@ -226,7 +225,8 @@ static class BehaviorPropertyTests
 		AttachedBehavior read = null;
 		components.ForEach(scope [&] (component, owner) => { read = component.Behaviors[0]; });
 		Test.Assert(read != null);
-		Test.Assert(read.BehaviorClass.Id == classId);
+		Test.Assert((read.ClassKey.Language == "native") && (read.ClassKey.Key == "Game.Mover"));
+		Test.Assert(read.BehaviorClass.Id == BehaviorKeys.BehaviorClassId("native", "Game.Mover"), "its class, under the key's id");
 		Test.Assert(read.UpdateInterval == 0.25f);
 		Test.Assert(!read.Enabled);
 		Test.Assert(read.Overrides.Count == 2);

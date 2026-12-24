@@ -7,7 +7,7 @@ using Sedulous.Script.Resource;
 
 namespace Sedulous.Engine.Behavior;
 
-/// One behavior attached to an entity: a cooked script class, whether it runs, how often, and the
+/// One behavior attached to an entity: its class, named by its language and key, whether it runs, how often, and the
 /// property values the author changed from the class's defaults. The runtime state (the
 /// live instance and where it is in its lifecycle) is transient and never serialized.
 ///
@@ -17,7 +17,9 @@ class AttachedBehavior : ISerializable
 {
 	// ---- authored ----
 
-	/// The behavior's class, a cooked script asset.
+	/// The behavior, by its language and key (BehaviorKeys).
+	public BehaviorClassKey ClassKey = new .() ~ delete _;
+	/// Its cooked class, under the id its key makes (a stored version 1 named the id alone).
 	public Ref<BehaviorClass> BehaviorClass = .(Guid());
 	public bool Enabled = true;
 	/// Seconds between onUpdate calls; zero or less is every tick. The delivered dt is the
@@ -44,6 +46,18 @@ class AttachedBehavior : ISerializable
 	public bool Faulted = false;
 	/// Time banked toward the next throttled onUpdate.
 	public float UpdateAccumulator = 0.0f;
+
+	/// Names the behavior `key` of `language`: its class is the one under the id the key makes
+	/// (unbound).
+	public void SetClass(StringView language, StringView key)
+	{
+		let id = key.IsEmpty ? Guid.Empty : BehaviorKeys.BehaviorClassId(language, key);
+		// The same key keeps the class it has bound (a re-read, an undo), which a reset would drop.
+		if ((ClassKey.Language == language) && (ClassKey.Key == key) && (BehaviorClass.Id == id))
+			return;
+		BehaviorClass = .(id);
+		ClassKey.Set(language, key);
+	}
 
 	public BehaviorPropertyOverride FindOverride(uint64 hash)
 	{
@@ -83,9 +97,23 @@ class AttachedBehavior : ISerializable
 		}
 	}
 
+	// Version 2 names the behavior by its language and key; version 1 named its class asset's id,
+	// which reads into the class alone, for the editor to name by its key.
 	public void Serialize(ISerializer ar)
 	{
-		SerializeValue(ar, "class", ref BehaviorClass.Id);
+		if ((ar.Mode == .Read) && (ar.Version == 1))
+		{
+			SerializeValue(ar, "class", ref BehaviorClass.Id);
+		}
+		else
+		{
+			let language = scope String(ClassKey.Language);
+			let key = scope String(ClassKey.Key);
+			Sedulous.Core.Serialization.Serialize(ar, "language", language);
+			Sedulous.Core.Serialization.Serialize(ar, "class", key);
+			if (ar.Mode == .Read)
+				SetClass(language, key);
+		}
 		SerializeValue(ar, "enabled", ref Enabled);
 		SerializeValue(ar, "updateInterval", ref UpdateInterval);
 		ar.Key("overrides");

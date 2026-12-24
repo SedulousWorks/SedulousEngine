@@ -18,11 +18,11 @@ static class ScriptResourceIdsTests
 		let play = scope ScriptPlayScene();
 		let counter = play.Class("Held", "class Held { }");
 		let e = play.AddBehavior(counter);
-		let classId = Guid.Create();
+		let classId = BehaviorKeys.BehaviorClassId("angelscript", "Held.as");
 		let assetId = Guid.Create();
 		let levelAssetId = Guid.Create();
 		let behavior = play.BehaviorOf(e);
-		behavior.BehaviorClass.SetId(classId);
+		behavior.SetClass("angelscript", "Held.as");
 		behavior.SetOverride(ScriptPropertyNames.HashOf("clip"), .Asset(assetId));
 		let levelOverride = new BehaviorPropertyOverride();
 		levelOverride.Hash = ScriptPropertyNames.HashOf("music");

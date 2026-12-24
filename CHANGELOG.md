@@ -306,6 +306,7 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Scripts: `scene.Behaviors.AddBehavior` names the behavior by its language and key (a script's path within Code/, a native class's full name) in place of an asset id.
 - MCP: the save tools reach each player's slots: `save_list` names the players and lists one's
   slots given `player`, the others take `player` beside `slot`, and `save_delete` with a `player`
   alone removes that player's slots.

@@ -635,14 +635,19 @@ static class BehaviorLifecycleTests
 		context.Shutdown();
 	}
 
-	/// A behaviour with no class names nothing to run: AddBehavior refuses it, and an entity
-	/// without scripts is not given a component for it.
+	/// A behaviour with no key names nothing to run: AddBehavior refuses it, and an entity
+	/// without scripts is not given a component for it. One with a key is added under it, its
+	/// class the one under the id the key makes.
 	[Test]
-	public static void AddBehaviorRefusesANilClass()
+	public static void AddBehaviorRefusesAnEmptyKeyAndAddsByKey()
 	{
 		let play = scope ScriptPlayScene();
 		let entity = play.Scene.CreateEntity("bare");
-		Test.Assert(!play.Components.AddBehavior(entity, Guid()));
+		Test.Assert(!play.Components.AddBehavior(entity, "angelscript", ""));
 		Test.Assert(play.Components.Get(entity) == null, "no component was added for it");
+		Test.Assert(play.Components.AddBehavior(entity, "angelscript", "Scripts/Added.as"));
+		let added = play.Components.Get(entity).Behaviors[0];
+		Test.Assert((added.ClassKey.Language == "angelscript") && (added.ClassKey.Key == "Scripts/Added.as"));
+		Test.Assert(added.BehaviorClass.Id == BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Added.as"));
 	}
 }

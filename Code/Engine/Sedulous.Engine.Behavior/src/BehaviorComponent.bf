@@ -13,7 +13,7 @@ namespace Sedulous.Engine.Behavior;
 /// cannot own heap data.
 ///
 /// Not a script type: scripts reach each other through scene.Behaviors.
-[SerializableComponent("behavior")]
+[SerializableComponent("behavior", 2, 1)] // v2: a behavior named by its language and key; v1 named its asset's id
 [DisplayName("Behavior")]
 [Category("Scripting")]
 [Description("Runs behaviors on the entity, in order, each with its own property values.")]

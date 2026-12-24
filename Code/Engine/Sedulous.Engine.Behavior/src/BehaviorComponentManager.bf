@@ -71,13 +71,14 @@ class BehaviorComponentManager : ResourceBindingComponentManager<BehaviorCompone
 		}
 	}
 
-	/// Adds a behaviour to the entity's component, adding the component when it has none.
-	/// The behaviour's class is bound through the manager the scene was resolved with.
-	public bool AddBehavior(EntityHandle entity, Guid scriptClass)
+	/// Adds the behavior `key` of `language` (a script's path within Code/, a native class's full
+	/// name) to the entity's component, adding the component when it has none. The behaviour's
+	/// class is bound through the manager the scene was resolved with.
+	public bool AddBehavior(EntityHandle entity, StringView language, StringView key)
 	{
-		// No class names nothing to run: refused, rather than an empty behaviour (and a script
+		// No key names nothing to run: refused, rather than an empty behaviour (and a script
 		// component the entity did not have).
-		if (scriptClass.IsNil)
+		if (key.IsEmpty)
 			return false;
 		var component = Edit(entity);
 		if (component == null)
@@ -87,7 +88,7 @@ class BehaviorComponentManager : ResourceBindingComponentManager<BehaviorCompone
 			component = Add(entity);
 		}
 		let behavior = new AttachedBehavior();
-		behavior.BehaviorClass.SetId(scriptClass);
+		behavior.SetClass(language, key);
 		behavior.BehaviorClass.Rebind(Resources);
 		component.Behaviors.Add(behavior);
 		return true;
