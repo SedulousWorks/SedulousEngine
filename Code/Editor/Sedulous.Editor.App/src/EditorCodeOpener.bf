@@ -15,7 +15,8 @@ namespace Sedulous.Editor.App;
 // EditorCodeOpener: where the editor opens code, by the user's Code Editor preference
 // (EditorCodeEditorSettings). An outside editor gets its command with the file, line, column and
 // the project's Code/ folder put in; the built-in editor opens the asset's page at the line, and a
-// file in the Code folder or under Plugins/ that is no asset (a .csproj) as plain text. A command
+// file in the Code folder or under Plugins/ that is no asset in the page made for it (a script's
+// code page), or as plain text (a .csproj). A command
 // that does not start falls back to the built-in editor, saying so. The Code folder opens in the
 // outside editor's folder command, or the system's file manager. Every way the user opens code
 // comes here (the Assets browser, a log line, the menu); an agent's page_open keeps its page.
@@ -27,7 +28,8 @@ class EditorCodeOpenerServices
 	public EditorContext Context = null;
 	/// Opens (or brings forward) the page for an asset; null when it has none. Owned.
 	public delegate EditorPage(Instance instance) OpenPage ~ delete _;
-	/// Opens a page showing a file that is no asset as plain text; null when it cannot. Owned.
+	/// Opens a page showing a file that is no asset (a script's code page, or its plain text); null
+	/// when it cannot. Owned.
 	public delegate EditorPage(StringView file) OpenFile ~ delete _;
 	/// Starts a program and leaves it running; Process.LaunchDetached unless a test records it.
 	/// Owned.
@@ -141,7 +143,7 @@ class EditorCodeOpener
 	}
 
 	// The asset whose file `file` is opens its page at the line; another file in the Code folder
-	// or under Plugins/ opens as plain text.
+	// or under Plugins/ opens in the page made for it, or as plain text.
 	private bool OpenBuiltIn(EditorProject project, StringView file, uint32 line, uint32 column)
 	{
 		let name = SourceNameOf(project, file, .. scope .());

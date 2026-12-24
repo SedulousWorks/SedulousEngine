@@ -306,6 +306,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Editor: a script opens by its file in its code page, with its check, problems and API browser,
+  wherever it is opened from.
 - Scripts: code is files. A behavior is named by what it is, with its language: a script by its
   path within Code/ (`Scripts/Coin.as`), a native class by its full name. The export ships all of
   the project's code. A project made with code assets has its scenes, prefabs and settings

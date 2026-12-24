@@ -166,6 +166,15 @@ class PagesTestHeadlessFactory : IEditorPageFactory
 	public EditorPage CreatePage(EditorContext context, Instance instance) => new PagesTestHeadlessPage();
 }
 
+/// Opens the files under Code/ with the extension ".probe", each in a PagesTestPage named for its
+/// path.
+class PagesTestFilePageFactory : IEditorFilePageFactory
+{
+	public bool Opens(StringView sourceName) => sourceName.EndsWith(".probe");
+
+	public EditorPage CreatePage(EditorContext context, StringView sourceName) => new PagesTestPage(sourceName, null);
+}
+
 /// EditorPages over a real EditorContext and EditorDock (opened into a panel 800 by 600 of a
 /// GUI of its own, with no host, as DockBed's) and a scratch project with two assets a test page
 /// edits. The notices land in Said, the status lines in Statuses. With `withCook`, the real cook
@@ -1095,5 +1104,34 @@ class EditorPagesTests
 		Test.Assert(!bed.Pages.OpenForUser(Guid(7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0))); // no such asset
 		bed.Context.RemoveOpenAssetInterceptor(interceptor);
 		Test.Assert(bed.Pages.Open(bed.Two) != null); // a page open (MCP's page_open, a restore) is never claimed
+	}
+
+	[Test]
+	public static void AFileUnderCodeOpensInThePageAFilePageFactoryMakesForItByItsPathAnotherAsPlainTextEachOnce()
+	{
+		let bed = scope PagesBed("scratch_editor_pages_files");
+		bed.Context.FilePages.Register(new PagesTestFilePageFactory());
+		let code = bed.Project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(PathJoin(code, "Enemies", .. scope .())));
+		let probe = PathJoin(code, "Enemies/Wolf.probe", .. scope .());
+		let other = PathJoin(code, "Game.csproj", .. scope .());
+		Test.Assert(System.IO.File.WriteAllText(probe, "x") case .Ok);
+		Test.Assert(System.IO.File.WriteAllText(other, "x") case .Ok);
+
+		let page = bed.Pages.OpenFile(probe);
+		Test.Assert(page != null);
+		Test.Assert(page.Title == "Code/Enemies/Wolf.probe"); // the factory had it by its source path
+		Test.Assert(bed.Pages.OpenFile(probe) == page); // brought forward, not opened again
+
+		let text = bed.Pages.OpenFile(other);
+		Test.Assert(text != null);
+		Test.Assert(text.Title == "Game.csproj"); // the plain text page, named for the file
+		Test.Assert(bed.Pages.Count == 2);
+
+		// A probe outside Code/ is no source of the project's: plain text too.
+		let outside = PathJoin(bed.Dir, "Loose.probe", .. scope .());
+		Test.Assert(System.IO.File.WriteAllText(outside, "x") case .Ok);
+		let loose = bed.Pages.OpenFile(outside);
+		Test.Assert((loose != null) && (loose.Title == "Loose.probe"));
 	}
 }

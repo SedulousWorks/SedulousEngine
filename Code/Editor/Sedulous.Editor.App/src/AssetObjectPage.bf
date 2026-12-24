@@ -13,8 +13,7 @@ namespace Sedulous.Editor.App;
 
 // What a page over one asset does whatever its asset is, so a page
 // adds only what is its own (a picture, a preview). It reads the asset when it opens; its markup
-// (the page's) has the kit's bar, whose `page-save`, `page-undo`, `page-redo`, `page-discard`,
-// `page-cook` and `page-rebuild` it binds to the actions over the page, a grid (`page-grid`) and
+// (the page's) has the kit's bar (MarkupPage binds it), a grid (`page-grid`) and
 // the state a page shows when its asset did not read (`page-state`, in place of the grid), and
 // names its asset's kind in `page-kind`. The grid holds the asset's fields under its type's name
 // (through FieldPropertySource, the user's ruling) and, under "Source", what the page says of it as
@@ -94,7 +93,7 @@ class SourcePathEditor : PropertyEditor
 	}
 }
 
-abstract class AssetObjectPage : UIEditorPage
+abstract class AssetObjectPage : MarkupPage
 {
 	public const String cFactsTitle = "Source";
 	public const String cNoticesTitle = "Check";
@@ -107,16 +106,10 @@ abstract class AssetObjectPage : UIEditorPage
 		public IPropertySource Source;
 	}
 
-	private EditorContext mContext;
-	private AssetPageServices mServices ~ delete _;
-	private String mTitle = new .() ~ delete _;
 	/// Owned; null when the read failed.
 	private ISerializable mObject = null ~ delete _;
-	/// One reference, the page's.
-	private Node mContent = null ~ { if (_ != null) _.ReleaseRef(); };
 	/// The markup's: the tree holds it.
 	private PropertyGrid mGrid = null;
-	private PageActionBar mBar = null ~ delete _;
 	private FieldPropertySource mProperties = null ~ delete _;
 	private Sedulous.GUI.PropertyBag mFacts = new .() ~ delete _;
 	private Sedulous.GUI.PropertyBag mNotices = new .() ~ delete _;
@@ -132,10 +125,8 @@ abstract class AssetObjectPage : UIEditorPage
 	/// The page over `instance`, an asset of `type` (or one derived from it), from the markup at
 	/// `markupPath`. It takes `services`.
 	public this(EditorContext context, AssetPageServices services, Instance instance, Type type, StringView markupPath)
+		: base(context, services, instance.Name, markupPath)
 	{
-		mContext = context;
-		mServices = services;
-		mTitle.Set(instance.Name);
 		InstanceId = instance.Id;
 		let object = instance.ReadObject();
 		if ((object != null) && object.GetType().IsSubtypeOf(type))
@@ -143,7 +134,7 @@ abstract class AssetObjectPage : UIEditorPage
 		else
 		{
 			delete object;
-			GlobalLog(.Error, "Editor: asset '{}' failed to read, its page shows why", mTitle);
+			GlobalLog(.Error, "Editor: asset '{}' failed to read, its page shows why", Title);
 		}
 
 		if (mObject != null)
@@ -160,16 +151,8 @@ abstract class AssetObjectPage : UIEditorPage
 			ObjectSnapshot.Take(mObject, mBaseline);
 		}
 
-		mContent = (mServices.LoadMarkup != null) ? mServices.LoadMarkup(markupPath) : null;
-		if (mContent == null)
+		if (Content == null)
 			return;
-		mBar = new PageActionBar(context.Actions, this);
-		mBar.Bind(Find<ButtonBase>("page-save"), "file.save");
-		mBar.Bind(Find<ButtonBase>("page-undo"), "edit.undo");
-		mBar.Bind(Find<ButtonBase>("page-redo"), "edit.redo");
-		mBar.Bind(Find<ButtonBase>("page-discard"), "page.discardChanges");
-		mBar.Bind(Find<ButtonBase>("page-cook"), "build.cookPage");
-		mBar.Bind(Find<ButtonBase>("page-rebuild"), "build.rebuildPage");
 		if (let kind = Find<Sedulous.GUI.Label>("page-kind"))
 			kind.Text = (mObject != null) ? (StringView)mAssetTitle : "";
 		if (let state = Find<Node>("page-state"))
@@ -178,15 +161,15 @@ abstract class AssetObjectPage : UIEditorPage
 		if (mGrid != null)
 		{
 			mGrid.Displayed = mObject != null;
-			if (mServices.Refs != null)
-				ResourceRefEditor.Register(mGrid.Editors, mServices.Refs);
+			if (Services.Refs != null)
+				ResourceRefEditor.Register(mGrid.Editors, Services.Refs);
 			PropertyExtras.Register(mGrid.Editors); // the notices
 			mGrid.Editors.RegisterHint(SourcePathEditor.cHint, new [=this] () =>
 				{
 					let kinds = scope List<StringView>();
 					SourceExtensions(kinds);
 					delegate void() browse = null;
-					if (!kinds.IsEmpty && (mServices.Pick != null))
+					if (!kinds.IsEmpty && (Services.Pick != null))
 						browse = new [=this] () => { BrowseSource(); };
 					return new SourcePathEditor(new [=this] (outPath) => { SourceFile(outPath); }, browse);
 				}, true);
@@ -200,14 +183,6 @@ abstract class AssetObjectPage : UIEditorPage
 			mGrid.Source = null;
 	}
 
-	public override StringView Title => mTitle;
-	public override Node Content => mContent;
-
-	public override void OnUpdate(IApplicationHost host, float dt)
-	{
-		Refresh();
-	}
-
 	/// The asset written outside the page (an agent's asset_data_write, page_reload): a clean page
 	/// shows what is stored now, its undo let go; one with unsaved edits keeps them and says so, as
 	/// the scene page does.
@@ -215,7 +190,7 @@ abstract class AssetObjectPage : UIEditorPage
 	{
 		if (IsDirty)
 		{
-			mContext.Notify(.Warning, scope $"'{mTitle}' changed on disk but has unsaved edits here - not refreshed.");
+			Context.Notify(.Warning, scope $"'{Title}' changed on disk but has unsaved edits here - not refreshed.");
 			return;
 		}
 		ReadAgain();
@@ -226,26 +201,19 @@ abstract class AssetObjectPage : UIEditorPage
 
 	public override Result<void, ErrorCode> Save()
 	{
-		if ((mObject == null) || (mContext.Project == null))
+		if ((mObject == null) || (Context.Project == null))
 			return .Err(.NotFound);
-		let instance = mContext.Project.SourceDb.GetInstance(InstanceId);
+		let instance = Context.Project.SourceDb.GetInstance(InstanceId);
 		if (instance == null)
 			return .Err(.NotFound);
 		let saved = instance.WriteObject(mObject);
 		if (saved case .Ok)
 		{
 			ClearDirty();
-			mContext.RequestCook(false);
-			GlobalLog(.Information, "Editor: saved asset '{}'", mTitle);
+			Context.RequestCook(false);
+			GlobalLog(.Information, "Editor: saved asset '{}'", Title);
 		}
 		return saved;
-	}
-
-	/// Once a frame: the bar as the actions are over the page.
-	public virtual void Refresh()
-	{
-		if (mBar != null)
-			mBar.Sync();
 	}
 
 	// === For tests ===
@@ -253,8 +221,6 @@ abstract class AssetObjectPage : UIEditorPage
 	public bool LoadFailed => mObject == null;
 	public ISerializable AssetObject => mObject;
 	public PropertyGrid Grid => mGrid;
-	/// The kit's bar: Save, Undo, Redo, Discard Changes, Cook and Rebuild, each an action over the page.
-	public PageActionBar Bar => mBar;
 	/// The asset's rows; null when it did not read.
 	public FieldPropertySource Properties => mProperties;
 	public Sedulous.GUI.PropertyBag Facts => mFacts;
@@ -281,15 +247,15 @@ abstract class AssetObjectPage : UIEditorPage
 	public void BrowseSource()
 	{
 		let asset = ObjectRef as Asset;
-		let project = (mContext != null) ? mContext.Project : null;
-		if ((asset == null) || (mServices.Pick == null) || (project == null))
+		let project = (Context != null) ? Context.Project : null;
+		if ((asset == null) || (Services.Pick == null) || (project == null))
 			return;
 		let kinds = scope List<StringView>();
 		SourceExtensions(kinds);
 		let request = PathPicker.Request(project.SourcesRoot(.. scope .()), kinds, asset.FileName.Value);
 		delete request.OnPicked;
 		request.OnPicked = new [=this] (picked) => { RelinkSource(picked); };
-		mServices.Pick(request);
+		Services.Pick(request);
 	}
 
 	/// Names `path` (under the project's sources) as the asset's source, one undo step; the page's
@@ -338,24 +304,6 @@ abstract class AssetObjectPage : UIEditorPage
 
 	// The asset as an object: an interface reaches a class only through its pointer.
 	private Object ObjectRef => (mObject != null) ? Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(mObject)) : null;
-	protected EditorContext Context => mContext;
-	protected AssetPageServices Services => mServices;
-
-	/// A button of the page's own bound to the action `id` over the page, as the kit's bar's are (a
-	/// clip's transport to the playback actions): enabled, checked and its tooltip following the
-	/// action each frame.
-	protected void BindAction(ButtonBase button, StringView id)
-	{
-		if (mBar != null)
-			mBar.Bind(button, id);
-	}
-
-	/// The content's part with this id, as a T; null when it has none.
-	protected T Find<T>(StringView id) where T : Node
-	{
-		return (mContent != null) ? (mContent.FindElement(id) as T) : null;
-	}
-
 	/// Shows `value` in the read-only row `name` under "Source", in the order first set.
 	protected void SetFact(StringView name, StringView value)
 	{
@@ -392,7 +340,7 @@ abstract class AssetObjectPage : UIEditorPage
 	/// not read, the page keeping what it had.
 	protected bool ReadAgain()
 	{
-		let project = mContext.Project;
+		let project = Context.Project;
 		let instance = (project != null) ? project.SourceDb.GetInstance(InstanceId) : null;
 		let object = (instance != null) ? instance.ReadObject() : null;
 		if ((mObject == null) || (object == null) || (object.GetType() != mObject.GetType()))

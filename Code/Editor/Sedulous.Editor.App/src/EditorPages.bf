@@ -161,8 +161,9 @@ class EditorPages
 		return (instance != null) ? Open(instance) : null;
 	}
 
-	/// Opens (or brings forward) a page showing `file`, a file on disk that is no asset, as plain
-	/// text (a script project's file in the Code folder).
+	/// Opens (or brings forward) a page showing `file`, a file on disk that is no asset: the page a
+	/// file page factory makes for a file under the project's Code folder (a script's code page), or
+	/// else its plain text (a script project's file).
 	public UIEditorPage OpenFile(StringView file)
 	{
 		let panel = scope String()..AppendF("file:{}", file);
@@ -174,10 +175,38 @@ class EditorPages
 				return open.Page;
 			}
 		}
-		let page = new TextFilePage(file);
+		UIEditorPage page = null;
+		let sourceName = CodeSourceName(file, .. scope .());
+		if (!sourceName.IsEmpty)
+		{
+			if (let factory = mServices.Context.FilePages.FindFactory(sourceName))
+			{
+				let made = factory.CreatePage(mServices.Context, sourceName);
+				page = made as UIEditorPage;
+				if ((made != null) && (page == null))
+					delete made; // a page the dock cannot show
+			}
+		}
+		if (page == null)
+			page = new TextFilePage(file);
 		mServices.Context.AdoptPage(page);
 		Dock(page, new String(panel));
 		return page;
+	}
+
+	/// The path the project's sources mount reads `file` by ("Code/Enemies/Wolf.as"), appended, when
+	/// it lies under the project's Code folder; nothing otherwise.
+	private void CodeSourceName(StringView file, String outName)
+	{
+		let project = (mServices.Project != null) ? mServices.Project() : null;
+		if (project == null)
+			return;
+		let path = scope String(file)..Replace('\\', '/');
+		let code = project.CodeRoot(.. scope .())..Replace('\\', '/');
+		StringView rest;
+		if (!Sedulous.VFS.SourcePath.AfterFolder(path, code, out rest) || rest.IsEmpty)
+			return;
+		outName.AppendF("{}/{}", Sedulous.Pipeline.Core.SourceGroups.Code, rest);
 	}
 
 	/// The Game tab (`newInstance`: another one beside it, with an application run of its own),

@@ -8,7 +8,7 @@ using Sedulous.Editor.App;
 
 namespace Sedulous.Editor.Script;
 
-/// The script editor's composition: the asset serializables and the page against the host's script
+/// The script editor's composition: the asset serializables and the file page against the host's script
 /// surface. The New Asset creators (one per tier per backend with a cook) are the script pipeline's
 /// (ScriptCreators).
 static class ScriptEditor
@@ -19,7 +19,7 @@ static class ScriptEditor
 	public static void Register(EditorContext context, AssetPageServicesSource services, ScriptSurface surface)
 	{
 		ScriptPipeline.RegisterAll();
-		context.Pages.Register(new ScriptClassPageFactory(services, surface));
+		context.FilePages.Register(new ScriptFilePageFactory(services, surface));
 
 		let languages = scope List<String>();
 		defer { ClearAndDeleteItems!(languages); }

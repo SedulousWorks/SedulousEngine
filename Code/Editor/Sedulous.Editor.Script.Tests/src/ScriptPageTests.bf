@@ -15,7 +15,8 @@ using Sedulous.Editor.App;
 
 namespace Sedulous.Editor.Script.Tests;
 
-/// The script page over its markup without a host (AngelScript): the source read into the code and
+/// The script page over its markup without a host (AngelScript), opened on a file under Code/ by
+/// its path: the source read into the code and
 /// checked, a broken edit's problem on its line, one history (the code's steps on the page's stack,
 /// its Ctrl+Z the page's), Save writing the source, a missing source a problem and no save, the API
 /// browser built when opened and searched, a breakpoint the editor's.
@@ -40,10 +41,17 @@ class ScriptPageTests
 		return false;
 	}
 
+	/// A file under the data root, else under the AngelScript package's data (its language's
+	/// colours live there).
 	static bool ReadData(StringView relative, String outText)
 	{
 		let data = scope String();
-		return DataRoot(data) && (System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), outText, true) case .Ok);
+		if (!DataRoot(data))
+			return false;
+		if (System.IO.File.ReadAllText(PathJoin(data, relative, .. scope .()), outText, true) case .Ok)
+			return true;
+		let package = PathJoin(PathParent(data, .. scope .()), "Code/Plugins/AngelScript/Data", .. scope .());
+		return System.IO.File.ReadAllText(PathJoin(package, relative, .. scope .()), outText..Clear(), true) case .Ok;
 	}
 
 	/// Markup under the data root: a node with one reference, the caller's.
@@ -60,23 +68,22 @@ class ScriptPageTests
 		return loader.LoadFromString(text);
 	}
 
-	/// A project with a behaviour from the cook's starter ("Hero", Sources/Hero.as) and one whose
-	/// source is not there ("Gone").
+	/// A project with a behaviour from the cook's starter (Code/Hero.as); Code/Gone.as is not there.
 	private class Bed
 	{
 		public String Dir = new .("scratch_script_page_project") ~ delete _;
 		public EditorProject Project;
 		public EditorContext Context = new .() ~ delete _;
 		public CodeLanguages Languages = new .(new (path, outText) => ReadData(path, outText)) ~ delete _;
-		public Instance Hero;
-		public Instance Gone;
+		public StringView Hero = "Code/Hero.as";
+		public StringView Gone = "Code/Gone.as";
 		public String Source = new .() ~ delete _;
 		/// What the pages' API is described against: the engine's, as the editor binds it.
 		public ScriptSurface Surface = new .() ~ delete _;
 
 		public this()
 		{
-			ScriptPipeline.RegisterAll(); // the instances' type, written and read back
+			ScriptPipeline.RegisterAll();
 			ScriptSourceDocumentTests.EnsureCook();
 			AngelScriptBackend.Register(); // the API's throwaway runtime
 			EngineScriptSurface.Populate(Surface);
@@ -88,17 +95,8 @@ class ScriptPageTests
 			let cook = ScriptLanguageCooks.Find("angelscript");
 			Test.Assert(cook != null);
 			cook.NewAssetTemplate(.Entity, "Hero", Source);
-			Test.Assert(System.IO.File.WriteAllText(PathJoin(Project.SourcesRoot(.. scope .()), "Hero.as", .. scope .()), Source) case .Ok);
-			let typeName = typeof(ScriptClassAsset).GetFullName(.. scope .());
-			Hero = Project.SourceDb.RootGroup.CreateInstance("Hero", typeName);
-			Gone = Project.SourceDb.RootGroup.CreateInstance("Gone", typeName);
-			Test.Assert((Hero != null) && (Gone != null));
-			let asset = scope ScriptClassAsset();
-			asset.Language.Set("angelscript");
-			asset.FileName.Set("Hero.as");
-			Test.Assert(Hero.WriteObject(asset) case .Ok);
-			asset.FileName.Set("Gone.as");
-			Test.Assert(Gone.WriteObject(asset) case .Ok);
+			Test.Assert(CreateDirectory(Project.CodeRoot(.. scope .())));
+			Test.Assert(System.IO.File.WriteAllText(Project.SourceFile(Hero, .. scope .()), Source) case .Ok);
 		}
 
 		public ~this()
@@ -108,29 +106,43 @@ class ScriptPageTests
 			RemoveDirectoryRecursive(Dir);
 		}
 
-		/// The page over `instance`; the caller deletes it (before the bed).
-		public ScriptEditorPage Open(Instance instance)
+		/// The page over `sourceName`; the caller deletes it (before the bed).
+		public ScriptEditorPage Open(StringView sourceName)
 		{
 			let services = new AssetPageServices();
 			services.LoadMarkup = new (path) => LoadMarkup(path);
 			services.Languages = Languages;
-			return new ScriptEditorPage(Context, services, instance, Surface);
+			return new ScriptEditorPage(Context, services, sourceName, Surface);
 		}
 
 		public void OnDisk(String outText)
 		{
-			System.IO.File.ReadAllText(PathJoin(Project.SourcesRoot(.. scope .()), "Hero.as", .. scope .()), outText, true).IgnoreError();
+			System.IO.File.ReadAllText(Project.SourceFile(Hero, .. scope .()), outText, true).IgnoreError();
 		}
 	}
 
 	[Test]
-	public static void RegisteredForTheScriptAsset()
+	public static void OpensAFileUnderCodeThatAScriptLanguageClaimsByItsPath()
 	{
+		ScriptSourceDocumentTests.EnsureCook(); // the language that claims .as
 		let none = scope AssetPageServicesSource(); // no services: the registration only, before the context it outlives
 		let context = scope EditorContext();
 		ScriptEditor.Register(context, none, null);
-		let found = context.Pages.FindFactory(typeof(ScriptClassAsset));
-		Test.Assert((found != null) && (found.PrimaryType == typeof(ScriptClassAsset)));
+		Test.Assert(context.FilePages.FindFactory("Code/Enemies/Wolf.as") != null);
+		Test.Assert(context.FilePages.FindFactory("Code/Game.csproj") == null); // no language's script
+		Test.Assert(context.FilePages.FindFactory("Wolf.as") == null); // not under Code/
+		Test.Assert(context.FilePages.FindFactory("Codex/Wolf.as") == null); // a longer name is not Code/
+	}
+
+	[Test]
+	public static void NamedByItsFile()
+	{
+		let bed = scope Bed();
+		let page = bed.Open(bed.Hero);
+		defer delete page;
+		Test.Assert(page.Title == "Hero.as");
+		Test.Assert(page.Language == "angelscript");
+		Test.Assert(page.InstanceId == .Empty);
 	}
 
 	/// Discard puts back the source as last saved, and the code's own history goes with the page's.
@@ -167,7 +179,6 @@ class ScriptPageTests
 		let bed = scope Bed();
 		let page = bed.Open(bed.Hero);
 		defer delete page;
-		Test.Assert(!page.LoadFailed);
 		Test.Assert(page.Code != null);
 		Test.Assert(page.Problems != null);
 		Test.Assert(page.SourceRead);
@@ -244,10 +255,10 @@ class ScriptPageTests
 
 		page.ToggleBreakpoint(2);
 		Test.Assert(page.HasBreakpointMark(2));
-		Test.Assert(bed.Context.HasBreakpoint("Hero.as", 3));
+		Test.Assert(bed.Context.HasBreakpoint("Code/Hero.as", 3));
 		page.ToggleBreakpoint(2);
 		Test.Assert(!page.HasBreakpointMark(2));
-		Test.Assert(!bed.Context.HasBreakpoint("Hero.as", 3));
+		Test.Assert(!bed.Context.HasBreakpoint("Code/Hero.as", 3));
 	}
 
 	/// The page compared its text only with what it last read, never the file: Save wrote over an
@@ -257,7 +268,7 @@ class ScriptPageTests
 	{
 		let bed = scope Bed();
 		let outside = scope String("// edited elsewhere\n")..Append(bed.Source);
-		let path = PathJoin(bed.Project.SourcesRoot(.. scope .()), "Hero.as", .. scope .());
+		let path = bed.Project.SourceFile(bed.Hero, .. scope .());
 
 		// A dirty page: the first Save refused, the disk kept; a second Save overwrites.
 		{

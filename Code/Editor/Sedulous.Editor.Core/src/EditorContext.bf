@@ -58,6 +58,7 @@ class EditorContext : IAssetEditSink
 	// ---- owned state ----
 	private ImporterRegistry mImporters = new .() ~ delete _;
 	private EditorPageRegistry mPageRegistry = new .() ~ delete _;
+	private EditorFilePageRegistry mFilePageRegistry = new .() ~ delete _;
 	private ImportPreviewRegistry mImportPreviews = new .() ~ delete _;
 	/// The editor's long work off the frame: the workers start with the
 	/// first task.
@@ -552,6 +553,8 @@ class EditorContext : IAssetEditSink
 	// ---- registries ----
 
 	public EditorPageRegistry Pages => mPageRegistry;
+	/// The pages that open a file under Code/ by its path (a script's code page).
+	public EditorFilePageRegistry FilePages => mFilePageRegistry;
 	/// The import window's previews, by asset type: a domain registers one beside its page.
 	public ImportPreviewRegistry ImportPreviews => mImportPreviews;
 	/// The editor's long work off the frame: the import previews' reads, cooks, imports, exports.

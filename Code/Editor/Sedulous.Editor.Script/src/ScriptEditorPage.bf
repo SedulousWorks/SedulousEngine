@@ -8,11 +8,13 @@ using Sedulous.Script.Pipeline;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.App;
+using Sedulous.Pipeline.Importer;
 
 namespace Sedulous.Editor.Script;
 
-/// A behaviour script's code on the GUI from its markup (Data/Editor/ScriptPage.xml), on the code
-/// pages' base (the source file, its language's
+/// A script file's code on the GUI (a file under the project's Code folder whose extension a script
+/// language claims) from its markup (Data/Editor/ScriptPage.xml), on the code pages' base (the
+/// source file, its language's
 /// colours, a check a moment after each edit into the problems list, one history, Save then a cook).
 /// Its check compiles the code as the cook does, running none of it (a failing one leaves the last
 /// good class running); completion and hover come from what the runtime binds for its language
@@ -21,8 +23,8 @@ namespace Sedulous.Editor.Script;
 /// is paused in this script its line is marked and a name's value shows on hover.
 ///
 /// Backend-neutral: the page never names a language. Its cook, its API and its colours are found by
-/// the asset's language id.
-class ScriptEditorPage : CodeAssetPage
+/// the language that claims the file's extension.
+class ScriptEditorPage : CodeFilePage
 {
 	public const String cMarkupPath = "Editor/ScriptPage.xml";
 
@@ -50,16 +52,13 @@ class ScriptEditorPage : CodeAssetPage
 	private uint32 mExecutionMark = 0;
 	private uint64 mExecutionSeen = uint64.MaxValue;
 
-	/// `surface` is the script surface the API is described against, borrowed; null leaves
-	/// completion and the browser without the bound API.
-	public this(EditorContext context, AssetPageServices services, Instance instance, ScriptSurface surface)
-		: base(context, services, instance, typeof(ScriptClassAsset), cMarkupPath)
+	/// The page over `sourceName`, the file's path as the project's sources mount reads it
+	/// ("Code/Enemies/Wolf.as"). `surface` is the script surface the API is described against,
+	/// borrowed; null leaves completion and the browser without the bound API.
+	public this(EditorContext context, AssetPageServices services, StringView sourceName, ScriptSurface surface)
+		: base(context, services, sourceName, cMarkupPath)
 	{
-		HideAssetRows(); // the code is the page: no grid
-		if (let asset = ObjectAs<ScriptClassAsset>())
-		{
-			mDoc.Bind((context.Project != null) ? context.Project.SourcesMount : null, asset.FileName.Value, asset.Language);
-		}
+		mDoc.Bind((context.Project != null) ? context.Project.SourcesMount : null, sourceName, LanguageOfFile(sourceName, .. scope .()));
 		mSurface.SetLanguage(mDoc.Language);
 		mSurface.SetSurface(surface);
 		let language = (Services.Languages != null) ? Services.Languages.Find(mDoc.Language) : null;
@@ -205,6 +204,14 @@ class ScriptEditorPage : CodeAssetPage
 			}
 		}
 		mBreakpoints.Add(code.AddMarker(line, "breakpoint"));
+	}
+
+	/// The language that claims the extension of `sourceName`, into `outLanguage` (cleared first);
+	/// none: left empty.
+	public static void LanguageOfFile(StringView sourceName, String outLanguage)
+	{
+		let suffix = ImportPaths.ExtensionLower(sourceName, .. scope .());
+		ScriptLanguageCooks.LanguageOf(suffix, outLanguage);
 	}
 
 	public bool HasBreakpointMark(uint32 line) => (Code != null) && Code.HasMarker(line, "breakpoint");
