@@ -30,6 +30,13 @@ struct BlendState
 		.(.One, .One, .Add),
 		.(.One, .One, .Add));
 
+	/// Adds the source weighted by its alpha, the way additive particles and materials glow: clear
+	/// texels add nothing, and fading the alpha fades the glow rather than only darkening its
+	/// colour. The alpha channel accumulates as Additive's does.
+	public static BlendState AlphaAdditive => .(
+		.(.SrcAlpha, .One, .Add),
+		.(.One, .One, .Add));
+
 	public static BlendState Multiply => .(
 		.(.Dst, .Zero, .Add),
 		.(.DstAlpha, .Zero, .Add));

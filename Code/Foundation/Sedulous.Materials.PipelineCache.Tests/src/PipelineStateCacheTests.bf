@@ -278,6 +278,28 @@ class PipelineStateCacheTests
 
 	/// A depth-clamp config clamps where the device can, and clips where it cannot: asking for it
 	/// without the feature is invalid.
+	/// An additive material adds its colour weighted by its alpha, the blend additive particles
+	/// draw with: a mesh particle under one fades with its tint's alpha rather than only darkening.
+	[Test]
+	public static void AnAdditiveMaterialAddsItsColourWeightedByItsAlpha()
+	{
+		let fixture = scope PipelineCacheFixture();
+		fixture.CookBothStages("forward");
+
+		var additive = PipelineConfig.ForOpaqueMesh("forward");
+		additive.BlendMode = .Additive;
+		let pso = ((NullDevice)fixture.Device).RenderPipelineOf(fixture.Cache.GetPipeline(additive, fixture.Layout));
+		Test.Assert(pso != null);
+		Test.Assert(pso.FirstBlend.HasValue);
+		let blend = pso.FirstBlend.Value;
+		let expected = BlendState.AlphaAdditive;
+		Test.Assert(blend.Color.SrcFactor == .SrcAlpha);
+		Test.Assert(blend.Color.DstFactor == .One);
+		Test.Assert(blend.Color.Operation == expected.Color.Operation);
+		Test.Assert(blend.Alpha.SrcFactor == expected.Alpha.SrcFactor);
+		Test.Assert(blend.Alpha.DstFactor == expected.Alpha.DstFactor);
+	}
+
 	[Test]
 	public static void ADepthClampConfigClampsWhereTheDeviceCanAndClipsWhereItCannot()
 	{

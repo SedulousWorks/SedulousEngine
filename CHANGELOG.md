@@ -533,6 +533,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Materials: an additive material adds its colour weighted by its alpha, so an additive mesh
+  particle fades with its tint; it blended One/One and could only darken. A fully opaque additive
+  material draws as before.
 - Particles: colour and alpha over lifetime scale the colour a particle was born with, so a colour
   initializer's random tint and start alpha last its life; they replaced it. Older effects read
   drawing as they did.

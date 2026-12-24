@@ -386,6 +386,8 @@ class NullDevice : IDevice
 		pipeline.Layout = mPipelineLayouts.Get(desc.Layout);
 		pipeline.Primitive = desc.Primitive;
 		pipeline.Multisample = desc.Multisample;
+		if (desc.Fragment.HasValue && (desc.Fragment.Value.Targets.Length > 0))
+			pipeline.FirstBlend = desc.Fragment.Value.Targets[0].Blend;
 		return Name(mRenderPipelines, pipeline, desc.Label);
 	}
 

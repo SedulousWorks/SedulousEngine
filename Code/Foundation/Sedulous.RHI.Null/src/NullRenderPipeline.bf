@@ -10,4 +10,6 @@ class NullRenderPipeline : IRenderPipeline
 	public PrimitiveState Primitive;
 	/// The multisample state it was created with: its sample count must equal its targets'.
 	public MultisampleState Multisample;
+	/// The first colour target's blend, null when it has none (or no fragment stage).
+	public BlendState? FirstBlend;
 }

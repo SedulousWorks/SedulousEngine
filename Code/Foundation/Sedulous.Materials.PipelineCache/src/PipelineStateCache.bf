@@ -250,7 +250,7 @@ class PipelineStateCache
 		{
 		case .Opaque, .Masked: return null;
 		case .AlphaBlend: return BlendState.AlphaBlend;
-		case .Additive: return BlendState.Additive;
+		case .Additive: return BlendState.AlphaAdditive; // fades with its alpha, as particles do
 		case .Multiply: return BlendState.Multiply;
 		case .PremultipliedAlpha: return BlendState.PremultipliedAlpha;
 		}
