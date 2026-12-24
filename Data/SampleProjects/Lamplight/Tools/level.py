@@ -13,13 +13,13 @@ z 2j..2j+2) and in metres for everything placed in the world; the level's origin
 corner, north being -Z. The camera starts south of the thief looking north.
 
 Run with the editor open on the project and its MCP server on, after the models are imported,
-graph.py has written the graphs, importscripts.py and prefabs.py have run:
+graph.py has written the graphs, importui.py and prefabs.py have run:
     python3 level.py Gardens Room
 """
 import math, os, sys
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenegen import Doc, mcp, yaw, pitch, component_added, component_removed, assets
+from scenegen import Doc, code, mcp, yaw, pitch, component_added, component_removed, assets
 from look import look
 from materials import all_materials
 from surfaces import surfaces
@@ -69,7 +69,7 @@ ASSETS = assets()
 def asset(asset_type, name):
     found = [a["guid"] for a in ASSETS if a["type"] == asset_type and a["name"] == name]
     if not found:
-        raise SystemExit("no %s %s (run importscripts.py / prefabs.py first)" % (asset_type, name))
+        raise SystemExit("no %s %s (run importui.py / prefabs.py first)" % (asset_type, name))
     return found[0]
 
 
@@ -164,7 +164,7 @@ class Builder:
         self.d.entity(name, ((x0 + x1) / 2, 1.0, (z0 + z1) / 2), eid=e)
         self.d.add(e, "physics.RigidBody", motion=0, layer=3, shape=0, isTrigger=True,
                    halfExtents={"x": (x1 - x0) / 2, "y": 1.0, "z": (z1 - z0) / 2})
-        self.d.script(e, (asset("ScriptClassAsset", script), props))
+        self.d.script(e, (code(script), props))
         return e
 
     # ---- the ground: a tile per cell, the later rectangle winning, each with its collider ----
@@ -329,7 +329,7 @@ class Builder:
                 self.d.add(light, "light", type=1, color={"r": 1.0, "g": 0.62, "b": 0.32, "a": 1.0},
                            intensity=lamp.get("intensity", TORCH["intensity"]), range=TORCH["range"],
                            castsShadows=True, shadowUpdate=1)
-                self.d.script(light, (asset("ScriptClassAsset", "Flicker"), {}))
+                self.d.script(light, (code("Flicker"), {}))
                 slots = piece("Manor", "TorchStand")[1]
                 self.lamps.append((stand, light, dict(flameSlot=TORCH["flameSlot"], chimneySlot=-1,
                                                       flameLit=slots[TORCH["flameSlot"]])))
@@ -367,11 +367,11 @@ class Builder:
         cam = d.stable_id("entity")
         d.entity("Camera", (sx, 7.9, sz + 6.5), pitch(-42.0), eid=cam)
         d.add(cam, "camera", fovYRadians=0.9)
-        d.script(thief, (asset("ScriptClassAsset", "Thief"), {"camera": ("entity", cam),
+        d.script(thief, (code("Thief"), {"camera": ("entity", cam),
                                                               "pebble": ("asset", asset("PrefabDocument", "Pebble"))}),
-                 (asset("ScriptClassAsset", "LightMeter"), {}),  # the HUD is the game's (Lamplight.as)
-                 (asset("ScriptClassAsset", "Footsteps"), {s.lower(): ("asset", self.surf[s]) for s in self.surf}))
-        d.script(cam, (asset("ScriptClassAsset", "CameraRig"), {"target": ("entity", thief)}))
+                 (code("LightMeter"), {}),  # the HUD is the game's (Lamplight.as)
+                 (code("Footsteps"), {s.lower(): ("asset", self.surf[s]) for s in self.surf}))
+        d.script(cam, (code("CameraRig"), {"target": ("entity", thief)}))
         self.thief, self.cam = thief, cam
 
         for n, round_ in enumerate(t.get("guards", [])):
@@ -412,14 +412,14 @@ class Builder:
         meter = d.stable_id("entity")
         d.entity("Meter", (0, 2.25, 0), parent=guard, eid=meter)
         d.add(meter, "gui.Billboard", document=asset("GuiDocumentAsset", "GuardMeter"), visible=False)
-        d.script(guard, (asset("ScriptClassAsset", "Guard"), {
+        d.script(guard, (code("Guard"), {
             "thief": ("entity", self.thief), "route": ("entity", round_), "lantern": ("entity", lantern),
             "meter": ("entity", meter), "group": GUARD_GROUP}))
 
     def loot(self, name, kind, at, value, target):
         x, z = at
         e = self.place(name, "Loot", kind, (x, 0.0, z))
-        self.d.script(e, (asset("ScriptClassAsset", "Loot"), {"thief": ("entity", self.thief), "value": value,
+        self.d.script(e, (code("Loot"), {"thief": ("entity", self.thief), "value": value,
                                                              "target": target}))
 
     # ---- behaviours that need the thief and camera: lamps, doors, the cutaway ----
@@ -432,17 +432,17 @@ class Builder:
                      "chimneyOut": ("asset", self.mats["ChimneyOut"])}
             if "chimneyLit" in slots:
                 props["chimneyLit"] = ("asset", slots["chimneyLit"])
-            d.script(lamp, (asset("ScriptClassAsset", "Lamp"), props))
+            d.script(lamp, (code("Lamp"), props))
         for hinge, shut, lock_along, lock_height, locked, pick in self.doors:
-            d.script(hinge, (asset("ScriptClassAsset", "Door"), {
+            d.script(hinge, (code("Door"), {
                 "thief": ("entity", thief), "locked": locked, "shutYaw": shut, "lockAlong": lock_along,
                 "lockHeight": lock_height, "pickSeconds": float(pick)}))
         if self.t.get("alarm"):
             # The floor's bell: a guard giving chase rings it and brings every guard (Alarm.as).
             e = d.stable_id("entity")
             d.entity("Alarm", eid=e)
-            d.script(e, (asset("ScriptClassAsset", "Alarm"), {"thief": ("entity", thief)}))
-        cutaway = asset("ScriptClassAsset", "CutawayWall")
+            d.script(e, (code("Alarm"), {"thief": ("entity", thief)}))
+        cutaway = code("CutawayWall")
         for e, (nx, nz), half in self.fading:
             d.script(e, (cutaway, {"camera": ("entity", cam), "thief": ("entity", thief),
                                    "normalX": float(nx), "normalZ": float(nz), "halfLength": float(half)}))

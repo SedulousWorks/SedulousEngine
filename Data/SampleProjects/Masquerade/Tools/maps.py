@@ -18,13 +18,13 @@ Metres throughout; the map's origin is its north-west corner, north being -Z. Ce
 (i, j) spans x 2i..2i+2, z 2j..2j+2) for the ground.
 
 Run with the editor open on the project and its MCP server on, after the models are imported and
-importscripts.py has run:
+importui.py has run:
     python3 maps.py Palace
 """
 import math, os, random, sys
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenegen import Doc, mcp, yaw, pitch, assets
+from scenegen import Doc, code, mcp, yaw, pitch, assets
 from look import look
 
 GRID = 2.0
@@ -48,7 +48,7 @@ def asset(asset_type, name, group=None):
     found = [a["guid"] for a in ASSETS
              if a["type"] == asset_type and a["name"] == name and (group is None or a.get("group") == group)]
     if not found:
-        raise SystemExit("no %s %s (run importmodels.py / importscripts.py first)" % (asset_type, name))
+        raise SystemExit("no %s %s (run importmodels.py / importui.py first)" % (asset_type, name))
     return found[0]
 
 
@@ -217,7 +217,7 @@ class Builder:
               poseCount=POSES_PER_CLIP, targets=strings(meshes[c] for c in COSTUMES))
 
         # The crowd and the players: parents at the origin (agents write their position as local).
-        guest_script = asset("ScriptClassAsset", "Guest")
+        guest_script = code("Guest")
         players = d.stable_id("entity")
         d.entity("Players", eid=players)
         crowd = d.stable_id("entity")
@@ -248,8 +248,8 @@ class Builder:
         cam = d.stable_id("entity")
         d.entity("Camera", (x, 9.0, z + 7.0), pitch(-48.0), eid=cam)
         d.add(cam, "camera", fovYRadians=0.9)
-        d.script(player, (asset("ScriptClassAsset", "Player"), {"camera": ("entity", cam), "crowd": ("entity", crowd)}))
-        d.script(cam, (asset("ScriptClassAsset", "CameraRig"), {"target": ("entity", player), "distance": 7.0,
+        d.script(player, (code("Player"), {"camera": ("entity", cam), "crowd": ("entity", crowd)}))
+        d.script(cam, (code("CameraRig"), {"target": ("entity", player), "distance": 7.0,
                                                                  "height": 9.0}))
         bots = []
         for k in range(3):
@@ -261,7 +261,7 @@ class Builder:
         ball = d.stable_id("entity")
         d.entity("Ball", eid=ball)
         self.networked(ball)
-        d.script(ball, (asset("ScriptClassAsset", "Ball"), {
+        d.script(ball, (code("Ball"), {
             "player": ("entity", player), "bot1": ("entity", bots[0]), "bot2": ("entity", bots[1]),
             "bot3": ("entity", bots[2]), "crowd": ("entity", crowd), "spots": ("entity", self.spots),
             "players": ("entity", players), "hunterPrefab": ("asset", self.hunter_prefab(meshes))}))
@@ -311,7 +311,7 @@ class Builder:
         doc.add(flare, "light", type=1, color={"r": 1.0, "g": 0.78, "b": 0.30, "a": 1.0}, intensity=0.0, range=6.0,
                 castsShadows=False)
         ring(doc, e)
-        doc.script(e, (asset("ScriptClassAsset", "Player"), {}))
+        doc.script(e, (code("Player"), {}))
         found = [a["guid"] for a in ASSETS if a["type"] == "PrefabDocument" and a["name"] == doc.name]
         return doc.write(found[0] if found else None, prefab=True, group="Prefabs")
 
@@ -390,7 +390,7 @@ def palace():
         b.chandelier(x, 9.5, 5.2)
     dais = b.prop("Dais", (22.0, 0.0, 3.8), (6.0, 0.4, 3.0), name="Dais")
     b.networked(dais)  # the cue replicates
-    d.script(dais, (asset("ScriptClassAsset", "Orchestra"), {}))
+    d.script(dais, (code("Orchestra"), {}))
 
     # The places guests go: groups across the courtyard, along the ballroom's walls and under the
     # colonnade, some 40 for 150 guests (a few to a group).
@@ -527,7 +527,7 @@ def canal():
         b.lantern(x, z)
     dais = b.prop("Dais", (24.0, 0.0, 6.0), (6.0, 1.2, 3.0), name="Dais")  # its collider too tall to climb
     b.networked(dais)  # the cue replicates
-    d.script(dais, (asset("ScriptClassAsset", "Orchestra"), {}))
+    d.script(dais, (code("Orchestra"), {}))
 
     # Where guests go: groups about the campo, along both quays, and on the bridges' tops.
     spots = [(12, 13), (18, 11), (30, 11), (36, 13), (16, 18), (32, 18), (12, 22), (24, 22), (36, 22),
@@ -591,7 +591,7 @@ def gardens():
         b.chandelier(x, 7.0, 4.8)
     dais = b.prop("Dais", (22.0, 0.0, 3.8), (6.0, 1.2, 3.0), name="Dais")  # its collider too tall to climb
     b.networked(dais)  # the cue replicates
-    d.script(dais, (asset("ScriptClassAsset", "Orchestra"), {}))
+    d.script(dais, (code("Orchestra"), {}))
 
     # The garden's edge: a balustrade round the lawn and the terrace's ends.
     b.run("Balustrade", (2, 12), (2, 42), 1.0, 0.3)

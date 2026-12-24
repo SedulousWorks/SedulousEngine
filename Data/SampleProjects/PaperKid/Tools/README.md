@@ -38,14 +38,10 @@ Raptor's PaperKid tools, ported to this engine's asset envelopes, schema keys an
 - `ui/*.xml` + `ui/PaperKidSheet.css` + `importui.py`: the screens on the engine GUI (Title, Hud,
   Cleared, Failed, GameOver, Pause, Settings) and the sheet that gives them the morning edition's
   look, the project's GUI sheet; `importui.py` checks each with `gui_validate`, imports them and
-  cooks. The game script names the screens by id (`"{{{Title}}}"`, a braced id), so run
-  `render.py PaperKidGame` after their first import.
-- `scripts/*.as` + `render.py`: the game's scripts with `{{AssetName}}` placeholders (a prefab
-  sharing a script's name is `{{Prefab:Name}}`); `render.py <Name>...` fills in the asset ids,
-  writes the project's `Code/<group>/<Name>.as` and compile-checks it. `--check` compiles without writing; `--draft`
-  writes with a nil id for an asset not made yet. An animation clip is `{{Clip:Name}}`. A name
-  several assets answer to (each model's Walk clip) is refused: such an asset is a behaviour
-  property, set where the prefab or scene is built.
+  cooks. A re-import keeps the screens' ids, which the game script names them by.
+- `Code/Scripts/*.as`: the game's scripts, code edited where it is. A script names an asset by its
+  id; an asset several models share a name with (each model's Walk clip) is a behaviour property
+  instead, set where the prefab or scene is built.
 - `blender/kit3d.py`: the modelling kit the Blender scripts share (bevelled boxes, tubes, spheres
   and tori with palette materials, parts rigid on bones, a two-bone IK solve, static export, a
   preview studio).
@@ -74,6 +70,6 @@ Raptor's PaperKid tools, ported to this engine's asset envelopes, schema keys an
   clipped pixels), for tuning the shared look by numbers.
 
 A fresh build, in order: the Blender scripts, writing their `.glb` files into `<raw-dir>`, then
-`setup.py <raw-dir>`, `render.py --draft` over every script (so the
-kit's prefabs find their properties), `fx.py`, `anim.py`, `kit.py`, `render.py` over every script
-again (now with the prefabs' ids), `block.py`, then bake each block's navigation.
+`setup.py <raw-dir>`, `importui.py`, `fx.py`, `anim.py`, `kit.py`, `block.py`, then bake each
+block's navigation. The scripts are code under `Code/Scripts/`; `code()` in `pkgen.py` names a
+script's behavior by its file.

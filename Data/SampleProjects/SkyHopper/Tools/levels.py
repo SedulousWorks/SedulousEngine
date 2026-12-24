@@ -19,20 +19,18 @@ import math, os, re, sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from skygen import Doc, assets as listed, mcp, yaw, NIL
+from skygen import Doc, assets as listed, code, mcp, yaw, NIL
 
 LEVEL3 = "e8094435-4425-034d-b972-6bca7668b14d"
 
 
 def assets():
-    """Prefabs by model name, scripts by name, clips by model/clip, scenes by name."""
-    found = {"prefab": {}, "script": {}, "clip": {}, "scene": {}}
+    """Prefabs by model name, clips by model/clip, scenes by name."""
+    found = {"prefab": {}, "clip": {}, "scene": {}}
     for a in listed():
         group = a.get("group", "")
         if a["type"] == "PrefabDocument" and group.startswith("Models/"):
             found["prefab"][group.split("/")[-1]] = a["guid"]
-        elif a["type"] == "ScriptClassAsset":
-            found["script"][a["name"]] = a["guid"]
         elif a["type"] == "AnimationClipAsset":
             found["clip"][group.split("/")[-1] + "/" + a["name"]] = a["guid"]
         elif a["type"] == "SceneDocument":
@@ -41,7 +39,7 @@ def assets():
 
 
 A = assets()
-P, S, C = A["prefab"], A["script"], A["clip"]
+P, C = A["prefab"], A["clip"]
 
 
 class Level(Doc):
@@ -122,7 +120,7 @@ class Level(Doc):
     # ---- what lives on it ----
     def coin(self, x, top, z, lift=1.3):
         e = self.entity(self.named("Coin"), (x, top + lift, z))
-        self.script(e, (S["Coin"], {}))
+        self.script(e, (code("Coin"), {}))
         self.instance(P["Coin"], parent=e, scale=(0.45, 0.45, 0.45))
 
     def coins(self, points, top):
@@ -134,7 +132,7 @@ class Level(Doc):
         # walkClip is the clip's id as text (the Enemy script takes a string).
         props = {"patrolDistance": patrol, "speed": speed, "walkClip": C[kind + "/Walk"]}
         props.update(extra)
-        self.script(e, (S["Enemy"], props))
+        self.script(e, (code("Enemy"), props))
         self.instance(P[kind], parent=e, scale=(0.7, 0.7, 0.7))
 
     def bee(self, x, top, z, patrol, along_z=False, speed=2.2, height=0.45):
@@ -145,42 +143,42 @@ class Level(Doc):
                  "hoverHeight": height, "hoverSpeed": 2.5}
         if along_z:
             props["patrolAlongZ"] = True
-        self.script(e, (S["Enemy"], props))
+        self.script(e, (code("Enemy"), props))
         self.instance(P["Bee"], parent=e, scale=(0.6, 0.6, 0.6))
 
     def spikes(self, x, top, z):
         e = self.entity(self.named("Spikes"), (x, top, z))
-        self.script(e, (S["Hazard"], {"radius": 1.1}))
+        self.script(e, (code("Hazard"), {"radius": 1.1}))
         self.instance(P["Spikes"], parent=e, scale=(0.45, 0.45, 0.45))
 
     def saw(self, x, top, z, swing, rate=0.35, phase=0.0):
         """A saw standing half sunk in the ground, swinging `swing` either side across the path and
         spinning."""
         e = self.entity(self.named("Saw"), (x, top + 0.55, z))
-        self.script(e, (S["Mover"], {"distance": swing, "rate": rate, "phase": phase, "spinSpeed": 7.0}),
-                    (S["Hazard"], {"radius": 1.15, "touchHeight": 1.5}))
+        self.script(e, (code("Mover"), {"distance": swing, "rate": rate, "phase": phase, "spinSpeed": 7.0}),
+                    (code("Hazard"), {"radius": 1.15, "touchHeight": 1.5}))
         self.instance(P["Hazard_Saw"], parent=e, scale=(0.7, 0.7, 0.7))
 
     def ball(self, x, top, z, swing, rate=0.5, phase=0.0, lift=1.0):
         """A spiky ball swinging across the path at the player's height."""
         e = self.entity(self.named("SpikyBall"), (x, top + lift, z))
-        self.script(e, (S["Mover"], {"distance": swing, "rate": rate, "phase": phase, "spinSpeed": 3.0}),
-                    (S["Hazard"], {"radius": 1.0, "touchHeight": 1.2}))
+        self.script(e, (code("Mover"), {"distance": swing, "rate": rate, "phase": phase, "spinSpeed": 3.0}),
+                    (code("Hazard"), {"radius": 1.0, "touchHeight": 1.2}))
         self.instance(P["SpikyBall"], parent=e, scale=(0.8, 0.8, 0.8))
 
     def heart(self, x, top, z):
         e = self.entity(self.named("Heart"), (x, top + 1.3, z))
-        self.script(e, (S["Pickup"], {"chimePitch": 1.2}))
+        self.script(e, (code("Pickup"), {"chimePitch": 1.2}))
         self.instance(P["Heart"], parent=e, scale=(0.5, 0.5, 0.5))
 
     def gem(self, x, top, z, lift=3.0):
         e = self.entity(self.named("Gem"), (x, top + lift, z))
-        self.script(e, (S["Pickup"], {"takenEvent": "GemCollected", "chimePitch": 1.5}))
+        self.script(e, (code("Pickup"), {"takenEvent": "GemCollected", "chimePitch": 1.5}))
         self.instance(P["Gem_Blue"], parent=e, scale=(0.5, 0.5, 0.5))
 
     def goal(self, x, top, z):
         e = self.entity("Goal", (x, top, z))
-        self.script(e, (S["Goal"], {}))
+        self.script(e, (code("Goal"), {}))
         self.instance(P["Goal_Flag"], parent=e)
 
     def cloud(self, x, y, z, kind="Cloud_1", scale=1.0):

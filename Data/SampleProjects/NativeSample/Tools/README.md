@@ -19,8 +19,8 @@ game content.
   record starts from the engine's own defaults; the plugin's Spin component is in the schema while
   the plugin is loaded.
 - `spinners.py`: the content. The Cube and Plane primitives, a note (Notes/Welcome, the Pipeline
-  part's asset type), a Native Behavior asset for each of the Engine part's native behaviors
-  (Bobber, Showcase, NativeGame, each named like its class), and the scene Spinners
+  part's asset type), and the scene Spinners, naming the Engine part's native behaviors (Bobber,
+  Showcase, NativeGame) by their classes' full names, as `native_behavior_list` gives them
   (Scenes/Spinners), made the project's default: a
   floor, a row of five cubes that each spin at their own rate about their own axis, and a carousel
   whose hub turns four arms, each carrying a cube that spins as well, lit by a sun under the default

@@ -24,20 +24,18 @@ imported copies live in the project's `Sources/`.
 4. **Sounds**: `sounds.py` (wind, the gem chime and the avalanche's rumble, generated; with
    `--kenney <dir> --music <dir>`, the Kenney sound effects and the two music tracks; with
    neither, what is already in `generated/Audio`).
-5. **First run**: `setup.py`: the title's thumbnails, the script assets (`script_create`, their
-   sources a draft from `render.py --draft`), the course scenes to write into, the screens on the
-   engine GUI (`ui/*.xml`, checked with `gui_validate`, styled by `ui/SnowlineSheet.css`, the
-   project's GUI sheet) and the manifest's start scene and Game script.
+5. **First run**: `setup.py`: the title's thumbnails, the course scenes to write into, the screens
+   on the engine GUI (`ui/*.xml`, their `{{Asset}}` ids filled by `render.py`, checked with
+   `gui_validate`, styled by `ui/SnowlineSheet.css`, the project's GUI sheet) and the manifest's
+   start scene and run behavior (`Code/Scripts/Snowline.as`). The scripts are code under
+   `Code/Scripts/`, edited there; they name assets by their ids.
 6. **Shared assets**: `effects.py` (the track marks), `particles.py` (spray, powder, the gem's
    sparkle, the avalanche), `ghosts.py` (the ghosts' materials), `gems.py` (the sparkle prefab),
    `gates.py` (the gate and finish prefabs) and `graph.py` (the rider's animation graph).
 7. **The scenes**: `course.py <course>` writes a course's scene: the terrain and its vegetation, the
    course line, the rider, the gates, the gems, the kickers, a gap, the medal ghosts, the player's
    ghost, an avalanche and the camera, each placed by the course's rules (`RULES`).
-8. **The scripts' asset ids**: `render.py Snowline Board ...` (every name in `scripts/`) fills each
-   script's `{{Asset}}` placeholders with the ids now made, writes the project's `Code/<group>/<Name>.as` and
-   compile-checks it (`script_validate`); `render.py --check` reports without writing.
-9. **The title's pictures**: `thumbnails.py [course ...]`, a screenshot of each course's scene.
+8. **The title's pictures**: `thumbnails.py [course ...]`, a screenshot of each course's scene.
 
 `snowgen.py` is the scene and prefab writer the rest use (every record starts from the running
 editor's schema defaults; PaperKid's `pkgen.py`), and `mcp.py` the client they share.

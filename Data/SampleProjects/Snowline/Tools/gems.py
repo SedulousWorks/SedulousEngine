@@ -11,7 +11,7 @@ model's prefab under it.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from snowgen import Doc, mcp, assets
+from snowgen import Doc, code, mcp, assets
 
 ASSETS = assets()
 
@@ -29,5 +29,5 @@ def existing(name):
 d = Doc("GemSparkle")
 root = d.entity("GemSparkle")
 d.add(root, "particle_effect", effect=asset("ParticleEffectAsset", "GemSparkle"))
-d.script(root, (asset("ScriptClassAsset", "Expire"), {"life": 1.2}))
+d.script(root, (code("Expire"), {"life": 1.2}))
 print("GemSparkle", d.write(existing("GemSparkle"), prefab=True, group="Prefabs"))

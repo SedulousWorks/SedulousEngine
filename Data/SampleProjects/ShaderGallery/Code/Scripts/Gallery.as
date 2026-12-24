@@ -7,7 +7,7 @@
 // ("ViewNN"), looking at its exhibit ("LessonNN"), and shows what the lesson teaches and its file in
 // the caption at the foot of the view; flying by hand again leaves both alone.
 //
-// GENERATED from Tools/scripts/Gallery.as.in by Tools/ui.py, which fills in the lessons' handlers
+// GENERATED from Tools/Gallery.as.in by Tools/ui.py, which fills in the lessons' handlers
 // from Tools/lessons.py: edit the template and the table, not the generated copy.
 const string kGalleryDoc = "{994ae329-2812-9943-846e-89860e0d43be}"; // the lesson list's document, by its asset id
 

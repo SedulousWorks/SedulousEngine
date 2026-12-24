@@ -6,7 +6,7 @@ written into. Everything is made once and found by name after, so a rerun change
 import os, re, sys, tempfile
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pkgen import mcp, assets
+from pkgen import code, mcp, assets
 
 RAW = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -129,17 +129,6 @@ edit_payload(created("Minimap", "RenderTextureAsset", "Render Texture", "Texture
 # The screens are importui.py's (ui/*.xml on the engine GUI, over ui/PaperKidSheet.css), run after
 # this: the HUD's minimap is the Minimap texture above, by id.
 
-# The scripts' assets (render.py writes their sources): the Game, each block's Level, and the
-# behaviours.
-SCRIPTS = {"PaperKidGame": "run", "Level": "scene"}
-for behaviour in ("Bike", "FollowCamera", "Fx", "MapMarkers", "Obstacle", "Paper", "Pedestrian", "Pet", "Stroller",
-                  "Subscriber", "Vehicle"):
-    SCRIPTS[behaviour] = "entity"
-for name, kind in SCRIPTS.items():
-    if (name, "ScriptClassAsset") not in existing():
-        r = mcp("script_create", {"name": name, "language": "angelscript", "kind": kind, "group": "Scripts"})
-        print("created", name, r.get("guid"))
-
 # The Blender models (Tools/blender/*.py write them into <raw-dir>): the kid on his bike, and the
 # town's houses, cars, street furniture, people and animals. Each lands in its own group,
 # Models/KidBike/KidBike or Models/Town/<Name>Model, with its prefab beside its manifest.
@@ -155,13 +144,14 @@ for block in range(1, 6):
 for scene in ("Start", "Block1", "Block2", "Block3", "Block4", "Block5"):
     created(scene, "SceneDocument", "Scene")
 
-# The manifest: the title's scene first, the Game script, the controls, Oswald
+# The manifest: the title's scene first, the run behavior (Code/Scripts/PaperKidGame.as), the controls, Oswald
 # for the HUD and text with the masthead's, the headlines' and Roboto beside it, and a 1280x720
 # frame, letterboxed.
 have = existing()
+language, key = code("PaperKidGame")
 mcp("project_settings_set", {
     "defaultSceneId": have[("Start", "SceneDocument")],
-    "runBehaviorId": have[("PaperKidGame", "ScriptClassAsset")],
+    "runBehaviorLanguage": language, "runBehaviorClass": key,
     "defaultInputMapId": have[("Controls", "InputMapAsset")],
     "defaultUiThemeId": "", # cleared: the newsprint look is the GUI sheet's now (importui.py)
     "defaultUiFontId": have[("Oswald-SemiBold", "FontAsset")],

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """spinners.py: the sample's content, written through the editor's MCP and made the project's
-default scene: the Cube and Plane primitives, a note (the Pipeline part's asset type), the Native
-Behavior assets naming the Engine part's three native behaviors, and the scene Spinners, where the
-Engine part's Spin component turns what it is on.
+default scene: the Cube and Plane primitives, a note (the Pipeline part's asset type), and the scene
+Spinners, where the Engine part's Spin component turns what it is on. The Engine part's three native
+behaviors are named by their classes' full names (native_behavior_list), as the scene names them.
 
 The game logic is native code with no script: each cube of the row bobs as well (Bobber, an entity
 behavior, its period its own), the scene's behavior is Showcase, and the project's run behavior is
@@ -27,8 +27,6 @@ ROW = [
     ("Backward", 4.0, -0.25, (0, 1, 0), (0.65, 0.35, 0.85), 2.3),
 ]
 BOB_HEIGHT = 0.3
-# The Engine part's native behaviors, each an asset named like its class.
-NATIVE_BEHAVIORS = ["Bobber", "Showcase", "NativeGame"]
 CAROUSEL_ARMS = 4
 CAROUSEL_RADIUS = 2.0
 
@@ -50,10 +48,8 @@ def main():
     plane = primitive(meshes, "Plane")
     if "Welcome" not in named("NoteAsset"):
         mcp("asset_create", {"creator": "Native Sample Note", "name": "Welcome"})
-    natives = named("NativeBehaviorAsset")
-    for name in NATIVE_BEHAVIORS:
-        if name not in natives:
-            natives[name] = mcp("asset_create", {"creator": "Native Behavior", "name": name})["guid"]
+    # The Engine part's native behaviors, by name: (language, key), the key the class's full name.
+    natives = {n["name"]: ("native", n["className"]) for n in mcp("native_behavior_list", {})["classes"]}
     scenes = named("SceneDocument")
 
     d = Doc("Spinners")
@@ -86,7 +82,8 @@ def main():
     d.add(cam, "camera")
 
     guid = d.write(scenes.get("Spinners"), group="Scenes")
-    mcp("project_settings_set", {"defaultSceneId": guid, "runBehaviorId": natives["NativeGame"]})
+    mcp("project_settings_set", {"defaultSceneId": guid, "runBehaviorLanguage": "native",
+                                 "runBehaviorClass": natives["NativeGame"][1]})
     print("Spinners", guid)
 
 

@@ -145,15 +145,15 @@ class Doc:
         self.components.append(record(owner, wire, **values))
 
     def behaviors(self, owner, *behaviors):
-        """An entity's behaviors: (class guid, {property: value}) pairs."""
-        items = ['<string name="class">%s</string><bool name="enabled">true</bool><f32 name="updateInterval">0</f32>'
-                 '<array name="overrides" count="%d">%s</array>' % (g, len(o), "".join(override(k, v) for k, v in o.items()))
+        """An entity's behaviors: (behavior, {property: value}) pairs, a behavior (language, key)."""
+        items = ['<string name="language">%s</string><string name="class">%s</string><bool name="enabled">true</bool><f32 name="updateInterval">0</f32>'
+                 '<array name="overrides" count="%d">%s</array>' % (g[0], g[1], len(o), "".join(override(k, v) for k, v in o.items()))
                  for g, o in behaviors]
         self.components.append(record(owner, "behavior", behaviors=items))
 
-    def scene_behavior(self, guid, **overrides):
+    def scene_behavior(self, behavior, **overrides):
         """The scene's own behavior, with its property overrides."""
-        self.settings.append(settings("sceneBehavior", **{"class": guid},
+        self.settings.append(settings("sceneBehavior", **{"language": behavior[0], "class": behavior[1]},
                                       overrides=[override(k, v) for k, v in overrides.items()]))
 
     def xml(self):

@@ -32,11 +32,12 @@ own header says what it makes, what it needs first and how to call it. Generated
    `Audio/`; before the scripts, which name them, and the maps, whose crowd plays the murmur).
 3. **Scripts**: `glyphs.py` first (the pad's button glyphs the prompts show, drawn and imported into
    `UI/Glyphs`) and `portraits.py` (each costume's head and shoulders, rendered by `blender/guest.py`
-   and imported into `UI/Portraits`, for the HUD's mark); then `importscripts.py` checks the
+   and imported into `UI/Portraits`, for the HUD's mark); then `importui.py` checks the
    screens with `gui_validate` and imports them
-   (`ui/*.xml` on the engine GUI, over `ui/MasqueradeSheet.css`, made the project's GUI sheet), then
-   `scripts/*.as`, filling each script's, document's and the sheet's `{{GUI:Hud}}`-style asset ids, and makes `Masquerade.as` (the game: the title, the
-   HUD, pause, the results, the best round in the save) the startup script. The rest: a guest
+   (`ui/*.xml` on the engine GUI, over `ui/MasqueradeSheet.css`, made the project's GUI sheet),
+   filling each document's and the sheet's `{{Texture:PadSouth}}`-style asset ids, and makes
+   `Code/Scripts/Masquerade.as` (the game: the title, the HUD, pause, the results, the best round in
+   the save) the run behavior. The scripts are code under `Code/Scripts/`, edited there. The rest: a guest
    (`Guest`: wandering, talking and dancing to the cues; a bot is one too), the player (`Player`),
    the round (`Ball`: four hunters in a ring of targets, tagging, the mask's flare, the bots'
    hunting, the scores), the orchestra, its cues and their music (`Orchestra`), and the camera

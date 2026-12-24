@@ -9,13 +9,13 @@ two end walls in the hall's own dark materials; the sun through the open side, a
 each plinth, and a reflection probe over the hall. An exhibit may sit higher or lower, larger or
 smaller, on a wider plinth or hung from a flagpole (lessons.py's placement fields). The camera
 carries the Gallery behaviour.
-importmodels.py, shaders.py and importscripts.py run first (the meshes, the materials and the
+importmodels.py, shaders.py and importui.py run first (the meshes, the materials and the
 script it names).
 """
 import math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from scenegen import Doc, mcp, yaw, pitch, assets as listed
+from scenegen import Doc, code, mcp, yaw, pitch, assets as listed
 from materialvalues import set_values
 from lessons import LESSONS
 
@@ -69,7 +69,6 @@ def main():
     meshes = assets("StaticMeshAsset")
     meshes.update(exhibit_meshes())
     materials = assets("MaterialAsset")
-    scripts = assets("ScriptClassAsset")
     scenes = assets("SceneDocument")
     hall = hall_materials()
 
@@ -123,7 +122,7 @@ def main():
     # The camera, before the first lesson, looking along the row.
     cam = d.entity("Camera", (-SPACING * 0.5, 2.2, 6.5), rot=quat_mul(yaw(-20.0), pitch(-8.0)))
     d.add(cam, "camera", fovYRadians=1.0)
-    d.script(cam, (scripts["Gallery"], {"startYaw": -20.0, "startPitch": -8.0}))
+    d.script(cam, (code("Gallery"), {"startYaw": -20.0, "startPitch": -8.0}))
 
     guid = d.write(scenes.get("Hall"))
     mcp("project_settings_set", {"defaultSceneId": guid})

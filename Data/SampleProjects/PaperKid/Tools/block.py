@@ -4,7 +4,7 @@ import json, os, sys
 import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from pkgen import Doc, mcp, yaw, pitch, settings, num, assets, root_motion_entity
+from pkgen import Doc, code, mcp, yaw, pitch, settings, num, assets, root_motion_entity
 
 ASSETS = assets()
 ids = {a["name"]: a["guid"] for a in ASSETS if a["type"] != "PrefabDocument"}
@@ -105,7 +105,7 @@ def bike(d, pos, facing):
     Bike behavior, and the kid on his bike, standing on the ground under it."""
     b = d.entity("Bike", pos, yaw(facing), eid=BIKE_ID)
     d.add(b, "physics.Character", radius=0.4, halfHeight=0.5)
-    d.script(b, (ids["Bike"], {}))
+    d.script(b, (code("Bike"), {}))
     d.instance(KID_BIKE, (0, -0.9, 0), parent=b)
 
 
@@ -191,7 +191,7 @@ def town(name, R, subscribers, inner_cars, outer_cars, walkers, level, nav):
     for i in range(walkers):
         verge = R - 6 if i % 2 == 0 else R + 6
         d.instance(kit["Pedestrian"], lane_point(verge, (i + 0.5) * 8 * verge / walkers))
-    d.level_script(ids["Level"], ring=float(R), crashPenalty=5.0, **level)
+    d.level_script(code("Level"), ring=float(R), crashPenalty=5.0, **level)
     # Street junk on the verges (the obstacles that do not move).
     for pos in ((-6, 0, -(R - 5.4)), (6, 0, R - 5.4), (R - 5.4, 0, -6), (-(R - 5.4), 0, 6), (-14, 0, R + 5.6),
                 (14, 0, -(R + 5.6))):
@@ -209,7 +209,7 @@ def town(name, R, subscribers, inner_cars, outer_cars, walkers, level, nav):
     # The chase camera, behind the bike.
     cam = d.entity("Camera", (-R, 4.4, R), pitch(-12))
     d.add(cam, "camera", farZ=400.0)
-    d.script(cam, (ids["FollowCamera"], {"target": ("entity", BIKE_ID)}))
+    d.script(cam, (code("FollowCamera"), {"target": ("entity", BIKE_ID)}))
     # The minimap: straight down over the middle, framing the walls, into the Minimap texture at
     # half the frame rate. Map up is -Z, map right is +X; MapMarkers places the HUD's markers by
     # the same span.
@@ -217,7 +217,7 @@ def town(name, R, subscribers, inner_cars, outer_cars, walkers, level, nav):
     d.add(mini, "camera", primary=False, projection=1, orthoHeight=span, nearZ=1.0, farZ=120.0,
           target=ids["Minimap"], targetInterval=2,
           clearColor={"r": 0.16, "g": 0.2, "b": 0.16, "a": 1.0})
-    d.script(mini, (ids["MapMarkers"], {"bike": ("entity", BIKE_ID), "span": span}))
+    d.script(mini, (code("MapMarkers"), {"bike": ("entity", BIKE_ID), "span": span}))
     return d
 
 
@@ -275,7 +275,7 @@ def start():
         props = {"xFrom": -reach * way, "xTo": reach * way, "speed": speed, "pause": pause}
         if walk:
             props["walkClip"] = ("asset", town_clip(model, "Walk"))
-        d.script(e, (ids["Stroller"], props))
+        d.script(e, (code("Stroller"), props))
         d.instance(town_model(model), parent=e)
 
     # Traffic keeps to the right: toward +X in the near lane, back in the far one.
@@ -290,7 +290,7 @@ def start():
         e = d.entity(name, ((lawn[0] + lawn[1]) / 2, 0, (lawn[2] + lawn[3]) / 2))
         clips = {slot: ("asset", town_clip(model, clip)) for slot, clip in (
             ("walkClip", "Walk"), ("idleClip", "Idle"), ("sitClip", "Sit"), ("lieClip", "LieDown"), ("ownClip", own))}
-        d.script(e, (ids["Pet"], dict(xMin=lawn[0], xMax=lawn[1], zMin=lawn[2], zMax=lawn[3], speed=speed,
+        d.script(e, (code("Pet"), dict(xMin=lawn[0], xMax=lawn[1], zMin=lawn[2], zMax=lawn[3], speed=speed,
                                       walkMetres=metres, **clips)))
         # The Walk clip carries the pet (its root motion): the model's animator moves the pet's
         # entity, which Pet.as only steers.

@@ -30,10 +30,10 @@ Generated files land in `generated/` (gitignored); the imported copies live in t
    pebble's), `surfaces.py` (what floors are made of, as physical materials),
    `sounds.py` (footsteps on each surface, the loot's jingle and chime, the rain, all generated)
    and `effects.py` (the rain). `graph.py` writes the thief's and the guard's animation graphs.
-3. **Scripts**: `importscripts.py` imports the screens on the engine GUI and the guards' meter
-   (`ui/*.xml`, styled by `ui/LamplightSheet.css`, the project's GUI sheet) and then
-   `scripts/*.as`, filling each script's `{{{GUI:Title}}}`-style asset ids, and makes `Lamplight.as` (the game: title, HUD,
-   pause, results, saves) the startup script. The rest: the thief (`Thief`, `Footsteps`,
+3. **Screens and scripts**: `importui.py` imports the screens on the engine GUI and the guards'
+   meter (`ui/*.xml`, styled by `ui/LamplightSheet.css`, the project's GUI sheet) and makes
+   `Code/Scripts/Lamplight.as` (the game: title, HUD, pause, results, saves) the run behavior. The
+   scripts are code under `Code/Scripts/`, edited there. The rest: the thief (`Thief`, `Footsteps`,
    `LightMeter`), the guard (`Guard`, and his `GuardMeter`), the quarter-turn camera
    (`CameraRig`), the wall that fades out of the camera's way (`CutawayWall`), lamps (`Lamp`),
    doors and gates (`Door`), the pebble (`Pebble`), loot and targets (`Loot`), the exit (`Exit`)

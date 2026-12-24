@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """ui.py: the lesson list on the engine GUI (ui/Gallery.xml, styled by ui/GallerySheet.css; an asset's name is its file's, so the two may not
 share one) and the camera's
-script (scripts/Gallery.as), written from the lessons table (lessons.py): a row per lesson in the
-list, a click handler per row in the script (AngelScript makes a handler from a method, not from a
-number, so each row has its own).
+script (Code/Scripts/Gallery.as, from Gallery.as.in), written from the lessons table (lessons.py): a row
+per lesson in the list, a click handler per row in the script (AngelScript makes a handler from a
+method, not from a number, so each row has its own). The script names the list's document by its id,
+taken from the project: on a project without it yet, run importui.py, then this again.
 
-Run after a change to lessons.py or to scripts/Gallery.as.in; importscripts.py then imports both.
+Run after a change to lessons.py or to Gallery.as.in; importui.py then imports the list.
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lessons import LESSONS, shader_file
+from scenegen import mcp, assets
+
+NIL = "00000000-0000-0000-0000-000000000000"
+CODE = os.path.join(os.path.dirname(HERE), "Code", "Scripts")
 
 def xml_text(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
@@ -76,18 +81,21 @@ button.lesson:focus-visible { border: 2px solid #8AB0F0; }
 
 
 def script():
-    template = open(os.path.join(HERE, "scripts", "Gallery.as.in")).read()
+    template = open(os.path.join(HERE, "Gallery.as.in")).read()
     wire = "\n".join('\t\tGui.Root().Find("lesson-%d").On("click", EventHandler(this.onLesson%d));' % (l["n"], l["n"])
                      for l in LESSONS)
     handlers = "\n".join('\tprivate bool onLesson%d(GuiEvent@ e) { showLesson(%d, "%s", "%s", "Sources/Shaders/%s"); return true; }'
                          % (l["n"], l["n"], as_text(l["title"]), as_text(l["summary"]), shader_file(l))
                          for l in LESSONS)
-    return template.replace("{{WIRE}}", wire).replace("{{HANDLERS}}", handlers)
+    found = [a["guid"] for a in assets() if a["type"] == "GuiDocumentAsset" and a["name"] == "Gallery"]
+    document = "{%s}" % (found[0] if found else NIL)
+    return template.replace("{{WIRE}}", wire).replace("{{HANDLERS}}", handlers).replace("{{{GUI:Gallery}}}", document)
 
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(HERE, "ui"), exist_ok=True)
     open(os.path.join(HERE, "ui", "Gallery.xml"), "w").write(markup())
     open(os.path.join(HERE, "ui", "GallerySheet.css"), "w").write(CSS)
-    open(os.path.join(HERE, "scripts", "Gallery.as"), "w").write(script())
-    print("wrote ui/Gallery.xml, ui/GallerySheet.css and scripts/Gallery.as (%d lessons)" % len(LESSONS))
+    os.makedirs(CODE, exist_ok=True)
+    open(os.path.join(CODE, "Gallery.as"), "w").write(script())
+    print("wrote ui/Gallery.xml, ui/GallerySheet.css and Code/Scripts/Gallery.as (%d lessons)" % len(LESSONS))

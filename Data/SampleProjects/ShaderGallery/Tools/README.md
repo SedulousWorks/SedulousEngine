@@ -14,9 +14,10 @@ the sky and the three primitives the hall uses; `mcp.py` reads the token the edi
    the knot, the rock, the water and the flag; then `importmodels.py` imports them into Models.
 2. `controls.py`: the input map (Controls), made the project's default.
 3. `ui.py`: the lesson list on the engine GUI (`ui/Gallery.xml` over `ui/GallerySheet.css`) and the
-   camera's script (`scripts/Gallery.as`, from `scripts/Gallery.as.in`), written from the lessons
-   table; then `importscripts.py` checks the list with `gui_validate`, imports all three and makes
-   the sheet the project's GUI sheet.
+   camera's script (`Code/Scripts/Gallery.as`, from `Gallery.as.in`), written from the lessons
+   table; then `importui.py` checks the list with `gui_validate`, imports the list and its sheet and
+   makes the sheet the project's GUI sheet. The script names the list by its id: on a fresh project,
+   run `ui.py` again after `importui.py`.
 4. `shaders.py`: each lesson's shader (`shaders/NN_Name.hlsl`, checked with `shader_validate`,
    imported into Shaders) and its material (Materials/<Name>, put on the shader with
    `material_set_shader`, its parameters and textures set), then a cook.
@@ -30,8 +31,8 @@ property name) and `mcp.py` (the MCP client) are the helpers the others share.
 ## The port
 
 These are Raptor's gallery tools, ported: `mcp.py`, `scenegen.py`, `controls.py` and
-`importscripts.py` take the same changes as Lamplight's here (short asset type names, this engine's
+`importui.py` take the same changes as Lamplight's here (short asset type names, this engine's
 input map and settings layout), `materialvalues.py` finds the material's fields one level deeper,
-and `scripts/Gallery.as.in` is written in this engine's AngelScript API. `generated/` was filled
+and `Gallery.as.in` is written in this engine's AngelScript API. `generated/` was filled
 from Raptor's built copies (its `Sources/` textures and exhibits) rather than by running
 `textures.py` and Blender again; either gives the same files.
