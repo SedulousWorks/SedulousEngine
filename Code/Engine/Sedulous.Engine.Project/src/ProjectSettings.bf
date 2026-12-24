@@ -37,8 +37,8 @@ namespace Sedulous.Engine.Project;
 /// Version 14 is the one terrain left at, its vegetation with it: a manifest of 9 to 13 reads
 /// with the terrain plugin enabled the same way. Version 15 is navigation's: a manifest of 9 to 14
 /// reads with the navigation plugin enabled. Version 16 is AngelScript's: a project of 9 to 15 had
-/// it in the engine, and enables it as the editor opens it when its scripts use it, and no other
-/// (that takes its assets: EditorProject.EnableLanguagesInUse). Version 17 is physics': a manifest
+/// it in the engine, and enables it as the editor opens it when it has AngelScript files, and no
+/// other (EditorProject.EnableLanguagesInUse). Version 17 is physics': a manifest
 /// of 9 to 16 had physics, with Jolt, in the engine, and reads with the physics and physics_jolt
 /// plugins enabled. Version 18 is audio's: a manifest of 9 to 17 had audio, with miniaudio, in the
 /// engine and its default bus layout here, and reads with the audio and audio_miniaudio plugins
@@ -196,11 +196,27 @@ class ProjectSettings
 	private static FormerlyBuiltIn[?] sFormerlyBuiltIn = .(.("particles", 13), .("terrain", 14), .("navigation", 15),
 		.("physics_jolt", 17), .("physics", 17), .("audio_miniaudio", 18), .("audio", 18));
 
-	/// The script languages that became official plugins, each by its language id (its plugin's id)
-	/// and the data version it left at. A project read at an older version enables the ones its
-	/// scripts use, and no other: that takes its assets, so the editor's project open does it.
-	private static FormerlyBuiltIn[?] sLanguagesBecamePlugins = .(.("angelscript", 16));
-	public static Span<FormerlyBuiltIn> LanguagesBecamePlugins => sLanguagesBecamePlugins;
+	/// A script language that became an official plugin: its language id (its plugin's id), the
+	/// data version it left at, and the extension of its source files (lowercase, no dot).
+	public struct LanguageBecamePlugin
+	{
+		public String Id;
+		public uint32 LeftAt;
+		public String SourceExtension;
+
+		public this(String id, uint32 leftAt, String sourceExtension)
+		{
+			Id = id;
+			LeftAt = leftAt;
+			SourceExtension = sourceExtension;
+		}
+	}
+
+	/// A project read at an older version enables the ones whose files it has, and no other (the
+	/// editor's project open does it). The extensions are written here because the languages'
+	/// plugins, which know them, have not loaded when a project opens.
+	private static LanguageBecamePlugin[?] sLanguagesBecamePlugins = .(.("angelscript", 16, "as"));
+	public static Span<LanguageBecamePlugin> LanguagesBecamePlugins => sLanguagesBecamePlugins;
 
 	/// Once read (the [Serializable] hook): a system that left the engine for an official plugin
 	/// stays on in a project written before it left. Nought is a read with no version recorded,

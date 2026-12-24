@@ -58,17 +58,13 @@ static class EditorProjectLanguageTests
 		Test.Assert(WriteFile(path, .((uint8*)text.Ptr, text.Length)) case .Ok);
 	}
 
-	/// Adds a script asset in `language` (empty: none recorded) to the project at `dir`.
-	private static void AddScript(StringView dir, StringView name, StringView language)
+	/// Writes the file `file` (its path in the project's folder) into the project at `dir`.
+	private static void AddFile(StringView dir, StringView file)
 	{
-		let project = EditorProject.Open(dir);
-		Test.Assert(project != null);
-		defer delete project;
-		let instance = project.SourceDb.RootGroup.CreateInstance(name, typeof(ScriptClassAsset).GetFullName(.. scope .()));
-		Test.Assert(instance != null);
-		let script = scope ScriptClassAsset();
-		script.Language.Set(language);
-		Test.Assert(instance.WriteObject(script) case .Ok);
+		let path = PathJoin(dir, file, .. scope .());
+		Directory.CreateDirectory(PathParent(path, .. scope .())).IgnoreError();
+		let text = "// a file\n";
+		Test.Assert(WriteFile(path, .((uint8*)text.Ptr, text.Length)) case .Ok);
 	}
 
 	private static int Count(ProjectSettings settings, StringView id)
@@ -104,17 +100,17 @@ static class EditorProjectLanguageTests
 		Test.Assert((project.Settings.Plugins.Count == 4) && (Count(project.Settings, "angelscript") == 0), "none asked for, none enabled; physics and audio as ever");
 	}
 
-	/// A project written before AngelScript was a plugin (version 15) enables it as it opens when a
-	/// script uses it, a script with no language recorded included, once; one with no AngelScript
-	/// scripts does not; and a project written since keeps it off when its author turned it off.
+	/// A project written before AngelScript was a plugin (version 15) enables it as it opens when it
+	/// has an AngelScript file, once, a script still in Sources/ (where an older project kept it)
+	/// included; one with no AngelScript files does not; and a project written since keeps it off
+	/// when its author turned it off. The language is the file's extension.
 	[Test]
-	public static void AnOlderProjectEnablesAngelScriptWhenItsScriptsUseIt()
+	public static void AnOlderProjectEnablesAngelScriptWhenItHasItsFiles()
 	{
-		ScriptPipeline.RegisterAll();
 		let dir = Scratch("scratch_project_languages_old", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
 		Test.Assert(EditorProject.Create(dir, "Old", Span<StringView>()) case .Ok);
-		AddScript(dir, "Coin", ""); // no language recorded: AngelScript
+		AddFile(dir, "Code/Coin.as");
 		WrittenAt(dir, 15);
 		{
 			let project = EditorProject.Open(dir);
@@ -130,24 +126,37 @@ static class EditorProjectLanguageTests
 			Test.Assert(Count(project.Settings, "angelscript") == 1, "saved, and not added twice");
 		}
 
-		// No AngelScript script: it stays off.
+		// A script not yet moved under Code/.
+		let sources = Scratch("scratch_project_languages_sources", .. scope .());
+		defer RemoveDirectoryRecursive(sources);
+		Test.Assert(EditorProject.Create(sources, "Sources", Span<StringView>()) case .Ok);
+		AddFile(sources, "Sources/Scripts/Coin.as");
+		WrittenAt(sources, 15);
+		{
+			let project = EditorProject.Open(sources);
+			Test.Assert(project != null);
+			defer delete project;
+			Test.Assert(Count(project.Settings, "angelscript") == 1, "a script in Sources/ uses it");
+		}
+
+		// No AngelScript file: it stays off.
 		let plain = Scratch("scratch_project_languages_plain", .. scope .());
 		defer RemoveDirectoryRecursive(plain);
 		Test.Assert(EditorProject.Create(plain, "Plain", Span<StringView>()) case .Ok);
-		AddScript(plain, "Other", "cobol");
+		AddFile(plain, "Code/Other.cob");
 		WrittenAt(plain, 15);
 		{
 			let project = EditorProject.Open(plain);
 			Test.Assert(project != null);
 			defer delete project;
-			Test.Assert(Count(project.Settings, "angelscript") == 0, "no script of its uses it");
+			Test.Assert(Count(project.Settings, "angelscript") == 0, "no file of its is AngelScript");
 		}
 
 		// Written since, without it: its author's choice stands.
 		let since = Scratch("scratch_project_languages_since", .. scope .());
 		defer RemoveDirectoryRecursive(since);
 		Test.Assert(EditorProject.Create(since, "Since", Span<StringView>()) case .Ok);
-		AddScript(since, "Coin", "angelscript");
+		AddFile(since, "Code/Coin.as");
 		let project = EditorProject.Open(since);
 		Test.Assert(project != null);
 		defer delete project;

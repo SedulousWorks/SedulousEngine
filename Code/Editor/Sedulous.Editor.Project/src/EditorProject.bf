@@ -201,40 +201,26 @@ class EditorProject
 	}
 
 	/// A project written before a script language became a plugin keeps the languages its scripts
-	/// are written in: each one its script assets use (a script with no language is AngelScript) is
-	/// enabled, and no other. The manifest keeps it from the next save.
+	/// are written in: each one whose files it has, under the sources or Code/, is enabled, and no
+	/// other. The manifest keeps it from the next save.
 	public static void EnableLanguagesInUse(EditorProject project)
 	{
 		let settings = project.mSettings;
-		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
-		let instances = scope List<Instance>();
-		bool collected = false;
 		for (let language in ProjectSettings.LanguagesBecamePlugins)
 		{
 			if (!settings.ReadBefore(language.LeftAt) || (settings.FindPlugin(language.Id) != null))
 				continue;
-			if (!collected)
-			{
-				CollectInstances(project.mSourceDb.RootGroup, instances);
-				collected = true;
-			}
-			for (let instance in instances)
-			{
-				if (instance.TypeName != scriptType)
-					continue;
-				let object = instance.ReadObject();
-				defer delete object;
-				let script = object as ScriptClassAsset;
-				let used = ((script == null) || script.Language.IsEmpty) ? "angelscript" : script.Language;
-				if (used == language.Id)
-				{
-					let entry = new EnabledPlugin();
-					entry.Id.Set(language.Id);
-					settings.Plugins.Add(entry);
-					GlobalLog(.Information, "Project: enabled the {} plugin: the project's scripts use it", language.Id);
-					break;
-				}
-			}
+			// The sources with Code/ linked in: an older project's scripts may still sit in Sources/,
+			// before PlaceAllFiles moves them.
+			let files = scope List<String>();
+			defer { ClearAndDeleteItems!(files); }
+			ScriptAssemblies.ListSourcesUnder(project.mSourcesMount, "", language.SourceExtension, files);
+			if (files.IsEmpty)
+				continue;
+			let entry = new EnabledPlugin();
+			entry.Id.Set(language.Id);
+			settings.Plugins.Add(entry);
+			GlobalLog(.Information, "Project: enabled the {} plugin: the project's scripts use it", language.Id);
 		}
 	}
 
