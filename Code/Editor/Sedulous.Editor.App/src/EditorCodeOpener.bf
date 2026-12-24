@@ -130,7 +130,7 @@ class EditorCodeOpener
 	// or under Plugins/ opens in the page made for it, or as plain text.
 	private bool OpenBuiltIn(EditorProject project, StringView file, uint32 line, uint32 column)
 	{
-		let name = SourceNameOf(project, file, .. scope .());
+		let name = project.SourceNameOf(file, .. scope .());
 		let instance = name.IsEmpty ? null : FindBySource(project.SourceDb.RootGroup, name);
 		EditorPage page = null;
 		if ((instance != null) && (mServices.OpenPage != null))
@@ -145,25 +145,6 @@ class EditorCodeOpener
 		if ((line > 0) && (let code = page as ICodePage))
 			code.ShowLine(line, column);
 		return true;
-	}
-
-	// The source path a file on disk has: Code/ and its place under the code folder, or its place
-	// under Sources/. Empty when it is under neither.
-	private static void SourceNameOf(EditorProject project, StringView file, String outName)
-	{
-		let path = scope String(file);
-		path.Replace('\\', '/');
-		let code = project.CodeRoot(.. scope .());
-		code.Replace('\\', '/');
-		if (SourcePath.AfterFolder(path, code, let codeRest) && !codeRest.IsEmpty)
-		{
-			PathJoin(SourceGroups.Code, codeRest, outName);
-			return;
-		}
-		let sources = project.SourcesRoot(.. scope .());
-		sources.Replace('\\', '/');
-		if (SourcePath.AfterFolder(path, sources, let sourcesRest) && !sourcesRest.IsEmpty)
-			outName.Append(sourcesRest);
 	}
 
 	// Whether a file that is no asset opens as plain text here: one under the code folder (its

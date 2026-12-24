@@ -446,6 +446,22 @@ class EditorProject
 	/// when it starts with Code/, in a linked plugin's Sources/ under Plugins/<id>, else under
 	/// Sources/.
 	public void SourceFile(StringView sourceName, String outPath) => mSourcesMount.FullPath(sourceName, outPath);
+	/// The source path a file on disk has, the other way from SourceFile, appended: Code/ and its
+	/// place under the code folder, or its place under Sources/. Nothing when it is under neither.
+	/// Either separator may stand in `file` and in the project's folder (Windows paths).
+	public void SourceNameOf(StringView file, String outName)
+	{
+		let path = scope String(file)..Replace('\\', '/');
+		let code = CodeRoot(.. scope .())..Replace('\\', '/');
+		if (SourcePath.AfterFolder(path, code, let codeRest) && !codeRest.IsEmpty)
+		{
+			PathJoin(SourceGroups.Code, codeRest, outName);
+			return;
+		}
+		let sources = SourcesRoot(.. scope .())..Replace('\\', '/');
+		if (SourcePath.AfterFolder(path, sources, let sourcesRest) && !sourcesRest.IsEmpty)
+			outName.Append(sourcesRest);
+	}
 	/// The project's sources, its code folder laid in as their code group (LinkSourceFolders): what
 	/// an import, a creator or a script page writes and reads a source file through.
 	public NativeFileSystem SourcesMount => mSourcesMount;

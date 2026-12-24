@@ -205,12 +205,9 @@ class EditorPages
 		let project = (mServices.Project != null) ? mServices.Project() : null;
 		if (project == null)
 			return;
-		let path = scope String(file)..Replace('\\', '/');
-		let code = project.CodeRoot(.. scope .())..Replace('\\', '/');
-		StringView rest;
-		if (!Sedulous.VFS.SourcePath.AfterFolder(path, code, out rest) || rest.IsEmpty)
-			return;
-		outName.AppendF("{}/{}", Sedulous.Pipeline.Core.SourceGroups.Code, rest);
+		let name = project.SourceNameOf(file, .. scope .());
+		if (Sedulous.VFS.SourcePath.AfterFolder(name, Sedulous.Pipeline.Core.SourceGroups.Code, ?))
+			outName.Append(name);
 	}
 
 	/// The Game tab (`newInstance`: another one beside it, with an application run of its own),

@@ -191,6 +191,15 @@ static class ProjectFilePlacementTests
 			Test.Assert(!DirectoryExists(PathJoin(sources, "Code", .. scope .())));
 			Test.Assert(!DirectoryExists(PathJoin(sources, "Code.moved", .. scope .())));
 			Test.Assert(project.SourceFile("Code/Hero.as", .. scope .()) == PathJoin(code, "Hero.as", .. scope .()));
+			// And back: a file's source path, under Code/ or Sources/, either separator standing in it.
+			Test.Assert(project.SourceNameOf(PathJoin(code, "Hero.as", .. scope .()), .. scope .()) == "Code/Hero.as");
+			Test.Assert(project.SourceNameOf(scope $"{code}\\Enemies\\Wolf.as", .. scope .()) == "Code/Enemies/Wolf.as");
+			// The project's folder itself in backslashes, as Windows gives it.
+			let backslashed = scope String(code)..Replace('/', '\\');
+			Test.Assert(project.SourceNameOf(scope $"{backslashed}\\Boss.as", .. scope .()) == "Code/Boss.as");
+			Test.Assert(project.SourceNameOf(PathJoin(sources, "Quality/Tiles.png", .. scope .()), .. scope .()) == "Quality/Tiles.png");
+			Test.Assert(project.SourceNameOf(PathJoin(dir, "Elsewhere/Hero.as", .. scope .()), .. scope .()).IsEmpty);
+			Test.Assert(project.SourceNameOf(code, .. scope .()).IsEmpty, "the folder itself is no file in it");
 		}
 
 		// Again: nothing left to move.
