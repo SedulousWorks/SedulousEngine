@@ -28,12 +28,43 @@ extension Guid
 		return true;
 	}
 
+	/// A name's Guid within `space` (RFC 9562's name-based form over SHA-256, version 8): the
+	/// space's bytes then the name's, hashed, the first sixteen bytes kept with the version and
+	/// variant set. The same space and name give the same id on every machine and in every build,
+	/// so a thing named by text (a behavior's key) has an id without anyone storing one.
+	public static Guid FromName(Guid space, StringView name)
+	{
+		uint8[16] prefix = .(
+			(uint8)(space.mA >> 24), (uint8)(space.mA >> 16), (uint8)(space.mA >> 8), (uint8)space.mA,
+			(uint8)(space.mB >> 8), (uint8)space.mB, (uint8)(space.mC >> 8), (uint8)space.mC,
+			space.mD, space.mE, space.mF, space.mG, space.mH, space.mI, space.mJ, space.mK);
+		let hash = scope Sedulous.Core.Sha256();
+		hash.Update(.(&prefix, 16));
+		hash.Update(.((uint8*)name.Ptr, name.Length));
+		let digest = hash.Finish();
+		uint64 high = 0;
+		uint64 low = 0;
+		for (int i < 8)
+		{
+			high = (high << 8) | digest.Bytes[i];
+			low = (low << 8) | digest.Bytes[8 + i];
+		}
+		high = (high & 0xFFFFFFFFFFFF0FFFUL) | 0x0000000000008000UL;
+		low = (low & 0x3FFFFFFFFFFFFFFFUL) | 0x8000000000000000UL;
+		return Split(high, low);
+	}
+
 	/// The version (4) and variant (RFC 4122, 10xx) bits over 128 random bits.
 	private static Guid Tagged(uint64 highBits, uint64 lowBits)
 	{
 		let high = (highBits & 0xFFFFFFFFFFFF0FFFUL) | 0x0000000000004000UL;
 		let low = (lowBits & 0x3FFFFFFFFFFFFFFFUL) | 0x8000000000000000UL;
+		return Split(high, low);
+	}
 
+	/// A Guid from its 128 bits, the high word first as the text reads.
+	private static Guid Split(uint64 high, uint64 low)
+	{
 		return .((uint32)(high >> 32), (uint16)(high >> 16), (uint16)high,
 			(uint8)(low >> 56), (uint8)(low >> 48), (uint8)(low >> 40), (uint8)(low >> 32),
 			(uint8)(low >> 24), (uint8)(low >> 16), (uint8)(low >> 8), (uint8)low);
