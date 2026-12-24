@@ -16,7 +16,7 @@ namespace Sedulous.Editor.Scene;
 // A behavior component's behaviours as a property source, under its header in the inspector:
 // reflection does not show them (a behaviour's
 // properties are its script's, from the cooked class), so this source does. A list of behaviours,
-// each its class (an asset slot taking script classes), Enabled, its update interval and its
+// each its class (picked from the entity behaviors the project's code provides), Enabled, its update interval and its
 // script's properties by their kinds (a vector its three parts, an entity a slot over the scene, an
 // asset a slot of its type); a property differs from its script's default while the behaviour
 // overrides it, and a revert drops the override. Every edit is each entity's component mutated
@@ -48,6 +48,8 @@ class BehaviorsSource : IPropertySource
 	/// The components' values at the last look.
 	private ShownState mShown = new .() ~ delete _;
 	private uint64 mGroups = 0;
+	/// The class row's choices, as GetProperties last listed them.
+	private BehaviorClassChoices mChoices = new .() ~ delete _;
 
 	/// The behaviours of `entities`' behavior components; `edit` and `context` are borrowed and
 	/// outlive it.
@@ -113,7 +115,7 @@ class BehaviorsSource : IPropertySource
 				info.Kind = .Group;
 				let behavior = first.Behaviors[i];
 				let type = ClassOf(behavior);
-				if (behavior.BehaviorClass.Id.IsNil)
+				if (behavior.ClassKey.IsEmpty)
 					info.DisplayName.AppendF("Behavior {}", i + 1);
 				else if (type != null)
 					info.DisplayName.AppendF("Behavior {}: {}", i + 1, type.ClassName);
@@ -133,12 +135,8 @@ class BehaviorsSource : IPropertySource
 				BehaviorPropertyRows.Parts(property, outInfos);
 			return;
 		}
-		let behaviorClass = new PropertyInfo();
-		behaviorClass.Name.Set("class");
-		behaviorClass.DisplayName.Set("Class");
-		behaviorClass.Kind = .Reference;
-		behaviorClass.ReferenceType = typeof(BehaviorClass);
-		outInfos.Add(behaviorClass);
+		mChoices.Gather(mContext, .Entity, first.Behaviors[place.Behavior].ClassKey);
+		mChoices.Row("class", "Class", outInfos);
 		let enabled = new PropertyInfo();
 		enabled.Name.Set("enabled");
 		enabled.DisplayName.Set("Enabled");
@@ -169,7 +167,7 @@ class BehaviorsSource : IPropertySource
 		let behavior = component.Behaviors[place.Behavior];
 		switch (place.Row)
 		{
-		case "class": return BehaviorPropertyRows.GuidText(behavior.BehaviorClass.Id);
+		case "class": return Sedulous.GUI.Variant(mChoices.ValueOf(behavior.ClassKey));
 		case "enabled": return Sedulous.GUI.Variant(behavior.Enabled);
 		case "interval": return Sedulous.GUI.Variant((double)behavior.UpdateInterval);
 		default:
@@ -194,17 +192,13 @@ class BehaviorsSource : IPropertySource
 		switch (place.Row)
 		{
 		case "class":
-			var text = write.Value.AsString;
-			text.Trim();
-			var id = Guid.Empty;
-			if (Guid.Parse(text) case .Ok(let parsed))
-				id = parsed;
+			let key = mChoices.KeyAt(write.Value.AsInt, .. scope .());
 			Mutate(scope (c) =>
 				{
-					if (index >= c.Behaviors.Count)
+					if ((index >= c.Behaviors.Count) || (c.Behaviors[index].ClassKey == key))
 						return;
-					c.Behaviors[index].BehaviorClass = Ref<BehaviorClass>(id);
-					ClearAndDeleteItems(c.Behaviors[index].Overrides); // another script's properties
+					c.Behaviors[index].SetClass(key.Language, key.Key);
+					ClearAndDeleteItems(c.Behaviors[index].Overrides); // another behavior's properties
 				});
 			return;
 		case "enabled":

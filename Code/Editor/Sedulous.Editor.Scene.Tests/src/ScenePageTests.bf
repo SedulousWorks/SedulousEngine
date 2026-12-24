@@ -2147,10 +2147,21 @@ class ScenePageTests
 		defer { ClearAndDeleteItems!(rows); }
 		source.GetProperties("behaviors.0", rows);
 		Test.Assert(rows.Count == 3); // no script yet: its own rows only
-		Test.Assert(rows[0].Kind == .Reference);
-		Test.Assert(rows[0].ReferenceType == typeof(BehaviorClass));
-		// By its name, what the asset picker asks the builders for.
-		Test.Assert(rows[0].ReferenceType.GetName(.. scope .()) == "BehaviorClass");
+		// The class is picked from the behaviors the project's code provides, by name; this project
+		// has none, so None alone.
+		Test.Assert(rows[0].Kind == .Enum);
+		Test.Assert((rows[0].Choices.Count == 1) && (rows[0].Choices[0].Name == "None"));
+		Test.Assert(source.GetValue("behaviors.0.class", 0).AsInt == 0);
+		// A behavior the code no longer provides stays a choice, marked missing, so the row shows
+		// it; None clears it.
+		Component().Behaviors[0].SetClass("angelscript", "Scripts/Gone.as");
+		ClearAndDeleteItems!(rows);
+		source.GetProperties("behaviors.0", rows);
+		Test.Assert((rows[0].Choices.Count == 2) && (rows[0].Choices[1].Name == "Scripts/Gone.as (missing)"));
+		Test.Assert(source.GetValue("behaviors.0.class", 0).AsInt == 1);
+		source.CommitEdit("behaviors.0.class", PropertyWrite(Sedulous.GUI.Variant((int64)0)));
+		Test.Assert(Component().Behaviors[0].ClassKey.IsEmpty && Component().Behaviors[0].BehaviorClass.Id.IsNil);
+		page.Commands.Undo(); // the class edit
 
 		source.CommitEdit("behaviors.0.enabled", PropertyWrite(Sedulous.GUI.Variant(false)));
 		Test.Assert(!Component().Behaviors[0].Enabled);
@@ -2343,7 +2354,8 @@ class ScenePageTests
 		let none = scope List<PropertyInfo>();
 		defer { ClearAndDeleteItems!(none); }
 		source.GetProperties(default, none);
-		Test.Assert(none.IsEmpty); // no Level class: nothing to author
+		// No Level class: its picker alone, by the behaviors the project's code provides.
+		Test.Assert((none.Count == 1) && (none[0].Name == "class") && (none[0].Kind == .Enum));
 
 		let level = scope BehaviorClass();
 		level.ClassName.Set("Level");
@@ -2365,13 +2377,13 @@ class ScenePageTests
 		let rows = scope List<PropertyInfo>();
 		defer { ClearAndDeleteItems!(rows); }
 		source.GetProperties(default, rows);
-		Test.Assert(rows.Count == 2);
-		Test.Assert(rows[0].DisplayName == "speed");
-		Test.Assert(rows[0].Kind == .Float);
-		Test.Assert(rows[1].Kind == .Group);
+		Test.Assert(rows.Count == 3); // the picker, then the class's properties
+		Test.Assert(rows[1].DisplayName == "speed");
+		Test.Assert(rows[1].Kind == .Float);
+		Test.Assert(rows[2].Kind == .Group);
 		let parts = scope List<PropertyInfo>();
 		defer { ClearAndDeleteItems!(parts); }
-		source.GetProperties(rows[1].Name, parts);
+		source.GetProperties(rows[2].Name, parts);
 		Test.Assert(parts.Count == 3);
 		Test.Assert(source.GetValue("p41", 0).AsFloat == 2.0);
 

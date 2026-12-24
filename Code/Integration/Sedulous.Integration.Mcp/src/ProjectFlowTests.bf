@@ -230,7 +230,7 @@ static class ProjectFlowTests
 		for (let timing in StringView[?]("deferredWrites", "prepareMs", "mainMs", "flushMs"))
 			Test.Assert(imported.Get(timing) != null, scope $"the result reports {timing}");
 		Test.Assert(imported.Get("alsoClaimableBy") == null, "one claimant, nothing to choose");
-		let guid = scope String(imported.Get("guid").AsString());
+		Test.Assert(!imported.Get("guid").AsString().IsEmpty);
 		let list = CallOk(server, "asset_list", Obj());
 		defer delete list;
 		Test.Assert(list.Get("count").AsInt() == 1);
@@ -245,12 +245,13 @@ static class ProjectFlowTests
 		Test.Assert(cooked.Get("planned").AsInt() == 1, scope $"planned {cooked.Get("planned").AsInt()}");
 		Test.Assert(cooked.Get("cooked").AsInt() == 1);
 		Test.Assert(cooked.Get("failed").AsInt() == 0);
-		Test.Assert(FileExists(PathJoin(dir, "Cooked/scripts/mcp_write_as_src.rasset", .. scope .())), "the product");
-
-		// The product answers in the cooked database by the source's guid.
-		let product = CallOk(server, "asset_info", With(With(Obj(), "guid", guid), "database", "cooked"));
+		// The file under Code/ cooks into the cooked database where its path within Code/ puts it,
+		// under the id its language and that path make (the asset is not what names it).
+		Test.Assert(FileExists(PathJoin(dir, "Cooked/Code/scripts/mcp_write_as_src.as.rasset", .. scope .())), "the product");
+		let classId = Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "scripts/mcp_write_as_src.as").ToString(.. scope .());
+		let product = CallOk(server, "asset_info", With(With(Obj(), "guid", classId), "database", "cooked"));
 		defer delete product;
-		Test.Assert(product.Get("guid").AsString() == guid);
+		Test.Assert(product.Get("guid").AsString() == classId);
 
 		// A second cook finds nothing to do.
 		let again = CallOk(server, "asset_cook", Obj());
@@ -630,6 +631,13 @@ static class ProjectFlowTests
 		CallErr(server, "project_settings_set", With(With(Obj(), "defaultInputMapId", sceneId), "defaultSceneId", sceneId), refused);
 		Test.Assert(refused.StartsWith("`defaultInputMapId` takes an asset of type InputMapAsset; 'Level1' is of type"), refused);
 		Test.Assert(changed == 0);
+		// The run behavior is a key the project's code provides, in the language given beside it.
+		{
+			let notBehavior = scope String();
+			CallErr(server, "project_settings_set", With(With(Obj(), "runBehaviorClass", "Nowhere.as"), "runBehaviorLanguage", "angelscript"), notBehavior);
+			Test.Assert(notBehavior == "`runBehaviorClass`: the project's code provides no angelscript behavior 'Nowhere.as'", notBehavior);
+			Test.Assert(changed == 0);
+		}
 		{
 			let info = CallOk(server, "project_info", Obj());
 			defer delete info;

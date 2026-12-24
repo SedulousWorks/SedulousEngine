@@ -7,6 +7,7 @@ using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Engine.Project;
 using Sedulous.Pipeline.Core;
+using Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Mcp;
 
@@ -227,9 +228,10 @@ static class ReflectedFields
 	/// Checks every argument that names one of `fields` against its kind: an asset must exist
 	/// in `db` and be of the setting's type (an asset list's entries once each), a count within
 	/// its range, a number within its range when it has one, a colour three or four channels of 0
-	/// to 1, a choice one of its cases, a flag a bool. The changes, OWNED by the caller, or
-	/// false with the refusal.
-	public static bool Check(JsonValue arguments, Span<FieldInfo> fields, ContentDatabase db, List<Change> outChanges, String outError, BuilderRegistry builders = null)
+	/// to 1, a choice one of its cases, a flag a bool, a behavior one `project`'s code provides
+	/// (when a project is given). The changes, OWNED by the caller, or false with the refusal.
+	public static bool Check(JsonValue arguments, Span<FieldInfo> fields, ContentDatabase db, List<Change> outChanges, String outError, BuilderRegistry builders = null,
+		EditorProject project = null)
 	{
 		let key = scope String();
 		let accepted = scope List<String>();
@@ -277,6 +279,26 @@ static class ReflectedFields
 					change.Texts.Add(new String(value.At(i).AsString()));
 			case .Text:
 				change.Text.Set(value.AsString());
+				if ((project != null) && (field.GetCustomAttribute<Sedulous.Settings.SettingBehaviorAttribute>() case .Ok(let behavior)))
+				{
+					// A behavior by its key: one the project's code provides, in the language given
+					// beside it when one is.
+					let languageValue = arguments.Get(behavior.LanguageSetting);
+					StringView language = (languageValue != null) ? languageValue.AsString() : "";
+					bool found = change.Text.IsEmpty;
+					let records = project.ListCode(.. scope .());
+					defer { ClearAndDeleteItems!(records); }
+					for (let record in records)
+						found = found || ((record.Key == change.Text) && (language.IsEmpty || (record.Language == language)));
+					if (!found)
+					{
+						if (language.IsEmpty)
+							outError.AppendF("`{}`: the project's code provides no behavior '{}'", key, change.Text);
+						else
+							outError.AppendF("`{}`: the project's code provides no {} behavior '{}'", key, language, change.Text);
+						return false;
+					}
+				}
 			case .Flag:
 				if (!value.IsBool)
 				{

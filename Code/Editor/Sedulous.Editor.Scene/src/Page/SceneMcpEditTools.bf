@@ -98,7 +98,8 @@ static class SceneMcpEditTools
 			let schema = scope SchemaBuilder();
 			schema.Str("page", cPage);
 			schema.Str("entity", cEntity, true);
-			schema.Str("class", "the behavior's script asset guid (asset_list: type ScriptClassAsset), an EntityBehavior; it must be cooked", true);
+			schema.Str("class", "the behavior, an EntityBehavior: a script's path within Code/ (Scripts/Coin.as), or a native class's full name; it must be cooked", true);
+			schema.Str("language", "the behavior's language (angelscript, native, ...), when two languages share the name");
 			PropertiesArg(schema);
 			server.RegisterTool("behavior_add",
 				"Attach a behavior (an EntityBehavior class) to an entity on a scene page, adding its Behavior component when it has none, with `properties` set over the class's defaults: one undo step. The class must be cooked (asset_cook): its properties and their types come from the cooked class. Returns the entity as entity_inspect shows it and the behavior's index.",
@@ -300,9 +301,10 @@ static class SceneMcpEditTools
 			return false;
 		if (!RequiredEntity(edit, arguments, "entity", outError, let id))
 			return false;
-		if (!McpGuid(arguments, "class", outError, let script))
+		let key = scope BehaviorClassKey();
+		if (!BehaviorArg(context, arguments, key, outError))
 			return false;
-		let scriptClass = CookedClass(context, script, outError);
+		let scriptClass = CookedClass(context, key, outError);
 		if (scriptClass == null)
 			return false;
 		// Every property checked before anything changes.
@@ -323,13 +325,13 @@ static class SceneMcpEditTools
 			edit.AddComponent(id, typeof(BehaviorComponent));
 		int index = -1;
 		let target = scope ComponentTarget(edit, id, typeof(BehaviorComponent));
-		target.Mutate(scope [&index, &script, &values](p) =>
+		target.Mutate(scope [&index, &key, &values](p) =>
 			{
 				let c = (BehaviorComponent*)p;
 				if (c.Behaviors == null)
 					return;
 				let behavior = new AttachedBehavior();
-				behavior.BehaviorClass = Ref<BehaviorClass>(script);
+				behavior.SetClass(key.Language, key.Key);
 				for (let v in values)
 					behavior.SetOverride(v.hash, Owned(v.value));
 				c.Behaviors.Add(behavior);
@@ -362,7 +364,7 @@ static class SceneMcpEditTools
 			outError.AppendF("'{}' has no behaviour {} (entity_inspect lists its Behavior component's)", edit.Scene.GetEntityName(handle), index);
 			return false;
 		}
-		let scriptClass = CookedClass(context, component.Behaviors[index].BehaviorClass.Id, outError);
+		let scriptClass = CookedClass(context, component.Behaviors[index].ClassKey, outError);
 		if (scriptClass == null)
 			return false;
 		let values = scope List<(uint64 hash, BehaviorPropertyValue value)>();
@@ -535,12 +537,56 @@ static class SceneMcpEditTools
 	}
 
 	/// The cooked class, its properties the source of truth for a behaviour's.
-	private static BehaviorClass CookedClass(EditorContext context, Guid script, String outError)
+	private static BehaviorClass CookedClass(EditorContext context, BehaviorClassKey key, String outError)
 	{
-		let scriptClass = (context.Resources != null) ? context.Resources.Bind<BehaviorClass>(script).Get : null;
+		let scriptClass = ((context.Resources != null) && !key.IsEmpty) ? context.Resources.Bind<BehaviorClass>(key.Id).Get : null;
 		if ((scriptClass == null) || scriptClass.ClassName.IsEmpty)
-			outError.AppendF("script {} is not a cooked script class (script_create, then asset_cook)", script);
+			outError.AppendF("{} '{}' has no cooked behavior class (asset_cook cooks the project's code; a script with no behavior class is a module of helpers)", key.Language, key.Key);
 		return scriptClass;
+	}
+
+	/// The behavior `class` names (a script's path within Code/, a native class's full name),
+	/// among those the project's code provides, into `outKey`; `language` says which when two
+	/// languages share the key.
+	private static bool BehaviorArg(EditorContext context, JsonValue arguments, BehaviorClassKey outKey, String outError)
+	{
+		StringView key = (arguments.Get("class") != null) ? arguments.Get("class").AsString() : "";
+		StringView language = (arguments.Get("language") != null) ? arguments.Get("language").AsString() : "";
+		if (key.IsEmpty)
+		{
+			outError.Append("`class` names the behavior: a script's path within Code/, or a native class's full name");
+			return false;
+		}
+		let project = context.Project;
+		if (project == null)
+		{
+			outError.Append("no project is open");
+			return false;
+		}
+		let records = project.ListCode(.. scope .());
+		defer { ClearAndDeleteItems!(records); }
+		int found = 0;
+		for (let record in records)
+		{
+			if ((record.Key == key) && (language.IsEmpty || (record.Language == language)))
+			{
+				if (found == 0)
+					outKey.Set(record.Language, record.Key);
+				found++;
+			}
+		}
+		if (found == 1)
+			return true;
+		if (found == 0)
+		{
+			outError.AppendF("the project's code provides no behavior '{}'", key);
+			if (!language.IsEmpty)
+				outError.AppendF(" in {}", language);
+			outError.Append(" (a script by its path within Code/, as Scripts/Coin.as; a native class by its full name)");
+		}
+		else
+			outError.AppendF("'{}' is a behavior in {} languages; `language` says which", key, found);
+		return false;
 	}
 
 	/// A value's owned copy for SetOverride, which takes the text.

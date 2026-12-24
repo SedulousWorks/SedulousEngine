@@ -58,7 +58,7 @@ static class EngineTools
 		GuiValidateTool.Register(server);
 		MaterialShaderTool.Register(server, session, paths.ShaderLibrary);
 		ScriptCreateTool.Register(server, session);
-		NativeBehaviorTools.Register(server, session);
+		NativeBehaviorTools.Register(server);
 		SaveTools.Register(server, session); // save_list, save_read, save_write, save_delete
 		ExportPresetTools.Register(server, session, builders);
 		ProjectExportTool.Register(server, session, operations);

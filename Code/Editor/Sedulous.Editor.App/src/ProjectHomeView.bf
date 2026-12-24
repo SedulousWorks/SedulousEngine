@@ -278,9 +278,17 @@ class ProjectHomeView
 			if (label == null)
 				continue;
 			SettingFields.KindOf(field, let kind);
-			if (kind != .Asset)
-				continue; // the summary names assets; the window has its own row
 			let setting = SettingFields.Setting(field).Value;
+			if (kind == .Text)
+			{
+				// A behavior by its name.
+				let name = *(String*)SettingFields.Address(settings, field);
+				StringView shown = !name.IsEmpty ? StringView(name) : ((setting.EmptyText != null) ? StringView(setting.EmptyText) : "Not set");
+				AddRow(summary, label, Text(shown, "home-value"), shown);
+				continue;
+			}
+			if (kind != .Asset)
+				continue; // the summary names assets and behaviors; the window has its own row
 			let text = scope String();
 			let value = AssetValue(*(Guid*)SettingFields.Address(settings, field), (setting.EmptyText != null) ? StringView(setting.EmptyText) : "Not set", text);
 			AddRow(summary, label, value, text);

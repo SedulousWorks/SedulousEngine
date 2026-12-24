@@ -666,7 +666,7 @@ class SceneReference
 			return;
 		let childId = world.GetEntityId(example.Child);
 		let behaviour = new AttachedBehavior();
-		behaviour.BehaviorClass.Id = Guid.Generate(ref rng);
+		behaviour.SetClass("angelscript", "Scripts/Example.as");
 		for (let entry in ScriptPropertyNames.TypeNames)
 		{
 			let name = scope $"{entry.Name}Value";

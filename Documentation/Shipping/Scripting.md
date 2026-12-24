@@ -6,8 +6,8 @@ API surface, every bound type, member and facade per backend, comes from the MCP
 
 ## Backends
 
-Scripts are AngelScript. Each script asset declares its language, so a second backend can
-join later without changing the assets. The bound surface is described per backend by
+Scripts are AngelScript. A script's file extension says its language, so a second backend can
+join later without changing the scripts. The bound surface is described per backend by
 `script_api`, spelled the way that language writes it.
 
 ## The three kinds of behavior
@@ -585,9 +585,8 @@ class Bobber : EntityBehavior
 - An entity behavior reads its entity and its scene (`Entity`, `Scene`), a scene behavior its
   scene. `FindService<T>()` reaches the run's services, as a script reaches a facade.
   `Fault(reason)` disables it as a script error disables a script's, the reason logged.
-- In the project, File > New > Native Behavior makes the class's asset, named like the class (the
-  asset Bobber names the built-in Bobber; when no class or several have the name, the asset's Class
-  is the field to set). It is set on an entity, a scene or the project as a script's class is.
+- The project's code provides it once its plugin is built in: it is picked for an entity, a scene
+  or the project as a script is, by its full name (`MyGame.Bobber`).
 - Two differences from a script: the plugins are built into the editor and the player, so a
   changed class needs them rebuilt, and a crash in one is a crash, though the report names it
   (`In: Bobber.onUpdate on 'cube'`). Scripts do not see native classes by name; they reach them

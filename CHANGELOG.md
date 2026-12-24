@@ -306,6 +306,17 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Scripts: code is files. A behavior is named by what it is, with its language: a script by its
+  path within Code/ (`Scripts/Coin.as`), a native class by its full name. The export ships all of
+  the project's code. A project made with code assets has its scenes, prefabs and settings
+  rewritten to the names as it opens, and the assets removed; their files stay.
+- Editor: an entity's or a scene's behavior and the project's Run behavior are picked from the
+  behaviors the project's code provides, by name. File > New > Native Behavior is gone: a native
+  class is named as it registers.
+- MCP: `behavior_add` takes the behavior's name as `class`, with `language` when two languages
+  have one of that name; `entity_inspect` shows a behavior's `language` and `class` by name.
+  The run behavior is `runBehaviorLanguage` and `runBehaviorClass`, where it was `runBehaviorId`.
+  `native_behavior_list` answers no assets.
 - Scripts: `scene.Behaviors.AddBehavior` names the behavior by its language and key (a script's path within Code/, a native class's full name) in place of an asset id.
 - MCP: the save tools reach each player's slots: `save_list` names the players and lists one's
   slots given `player`, the others take `player` beside `slot`, and `save_delete` with a `player`

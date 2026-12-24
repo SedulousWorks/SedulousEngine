@@ -9,6 +9,9 @@ using Sedulous.Engine.Render;
 using Sedulous.Engine.Project;
 using Sedulous.Runtime;
 using Sedulous.Editor.Core;
+using Sedulous.Settings; // SettingBehaviorAttribute
+using Sedulous.Script; // BehaviorKinds
+using Sedulous.Script.Resource; // BehaviorClassKey
 
 namespace Sedulous.Editor.App;
 
@@ -66,6 +69,8 @@ class ProjectSettingsDialog
 	private List<Object> mPluginSettings = new .() ~ delete _;
 	/// What the project could enable, read at each open.
 	private List<AvailablePlugin> mAvailable = new .() ~ DeleteContainerAndItems!(_);
+	/// The behavior settings' rows by their paths, and the choices each lists, rebuilt at each open.
+	private Dictionary<String, BehaviorClassChoices> mBehaviorRows = new .() ~ DeleteDictionaryAndKeysAndValues!(_);
 
 	/// The plugin parts the editor links, which the project may enable; null is the parts that
 	/// registered in this binary (PluginRegistry). BORROWED.
@@ -226,13 +231,19 @@ class ProjectSettingsDialog
 	{
 		delete mBag;
 		mBag = new .();
+		for (let entry in mBehaviorRows)
+		{
+			delete entry.key;
+			delete entry.value;
+		}
+		mBehaviorRows.Clear();
 		let fields = scope List<FieldInfo>();
 		SettingFields.Of(typeof(ProjectSettings), fields);
 		let key = scope String();
 		for (let field in fields)
 		{
 			let setting = SettingFields.Setting(field).Value;
-			if (setting.Label == null)
+			if ((setting.Label == null) || IsBehaviorLanguage(fields, field))
 				continue;
 			SettingFields.Key(field, key..Clear());
 			let row = AddRow(settings, field, key);
@@ -296,7 +307,7 @@ class ProjectSettingsDialog
 			for (let field in fields)
 			{
 				let setting = SettingFields.Setting(field).Value;
-				if (setting.Label == null)
+				if ((setting.Label == null) || IsBehaviorLanguage(fields, field))
 					continue;
 				path..Clear()..AppendF("{}.", group);
 				SettingFields.Key(field, path);
@@ -427,6 +438,33 @@ class ProjectSettingsDialog
 		return changed;
 	}
 
+	/// Whether `field` is the language another of `fields` names as its behavior's: the behavior's
+	/// picker sets it, so it has no row of its own.
+	private static bool IsBehaviorLanguage(Span<FieldInfo> fields, FieldInfo field)
+	{
+		let key = SettingFields.Key(field, .. scope .());
+		for (let other in fields)
+		{
+			if ((other.GetCustomAttribute<SettingBehaviorAttribute>() case .Ok(let behavior)) && (behavior.LanguageSetting == key))
+				return true;
+		}
+		return false;
+	}
+
+	/// The text setting of `settings` whose key is `key`, null when it has none.
+	private static String TextSetting(Object settings, StringView key)
+	{
+		let fields = scope List<FieldInfo>();
+		SettingFields.Of(settings.GetType(), fields);
+		for (let field in fields)
+		{
+			SettingFields.KindOf(field, let kind);
+			if ((kind == .Text) && (SettingFields.Key(field, .. scope .()) == key))
+				return *(String*)SettingFields.Address(settings, field);
+		}
+		return null;
+	}
+
 	/// The row a setting is, or null for a kind no row shows.
 	private PropertyInfo AddRow(Object settings, FieldInfo field, StringView name)
 	{
@@ -486,6 +524,22 @@ class ProjectSettingsDialog
 			return mBag.Add(name, .Bool, Sedulous.GUI.Variant(*(bool*)address));
 		case .Text:
 			let current = *(String*)address;
+			if (field.GetCustomAttribute<SettingBehaviorAttribute>() case .Ok(let behavior))
+			{
+				// A behavior by its key, picked from those of its kind the project's code
+				// provides; the pick sets its language too.
+				let language = TextSetting(settings, behavior.LanguageSetting);
+				let held = scope BehaviorClassKey((language != null) ? StringView(language) : StringView(), current);
+				let choices = new BehaviorClassChoices();
+				choices.Gather(mContext, BehaviorKinds.FromTypeName(behavior.Kind), held);
+				mBehaviorRows[new String(name)] = choices;
+				let row = mBag.Add(name, .Enum, Sedulous.GUI.Variant(choices.ValueOf(held)));
+				let listed = scope List<PropertyInfo>();
+				defer { ClearAndDeleteItems!(listed); }
+				for (let choice in choices.Row(name, name, listed).Choices)
+					row.AddChoice(choice.Name, choice.Value);
+				return row;
+			}
 			return mBag.Add(name, .String, Sedulous.GUI.Variant(current));
 		default:
 			return null;
@@ -566,7 +620,18 @@ class ProjectSettingsDialog
 			case .Flag:
 				*(bool*)address = value.AsBool;
 			case .Text:
-				(*(String*)address).Set(value.AsString);
+				if (mBehaviorRows.TryGetAlt(key, ?, let choices))
+				{
+					let picked = choices.KeyAt(value.AsInt, .. scope .());
+					(*(String*)address).Set(picked.Key);
+					if (field.GetCustomAttribute<SettingBehaviorAttribute>() case .Ok(let behavior))
+					{
+						if (let language = TextSetting(settings, behavior.LanguageSetting))
+							language.Set(picked.Language);
+					}
+				}
+				else
+					(*(String*)address).Set(value.AsString);
 			default:
 			}
 		}

@@ -205,13 +205,12 @@ class SceneMcpEditToolsTests
 		// A behavior on an entity: entity_inspect lists the behaviour the component holds (its
 		// class is not cooked here, so its properties would be named by hash).
 		{
-			let script = Guid.Create();
 			let target = page.EditContext.Resolve(Guid.Parse(platformId));
 			let scripts = page.EditContext.FindManager(typeof(Sedulous.Engine.Behavior.BehaviorComponent));
 			page.EditContext.AddComponent(Guid.Parse(platformId), typeof(Sedulous.Engine.Behavior.BehaviorComponent));
 			let component = (Sedulous.Engine.Behavior.BehaviorComponent*)scripts.GetComponentAddress(target);
 			let behavior = new Sedulous.Engine.Behavior.AttachedBehavior();
-			behavior.BehaviorClass = .(script);
+			behavior.SetClass("angelscript", "Scripts/Platform.as");
 			component.Behaviors.Add(behavior);
 			let inspected = Call(server, "entity_inspect", "{\"entity\":\"Platform\"}");
 			defer delete inspected;
@@ -222,12 +221,14 @@ class SceneMcpEditToolsTests
 				if (components.At(i).Get("type").AsString() == "behavior")
 					behaviors = components.At(i).Get("behaviors");
 			Test.Assert((behaviors != null) && (behaviors.Count == 1));
-			Test.Assert(behaviors.At(0).Get("class").AsString() == script.ToString(.. scope .()));
+			Test.Assert(behaviors.At(0).Get("class").AsString() == "Scripts/Platform.as");
+			Test.Assert(behaviors.At(0).Get("language").AsString() == "angelscript");
 			Test.Assert(behaviors.At(0).Get("className").IsNull); // not cooked
 			Test.Assert(behaviors.At(0).Get("enabled").AsBool());
-			let refused = Call(server, "behavior_add", scope $"{{\"entity\":\"Platform\",\"class\":\"{script}\"}}");
+			// A behavior is found among the project's code; with no project there is none to add.
+			let refused = Call(server, "behavior_add", "{\"entity\":\"Platform\",\"class\":\"Scripts/Platform.as\"}");
 			defer delete refused;
-			Test.Assert(refused.Error.Contains("is not a cooked script class"), refused.Error);
+			Test.Assert(refused.Error.Contains("no project is open"), refused.Error);
 		}
 
 		// A deletion takes the subtree; while simulating, every edit is refused.

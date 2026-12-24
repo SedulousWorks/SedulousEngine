@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
-using Sedulous.Content;
 using Sedulous.Json;
 using Sedulous.Mcp;
 using Sedulous.Script;
@@ -11,32 +10,21 @@ using Sedulous.Script.Pipeline;
 namespace Sedulous.Editor.Mcp;
 
 /// native_behavior_list: the native behavior classes this host has built in (the project's plugins'
-/// classes marked NativeBehavior), each as the Native Behavior cook reads it (its kind, properties
-/// with their defaults, and handlers, or why it would not cook), with the open project's Native
-/// Behavior assets naming it. What an agent reads before asset_create's Native Behavior: the asset
-/// named like the class names it.
+/// classes marked NativeBehavior), each as the cook reads it (its kind, properties with their
+/// defaults, and handlers, or why it would not cook), by the name a scene or the run behavior names
+/// it with (language native).
 static class NativeBehaviorTools
 {
-	public static void Register(McpServer server, ProjectSession session)
+	public static void Register(McpServer server)
 	{
 		server.RegisterTool("native_behavior_list",
-			"LIST the native behavior classes (classes a project's plugin builds in, marked NativeBehavior, deriving from RunBehavior, SceneBehavior or EntityBehavior): each one's className (the full name a Native Behavior asset names), name, kind, properties (the fields it marks BehaviorProperty: name, type, default, assetType) and handlers (its On<Name> methods, by the names scripts use: onStart), as the cook reads it, or `error` when it would not cook; and `assets`, the open project's Native Behavior assets naming it. asset_create with creator 'Native Behavior' and the class's name makes its asset.",
+			"LIST the native behavior classes (classes a project's plugin builds in, marked NativeBehavior, deriving from RunBehavior, SceneBehavior or EntityBehavior): each one's className (its full name, the key behavior_add and the run behavior name it by, with language native), name, kind, properties (the fields it marks BehaviorProperty: name, type, default, assetType) and handlers (its On<Name> methods, by the names scripts use: onStart), as the cook reads it, or `error` when it would not cook. The cook builds every one; nothing needs making for it.",
 			scope SchemaBuilder().Build(), .ReadOnly,
-			new (arguments, outResult, outError) => List(session, outResult));
+			new (arguments, outResult, outError) => List(outResult));
 	}
 
-	private static bool List(ProjectSession session, JsonValue outResult)
+	private static bool List(JsonValue outResult)
 	{
-		// The open project's Native Behavior assets: the class each names, and its guid.
-		let assets = scope List<(String className, Guid id)>();
-		defer
-		{
-			for (let entry in assets)
-				delete entry.className;
-		}
-		if (session.IsOpen)
-			CollectAssets(session.Project.SourceDb.RootGroup, assets);
-
 		let classes = JsonValue.MakeArray();
 		let className = scope String();
 		for (let type in Type.Types)
@@ -77,33 +65,10 @@ static class NativeBehaviorTools
 			for (let handler in harvested.Handlers)
 				handlers.Add(JsonValue.MakeString(handler));
 			entry.Set("handlers", handlers);
-			let named = JsonValue.MakeArray();
-			for (let asset in assets)
-			{
-				if (asset.className == className)
-					named.Add(McpTools.GuidToJson(asset.id));
-			}
-			entry.Set("assets", named);
 			classes.Add(entry);
 		}
 		outResult.Set("classes", classes);
 		return true;
 	}
 
-	/// Every Native Behavior asset under `group`, depth first.
-	private static void CollectAssets(Group group, List<(String className, Guid id)> outAssets)
-	{
-		let typeName = typeof(NativeBehaviorAsset).GetFullName(.. scope .());
-		for (let instance in group.Instances)
-		{
-			if (instance.TypeName != typeName)
-				continue;
-			let read = instance.ReadObject();
-			defer delete read;
-			if (let asset = read as NativeBehaviorAsset)
-				outAssets.Add((new String(asset.ClassName), instance.Id));
-		}
-		for (let child in group.Groups)
-			CollectAssets(child, outAssets);
-	}
 }

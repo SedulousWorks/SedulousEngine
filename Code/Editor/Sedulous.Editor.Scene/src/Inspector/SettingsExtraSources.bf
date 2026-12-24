@@ -7,12 +7,14 @@ using Sedulous.Script.Resource;
 using Sedulous.Engine.Behavior;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
+using Sedulous.Editor.App; // BehaviorClassChoices
 
 namespace Sedulous.Editor.Scene;
 
 // Rows of a scene settings block that reflection does not show, a source under its block's
 // section while the scene is selected, registered by the block's type as inspector extras: the
-// scene behavior block's level properties, its Level class's properties by their kinds, as a
+// scene behavior block's class (picked from the scene behaviors the project's code provides) and
+// its level properties, its Level class's properties by their kinds, as a
 // behaviour's are (BehaviorPropertyRows), each an override on the block while it differs. Every
 // edit is the edit context's MutateSceneSettings: one undo step.
 
@@ -25,6 +27,9 @@ class LevelScriptSource : IPropertySource
 
 	/// The scene script block's values at the last look.
 	private ShownState mShown = new .() ~ delete _;
+	/// The class row's choices, as GetProperties last listed them.
+	private BehaviorClassChoices mChoices = new .() ~ delete _;
+	private const String cClassRow = "class";
 
 	/// `edit` and `context` are borrowed and outlive it.
 	public this(SceneEditContext edit, EditorContext context)
@@ -60,14 +65,21 @@ class LevelScriptSource : IPropertySource
 
 	public override void GetProperties(StringView parent, List<PropertyInfo> outInfos)
 	{
-		let type = Class();
-		if (type == null)
+		let settings = Settings();
+		if (settings == null)
 			return;
+		let type = Class();
 		if (parent.IsEmpty)
 		{
-			BehaviorPropertyRows.Describe(type, outInfos);
+			mChoices.Gather(mContext, .Scene, settings.ClassKey);
+			let row = mChoices.Row(cClassRow, "Behavior", outInfos);
+			row.Description.Set("A SceneBehavior class (onStart, onUpdate, onFixedUpdate, onStop), one per scene");
+			if (type != null)
+				BehaviorPropertyRows.Describe(type, outInfos);
 			return;
 		}
+		if (type == null)
+			return;
 		BehaviorPropertyRows.ParseRow(parent, let row, let part);
 		let property = BehaviorPropertyRows.Find(type, row);
 		if ((property != null) && (part < 0))
@@ -78,6 +90,8 @@ class LevelScriptSource : IPropertySource
 	{
 		let type = Class();
 		let settings = Settings();
+		if ((settings != null) && (path == cClassRow))
+			return Sedulous.GUI.Variant(mChoices.ValueOf(settings.ClassKey));
 		if ((type == null) || (settings == null))
 			return .();
 		BehaviorPropertyRows.ParseRow(path, let row, let part);
@@ -94,6 +108,18 @@ class LevelScriptSource : IPropertySource
 
 	public override void CommitEdit(StringView path, PropertyWrite write)
 	{
+		if (path == cClassRow)
+		{
+			let key = mChoices.KeyAt(write.Value.AsInt, .. scope .());
+			Mutate(scope (settings) =>
+				{
+					if (settings.ClassKey == key)
+						return;
+					settings.SetClass(key.Language, key.Key);
+					ClearAndDeleteItems(settings.Overrides); // another behavior's properties
+				});
+			return;
+		}
 		let type = Class();
 		if (type == null)
 			return;
@@ -116,6 +142,8 @@ class LevelScriptSource : IPropertySource
 
 	public override Sedulous.GUI.Variant GetDefault(StringView path, int object)
 	{
+		if (path == cClassRow)
+			return Sedulous.GUI.Variant((int64)0);
 		let type = Class();
 		if (type == null)
 			return .();
@@ -126,6 +154,15 @@ class LevelScriptSource : IPropertySource
 
 	public override bool Revert(StringView path)
 	{
+		if (path == cClassRow)
+		{
+			Mutate(scope (settings) =>
+				{
+					settings.SetClass("", "");
+					ClearAndDeleteItems(settings.Overrides);
+				});
+			return true;
+		}
 		let type = Class();
 		if (type == null)
 			return false;

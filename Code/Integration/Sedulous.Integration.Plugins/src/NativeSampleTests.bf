@@ -630,13 +630,14 @@ static class NativeSampleTests
 			ReadAll(child, ref read, ref spins);
 	}
 
-	/// The game's logic in native code: an agent lists the package's native behaviors, makes their
-	/// assets by name and cooks them, and they run with no script runtime: Bobber bobs an entity in
-	/// a scene and NativeGame counts the run's frames.
+	/// The game's logic in native code: an agent lists the package's native behaviors, the cook
+	/// builds them with no asset naming them, the run behavior names one by its class, and they run
+	/// with no script runtime: Bobber bobs an entity in a scene and NativeGame counts the run's
+	/// frames.
 	[Test]
-	public static void AnAgentListsTheGamesNativeBehaviorsMakesAndCooksTheirAssetsAndTheyRun()
+	public static void AnAgentListsTheGamesNativeBehaviorsCooksThemAndTheyRun()
 	{
-		ScriptPipeline.RegisterAll(); // the asset types, the Native Behavior one among them
+		ScriptPipeline.RegisterAll(); // the asset types
 		ScriptResources.RegisterAll(); // the cooked class's type, read back by its name
 		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_plugins_native_behaviors", .. scope .());
 		RemoveDirectoryRecursive(dir);
@@ -663,7 +664,8 @@ static class NativeSampleTests
 		let operations = scope InlineProjectOperations(session, builders, "", "");
 		AssetWriteTools.Register(server, session, importers, operations);
 		AssetCreateTools.Register(server, session, creators, operations);
-		NativeBehaviorTools.Register(server, session);
+		NativeBehaviorTools.Register(server);
+		ProjectInfoTool.Register(server, session, builders);
 		ProjectOpenTools.Register(server, session, owner);
 		pluginTools.AttachServer(server, session);
 		let opened = scope String();
@@ -680,43 +682,33 @@ static class NativeSampleTests
 			Test.Assert(bobber.Get("className").AsString() == "NativeSample.Bobber");
 			Test.Assert(bobber.Get("properties").Count == 2); // height, period
 			Test.Assert(bobber.Get("properties").At(0).Get("name").AsString() == "height");
-			Test.Assert(bobber.Get("assets").Count == 0);
 			Test.Assert(Find(json.Get("classes"), "Showcase").Get("kind").AsString() == "SceneBehavior");
 			let game = Find(json.Get("classes"), "NativeGame");
 			Test.Assert(game.Get("kind").AsString() == "RunBehavior");
 			Test.Assert(game.Get("properties").Count == 0); // its frame count is its own
 		}
 
-		Guid bobberId = default;
-		Guid gameId = default;
-		for (let name in StringView[?]("Bobber", "NativeGame"))
-		{
-			let create = JsonValue.MakeObject();
-			create.Set("creator", JsonValue.MakeString("Native Behavior"));
-			create.Set("name", JsonValue.MakeString(name));
-			let made = scope String();
-			Test.Assert(Call(server, "asset_create", create, made), made);
-			let madeJson = JsonValue.Parse(made);
-			defer delete madeJson;
-			let id = Guid.Parse(madeJson.Get("guid").AsString()).Get();
-			if (name == "Bobber")
-				bobberId = id;
-			else
-				gameId = id;
-		}
-		{
-			let again = scope String();
-			Test.Assert(Call(server, "native_behavior_list", JsonValue.MakeObject(), again), again);
-			let json = JsonValue.Parse(again);
-			defer delete json;
-			Test.Assert(Find(json.Get("classes"), "Bobber").Get("assets").Count == 1); // the asset now names it
-		}
+		// The cook writes each class's declaration, under the id its name makes: no asset names it.
+		let bobberId = BehaviorKeys.BehaviorClassId(NativeBehaviorTypes.cLanguage, "NativeSample.Bobber");
+		let gameId = BehaviorKeys.BehaviorClassId(NativeBehaviorTypes.cLanguage, "NativeSample.NativeGame");
 		let cooked = scope String();
 		Test.Assert(Call(server, "asset_cook", JsonValue.MakeObject(), cooked), cooked);
 		{
 			let cookedJson = JsonValue.Parse(cooked);
 			defer delete cookedJson;
-			Test.Assert(cookedJson.Get("failed").AsInt() == 0, cooked);
+			// The three classes' declarations. This binary builds in native classes made to fail
+			// their cook (NativeBehaviorCookTests'): those fail here, and nothing else does.
+			Test.Assert(cookedJson.Get("cooked").AsInt() >= 3, cooked);
+			Test.Assert(cookedJson.Get("failed").AsInt() == NativeClassesThatFail(), cooked);
+		}
+		// The project's run behavior is a native class by its name, as a script is by its path.
+		{
+			let runBehavior = JsonValue.MakeObject();
+			runBehavior.Set("runBehaviorLanguage", JsonValue.MakeString(NativeBehaviorTypes.cLanguage));
+			runBehavior.Set("runBehaviorClass", JsonValue.MakeString("NativeSample.NativeGame"));
+			let set = scope String();
+			Test.Assert(Call(server, "project_settings_set", runBehavior, set), set);
+			Test.Assert(session.Project.Settings.RunBehaviorClass == "NativeSample.NativeGame");
 		}
 		let bobber = scope BehaviorClass();
 		let game = scope BehaviorClass();

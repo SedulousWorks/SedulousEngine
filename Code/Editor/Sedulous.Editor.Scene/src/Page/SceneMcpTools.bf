@@ -1239,8 +1239,8 @@ static class SceneMcpTools
 		return json;
 	}
 
-	/// A Behavior component's behaviours: each one's class (its script asset's guid, and its
-	/// className when the class is cooked), whether it runs, and its property overrides by name (by hash, #n, when
+	/// A Behavior component's behaviours: each one's language and key (and its class's name when
+	/// the class is cooked), whether it runs, and its property overrides by name (by hash, #n, when
 	/// the class is not at hand to name them).
 	private static JsonValue BehaviorsJson(BehaviorComponent* component, Sedulous.Scene.Scene scene, ResourceManager resources)
 	{
@@ -1251,7 +1251,9 @@ static class SceneMcpTools
 		{
 			let json = JsonValue.MakeObject();
 			let id = behavior.BehaviorClass.Id;
-			json.Set("class", FieldJson.GuidJson(id));
+			let key = behavior.ClassKey;
+			json.Set("language", key.IsEmpty ? JsonValue.MakeNull() : JsonValue.MakeString(key.Language));
+			json.Set("class", key.IsEmpty ? JsonValue.MakeNull() : JsonValue.MakeString(key.Key));
 			let scriptClass = (behavior.BehaviorClass.Get != null) ? behavior.BehaviorClass.Get
 				: (((resources != null) && id.IsSet) ? resources.Bind<BehaviorClass>(id).Get : null);
 			json.Set("className", (scriptClass != null) ? JsonValue.MakeString(scriptClass.ClassName) : JsonValue.MakeNull());
