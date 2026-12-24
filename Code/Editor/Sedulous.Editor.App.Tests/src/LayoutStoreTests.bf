@@ -300,6 +300,8 @@ class LayoutStoreTests
 		Test.Assert(pages.Count == 1);
 		Test.Assert(active != .Empty);
 		Test.Assert(active == pages[0]);
+		// Version 1 held the pages alone, from before files had pages: none open.
+		Test.Assert(reopenedPages.Files.IsEmpty && reopenedPages.ActiveFile.IsEmpty);
 
 		// Into a dock arranged otherwise: the old tree's places.
 		let dock = scope DockController();
