@@ -863,9 +863,10 @@ abstract class ItemView : UIWidget, IModelClient
 	}
 
 	/// Selects the items with `ids` from code (one alone without multi-selection), the first the
-	/// current one and scrolled into view; no events. An id not shown now (under a closed node)
-	/// stays selected for when it is. None clears.
-	public void SetSelectedIds(Span<Sedulous.GUI.ItemId> ids)
+	/// current one and scrolled into view unless `scroll` is false (a view with no size yet, where
+	/// every item counts as out of view and scrolling would hide those above); no events. An id not
+	/// shown now (under a closed node) stays selected for when it is. None clears.
+	public void SetSelectedIds(Span<Sedulous.GUI.ItemId> ids, bool scroll = true)
 	{
 		mSelected.Clear();
 		mAnchorSelection = NoItem;
@@ -882,7 +883,7 @@ abstract class ItemView : UIWidget, IModelClient
 		}
 		RefreshSelectionStates();
 		let item = ids.IsEmpty ? (int32)-1 : (int32)ItemOfId(ids[0]);
-		if (item >= 0)
+		if (scroll && (item >= 0))
 			ScrollToItem(item);
 	}
 

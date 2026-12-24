@@ -1684,18 +1684,21 @@ static class AssetsViewTests
 		Test.Assert(crate.AlwaysExportPart.Displayed, "its column kept");
 	}
 
-	/// The code folders show below Content: Code and Plugins, each top open the first time, a
-	/// folder within closed until opened and kept as it was when the folders change on disk. A file
-	/// opens on activation, its menu offering the other editor and the file manager, and copying its
-	/// path; a code node is no group (its selection navigates nowhere, Delete deletes nothing).
+	/// The code folders are in the tree as folders: Code first, then Content, then Plugins, each top
+	/// open the first time, a folder within closed until opened and kept as it was when the folders
+	/// change on disk. A code folder shows like a group: its folders, then its files, with the
+	/// breadcrumb following and the type filter hidden; a folder's row opens it, a file's opens where
+	/// the preference says, and its menu offers the other editor, the file manager and its path. Code
+	/// rows rename and delete nothing, and the search looks in the folder shown and under it.
 	[Test]
-	public static void TheProjectsCodeShowsBelowContentAndOpensFromTheTree()
+	public static void TheProjectsCodeIsAFolderBrowserCodeFirstItsFilesOpeningWhereThePreferenceSays()
 	{
 		let bed = scope Bed("scratch_assets_view_code");
 		let view = bed.View;
 		let tree = view.Tree;
 		let dir = bed.Project.Directory;
-		for (let path in StringView[3]("Code/Enemies/Boss.as", "Code/.editorconfig", "Plugins/Weather/Plugin.xml"))
+		for (let path in StringView[5]("Code/Enemies/Boss.as", "Code/Enemies/Waves/Wave1.as", "Code/Player.as", "Code/.editorconfig",
+			"Plugins/Weather/Plugin.xml"))
 		{
 			let full = PathJoin(dir, path, .. scope .());
 			Test.Assert(CreateDirectory(PathParent(full, .. scope .())));
@@ -1711,78 +1714,164 @@ static class AssetsViewTests
 		let plugins = bed.TreeItem("Plugins");
 		Test.Assert(codeTop >= 0);
 		Test.Assert(plugins >= 0);
-		Test.Assert(content < codeTop);
-		Test.Assert(codeTop < plugins);
+		Test.Assert(codeTop < content);
+		Test.Assert(content < plugins);
 		Test.Assert(tree.IsItemExpanded(codeTop));
-		Test.Assert(tree.IsItemExpanded(plugins));
-		Test.Assert(bed.TreeItem(".editorconfig") < 0);
-		// Enemies is listed and closed, so Boss.as is not an item yet.
+		// Folders only: a file is a row on the right, never a node.
+		Test.Assert(bed.TreeItem("Player.as") < 0);
 		let enemies = bed.TreeItem("Enemies");
 		Test.Assert(enemies >= 0);
 		Test.Assert(!tree.IsItemExpanded(enemies));
-		Test.Assert(bed.TreeItem("Boss.as") < 0);
-		tree.SetIdExpanded((ItemId)tree.GetItemIndex(enemies).InternalId, true);
-		let boss = bed.TreeItem("Boss.as");
-		Test.Assert(boss >= 0);
 
-		// Selecting a code node shows no group, and Delete over it asks nothing.
-		tree.SelectedItem = boss;
-		Test.Assert(view.CurrentGroup == bed.Top);
-		tree.ActivateItemFromAccess(boss);
+		// Selecting Code shows its folders, then its files (the hidden .editorconfig left out).
+		tree.FocusItemFromAccess(codeTop); // as the keyboard selects it
+		Test.Assert(view.CodeFolder == "Code");
+		Test.Assert(view.RowCount == 2);
+		Test.Assert(view.RowName(0) == "Enemies");
+		Test.Assert(view.RowName(1) == "Player.as");
+		Test.Assert(view.Crumbs.ItemCount == 1);
+		Test.Assert(!view.ShowsTypeFilter);
+
+		// A folder's row opens it: the breadcrumb and the tree follow.
+		view.OpenRow(0);
+		Test.Assert(view.CodeFolder == "Code/Enemies");
+		Test.Assert(view.Crumbs.ItemCount == 2);
+		Test.Assert(view.Crumbs.ItemAt(1).Text == "Enemies");
+		Test.Assert(view.Crumbs.ItemAt(1).Id == "Code/Enemies");
+		Test.Assert(view.RowCount == 2);
+		Test.Assert(view.RowCodePath(0) == "Code/Enemies/Waves");
+		Test.Assert(view.RowCodePath(1) == "Code/Enemies/Boss.as");
+		Test.Assert(tree.IsItemExpanded(bed.TreeItem("Code")));
+
+		// A file's row opens where the preference says.
+		view.OpenRow(1);
 		Test.Assert(bed.CodeOpened.Count == 1);
 		let bossFile = PathJoin(dir, "Code/Enemies/Boss.as", .. scope .());
 		Test.Assert(bed.CodeOpened[0] == bossFile);
-		Test.Assert(tree.FocusElement());
-		bed.Press(.Delete);
-		Test.Assert(view.OpenConfirm == null);
 
-		// Its menu: the preference is the built-in editor, so the other way is the desktop's program.
-		bed.RightClick(bed.Middle(tree, boss));
+		// The search looks in the folder shown and under it, saying where each match is.
+		view.SetSearch("wave");
+		Test.Assert(view.RowCount == 1);
+		Test.Assert(view.RowCodePath(0) == "Code/Enemies/Waves/Wave1.as");
+		view.SetSearch("player");
+		Test.Assert(view.RowCount == 0);
+		Test.Assert(view.StateTitle == "Nothing matches player in Code/Enemies", scope String(view.StateTitle));
+		view.SetSearch("");
+
+		// A file's menu: the preference is the built-in editor, so the other way is the desktop's program.
+		view.ShowMenuFor(1);
 		var menu = view.OpenMenu;
 		Test.Assert(menu != null);
-		Test.Assert(view.CurrentGroup == bed.Top, "a code node pressed shows no group");
 		Test.Assert(MenuRows.ItemNamed(menu, "Open") != null);
-		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor") == null);
-		Test.Assert(MenuRows.ItemNamed(menu, "Delete Group...") == null);
+		Test.Assert(MenuRows.ItemNamed(menu, "Rename") == null, "a file's name names its behavior");
+		Test.Assert(MenuRows.ItemNamed(menu, "Delete...") == null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Open in Outside Editor") != null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Open in Outside Editor").HandleActivate());
 		Test.Assert(bed.PathsOpened.Count == 1);
 		Test.Assert(bed.PathsOpened[0] == bossFile);
 		// An outside editor preferred: the other way is the built-in one.
 		bed.CodeOutside = true;
-		bed.RightClick(bed.Middle(tree, boss));
+		view.ShowMenuFor(1);
 		menu = view.OpenMenu;
-		Test.Assert(menu != null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor") != null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Open in Built-in Editor").HandleActivate());
 		Test.Assert(bed.CodeOpened.Count == 2);
 		Test.Assert(bed.CodeOpened[1] == scope $"{bossFile} builtIn");
-		// Reveal shows the file's folder; Copy Path copies its path within the project.
-		bed.RightClick(bed.Middle(tree, boss));
+		// Copy Path copies its path within the project.
+		view.ShowMenuFor(1);
+		menu = view.OpenMenu;
+		Test.Assert(MenuRows.ItemNamed(menu, "Copy Path").HandleActivate());
+		Test.Assert(bed.Clipboard.GetText(.. scope .()) == "Code/Enemies/Boss.as");
+		// The empty area's menu is the folder's: Reveal shows it.
+		view.ShowMenuFor(-1);
 		menu = view.OpenMenu;
 		Test.Assert(menu != null);
+		Test.Assert(MenuRows.ItemNamed(menu, "New Group...") == null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Reveal in File Manager") != null);
 		Test.Assert(MenuRows.ItemNamed(menu, "Reveal in File Manager").HandleActivate());
 		Test.Assert(bed.PathsOpened.Count == 2);
 		Test.Assert(bed.PathsOpened[1] == PathJoin(dir, "Code/Enemies", .. scope .()));
-		bed.RightClick(bed.Middle(tree, boss));
-		menu = view.OpenMenu;
-		Test.Assert(menu != null);
-		Test.Assert(MenuRows.ItemNamed(menu, "Copy Path").HandleActivate());
-		Test.Assert(bed.Clipboard.GetText(.. scope .()) == "Code/Enemies/Boss.as");
 		menu.Close();
 		bed.Root.MutationQueue.Drain();
+		// Delete over a code row asks nothing.
+		view.List.SelectedItem = 1;
+		view.DeleteSelection();
+		Test.Assert(view.OpenConfirm == null);
 
-		// A file new on disk: the tree builds again, Enemies still open.
+		// A file new on disk shows in the folder shown; Enemies, opened, stays open in the tree.
+		tree.SetIdExpanded((ItemId)tree.GetItemIndex(bed.TreeItem("Enemies")).InternalId, true);
 		let grunt = PathJoin(dir, "Code/Enemies/Grunt.as", .. scope .());
 		Test.Assert(System.IO.File.WriteAllText(grunt, "x") case .Ok);
 		Test.Assert(code.Apply(scope List<String>() { "Code/Enemies/Grunt.as" }, Span<String>()));
 		view.Refresh();
-		Test.Assert(bed.TreeItem("Grunt.as") >= 0);
-		Test.Assert(bed.TreeItem("Boss.as") >= 0);
+		Test.Assert(view.RowCount == 3);
+		Test.Assert(tree.IsItemExpanded(bed.TreeItem("Enemies")));
+
+		// The breadcrumb goes back up; a group leaves the code.
+		Test.Assert(view.NavigateCode("Code"));
+		Test.Assert(view.RowCount == 2);
+		view.Navigate(bed.Top);
+		Test.Assert(!view.ShowsCode);
+		Test.Assert(view.ShowsTypeFilter);
 
 		bed.Code = null;
 		view.Refresh();
 		Test.Assert(bed.TreeItem("Code") < 0);
+	}
+
+	/// New Script on a code folder makes one there from its language's starter, by kind, its name
+	/// asked first (refused when the file is there), then opens it. Plugins, which is no Code
+	/// folder, offers none.
+	[Test]
+	public static void NewScriptOnACodeFolderWritesTheLanguagesStarterThereAndOpensIt()
+	{
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
+		let bed = scope Bed("scratch_assets_view_new_script", asksNames: true);
+		let view = bed.View;
+		let dir = bed.Project.Directory;
+		for (let path in StringView[2]("Code/Enemies/Boss.as", "Plugins/Weather/Plugin.xml"))
+		{
+			let full = PathJoin(dir, path, .. scope .());
+			Test.Assert(CreateDirectory(PathParent(full, .. scope .())));
+			Test.Assert(System.IO.File.WriteAllText(full, "x") case .Ok);
+		}
+		let code = scope CodeTree(dir);
+		code.Load(Span<String>());
+		bed.Code = code;
+		defer { bed.Code = null; }
+		view.Refresh();
+		Test.Assert(view.NavigateCode("Code/Enemies"));
+		view.ShowMenuFor(-1);
+		let menu = view.OpenMenu;
+		Test.Assert(menu != null);
+		let scripts = MenuRows.SubItemNamed(menu, "New Script");
+		Test.Assert((scripts != null) && (scripts.SubMenu != null));
+		let language = MenuRows.SubItemNamed(scripts.SubMenu, "angelscript");
+		Test.Assert((language != null) && (language.SubMenu != null));
+		let entity = MenuRows.ItemNamed(language.SubMenu, "Entity Behavior...");
+		Test.Assert(entity != null);
+		Test.Assert(entity.HandleActivate());
+		Test.Assert(bed.Asked.Count == 1);
+		let request = bed.Asked[0];
+		Test.Assert(request.Suggested == "Behavior");
+		Test.Assert(!request.Refusal("Boss", .. scope .()).IsEmpty, "Boss.as is there");
+		Test.Assert(!request.Refusal("a/b", .. scope .()).IsEmpty);
+		Test.Assert(request.Refusal("Grunt", .. scope .()).IsEmpty);
+		Test.Assert(request.Describe("Grunt", .. scope .()) == "Makes Code/Enemies/Grunt.as.");
+		request.Accepted("Grunt");
+		let file = PathJoin(dir, "Code/Enemies/Grunt.as", .. scope .());
+		Test.Assert(System.IO.File.Exists(file));
+		let source = scope String();
+		Test.Assert(System.IO.File.ReadAllText(file, source) case .Ok);
+		Test.Assert(source.Contains("class Grunt"), source);
+		Test.Assert(bed.CodeOpened.Count == 1);
+		Test.Assert(bed.CodeOpened[0] == file);
+		menu.Close();
+		bed.Root.MutationQueue.Drain();
+
+		Test.Assert(view.NavigateCode("Plugins"));
+		view.ShowMenuFor(-1);
+		Test.Assert(view.OpenMenu != null);
+		Test.Assert(MenuRows.SubItemNamed(view.OpenMenu, "New Script") == null);
 	}
 }

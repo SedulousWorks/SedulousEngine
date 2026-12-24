@@ -7,6 +7,7 @@ using Sedulous.Pipeline.Core;
 using Sedulous.GUI;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
+using Sedulous.Script;
 using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.App;
@@ -35,11 +36,14 @@ namespace Sedulous.Editor.App;
 // Delete asks first, naming what goes. F2 or the menus' Rename edit a row's name or a tree group's
 // in place, through their models: a refused name says why and keeps the edit open.
 //
-// Below Content the tree shows the project's code as it is on disk (CodeTree): a Code node for
-// Code/ and a Plugins node for the project's own plugin packages, each top open the first time and
-// each folder kept as the user left it. A file opens on activation where the Code Editor
-// preference says; its menu offers the other way, the file manager and its path. A code node is
-// no group: its selection navigates nowhere and Delete deletes nothing.
+// The project's code folders are in the tree too, as they are on disk (CodeTree): Code first, then
+// Content, then Plugins (the project's own plugin packages), each top open the first time and each
+// folder kept as the user left it. A code folder shows like a group: its folders and then its files
+// on the right, the breadcrumb following (Code > Enemies), the search looking in it and under it; the
+// type filter, which is the content's, hides. A file opens where the Code Editor preference says; its
+// menu offers the other way, the file manager and its path. New Script makes one in a folder under
+// Code from its language's starter (EditorProject.CreateScript). Code rows do not drag, rename or
+// delete: a file's name is what names its behavior.
 
 /// What the Assets panel works over.
 class AssetsViewServices
@@ -93,22 +97,37 @@ class AssetsView
 	private const String cFileIcon = "Editor/Icons/file.svg";
 	private const float cTileWidth = 96.0f;
 	private const float cTileHeight = 92.0f;
-	/// A group's row id has it; an asset's never does. The bit above it is kept clear on both.
+	/// A group's row id has it, and a code row's the bit above; an asset's has neither.
 	private const ItemId cGroupBit = (ItemId)1 << 62;
-	private const ItemId cIdBits = ~(cGroupBit | (cGroupBit << 1));
+	private const ItemId cCodeBit = (ItemId)1 << 63;
+	private const ItemId cIdBits = ~(cGroupBit | cCodeBit);
 
-	/// A shown row: a subgroup's or an asset's, with the list's id for it.
+	/// A shown row: a subgroup's, an asset's, or a code folder's or file's (CodePath, its path within
+	/// the project, owned: ClearRows lets it go), with the list's id for it.
 	private struct Row
 	{
 		public Group Group;
 		public Instance Instance;
+		public String CodePath;
+		public bool CodeIsFolder;
 		public ItemId Id;
 
 		public this(Group group, Instance instance)
 		{
 			Group = group;
 			Instance = instance;
+			CodePath = null;
+			CodeIsFolder = false;
 			Id = AssetsView.IdOf(group, instance);
+		}
+
+		public this(StringView codePath, bool isFolder)
+		{
+			Group = null;
+			Instance = null;
+			CodePath = new String(codePath);
+			CodeIsFolder = isFolder;
+			Id = ((ItemId)codePath.GetHashCode() & cIdBits) | cCodeBit;
 		}
 	}
 
@@ -154,9 +173,11 @@ class AssetsView
 			return .();
 		}
 
-		/// A row's name is edited in place (F2, the menu's Rename): the asset or group renamed.
+		/// A row's name is edited in place (F2, the menu's Rename): the asset or group renamed. A code
+		/// row's is not: its file's name is what names its behavior.
 		public override bool IsEditable(ModelIndex index) =>
-			(mView.mServices.Operations != null) && mView.RowsLive && (index.Row >= 0) && (index.Row < mView.mRows.Count);
+			(mView.mServices.Operations != null) && mView.RowsLive && (index.Row >= 0) && (index.Row < mView.mRows.Count) &&
+			(mView.mRows[index.Row].CodePath == null);
 
 		/// False, the edit kept open, when the name is refused (said).
 		public override bool SetData(ModelIndex index, Sedulous.GUI.Variant value) =>
@@ -250,11 +271,13 @@ class AssetsView
 	/// hold, so a delete between a write and the next Refresh never reaches a freed instance.
 	private ContentDatabase mRowsDb = null;
 	private uint64 mRowsRevision = 0;
+	/// The code folder shown (its path within the project); empty: the group is.
+	private String mCodeFolder = new .() ~ delete _;
 	private String mSearch = new .() ~ delete _;
 	/// The type kept (as instances store its name, or its short name); empty: every type.
 	private String mType = new .() ~ delete _;
 	private bool mTiles = true;
-	private List<Row> mRows = new .() ~ delete _;
+	private List<Row> mRows = new .() ~ { for (let row in _) delete row.CodePath; delete _; };
 	/// By the tree's node id.
 	private List<Group> mTreeGroups = new .() ~ delete _;
 	/// By the tree's node id, beside the groups: the code entry a node shows, and a code folder's
@@ -285,27 +308,24 @@ class AssetsView
 		if (mTree != null)
 		{
 			mTree.Model = mGroupModel;
-			// The user's choice only: a selection from code reports nothing.
-			// A code node shows nothing in the content.
+			// The user's choice only: a selection from code reports nothing. A group's node shows the
+			// group, a code folder's the folder.
 			mTree.SetOnSelectionChanged(new (index) =>
 				{
 					let node = index.InternalId;
 					if ((node >= 0) && (node < mTreeGroups.Count) && (mTreeGroups[(int)node] != null))
 						Navigate(mTreeGroups[(int)node]);
+					else if (let folder = TreeCodeAt(index))
+						NavigateCode(scope String(folder.Path)); // navigating builds the tree's entries again
 				});
-			// A code file opens.
-			mTree.SetOnActivated(new (index) =>
-				{
-					let entry = TreeCodeAt(index);
-					if ((entry != null) && !entry.IsFolder)
-						OpenCode(entry.Path, false);
-				});
-			// The code node's menu, or the group it shows (a right press has selected the one under
+			// The code folder's menu, or the group it shows (a right press has selected the one under
 			// it); Delete deletes a group.
 			mTreeMenuListener = mTree.AddEventListener(.ContextMenu, new (e) =>
 				{
 					if (let code = SelectedTreeCode())
-						ShowCodeMenu(mTree, ((MouseEvent)e).Position, code);
+						ShowCodeMenu(mTree, ((MouseEvent)e).Position, code.Path, true, true);
+					else if (ShowsCode)
+						ShowCodeMenu(mTree, ((MouseEvent)e).Position, mCodeFolder, true, true);
 					else if ((mServices.Operations != null) && (mCurrent != null) && Contains(mCurrent))
 						ShowGroupMenu(mTree, ((MouseEvent)e).Position, mCurrent, true);
 					e.Handled = true;
@@ -365,14 +385,18 @@ class AssetsView
 		{
 			mCrumbs.SetOnNavigate(new (item) =>
 				{
-					if (let group = GroupAt(item.Id))
+					if (ShowsCode)
+						NavigateCode(scope String(item.Id)); // the chain shown is the code folder's
+					else if (let group = GroupAt(item.Id))
 						Navigate(group);
 				});
-			// Assets dropped on a segment (the current one takes none) move up into that group.
+			// Assets dropped on a segment (the current one takes none) move up into that group; a code
+			// folder's segments take none.
 			mCrumbs.SetSegmentDropTypes(AssetDrag.cType);
 			mCrumbs.SetOnSegmentDrop(new (item, payload, effect) =>
 				{
-					if (let group = GroupAt(item.Id))
+					let group = ShowsCode ? null : GroupAt(item.Id);
+					if (group != null)
 						Take(payload, group);
 				});
 		}
@@ -447,7 +471,11 @@ class AssetsView
 		if ((db !== mDb) || (revision != mDbRevision))
 			Rebuild();
 		else if ((code !== mCodeTree) || ((code != null) && (code.Version != mCodeVersion)))
+		{
 			BuildTree(); // the code folders changed on disk
+			if (ShowsCode)
+				BuildRows();
+		}
 		else if (cooked != mCookRevision)
 		{
 			mCookRevision = cooked;
@@ -465,9 +493,10 @@ class AssetsView
 			// Another project (or none): back to its top, as it opens, in its own view. The rows
 			// point into the old database, which may be gone: they go before anything resets the
 			// list (LoadTiles does), since the list reads the rows it keeps selected.
-			mRows.Clear();
+			ClearRows();
 			mDb = db;
 			mCurrent = null;
+			mCodeFolder.Clear();
 			mSearch.Clear();
 			mType.Clear();
 			if (let search = Find<TextField>("assets-search"))
@@ -495,8 +524,36 @@ class AssetsView
 		if (!Contains(group))
 			return;
 		mCurrent = group;
+		mCodeFolder.Clear();
 		SelectTreeGroup(group);
 		BuildRows();
+	}
+
+	/// Shows the code folder at `path` (within the project: Code, Code/Enemies, Plugins/...), as a
+	/// group shows: its folders, then its files. False when the code folders hold no such folder.
+	public bool NavigateCode(StringView path)
+	{
+		let folder = (mCodeTree != null) ? mCodeTree.Find(path) : null;
+		if ((folder == null) || !folder.IsFolder)
+			return false;
+		mCodeFolder.Set(path);
+		SelectTreeCode(path);
+		BuildRows();
+		return true;
+	}
+
+	/// The code folder shown (its path within the project); empty while a group is.
+	public StringView CodeFolder => mCodeFolder;
+	public bool ShowsCode => !mCodeFolder.IsEmpty;
+
+	/// Whether the type filter shows: it is the content's, hidden while a code folder is shown.
+	public bool ShowsTypeFilter
+	{
+		get
+		{
+			let types = Find<Sedulous.GUI.Button>("assets-types");
+			return (types != null) && types.Displayed;
+		}
 	}
 
 	/// Shows the asset `id` where it lives: its group (the search and the type filter cleared),
@@ -569,8 +626,13 @@ class AssetsView
 	{
 		if (!RowsLive || (row < 0) || (row >= mRows.Count))
 			return default;
+		if (mRows[row].CodePath != null)
+			return FileNameIn(mRows[row].CodePath);
 		return (mRows[row].Group != null) ? mRows[row].Group.Name : mRows[row].Instance.Name;
 	}
+
+	/// A code row's path within the project (Code/Enemies/Boss.as); empty for a group's or an asset's.
+	public StringView RowCodePath(int row) => (RowsLive && (row >= 0) && (row < mRows.Count) && (mRows[row].CodePath != null)) ? mRows[row].CodePath : default;
 
 	public Group RowGroup(int row) => (RowsLive && (row >= 0) && (row < mRows.Count)) ? mRows[row].Group : null;
 	public Instance RowAsset(int row) => (RowsLive && (row >= 0) && (row < mRows.Count)) ? mRows[row].Instance : null;
@@ -580,7 +642,15 @@ class AssetsView
 	{
 		if (!RowsLive || (row < 0) || (row >= mRows.Count))
 			return;
-		if (let group = mRows[row].Group)
+		if (mRows[row].CodePath != null)
+		{
+			let path = scope String(mRows[row].CodePath); // navigating builds the rows again
+			if (mRows[row].CodeIsFolder)
+				NavigateCode(path);
+			else
+				OpenCode(path, false);
+		}
+		else if (let group = mRows[row].Group)
 			Navigate(group);
 		else if ((mRows[row].Instance != null) && (mServices.Open != null))
 			mServices.Open(mRows[row].Instance);
@@ -654,7 +724,8 @@ class AssetsView
 
 	// === Underneath ===
 
-	/// A row's id: an asset's from its guid, a group's from its path, with the group bit.
+	/// A row's id: an asset's from its guid, a group's from its path, with the group bit (a code
+	/// row's is from its path, with the code bit: Row).
 	private static ItemId IdOf(Group group, Instance instance)
 	{
 		if (group != null)
@@ -766,9 +837,9 @@ class AssetsView
 		return mSearch.IsEmpty || AssetFilter.Matches(instance, mSearch);
 	}
 
-	// The tree: a node per group, the top one Content, all open; then the code folders (Code,
-	// Plugins) as they are on disk, each folder open as the user left it, a code folder's top open
-	// the first time it shows.
+	// The tree: the Code folder, then a node per group, the top one Content, all open, then the
+	// Plugins folder; a code folder's folders as they are on disk (its files show on the right), each
+	// open as the user left it, a code folder's top open the first time it shows.
 	private void BuildTree()
 	{
 		if (mTree == null)
@@ -788,20 +859,21 @@ class AssetsView
 		mTreeGroups.Clear();
 		mTreeCode.Clear();
 		ClearAndDeleteItems!(mTreeCodeFolders);
-		if (let db = Sources())
-			AddTreeGroup(db.RootGroup, TreeModel.Root);
 		mCodeTree = (mServices.Code != null) ? mServices.Code() : null;
 		mCodeVersion = (mCodeTree != null) ? mCodeTree.Version : 0;
-		if (mCodeTree != null)
+		let folders = CodeTree.Folders;
+		for (int i < folders.Length)
 		{
-			for (let folder in CodeTree.Folders)
+			if (i == 1) // Content sits between Code and Plugins
 			{
-				if (let top = mCodeTree.Root(folder))
-				{
-					if (AddPath(mCodeTopsShown, top.Path))
-						AddPath(mCodeOpen, top.Path);
-					AddTreeCode(top, TreeModel.Root);
-				}
+				if (let db = Sources())
+					AddTreeGroup(db.RootGroup, TreeModel.Root);
+			}
+			if (let top = (mCodeTree != null) ? mCodeTree.Root(folders[i]) : null)
+			{
+				if (AddPath(mCodeTopsShown, top.Path))
+					AddPath(mCodeOpen, top.Path);
+				AddTreeCode(top, TreeModel.Root);
 			}
 		}
 		for (int node < mTreeGroups.Count)
@@ -809,7 +881,9 @@ class AssetsView
 			let entry = mTreeCode[node];
 			mTree.SetIdExpanded((ItemId)node, (mTreeGroups[node] != null) || ((entry != null) && mCodeOpen.ContainsAlt((StringView)entry.Path)));
 		}
-		if (mCurrent != null)
+		if (ShowsCode)
+			SelectTreeCode(mCodeFolder);
+		else if (mCurrent != null)
 			SelectTreeGroup(mCurrent);
 	}
 
@@ -832,16 +906,19 @@ class AssetsView
 			AddTreeGroup(child, node);
 	}
 
-	private void AddTreeCode(CodeEntry entry, int32 parent)
+	// A code folder's node, and its folders' under it.
+	private void AddTreeCode(CodeEntry folder, int32 parent)
 	{
-		let node = mGroupModel.AddNode(parent, entry.Name);
-		mGroupModel.SetIcon(node, CodeIcon(entry));
+		let node = mGroupModel.AddNode(parent, folder.Name);
+		mGroupModel.SetIcon(node, CodeIcon(folder.Name, true));
 		Pad(node);
-		mTreeCode[node] = entry;
-		if (entry.IsFolder)
-			mTreeCodeFolders[node].Set(entry.Path);
-		for (let child in entry.Children)
-			AddTreeCode(child, node);
+		mTreeCode[node] = folder;
+		mTreeCodeFolders[node].Set(folder.Path);
+		for (let child in folder.Children)
+		{
+			if (child.IsFolder)
+				AddTreeCode(child, node);
+		}
 	}
 
 	// The node tables all reach `node`.
@@ -855,18 +932,57 @@ class AssetsView
 		}
 	}
 
-	// A folder, a file a script language reads, or any other file.
-	private static StringView CodeIcon(CodeEntry entry)
+	// The last part of a path within the project (Code/Enemies/Boss.as: Boss.as).
+	private static StringView FileNameIn(StringView path)
 	{
-		if (entry.IsFolder)
+		let slash = path.LastIndexOf('/');
+		return (slash < 0) ? path : path.Substring(slash + 1);
+	}
+
+	// A file's extension, lowercase, appended; nothing when it has none.
+	private static void ExtensionOf(StringView name, String outExtension)
+	{
+		let dot = name.LastIndexOf('.');
+		if ((dot <= 0) || (dot == name.Length - 1))
+			return;
+		outExtension.Append(name.Substring(dot + 1));
+		outExtension.ToLower();
+	}
+
+	// A folder, a file a script language reads, or any other file.
+	private static StringView CodeIcon(StringView name, bool isFolder)
+	{
+		if (isFolder)
 			return GroupIcons.cFolder;
-		let dot = entry.Name.LastIndexOf('.');
-		if ((dot <= 0) || (dot == entry.Name.Length - 1))
+		let suffix = ExtensionOf(name, .. scope .());
+		if (suffix.IsEmpty)
 			return cFileIcon;
-		let suffix = scope String(entry.Name, dot + 1);
-		suffix.ToLower();
 		let language = ScriptLanguageCooks.LanguageOf(suffix, .. scope .());
 		return language.IsEmpty ? cFileIcon : cScriptIcon;
+	}
+
+	// What a code file is called in its row, appended: its language's script, its language's project
+	// file, or a file.
+	private static void CodeKind(StringView name, String outKind)
+	{
+		let suffix = ExtensionOf(name, .. scope .());
+		let language = scope String();
+		if (!suffix.IsEmpty)
+		{
+			ScriptLanguageCooks.LanguageOf(suffix, language);
+			if (!language.IsEmpty)
+			{
+				outKind.AppendF("{} Script", language);
+				return;
+			}
+			ScriptAssemblyCooks.LanguageOfProject(suffix, language);
+			if (!language.IsEmpty)
+			{
+				outKind.AppendF("{} Project", language);
+				return;
+			}
+		}
+		outKind.Append("File");
 	}
 
 	/// Its tree row selected; from code, so no navigation follows.
@@ -876,23 +992,77 @@ class AssetsView
 			return;
 		for (int node < mTreeGroups.Count)
 		{
-			if (mTreeGroups[node] !== group)
-				continue;
-			for (int32 item < (int32)mTree.GetItemCount())
-			{
-				if (mTree.GetItemIndex(item).InternalId == node)
-					mTree.SelectedItem = item; // every group is open: each is an item
-			}
+			if (mTreeGroups[node] === group)
+				SelectTreeNode(node); // every group is open: each is an item
 		}
 	}
 
-	// The content: the group's subgroups, then its assets; a search's matches from every group;
-	// then the breadcrumb and the state.
+	/// A code folder's tree row selected, the folders above it opened so it is an item; from code, so
+	/// no navigation follows.
+	private void SelectTreeCode(StringView path)
+	{
+		if (mTree == null)
+			return;
+		for (int node < mTreeCodeFolders.Count)
+		{
+			if (mTreeCodeFolders[node].IsEmpty || (mTreeCodeFolders[node] != path))
+				continue;
+			for (var above = mTreeCode[node].Parent; above != null; above = above.Parent)
+			{
+				for (int at < mTreeCode.Count)
+				{
+					if (mTreeCode[at] !== above)
+						continue;
+					AddPath(mCodeOpen, above.Path);
+					mTree.SetIdExpanded((ItemId)at, true);
+				}
+			}
+			SelectTreeNode(node);
+		}
+	}
+
+	private void SelectTreeNode(int node)
+	{
+		// Before the tree has a size every row counts as out of view, and scrolling to the selection
+		// would hide the rows above it (Code, above Content): selected without scrolling.
+		if (mTree.ContentBounds.Height <= 0.0f)
+		{
+			ItemId[1] id = .((ItemId)node);
+			mTree.SetSelectedIds(id, false);
+			return;
+		}
+		for (int32 item < (int32)mTree.GetItemCount())
+		{
+			if (mTree.GetItemIndex(item).InternalId == node)
+				mTree.SelectedItem = item;
+		}
+	}
+
+	// The content: the group's subgroups, then its assets; a search's matches from every group (a
+	// code folder's: its folders, then its files; a search's, the files in it and under it); then
+	// the breadcrumb and the state.
 	private void BuildRows()
 	{
-		mRows.Clear();
+		ClearRows();
 		let db = Sources();
-		if ((db != null) && (mCurrent != null))
+		let folder = (ShowsCode && (mCodeTree != null)) ? mCodeTree.Find(mCodeFolder) : null;
+		if (ShowsCode && (folder == null))
+		{
+			mCodeFolder.Clear(); // gone from disk: the group shown before it
+			if (mCurrent != null)
+				SelectTreeGroup(mCurrent);
+		}
+		if (folder != null)
+		{
+			if (!mSearch.IsEmpty)
+				CollectCodeMatches(folder);
+			else
+			{
+				for (let child in folder.Children) // folders first, then files
+					mRows.Add(.(child.Path, child.IsFolder));
+			}
+		}
+		else if ((db != null) && (mCurrent != null))
 		{
 			if (!mSearch.IsEmpty)
 				CollectMatches(mCurrent);
@@ -927,8 +1097,31 @@ class AssetsView
 		}
 		if (let clear = Find<Sedulous.GUI.Button>("assets-clear-search"))
 			clear.Visible = !mSearch.IsEmpty; // keeps its place: the field does not jump
+		// The type filter is the content's: a code folder has no types.
+		if (let types = Find<Sedulous.GUI.Button>("assets-types"))
+			types.Displayed = !ShowsCode;
 		ShowCrumbs();
 		ShowState();
+	}
+
+	/// The rows gone, their code paths let go.
+	private void ClearRows()
+	{
+		for (let row in mRows)
+			delete row.CodePath;
+		mRows.Clear();
+	}
+
+	// A search's matches in a code folder: the files in it and under it whose names hold the text.
+	private void CollectCodeMatches(CodeEntry folder)
+	{
+		for (let child in folder.Children)
+		{
+			if (child.IsFolder)
+				CollectCodeMatches(child);
+			else if (child.Name.IndexOf(mSearch, true) >= 0)
+				mRows.Add(.(child.Path, false));
+		}
 	}
 
 	private void CollectMatches(Group group)
@@ -946,6 +1139,28 @@ class AssetsView
 	{
 		if (mCrumbs == null)
 			return;
+		if (ShowsCode)
+		{
+			// Each folder on the way down: Code > Enemies, by its path.
+			let items = scope List<BreadcrumbItem>();
+			defer { ClearAndDeleteItems!(items); }
+			StringView path = mCodeFolder;
+			int at = 0;
+			while (at <= path.Length)
+			{
+				var end = at;
+				while ((end < path.Length) && (path[end] != '/'))
+					end++;
+				let item = new BreadcrumbItem();
+				item.Id.Set(path.Substring(0, end));
+				item.Text.Set(path.Substring(at, end - at));
+				item.Tooltip.Set(item.Id);
+				items.Add(item);
+				at = end + 1;
+			}
+			mCrumbs.SetItems(items);
+			return;
+		}
 		let chain = scope List<Group>();
 		for (var at = mCurrent; at != null; at = at.Parent)
 			chain.Add(at);
@@ -978,6 +1193,18 @@ class AssetsView
 		StringView verb = default;
 		if (Sources() == null)
 			title.Set("No project is open");
+		else if (ShowsCode && !mSearch.IsEmpty)
+		{
+			icon = "Editor/Icons/search.svg";
+			title.AppendF("Nothing matches {} in {}", mSearch, mCodeFolder);
+			verb = "Clear the search";
+		}
+		else if (ShowsCode)
+		{
+			title.AppendF("Nothing in {} yet", mCodeFolder);
+			if (IsUnderCode(mCodeFolder))
+				text = "Make a script here with New Script in its menu.";
+		}
 		else if (!mSearch.IsEmpty)
 		{
 			icon = "Editor/Icons/search.svg";
@@ -1038,7 +1265,22 @@ class AssetsView
 		let row = mRows[index];
 		var shown = AssetCell.Shown();
 		let kind = scope String();
-		if (row.Group != null)
+		if (row.CodePath != null)
+		{
+			// Code is not cooked, pinned or exported on its own.
+			let name = FileNameIn(row.CodePath);
+			shown.HidesStateColumns = true;
+			shown.Group = row.CodeIsFolder;
+			shown.Glyph = CodeIcon(name, row.CodeIsFolder);
+			shown.Name = name;
+			if (!row.CodeIsFolder)
+			{
+				CodeKind(name, kind);
+				if (!mSearch.IsEmpty)
+					kind.AppendF(" in {}", PathParent(row.CodePath, .. scope .()));
+			}
+		}
+		else if (row.Group != null)
 		{
 			shown.Group = true;
 			shown.Glyph = GroupIcons.Of(row.Group);
@@ -1267,35 +1509,257 @@ class AssetsView
 		return (item < 0) ? null : TreeCodeAt(mTree.GetItemIndex(item));
 	}
 
-	// A code node's menu: open a file (where the preference says, or the other way), reveal it in
-	// the file manager, copy its path within the project.
-	private void ShowCodeMenu(Node owner, Float2 at, CodeEntry entry)
+	// A code file's or folder's menu (`path` within the project). A file opens where the preference
+	// says, or the other way; a folder opens (shown, unless `shown` says it is the one shown) and,
+	// under Code, makes new code in it. Both reveal in the file manager and copy their path.
+	private void ShowCodeMenu(Node owner, Float2 at, StringView path, bool isFolder, bool shown)
 	{
 		let menu = NewMenu();
-		if (!entry.IsFolder && (mServices.OpenCode != null))
+		if (!isFolder && (mServices.OpenCode != null))
 		{
-			let open = new String(entry.Path);
+			let open = new String(path);
 			menu.AddItem("Open", new [=this, =open] () => { OpenCode(open, false); } ~ delete open);
 			if ((mServices.CodeOpensOutside != null) && mServices.CodeOpensOutside())
 			{
-				let builtIn = new String(entry.Path);
+				let builtIn = new String(path);
 				menu.AddItem("Open in Built-in Editor", new [=this, =builtIn] () => { OpenCode(builtIn, true); } ~ delete builtIn);
 			}
 			else if (mServices.OpenPath != null)
 			{
-				let outside = new String(entry.Path);
+				let outside = new String(path);
 				menu.AddItem("Open in Outside Editor", new [=this, =outside] () => { mServices.OpenPath(OnDisk(outside, .. scope .())); } ~ delete outside);
 			}
 			menu.AddSeparator();
 		}
+		else if (isFolder)
+		{
+			if (!shown)
+			{
+				let open = new String(path);
+				menu.AddItem("Open", new [=this, =open] () => { NavigateCode(open); } ~ delete open);
+				menu.AddSeparator();
+			}
+			if (IsUnderCode(path) && AddNewCodeMenu(menu, path))
+				menu.AddSeparator();
+		}
 		if (mServices.OpenPath != null)
 		{
-			let folder = new String((entry.IsFolder || (entry.Parent == null)) ? entry.Path : entry.Parent.Path);
+			let folder = isFolder ? new String(path) : PathParent(path, .. new .());
 			menu.AddItem("Reveal in File Manager", new [=this, =folder] () => { mServices.OpenPath(OnDisk(folder, .. scope .())); } ~ delete folder);
 		}
-		let copied = new String(entry.Path);
+		let copied = new String(path);
 		menu.AddItem("Copy Path", new [=this, =copied] () => { CopyText(copied, "path"); } ~ delete copied);
 		menu.Open(owner, owner.RootNode.ConvertToNodeSpace(at)); // a menu opens in the root's space
+	}
+
+	/// Whether `path` (within the project) is the Code folder or under it, where new code goes.
+	private static bool IsUnderCode(StringView path)
+	{
+		StringView code = CodeTree.Folders[0];
+		return (path == code) || ((path.Length > code.Length) && path.StartsWith(code) && (path[code.Length] == '/'));
+	}
+
+	/// A path within the project under Code as a folder within Code/ ("Code/Enemies" is "Enemies"),
+	/// appended.
+	private static void FolderInCode(StringView path, String outFolder)
+	{
+		StringView code = CodeTree.Folders[0];
+		if (path.Length > code.Length)
+			outFolder.Append(path.Substring(code.Length + 1));
+	}
+
+	/// New Script (a submenu per language with a cook, a kind each) and a New <language> Project for
+	/// each language whose classes build together when no project file holds the folder. False when
+	/// there is nothing to make here (no project, no language loaded).
+	private bool AddNewCodeMenu(Sedulous.GUI.Menu menu, StringView path)
+	{
+		let project = (mServices.Context != null) ? mServices.Context.Project : null;
+		if (project == null)
+			return false;
+		let folder = FolderInCode(path, .. scope .());
+		let languages = scope List<String>();
+		defer { ClearAndDeleteItems!(languages); }
+		ScriptLanguageCooks.CollectLanguages(languages);
+		bool any = false;
+		Sedulous.GUI.Menu scripts = null;
+		for (let language in languages)
+		{
+			if (ScriptLanguageCooks.ExtensionOf(language, .. scope .()).IsEmpty)
+				continue;
+			if (scripts == null)
+				scripts = menu.AddSubMenu("New Script");
+			let kinds = scripts.AddSubMenu(language);
+			BehaviorKind[3] shownKinds = .(.Entity, .Scene, .Run);
+			for (let kind in shownKinds)
+			{
+				let languageId = new String(language);
+				let inFolder = new String(folder);
+				kinds.AddItem(scope $"{KindName(kind)}...", new [=this, =languageId, =inFolder, =kind] () => { NewScript(languageId, inFolder, kind); }
+					~ { delete languageId; delete inFolder; });
+			}
+			any = true;
+		}
+		for (let language in languages)
+		{
+			if ((ScriptAssemblyCooks.Find(language) == null) || project.ProjectFileHolds(language, folder))
+				continue;
+			let languageId = new String(language);
+			let inFolder = new String(folder);
+			menu.AddItem(scope $"New {language} Project...", new [=this, =languageId, =inFolder] () => { NewScriptProject(languageId, inFolder); }
+				~ { delete languageId; delete inFolder; });
+			any = true;
+		}
+		return any;
+	}
+
+	private static StringView KindName(BehaviorKind kind)
+	{
+		switch (kind)
+		{
+		case .Scene: return "Scene Behavior";
+		case .Run: return "Run Behavior";
+		default: return "Entity Behavior";
+		}
+	}
+
+	/// What a new script of a kind is first named: what it is.
+	private static StringView NewScriptName(BehaviorKind kind)
+	{
+		switch (kind)
+		{
+		case .Scene: return "Level";
+		case .Run: return "Game";
+		default: return "Behavior";
+		}
+	}
+
+	/// The folder within Code/ as the user reads it, a path within the project ("Code/Enemies"),
+	/// appended.
+	private static void ShownCodeFolder(StringView folder, String outShown)
+	{
+		if (folder.IsEmpty)
+			outShown.Append(CodeTree.Folders[0]);
+		else
+			PathJoin(CodeTree.Folders[0], folder, outShown);
+	}
+
+	/// Why `name` may not name a new `suffix` file in `shownFolder` (within the project), into
+	/// `outWhy`; `what` is what the file is ("script").
+	private void RefuseCodeName(StringView name, StringView shownFolder, StringView suffix, StringView what, String outWhy)
+	{
+		if (name.IsEmpty || !PathIsPlainComponent(name))
+		{
+			outWhy.AppendF("A {}'s name is one plain file name.", what);
+			return;
+		}
+		let file = PathJoin(shownFolder, scope $"{name}.{suffix}", .. scope .());
+		if (FileExists(OnDisk(file, .. scope .())))
+			outWhy.AppendF("{}.{} is in {} already.", name, suffix, shownFolder);
+	}
+
+	/// A new script of `language` in `folder` (within Code/), its name asked first when there is a
+	/// prompt to ask with; then opened. A language whose classes build together with no project above
+	/// it brings one, said in a notice.
+	private void NewScript(StringView language, StringView folder, BehaviorKind kind)
+	{
+		let suffix = ScriptLanguageCooks.ExtensionOf(language, .. new .());
+		if (suffix.IsEmpty)
+		{
+			delete suffix;
+			return;
+		}
+		let shownFolder = ShownCodeFolder(folder, .. new .());
+		let languageId = new String(language);
+		let inFolder = new String(folder);
+		let baseName = NewScriptName(kind);
+		let suggested = scope String(baseName);
+		for (int n = 2; !RefuseCodeName(suggested, shownFolder, suffix, "script", .. scope .()).IsEmpty; n++)
+		{
+			suggested.Clear();
+			suggested.AppendF("{}{}", baseName, n);
+		}
+		delegate void(StringView name) make = new [=this, =languageId, =inFolder, =kind] (name) =>
+			{
+				let project = (mServices.Context != null) ? mServices.Context.Project : null;
+				if (project == null)
+					return;
+				let made = scope CreatedScript();
+				project.CreateScript(languageId, inFolder, name, kind, made);
+				if (made.FileName.IsEmpty)
+				{
+					mServices.Context.Notify(.Warning, scope $"No script was made: {made.Problem}.");
+					return;
+				}
+				if (!made.ProjectFile.IsEmpty)
+					mServices.Context.Notify(.Info, scope $"Made {made.ProjectFile} too: its classes build in a project.");
+				OpenCode(made.FileName, false);
+			} ~ { delete languageId; delete inFolder; };
+		if (mServices.AskName == null)
+		{
+			make(suggested);
+			delete make;
+			delete suffix;
+			delete shownFolder;
+			return;
+		}
+		let request = new NameRequest();
+		request.Title.AppendF("New {} {} in {}", language, KindName(kind), shownFolder);
+		request.Suggested.Set(suggested);
+		request.Accept.Set("Create");
+		let refusalFolder = new String(shownFolder);
+		let refusalExtension = new String(suffix);
+		request.Refusal = new [=this, =refusalFolder, =refusalExtension] (name, outWhy) => { RefuseCodeName(name, refusalFolder, refusalExtension, "script", outWhy); }
+			~ { delete refusalFolder; delete refusalExtension; };
+		request.Describe = new [=shownFolder, =suffix] (name, outText) => { outText.AppendF("Makes {}/{}.{}.", shownFolder, name, suffix); }
+			~ { delete shownFolder; delete suffix; };
+		request.Accepted = make;
+		mServices.AskName(request);
+	}
+
+	/// A new project file of `language` in `folder` (within Code/), its name asked first; named for
+	/// the project unless the user names it.
+	private void NewScriptProject(StringView language, StringView folder)
+	{
+		let build = ScriptAssemblyCooks.Find(language);
+		let project = (mServices.Context != null) ? mServices.Context.Project : null;
+		if ((build == null) || (project == null))
+			return;
+		let suffix = new String(build.ProjectExtension);
+		let shownFolder = ShownCodeFolder(folder, .. new .());
+		let languageId = new String(language);
+		let inFolder = new String(folder);
+		delegate void(StringView name) make = new [=this, =languageId, =inFolder] (name) =>
+			{
+				let at = (mServices.Context != null) ? mServices.Context.Project : null;
+				if (at == null)
+					return;
+				let made = scope String();
+				if (!at.CreateScriptProject(languageId, inFolder, name, made))
+					mServices.Context.Notify(.Warning, scope $"No {languageId} project was made.");
+				else
+					mServices.Context.Notify(.Info, scope $"Made {made}: it builds every {languageId} file in its folder and under it.");
+			} ~ { delete languageId; delete inFolder; };
+		let suggested = PathIsPlainComponent(project.Name) ? project.Name : "Game";
+		if (mServices.AskName == null)
+		{
+			make(suggested);
+			delete make;
+			delete suffix;
+			delete shownFolder;
+			return;
+		}
+		let request = new NameRequest();
+		request.Title.AppendF("New {} Project in {}", language, shownFolder);
+		request.Suggested.Set(suggested);
+		request.Accept.Set("Create");
+		let refusalFolder = new String(shownFolder);
+		let refusalExtension = new String(suffix);
+		request.Refusal = new [=this, =refusalFolder, =refusalExtension] (name, outWhy) => { RefuseCodeName(name, refusalFolder, refusalExtension, "project", outWhy); }
+			~ { delete refusalFolder; delete refusalExtension; };
+		request.Describe = new [=shownFolder, =suffix] (name, outText) => { outText.AppendF("Makes {}/{}.{}.", shownFolder, name, suffix); }
+			~ { delete shownFolder; delete suffix; };
+		request.Accepted = make;
+		mServices.AskName(request);
 	}
 
 	/// Opens a code file by its path within the project.
@@ -1364,10 +1828,23 @@ class AssetsView
 			} ~ { delete path; delete act; };
 	}
 
-	/// A row's menu at `at` (world space, a pointer's), or the shown group's where no row is.
+	/// A row's menu at `at` (world space, a pointer's), or the shown group's (the shown code
+	/// folder's) where no row is.
 	private void ShowMenuAt(Node owner, Float2 at, int32 row)
 	{
-		if ((mServices.Operations == null) || (Sources() == null))
+		if (Sources() == null)
+			return;
+		if (RowsLive && (row >= 0) && (row < mRows.Count) && (mRows[row].CodePath != null))
+		{
+			ShowCodeMenu(owner, at, scope String(mRows[row].CodePath), mRows[row].CodeIsFolder, false);
+			return;
+		}
+		if (ShowsCode && (!RowsLive || (row < 0) || (row >= mRows.Count)))
+		{
+			ShowCodeMenu(owner, at, mCodeFolder, true, true);
+			return;
+		}
+		if (mServices.Operations == null)
 			return;
 		if (RowsLive && (row >= 0) && (row < mRows.Count))
 		{

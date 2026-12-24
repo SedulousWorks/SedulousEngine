@@ -10,9 +10,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 ### Added
 
 - A script placed under the project's Code folder cooks on its own, with no asset to import first; removing the file removes its cooked class.
-- Editor: the Assets panel shows the project's code below Content, as it is on disk: a Code node
-  for Code/ and a Plugins node for the project's own plugin packages. A file opens where the Code
-  Editor preference says; its menu offers the other editor, the file manager and its path.
+- Editor: the Assets panel browses the project's code as it is on disk, as it browses Content: a
+  Code node first and a Plugins node for the project's own plugin packages, their folders in the
+  tree and a folder's folders and files on the right, with the breadcrumb and the search. A file
+  opens where the Code Editor preference says; its menu offers the other editor, the file manager
+  and its path. New Script on a folder under Code makes one there from its language's starter, by
+  kind, and a New Project entry makes the project file a language whose classes build together
+  needs.
 - Particles: a trail can stretch its texture along its length (Texture: Stretch), newest end to
   oldest, so a streak or gradient runs along the ribbon; Column, the default, draws as before.
 - Particles: a sub-emitter can fire every so long of a particle's life (Interval) or every so far
@@ -315,7 +319,7 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   script of a language whose classes build together into a project, with no project file above it,
   gets one at the top of Code/ (`projectFile`).
 - Code is no asset: a script, a script project or a native behavior has no asset, and File > New's
-  script and script project entries are gone. A project made when code was assets has its code
+  script and script project entries are gone (the Code browser's New Script makes them). A project made when code was assets has its code
   placed under Code/ and its code assets removed as it opens, as before. Dropping a script onto the
   Assets panel no longer imports it: put it under Code/.
 - Editor: a script opens by its file in its code page, with its check, problems and API browser,
