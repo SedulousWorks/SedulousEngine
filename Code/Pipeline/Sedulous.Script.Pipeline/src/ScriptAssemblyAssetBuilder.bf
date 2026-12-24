@@ -20,6 +20,9 @@ class ScriptAssemblyAssetBuilder : IAssetBuilder
 	/// The shell's own version plus every project build's, so a toolchain change rebuilds.
 	public int32 Version => 1 + ScriptAssemblyCooks.VersionSum;
 
+	/// Code: built from the project's code records alone.
+	public bool BuildsCode => true;
+
 	/// The surface the assembly is built against: a change rebuilds it.
 	public uint64 EnvironmentHash => ScriptLanguageCooks.SurfaceHashSum;
 

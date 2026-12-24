@@ -19,6 +19,9 @@ class NativeBehaviorAssetBuilder : IAssetBuilder
 	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
 	public bool ScanReadsOnlyTheAsset => true;
 	public int32 Version => 1;
+
+	/// Code: built from the project's code records alone.
+	public bool BuildsCode => true;
 	/// A class rebuilt with a property more recooks its asset.
 	public uint64 EnvironmentHash => NativeBehaviorHarvest.DeclarationsHash();
 

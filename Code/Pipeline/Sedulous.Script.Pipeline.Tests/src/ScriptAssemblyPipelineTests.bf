@@ -552,10 +552,12 @@ static class ScriptAssemblyPipelineTests
 		let project = find(records, assembly);
 		Test.Assert(project != null);
 		Test.Assert(project.Path == "Code/Game/Game.siproj");
+		Test.Assert(project.Key.IsEmpty, "nothing names an assembly where it is used");
 		// Each class of a project's language is a record of its own, by its name, naming its assembly.
 		let turret = find(records, BehaviorKeys.BehaviorClassId(cLanguage, "Game.Turret"));
 		Test.Assert(turret != null);
 		Test.Assert(turret.Path == "Code/Game/Enemies/Game.Turret");
+		Test.Assert((turret.Language == cLanguage) && (turret.Key == "Game.Turret"));
 		let turretClass = turret.Asset as ScriptClassAsset;
 		Test.Assert(turretClass != null);
 		Test.Assert(turretClass.FileName.Value == "Code/Game/Enemies/Turret.si");
@@ -567,6 +569,7 @@ static class ScriptAssemblyPipelineTests
 		let coin = find(records, BehaviorKeys.BehaviorClassId("plain", "Scripts/Coin.pl"));
 		Test.Assert(coin != null);
 		Test.Assert(coin.Path == "Code/Scripts/Coin.pl");
+		Test.Assert((coin.Language == "plain") && (coin.Key == "Scripts/Coin.pl"));
 
 		// A class moved to another file keeps its id (its key is its name) and goes where it is now.
 		bed.Write("Code/Game/Enemies/Turret.si", "class Game.Shot");

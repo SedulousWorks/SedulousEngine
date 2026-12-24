@@ -12,4 +12,8 @@ class CodeRecord
 	public String Path = new .() ~ delete _;
 	/// OWNED.
 	public Asset Asset = null ~ delete _;
+	/// What names it where it is used: its language and key (a script's path within Code/, a
+	/// native class's name). A project assembly is named by no one: its key is empty.
+	public String Language = new .() ~ delete _;
+	public String Key = new .() ~ delete _;
 }

@@ -330,6 +330,9 @@ class CookDriver
 				plan.Unbuildable++;
 			return;
 		}
+		// Code cooks from the code records, by key; a code asset is a record of the past.
+		if ((source.Instance != null) && builder.BuildsCode)
+			return;
 
 		let item = new CookItem();
 		var keep = false;

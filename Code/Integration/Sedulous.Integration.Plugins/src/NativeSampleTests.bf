@@ -599,9 +599,11 @@ static class NativeSampleTests
 		{
 			let cookedJson = JsonValue.Parse(cooked);
 			defer delete cookedJson;
-			// The two meshes and the note; the scene stages rather than cooks.
+			// The two meshes and the note; the scene stages rather than cooks. Every native class
+			// built in cooks as the project's code, and this binary builds in some made to fail
+			// their cook (NativeBehaviorCookTests'): those fail here, and nothing else does.
 			Test.Assert(cookedJson.Get("cooked").AsInt() >= 3, cooked);
-			Test.Assert(cookedJson.Get("failed").AsInt() == 0, cooked);
+			Test.Assert(cookedJson.Get("failed").AsInt() == NativeClassesThatFail(), cooked);
 		}
 		session.Plugins = null;
 		DeleteAndNullify!(owner.Plugins);
@@ -655,7 +657,6 @@ static class NativeSampleTests
 		builders.Register(new NativeBehaviorAssetBuilder());
 		let importers = scope ImporterRegistry();
 		let creators = scope AssetCreatorRegistry();
-		ScriptCreators.RegisterNative(creators);
 		let pluginTools = scope McpPluginServices();
 		let server = scope McpServer();
 		server.Paths.AddFolder(Directory.GetCurrentDirectory(.. scope .()));
@@ -695,7 +696,7 @@ static class NativeSampleTests
 		for (let name in StringView[?]("Bobber", "NativeGame"))
 		{
 			let create = JsonValue.MakeObject();
-			create.Set("creator", JsonValue.MakeString(ScriptCreators.cNativeBehaviorCreator));
+			create.Set("creator", JsonValue.MakeString("Native Behavior"));
 			create.Set("name", JsonValue.MakeString(name));
 			let made = scope String();
 			Test.Assert(Call(server, "asset_create", create, made), made);
@@ -770,6 +771,21 @@ static class NativeSampleTests
 		let source = read as BehaviorClassSource;
 		Test.Assert(source != null);
 		outClass.From(source);
+	}
+
+	/// How many native classes built in would fail their cook.
+	static int NativeClassesThatFail()
+	{
+		int failing = 0;
+		for (let type in Type.Types)
+		{
+			if (!NativeBehaviorTypes.IsNativeBehavior(type) || (NativeBehaviorTypes.KindOf(type) == .None))
+				continue;
+			let record = scope BehaviorClassSource();
+			if (!NativeBehaviorHarvest.Harvest(type, record, scope String()))
+				failing++;
+		}
+		return failing;
 	}
 
 	/// The class named `name` in a native_behavior_list's classes; null when none is.

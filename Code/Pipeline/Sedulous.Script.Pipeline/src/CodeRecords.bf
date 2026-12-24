@@ -48,7 +48,7 @@ static class CodeRecords
 			let asset = new ScriptAssemblyAsset();
 			asset.FileName.Set(scope $"{SourceGroups.Code}/{file}");
 			asset.Language.Set(language);
-			Add(outRecords, project.Id, file, PathFilename(file, .. scope .()), asset);
+			Add(outRecords, project.Id, file, PathFilename(file, .. scope .()), asset, language, "");
 		}
 
 		let reading = scope AssetBuildContext();
@@ -81,7 +81,7 @@ static class CodeRecords
 						asset.Language.Set(language);
 						asset.AssemblyClass.Set(className);
 						asset.Assembly = holder.Id;
-						Add(outRecords, id, file, className, asset);
+						Add(outRecords, id, file, className, asset, language, className);
 					}
 					continue;
 				}
@@ -91,7 +91,7 @@ static class CodeRecords
 			let asset = new ScriptClassAsset();
 			asset.FileName.Set(sourcePath);
 			asset.Language.Set(language);
-			Add(outRecords, BehaviorKeys.BehaviorClassId(language, file), file, PathFilename(file, .. scope .()), asset);
+			Add(outRecords, BehaviorKeys.BehaviorClassId(language, file), file, PathFilename(file, .. scope .()), asset, language, file);
 		}
 
 		// The native classes built in; the engine's own bases are none.
@@ -109,6 +109,8 @@ static class CodeRecords
 			record.Id = BehaviorKeys.BehaviorClassId(NativeBehaviorTypes.cLanguage, name);
 			record.Path.AppendF("Native/{}", name);
 			record.Asset = asset;
+			record.Language.Set(NativeBehaviorTypes.cLanguage);
+			record.Key.Set(name);
 			outRecords.Add(record);
 		}
 	}
@@ -175,8 +177,10 @@ static class CodeRecords
 		return false;
 	}
 
-	// A record of `asset` (TAKEN) under `id`, its product beside the file `pathInCode` named `name`.
-	private static void Add(List<CodeRecord> outRecords, Guid id, StringView pathInCode, StringView name, Asset asset)
+	// A record of `asset` (TAKEN) under `id`, its product beside the file `pathInCode` named `name`,
+	// named where it is used by `language` and `key`.
+	private static void Add(List<CodeRecord> outRecords, Guid id, StringView pathInCode, StringView name, Asset asset,
+		StringView language, StringView key)
 	{
 		let record = new CodeRecord();
 		record.Id = id;
@@ -186,6 +190,8 @@ static class CodeRecords
 		else
 			record.Path.AppendF("{}/{}/{}", SourceGroups.Code, folder, name);
 		record.Asset = asset;
+		record.Language.Set(language);
+		record.Key.Set(key);
 		outRecords.Add(record);
 	}
 }

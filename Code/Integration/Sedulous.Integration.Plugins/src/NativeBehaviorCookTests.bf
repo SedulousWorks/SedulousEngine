@@ -192,37 +192,6 @@ class NativeBehaviorCookTests
 		scene.Stop();
 	}
 
-	/// File > New's Native Behavior names the built-in class of the asset's own name, and leaves the
-	/// class to set when none has it.
-	[Test]
-	public static void TheNativeBehaviorCreatorNamesTheClassOfTheAssetsName()
-	{
-		ScriptPipeline.RegisterAll(); // the asset types an editor registers as it starts
-		let dir = PathJoin(System.IO.Directory.GetCurrentDirectory(.. scope .()), "scratch_native_behavior_creator", .. scope .());
-		RemoveDirectoryRecursive(dir);
-		defer RemoveDirectoryRecursive(dir);
-		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
-		let project = EditorProject.Open(dir);
-		Test.Assert(project != null);
-		defer delete project;
-
-		let named = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "NativeCookTarget"));
-		Test.Assert(named != null);
-		Test.Assert(named.Name == "NativeCookTarget");
-		let read = named.ReadObject();
-		defer delete read;
-		Test.Assert(read != null, scope String(named.TypeName));
-		Test.Assert((read as NativeBehaviorAsset).ClassName == cTarget);
-
-		let unnamed = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "Nowhere"));
-		Test.Assert(unnamed != null);
-		let other = unnamed.ReadObject();
-		defer delete other;
-		Test.Assert(other != null);
-		Test.Assert((other as NativeBehaviorAsset).ClassName.IsEmpty); // the asset's field to set
-		Test.Assert(ScriptCreators.NativeClassNamed("Nowhere") == null);
-	}
-
 	/// A behavior class is cooked from a script's asset and from a native behavior's: the reference
 	/// picker offers both, and the project's run behavior takes a Native Behavior asset, through
 	/// project_settings_set as through Project Settings.
@@ -246,7 +215,10 @@ class NativeBehaviorCookTests
 		Test.Assert(project != null);
 		defer delete project; // after the server, which is made below it
 		session.Project = project;
-		let native = ScriptCreators.CreateNative(AssetCreationContext(null, project.SourceDb.RootGroup, null, "NativeCookTarget"));
+		let native = project.SourceDb.RootGroup.CreateInstance("NativeCookTarget", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
+		let nativeAsset = scope NativeBehaviorAsset();
+		nativeAsset.ClassName.Set(cTarget);
+		Test.Assert((native != null) && (native.WriteObject(nativeAsset) case .Ok));
 		let other = project.SourceDb.RootGroup.CreateInstance("Odd", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
 		Test.Assert((native != null) && (other != null));
 

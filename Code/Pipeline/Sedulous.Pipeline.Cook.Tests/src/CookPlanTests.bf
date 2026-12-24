@@ -272,6 +272,8 @@ class CookPlanTests
 		let record = new CodeRecord();
 		record.Id = id;
 		record.Path.Set("Code/Pickups/Coin.as");
+		record.Language.Set("angelscript");
+		record.Key.Set("Pickups/Coin.as");
 		let chain = new ChainAsset();
 		chain.ReadDep = reads; // a code record reading a content record
 		chain.RefDep = refers;
@@ -341,5 +343,32 @@ class CookPlanTests
 		Test.Assert(sweep.Orphans[0] == coin);
 		driver.Execute(sweep, scope CookStats());
 		Test.Assert(fixture.CookedDb.GetInstance(coin) == null);
+	}
+
+	/// Code cooks from code records alone: a content record of a type whose builder builds code (a
+	/// code asset an older project kept) is not planned, while the same asset given as a code
+	/// record cooks.
+	[Test]
+	public static void AContentRecordWhoseBuilderBuildsCodeIsPassedByItsCodeRecordCooks()
+	{
+		let fixture = scope CookFixture("scratch_cook_builds_code");
+		ChainBuilder.CodeOnly = true;
+		defer { ChainBuilder.CodeOnly = false; }
+		let old = fixture.AddChain("OldCode", .Empty);
+		let coin = Guid(0x4321, 0, 0, 0, 0, 0, 0, 0, 0, 0x87, 0x65);
+		let driver = fixture.MakeDriver();
+		defer delete driver;
+		let plan = scope CookPlan();
+		driver.Plan(plan);
+		Test.Assert(plan.Dirty.IsEmpty);
+
+		Code(driver, coin, .Empty);
+		let withCode = scope CookPlan();
+		driver.Plan(withCode);
+		Test.Assert(withCode.Dirty.Count == 1);
+		Test.Assert(withCode.Dirty[0].Source == coin);
+		driver.Execute(withCode, scope CookStats());
+		Test.Assert(fixture.CookedValue(coin) == 42);
+		Test.Assert(fixture.CookedValue(old) == -1);
 	}
 }

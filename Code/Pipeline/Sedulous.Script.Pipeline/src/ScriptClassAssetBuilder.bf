@@ -22,6 +22,9 @@ class ScriptClassAssetBuilder : IAssetBuilder
 	/// record's type is BehaviorClassSource) plus every cook's, so a cook change recooks.
 	public int32 Version => 8 + ScriptLanguageCooks.VersionSum;
 
+	/// Code: built from the project's code records alone.
+	public bool BuildsCode => true;
+
 	/// The surface the scripts are checked against: a change (an engine whose facades changed)
 	/// recooks them, so a script that no longer compiles is found at cook time, not at load.
 	public uint64 EnvironmentHash => ScriptLanguageCooks.SurfaceHashSum;
