@@ -77,6 +77,9 @@ class ParticleStreamContainer
 	/// The colour a particle was born with, kept for the lifetime curves to scale: the system sets
 	/// Colors back to it before its behaviours run each step.
 	public CPUStream<Float4> StartColors => GetCPUStream<Float4>(.StartColor);
+	/// Where on its flipbook a particle starts, as a share of the sheet in [0, 1): drawn at birth
+	/// when the flipbook starts each particle at random.
+	public CPUStream<float> FlipbookStarts => GetCPUStream<float>(.FlipbookStart);
 	public CPUStream<Float2> Sizes => GetCPUStream<Float2>(.Size);
 	public CPUStream<float> Rotations => GetCPUStream<float>(.Rotation);
 	public CPUStream<float> RotationSpeeds => GetCPUStream<float>(.RotationSpeed);

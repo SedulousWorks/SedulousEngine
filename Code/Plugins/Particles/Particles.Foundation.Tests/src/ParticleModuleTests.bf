@@ -83,6 +83,38 @@ class ParticleModuleTests
 		Test.Assert(Near(streams.Colors[0].X, 0.2f));
 	}
 
+	/// With RandomStart each particle draws its own start at birth, in [0, 1); without it the
+	/// system keeps no start stream at all.
+	[Test]
+	public static void WithARandomStartEachParticleIsBornWithAStartOfItsOwn()
+	{
+		let system = scope ParticleSystem(64);
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.Flipbook.Enabled = true;
+		system.Flipbook.Columns = 4;
+		system.Flipbook.Rows = 4;
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 32;
+		system.Update(0.0f);
+		Test.Assert(system.Streams.FlipbookStarts == null);
+
+		system.Reset();
+		system.Flipbook.RandomStart = true;
+		system.Update(0.0f);
+		Test.Assert(system.AliveCount == 32);
+		let starts = system.Streams.FlipbookStarts;
+		Test.Assert(starts != null);
+		float lowest = 1.0f;
+		float highest = 0.0f;
+		for (int32 i < 32)
+		{
+			Test.Assert((starts[i] >= 0.0f) && (starts[i] < 1.0f));
+			lowest = Math.Min(lowest, starts[i]);
+			highest = Math.Max(highest, starts[i]);
+		}
+		Test.Assert(highest - lowest > 0.25f, "spread, not one value");
+	}
+
 	/// The lifetime curves scale each particle's start colour, its random tint included, and do
 	/// not compound however many steps run: a start of (0.5, 1, 1, 0.8) under a colour curve of
 	/// (1, 0.5, 1, 1) and an alpha curve of a half reads (0.5, 0.5, 1, 0.4) step after step.

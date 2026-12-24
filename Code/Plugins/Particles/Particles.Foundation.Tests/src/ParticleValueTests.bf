@@ -160,6 +160,23 @@ class ParticleValueTests
 		Test.Assert(Near(last.X, 0.75f) && Near(last.Y, 0.75f));
 	}
 
+	/// A particle's own start moves it along the sheet by that share of its cells, from StartFrame,
+	/// and wraps: a start of a half begins a 16 cell sheet on cell 8, and at the end of life is on 7.
+	[Test]
+	public static void AParticlesStartOffsetsItsFrame()
+	{
+		var flipbook = FlipbookSettings();
+		flipbook.Enabled = true;
+		flipbook.Columns = 4;
+		flipbook.Rows = 4;
+		flipbook.OverLifetime = true;
+
+		let born = flipbook.FrameUV(0.0f, 0.0f, 0.5f); // cell 8: column 0, row 2
+		Test.Assert(Near(born.X, 0.0f) && Near(born.Y, 0.5f));
+		let dying = flipbook.FrameUV(0.999f, 0.0f, 0.5f); // 15 + 8 wraps to 7: column 3, row 1
+		Test.Assert(Near(dying.X, 0.75f) && Near(dying.Y, 0.25f));
+	}
+
 	[Test]
 	public static void ASingleFrameSheetIsNotAnAnimation()
 	{

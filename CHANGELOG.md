@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a flipbook can start each particle on a random cell (Random Start), so a field of
+  flames does not flicker in step.
 - Particles: ground-flat and vertical billboards turn by their particle's rotation, as camera-facing
   ones do, so a ring on the ground or an upright decal can spin.
 - Particles: a billboard system has a depth bias, so its billboards are depth tested that far nearer

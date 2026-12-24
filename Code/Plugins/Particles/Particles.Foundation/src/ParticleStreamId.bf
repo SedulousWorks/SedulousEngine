@@ -19,6 +19,8 @@ enum ParticleStreamId : uint8
 	case Axis = 9;
 	/// The colour a particle was born with, kept for the lifetime curves to scale.
 	case StartColor = 10;
+	/// Where on its flipbook a particle starts, as a share of the sheet in [0, 1).
+	case FlipbookStart = 11;
 	case Custom = 32;
 	case MaxStreams = 64;
 }

@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 11);
-		Test.Assert(ParticleEffectResource.DataVersion == 7);
-		Test.Assert(ParticleEffectAsset.DataVersion == 6);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 12);
+		Test.Assert(ParticleEffectResource.DataVersion == 8);
+		Test.Assert(ParticleEffectAsset.DataVersion == 7);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -377,6 +377,8 @@ class ParticleEffectCookTests
 		Test.Assert(versionAt > 0, outText);
 		outText.Remove(versionAt, current.Length);
 		outText.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", version));
+		if (version < 7)
+			RemoveField(outText, "randomStart");
 		if (version < 5)
 			RemoveField(outText, "depthBias");
 		if (version < 4)
@@ -428,10 +430,11 @@ class ParticleEffectCookTests
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 
-	/// A system's offset and depth bias persist through the asset's text; the same asset as an
-	/// older layout wrote it reads with none of what came after, and nothing after them shifts.
+	/// A system's offset, depth bias and flipbook random start persist through the asset's text;
+	/// the same asset as an older layout wrote it reads with none of what came after, and nothing
+	/// after them shifts.
 	[Test]
-	public static void AnOffsetAndADepthBiasPersistAndOlderAssetsHaveNone()
+	public static void ASystemsNewerFieldsPersistAndOlderAssetsHaveNone()
 	{
 		Register();
 		let buffer = scope MemoryStream();
@@ -441,6 +444,8 @@ class ParticleEffectCookTests
 			let flash = asset.Effect.AddSystem(16);
 			flash.Offset = .(0.0f, 1.5f, 0.25f);
 			flash.DepthBias = 0.4f;
+			flash.Flipbook.Enabled = true;
+			flash.Flipbook.RandomStart = true;
 			flash.Emitter.StartDelay = 0.5f;
 			asset.Serialize(context.Serializer);
 			context.Flush(buffer);
@@ -455,6 +460,23 @@ class ParticleEffectCookTests
 			Test.Assert(context.Serializer.IsPayloadOk);
 			Test.Assert(read.Effect.GetSystem(0).Offset.Y == 1.5f);
 			Test.Assert(read.Effect.GetSystem(0).Offset.Z == 0.25f);
+			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.4f);
+			Test.Assert(read.Effect.GetSystem(0).Flipbook.RandomStart);
+		}
+
+		// Written before a flipbook had a random start: every particle starts alike.
+		{
+			let aligned = AsVersion(text, 6, .. scope .());
+			Test.Assert(!aligned.Contains("\"randomStart\""), aligned);
+			let alignedBuffer = scope MemoryStream();
+			alignedBuffer.Write(.((uint8*)aligned.Ptr, aligned.Length));
+			alignedBuffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(alignedBuffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk, aligned);
+			Test.Assert(!read.Effect.GetSystem(0).Flipbook.RandomStart);
+			Test.Assert(read.Effect.GetSystem(0).Flipbook.Enabled);
 			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.4f);
 		}
 

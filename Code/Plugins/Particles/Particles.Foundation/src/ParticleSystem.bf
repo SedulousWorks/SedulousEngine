@@ -480,6 +480,12 @@ class ParticleSystem
 		let positions = mStreams.Positions;
 		let colors = mStreams.Colors;
 		let startColors = mStreams.StartColors;
+		// Asked for here rather than by a module: the flipbook is the system's own, and its random
+		// start can be switched on while the system runs.
+		let randomFrame = Flipbook.Enabled && Flipbook.RandomStart;
+		if (randomFrame)
+			mStreams.EnsureStream(.FlipbookStart, .Float);
+		let flipbookStarts = randomFrame ? mStreams.FlipbookStarts : null;
 
 		for (int32 n = 0; n < count; n++)
 		{
@@ -519,6 +525,8 @@ class ParticleSystem
 			}
 			if ((startColors != null) && (colors != null))
 				startColors[index] = colors[index];
+			if (flipbookStarts != null)
+				flipbookStarts[index] = mRandom.NextFloat();
 
 			RecordBirthEvent(index);
 		}
