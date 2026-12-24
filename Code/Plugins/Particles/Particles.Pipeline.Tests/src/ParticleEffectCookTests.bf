@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 12);
-		Test.Assert(ParticleEffectResource.DataVersion == 8);
-		Test.Assert(ParticleEffectAsset.DataVersion == 7);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 13);
+		Test.Assert(ParticleEffectResource.DataVersion == 9);
+		Test.Assert(ParticleEffectAsset.DataVersion == 8);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -377,6 +377,8 @@ class ParticleEffectCookTests
 		Test.Assert(versionAt > 0, outText);
 		outText.Remove(versionAt, current.Length);
 		outText.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", version));
+		if (version < 8)
+			RemoveField(outText, "every");
 		if (version < 7)
 			RemoveField(outText, "randomStart");
 		if (version < 5)
@@ -430,9 +432,9 @@ class ParticleEffectCookTests
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 
-	/// A system's offset, depth bias and flipbook random start persist through the asset's text;
-	/// the same asset as an older layout wrote it reads with none of what came after, and nothing
-	/// after them shifts.
+	/// A system's offset, depth bias, flipbook random start and sub-emitter Every persist through
+	/// the asset's text; the same asset as an older layout wrote it reads with none of what came
+	/// after, and nothing after them shifts.
 	[Test]
 	public static void ASystemsNewerFieldsPersistAndOlderAssetsHaveNone()
 	{
@@ -446,6 +448,12 @@ class ParticleEffectCookTests
 			flash.DepthBias = 0.4f;
 			flash.Flipbook.Enabled = true;
 			flash.Flipbook.RandomStart = true;
+			asset.Effect.AddSystem(16); // what the link spawns into
+			var shed = SubEmitterLink.Default();
+			shed.Trigger = .Distance;
+			shed.Every = 0.75f;
+			shed.ChildSystemIndex = 1;
+			flash.SubEmitters.Add(shed);
 			flash.Emitter.StartDelay = 0.5f;
 			asset.Serialize(context.Serializer);
 			context.Flush(buffer);
@@ -461,6 +469,25 @@ class ParticleEffectCookTests
 			Test.Assert(read.Effect.GetSystem(0).Offset.Y == 1.5f);
 			Test.Assert(read.Effect.GetSystem(0).Offset.Z == 0.25f);
 			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.4f);
+			Test.Assert(read.Effect.GetSystem(0).Flipbook.RandomStart);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters.Count == 1);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].Every == 0.75f);
+		}
+
+		// Written before a link had its Every: the default, and the link otherwise whole.
+		{
+			let untimed = AsVersion(text, 7, .. scope .());
+			Test.Assert(!untimed.Contains("\"every\""), untimed);
+			let untimedBuffer = scope MemoryStream();
+			untimedBuffer.Write(.((uint8*)untimed.Ptr, untimed.Length));
+			untimedBuffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(untimedBuffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk, untimed);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters.Count == 1);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].Every == 0.1f);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].ChildSystemIndex == 1);
 			Test.Assert(read.Effect.GetSystem(0).Flipbook.RandomStart);
 		}
 

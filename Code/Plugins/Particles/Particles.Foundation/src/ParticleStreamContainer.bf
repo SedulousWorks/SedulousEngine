@@ -80,6 +80,8 @@ class ParticleStreamContainer
 	/// Where on its flipbook a particle starts, as a share of the sheet in [0, 1): drawn at birth
 	/// when the flipbook starts each particle at random.
 	public CPUStream<float> FlipbookStarts => GetCPUStream<float>(.FlipbookStart);
+	/// How far a particle has moved since its birth, kept while a sub-emitter fires by distance.
+	public CPUStream<float> Travelled => GetCPUStream<float>(.Travelled);
 	public CPUStream<Float2> Sizes => GetCPUStream<Float2>(.Size);
 	public CPUStream<float> Rotations => GetCPUStream<float>(.Rotation);
 	public CPUStream<float> RotationSpeeds => GetCPUStream<float>(.RotationSpeed);

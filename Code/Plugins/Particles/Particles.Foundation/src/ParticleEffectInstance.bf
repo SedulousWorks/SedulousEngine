@@ -1,3 +1,4 @@
+using System;
 using Sedulous.Core;
 
 namespace Particles;
@@ -14,6 +15,8 @@ class ParticleEffectInstance
 	public bool IsActive = true;
 
 	private ParticleEffect mEffect;
+	/// Where a timed sub-emitter's events are gathered, one link at a time.
+	private ParticleEvent[ParticleSystem.MaxEventsPerFrame] mTimedEvents = .();
 
 	public this(ParticleEffect effect)
 	{
@@ -95,7 +98,8 @@ class ParticleEffectInstance
 			mEffect.GetSystem(i).Reset();
 	}
 
-	// Each system's sub-emitters, from its own births or deaths into the system each names.
+	// Each system's sub-emitters, from its own births, deaths or timed events into the system each
+	// names.
 	private void RouteSubEmitterEvents()
 	{
 		let systemCount = mEffect.SystemCount;
@@ -111,8 +115,15 @@ class ParticleEffectInstance
 					continue;
 
 				let child = mEffect.GetSystem(link.ChildSystemIndex);
-				let events = (link.Trigger == .OnDeath) ? parent.DeathEvents
-					: parent.BirthEvents;
+				Span<ParticleEvent> events;
+				switch (link.Trigger)
+				{
+				case .OnDeath: events = parent.DeathEvents;
+				case .OnBirth: events = parent.BirthEvents;
+				case .Interval, .Distance:
+					let timed = parent.CollectTimedEvents(link, .(&mTimedEvents[0], ParticleSystem.MaxEventsPerFrame));
+					events = .(&mTimedEvents[0], timed);
+				}
 
 				for (let event in events)
 				{

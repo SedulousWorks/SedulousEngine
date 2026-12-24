@@ -27,8 +27,9 @@ static class ParticleEffectSerialization
 	/// ones emit from their entity). 5: each system its depth bias (older ones have none). 6: the
 	/// colour and alpha lifetime curves scale the start colour, where they replaced it (see
 	/// KeepOlderCurveColours). 7: a flipbook's random start (older ones start every particle
-	/// alike). A cooked product is always written and read in this one.
-	public const uint32 cLayout = 7;
+	/// alike). 8: a sub-emitter's Every, for the interval and distance triggers. A cooked product
+	/// is always written and read in this one.
+	public const uint32 cLayout = 8;
 
 	/// The object behind an interface reference. Beef has no direct conversion between an
 	/// interface and an unrelated class, so a polymorphic read has to come back through the
@@ -266,7 +267,7 @@ static class ParticleEffectSerialization
 		{
 			ar.BeginObject();
 			var link = reading ? SubEmitterLink() : system.SubEmitters[(int)i];
-			link.Serialize(ar);
+			link.Serialize(ar, layout);
 			ar.EndObject();
 			if (reading)
 				system.SubEmitters.Add(link);
@@ -305,7 +306,7 @@ static class ParticleEffectSerialization
 		{
 			ar.BeginObject();
 			var link = SubEmitterLink();
-			link.Serialize(ar);
+			link.Serialize(ar, layout);
 			ar.EndObject();
 			if ((link.ChildSystemIndex < 0) || (link.ChildSystemIndex >= effect.SystemCount))
 				continue; // into nothing, it did nothing: dropped

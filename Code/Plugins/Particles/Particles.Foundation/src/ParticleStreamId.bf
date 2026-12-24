@@ -21,6 +21,8 @@ enum ParticleStreamId : uint8
 	case StartColor = 10;
 	/// Where on its flipbook a particle starts, as a share of the sheet in [0, 1).
 	case FlipbookStart = 11;
+	/// How far a particle has moved since its birth, kept while a sub-emitter fires by distance.
+	case Travelled = 12;
 	case Custom = 32;
 	case MaxStreams = 64;
 }

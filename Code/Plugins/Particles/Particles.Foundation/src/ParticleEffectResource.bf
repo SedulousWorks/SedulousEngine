@@ -23,8 +23,8 @@ class ParticleEffectResource : ISerializable
 	/// from before is refused rather than misread, and cooked again (the builder's version moved).
 	/// Three: each system its stretch scale. Four: each emitter its start delay. Five: each system
 	/// its offset. Six: each system its depth bias. Seven: the lifetime colour curves scale the
-	/// start colour. Eight: a flipbook's random start.
-	public const uint32 DataVersion = 8;
+	/// start colour. Eight: a flipbook's random start. Nine: a sub-emitter's Every.
+	public const uint32 DataVersion = 9;
 
 	public ParticleEffect Effect => mEffect;
 

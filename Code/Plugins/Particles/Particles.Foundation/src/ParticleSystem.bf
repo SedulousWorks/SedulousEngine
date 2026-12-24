@@ -185,6 +185,47 @@ class ParticleSystem
 	public Span<ParticleEvent> DeathEvents => .(&mDeathEvents[0], mDeathCount);
 	public Span<ParticleEvent> BirthEvents => .(&mBirthEvents[0], mBirthCount);
 
+	/// The events a timed sub-emitter fires for the last step: one for each time a particle's age
+	/// (Interval) or distance travelled (Distance) crossed a multiple of `link.Every` during it,
+	/// placed back along its path where the crossing fell. Read from the streams rather than kept,
+	/// so links can be added or changed at any time; at most `into`'s length. A particle born this
+	/// step counts from its birth.
+	public int32 CollectTimedEvents(SubEmitterLink link, Span<ParticleEvent> into)
+	{
+		let distance = link.Trigger == .Distance;
+		let measure = distance ? mStreams.Travelled : mStreams.Ages;
+		if (!link.IsTimed || (link.Every <= 0.0f) || (measure == null))
+			return 0;
+		let positions = mStreams.Positions;
+		let velocities = mStreams.Velocities;
+		let colors = mStreams.Colors;
+		int32 count = 0;
+		for (int32 i = 0; i < mStreams.AliveCount; i++)
+		{
+			let velocity = (velocities != null) ? velocities[i] : Float3.Zero;
+			let speed = Length(velocity);
+			let after = measure[i];
+			let before = Math.Max(after - (distance ? (speed * mStepDeltaTime) : mStepDeltaTime), 0.0f);
+			let last = (int32)Math.Floor(after / link.Every);
+			for (int32 k = (int32)Math.Floor(before / link.Every) + 1; k <= last; k++)
+			{
+				if (count >= into.Length)
+					return count;
+				// How far past the crossing the particle went, in seconds or in distance.
+				let past = after - (float)k * link.Every;
+				let back = distance ? ((speed > 0.0f) ? (velocity * (past / speed)) : Float3.Zero)
+					: (velocity * past);
+				var fired = ParticleEvent();
+				fired.Position = ((positions != null) ? positions[i] : Float3.Zero) - back;
+				fired.Velocity = velocity;
+				if (colors != null)
+					fired.Color = colors[i];
+				into[count++] = fired;
+			}
+		}
+		return count;
+	}
+
 	// ---- Authoring -------------------------------------------------------------------------
 
 	/// Creates a module, declares its streams and takes ownership. The caller gets a borrowed
@@ -374,6 +415,8 @@ class ParticleSystem
 			PrevPosition = Position;
 			mHasPrevPosition = true;
 		}
+		if (FiresByDistance)
+			mStreams.EnsureStream(.Travelled, .Float);
 		SpawnParticles(Emitter.CalculateSpawnCount(deltaTime, Math.Max(mLodRateMultiplier, 0.0f)));
 		RestoreStartColors();
 
@@ -486,6 +529,7 @@ class ParticleSystem
 		if (randomFrame)
 			mStreams.EnsureStream(.FlipbookStart, .Float);
 		let flipbookStarts = randomFrame ? mStreams.FlipbookStarts : null;
+		let travelled = mStreams.Travelled;
 
 		for (int32 n = 0; n < count; n++)
 		{
@@ -527,6 +571,8 @@ class ParticleSystem
 				startColors[index] = colors[index];
 			if (flipbookStarts != null)
 				flipbookStarts[index] = mRandom.NextFloat();
+			if (travelled != null)
+				travelled[index] = 0.0f;
 
 			RecordBirthEvent(index);
 		}
@@ -551,14 +597,33 @@ class ParticleSystem
 		let positions = mStreams.Positions;
 		let velocities = mStreams.Velocities;
 		let ages = mStreams.Ages;
+		let travelled = mStreams.Travelled;
 		let applyVelocity = (positions != null) && (velocities != null);
 
 		for (int32 i = 0; i < mStreams.AliveCount; i++)
 		{
 			if (applyVelocity)
+			{
 				positions[i] += velocities[i] * deltaTime;
+				if (travelled != null)
+					travelled[i] += Length(velocities[i]) * deltaTime;
+			}
 			if (ages != null)
 				ages[i] += deltaTime;
+		}
+	}
+
+	/// Whether a sub-emitter fires by distance, so each particle's travel has to be kept.
+	private bool FiresByDistance
+	{
+		get
+		{
+			for (let link in SubEmitters)
+			{
+				if (link.Trigger == .Distance)
+					return true;
+			}
+			return false;
 		}
 	}
 

@@ -664,7 +664,14 @@ class ParticleEffectEditorPage : AssetObjectPage, IPlaybackPage
 	// A sub-emitter as a line: what sets it off and where it spawns ("On death into Sparks").
 	private static void LinkName(ParticleEffect effect, SubEmitterLink link, String outText)
 	{
-		outText.Append((link.Trigger == .OnDeath) ? "On death into " : "On birth into ");
+		switch (link.Trigger)
+		{
+		case .OnDeath: outText.Append("On death");
+		case .OnBirth: outText.Append("On birth");
+		case .Interval: outText.AppendF("Every {} s", link.Every);
+		case .Distance: outText.AppendF("Every {} units", link.Every);
+		}
+		outText.Append(" into ");
 		if (let child = effect.GetSystem(link.ChildSystemIndex))
 			SystemName(child, link.ChildSystemIndex, outText);
 		else

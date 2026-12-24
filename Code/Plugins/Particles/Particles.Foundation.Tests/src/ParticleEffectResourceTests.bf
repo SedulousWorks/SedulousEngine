@@ -320,7 +320,7 @@ class ParticleEffectResourceTests
 				var link = SubEmitterLink.Default();
 				link.ChildSystemIndex = child;
 				link.SpawnCount = 7;
-				link.Serialize(writer);
+				link.Serialize(writer, 0);
 				writer.EndObject();
 			}
 			writer.EndArray();
@@ -376,7 +376,7 @@ class ParticleEffectResourceTests
 		resource.Serialize(reader);
 		Test.Assert(!reader.IsPayloadOk, "an old product is refused");
 		Test.Assert(resource.Effect.SystemCount == 0, "and nothing of it read");
-		Test.Assert(ParticleEffectResource.DataVersion == 8);
+		Test.Assert(ParticleEffectResource.DataVersion == 9);
 	}
 
 	[Test]

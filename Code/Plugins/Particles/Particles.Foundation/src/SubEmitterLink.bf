@@ -4,14 +4,18 @@ using Sedulous.Core.Serialization;
 
 namespace Particles;
 
-/// A system's sub-emitter: on its particles' births or deaths, it spawns into another system of the
-/// effect (a spark that leaves smoke, a shell that bursts).
+/// A system's sub-emitter: on its particles' births or deaths, every so often while they live or
+/// every so far they travel, it spawns into another system of the effect (a spark that leaves
+/// smoke, a shell that bursts, a bolt that sheds sparks).
 [Reflect(.Type | .NonStaticFields | .DefaultConstructor)]
 [DisplayName("Sub-emitter")]
 struct SubEmitterLink
 {
-	[Description("When this system's particles spawn it: as they are born, or as they die")]
+	[Description("When this system's particles spawn it: born, dying, every so long, or every so far")]
 	public ParticleEventType Trigger = .OnDeath;
+	/// Seconds between spawns for Interval, world units travelled for Distance.
+	[Description("Seconds between spawns, or how far a particle travels between them"), Range(0.01f, 100, 0.01f), VisibleWhen("Trigger=2,3")]
+	public float Every = 0.1f;
 	/// Which system of the effect to spawn into. Minus one is a link that does nothing.
 	[DisplayName("Into"), Description("The system it spawns into (with Emits off, that system shows only what is spawned)")]
 	public int32 ChildSystemIndex = -1;
@@ -34,9 +38,14 @@ struct SubEmitterLink
 
 	public this() {}
 
+	/// Whether it fires while a particle lives rather than once at a birth or a death.
+	public bool IsTimed => (Trigger == .Interval) || (Trigger == .Distance);
+
 	public static SubEmitterLink Default() => .();
 
-	public void Serialize(ISerializer ar) mut
+	/// In the effect's `layout` (ParticleEffectSerialization.cLayout): Every from 8 (older links
+	/// fire only at births and deaths).
+	public void Serialize(ISerializer ar, uint32 layout = ParticleEffectSerialization.cLayout) mut
 	{
 		ar.Key("trigger");
 		SerializeEnum(ar, ref Trigger);
@@ -47,5 +56,7 @@ struct SubEmitterLink
 		SerializeValue(ar, "inheritVelocity", ref InheritVelocity);
 		SerializeValue(ar, "velocityInheritFactor", ref VelocityInheritFactor);
 		SerializeValue(ar, "inheritColor", ref InheritColor);
+		if (layout >= 8)
+			SerializeValue(ar, "every", ref Every);
 	}
 }

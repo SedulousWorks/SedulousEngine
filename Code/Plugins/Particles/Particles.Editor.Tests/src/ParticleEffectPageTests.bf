@@ -289,6 +289,26 @@ class ParticleEffectPageTests
 		Test.Assert((link != null) && (link.DisplayName == "On death into Smoke"), link.DisplayName);
 		// In the tree under the system that owns it, and chosen there, opened in place.
 		Test.Assert(bed.TreeHas("  Sub-emitters\n    On death into Smoke\nSmoke"));
+
+		// A timed one is named by how often it fires; its Every row shows for it alone.
+		{
+			let every = bed.Info("SubEmitters.0", "Every");
+			defer delete every;
+			Test.Assert((every != null) && !every.Visible);
+		}
+		bed.Edit("SubEmitters.0.Trigger", Sedulous.GUI.Variant((int64)ParticleEventType.Distance));
+		{
+			let every = bed.Info("SubEmitters.0", "Every");
+			defer delete every;
+			Test.Assert((every != null) && every.Visible);
+		}
+		bed.Edit("SubEmitters.0.Every", Sedulous.GUI.Variant(0.5));
+		{
+			let timed = bed.Info("SubEmitters", "0");
+			defer delete timed;
+			Test.Assert((timed != null) && (timed.DisplayName == "Every 0.5 units into Smoke"), timed.DisplayName);
+		}
+		bed.Edit("SubEmitters.0.Trigger", Sedulous.GUI.Variant((int64)ParticleEventType.OnDeath));
 		bed.Page.Choose(.(.SubEmitter, 0, 0));
 		Test.Assert(bed.Page.ChosenSystem == 0);
 

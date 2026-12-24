@@ -95,7 +95,9 @@ class ParticleEffectTests
 		cases = 0;
 		for (var (name, value) in Enum.GetEnumerator(typeof(ParticleEventType)))
 			cases++;
-		Test.Assert(cases == 2);
+		Test.Assert(cases == 4, "births, deaths, every so long, every so far");
+		Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(SubEmitterLink), "Every") case .Ok(let every));
+		Test.Assert(every.Condition == "Trigger=2,3", "shown for the timed triggers");
 	}
 
 	[Test]
@@ -350,6 +352,56 @@ class ParticleEffectTests
 		instance.Update(0.1f); // both die: only the shells' deaths spawn sparks
 		Test.Assert(sparks.AliveCount == 10, scope $"{sparks.AliveCount}");
 		Test.Assert(shells.AliveCount == 0);
+	}
+
+	/// An interval sub-emitter spawns every so long of each particle's life, and a distance one
+	/// every so far it travels, each where the particle was at the crossing: a bolt at eight units
+	/// a second shedding a spark every half second, and one every unit. Steps of a sixteenth land
+	/// every crossing on a step's end; steps of three sixteenths land them inside a step, so each
+	/// spark is placed back along the path. Both are exact in binary, so the sums are exact.
+	[Test]
+	public static void TimedLinksSpawnAlongAParticlesLifeAndPath()
+	{
+		for (let step in float[2](0.0625f, 0.1875f))
+		for (let trigger in ParticleEventType[2](.Interval, .Distance))
+		{
+			let effect = scope ParticleEffect("bolt");
+			let bolt = effect.AddSystem(4);
+			bolt.AddInitializer<LifetimeInitializer>().Lifetime = .(10.0f, 10.0f);
+			bolt.AddInitializer<VelocityInitializer>().BaseVelocity = .(8.0f, 0.0f, 0.0f);
+			bolt.Emitter.Mode = .Burst;
+			bolt.Emitter.BurstCount = 1;
+
+			let sparks = effect.AddSystem(100);
+			sparks.AddInitializer<LifetimeInitializer>().Lifetime = .(10.0f, 10.0f);
+			sparks.Emitter.IsEmitting = false;
+
+			var link = SubEmitterLink.Default();
+			link.Trigger = trigger;
+			link.Every = (trigger == .Interval) ? 0.5f : 1.0f;
+			link.ChildSystemIndex = 1;
+			bolt.SubEmitters.Add(link);
+
+			// Sixteen steps: the bolt goes eight units a second, so a spark each half second or
+			// each unit.
+			let instance = scope ParticleEffectInstance(effect);
+			for (int32 n < 16)
+				instance.Update(step);
+			let seconds = step * 16.0f;
+			let expected = (int32)((trigger == .Interval) ? (seconds / 0.5f) : (seconds * 8.0f));
+			Test.Assert(sparks.AliveCount == expected, scope $"{trigger} by {step}: {sparks.AliveCount}");
+
+			// Each where the bolt was at its crossing: every four units, or every one.
+			let positions = sparks.Streams.Positions;
+			for (int32 k = 1; k <= expected; k++)
+			{
+				let x = (float)k * seconds * 8.0f / (float)expected;
+				bool found = false;
+				for (int32 i < sparks.AliveCount)
+					found = found || (Math.Abs(positions[i].X - x) < 1e-3f);
+				Test.Assert(found, scope $"{trigger} by {step}: none at {x}");
+			}
+		}
 	}
 
 	/// A non-looping emitter past its duration stopped spawning but still counted as emitting,
