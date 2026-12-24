@@ -193,10 +193,10 @@ class NativeBehaviorCookTests
 	}
 
 	/// A behavior class is cooked from a script's asset and from a native behavior's: the reference
-	/// picker offers both, and the project's run behavior takes a Native Behavior asset, through
-	/// project_settings_set as through Project Settings.
+	/// picker offers both, and the project's run behavior takes a native class by its language and
+	/// key, through project_settings_set as through Project Settings.
 	[Test]
-	public static void TheRunBehaviorTakesANativeBehaviorsAsset()
+	public static void TheRunBehaviorTakesANativeClassByItsKey()
 	{
 		ScriptPipeline.RegisterAll();
 		let builders = scope BuilderRegistry();
@@ -215,27 +215,14 @@ class NativeBehaviorCookTests
 		Test.Assert(project != null);
 		defer delete project; // after the server, which is made below it
 		session.Project = project;
-		let native = project.SourceDb.RootGroup.CreateInstance("NativeCookTarget", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
-		let nativeAsset = scope NativeBehaviorAsset();
-		nativeAsset.ClassName.Set(cTarget);
-		Test.Assert((native != null) && (native.WriteObject(nativeAsset) case .Ok));
-		let other = project.SourceDb.RootGroup.CreateInstance("Odd", typeof(NativeBehaviorAsset).GetFullName(.. scope .()));
-		Test.Assert((native != null) && (other != null));
-
 		let server = scope McpServer();
 		ProjectInfoTool.Register(server, session, builders);
 		let arguments = JsonValue.MakeObject();
-		arguments.Set("runBehaviorId", JsonValue.MakeString(native.Id.ToString(.. scope .())));
+		arguments.Set("runBehaviorLanguage", JsonValue.MakeString(NativeBehaviorTypes.cLanguage));
+		arguments.Set("runBehaviorClass", JsonValue.MakeString(cTarget));
 		let result = scope String();
 		Test.Assert(Call(server, "project_settings_set", arguments, result), result);
-		Test.Assert(project.Settings.RunBehaviorId == native.Id);
-
-		// What is no behavior's asset is refused, the refusal naming every type the setting takes.
-		let scene = project.SourceDb.RootGroup.CreateInstance("Level", "Sedulous.Scene.Resource.SceneDocument");
-		let refused = JsonValue.MakeObject();
-		refused.Set("runBehaviorId", JsonValue.MakeString(scene.Id.ToString(.. scope .())));
-		Test.Assert(!Call(server, "project_settings_set", refused, result..Clear()));
-		Test.Assert(result.Contains("ScriptClassAsset") && result.Contains("NativeBehaviorAsset"), result);
+		Test.Assert((project.Settings.RunBehaviorLanguage == NativeBehaviorTypes.cLanguage) && (project.Settings.RunBehaviorClass == cTarget));
 	}
 
 	/// A tools/call through the real JSON-RPC path; the tool's text into `outText`, true when it

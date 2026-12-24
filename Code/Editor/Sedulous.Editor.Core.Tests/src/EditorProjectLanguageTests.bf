@@ -52,7 +52,7 @@ static class EditorProjectLanguageTests
 		let bytes = scope List<uint8>();
 		Test.Assert(ReadFile(path, bytes) case .Ok);
 		let text = scope String(StringView((char8*)bytes.Ptr, bytes.Count));
-		let current = "<u32 name=\"version\">18</u32>";
+		let current = "<u32 name=\"version\">19</u32>";
 		Test.Assert(text.Contains(current), text);
 		text.Replace(current, scope $"<u32 name=\"version\">{version}</u32>");
 		Test.Assert(WriteFile(path, .((uint8*)text.Ptr, text.Length)) case .Ok);

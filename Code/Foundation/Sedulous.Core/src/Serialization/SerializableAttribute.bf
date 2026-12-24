@@ -158,6 +158,14 @@ struct SerializableAttribute : Attribute, IComptimeTypeApply
 				if (field.GetCustomAttribute<RetiredAttribute>() case .Ok(let retired))
 				{
 					let storedKey = (retired.Key != null) ? retired.Key : key;
+					// Renamed before it retired: data stored before the rename carries it under the
+					// former key, data after under the one it retired with.
+					if (field.GetCustomAttribute<RenamedAttribute>() case .Ok(let renamedBefore))
+					{
+						body.AppendF("\tif ((ar.Mode == .Read) && (ar.Version < {}) && (ar.HasKey(\"{}\") || ar.HasKey(\"{}\")))\n\t{{\n\t\tar.Key(((ar.Version < {}) && ar.HasKey(\"{}\")) ? \"{}\" : \"{}\");\n\t\t{}\n\t}}\n",
+							retired.Until, storedKey, renamedBefore.FormerKey, renamedBefore.Since, renamedBefore.FormerKey, renamedBefore.FormerKey, storedKey, move);
+						continue;
+					}
 					body.AppendF("\tif ((ar.Mode == .Read) && (ar.Version < {}) && ar.HasKey(\"{}\"))\n\t{{\n\t\tar.Key(\"{}\");\n\t\t{}\n\t}}\n", retired.Until, storedKey, storedKey, move);
 					continue;
 				}

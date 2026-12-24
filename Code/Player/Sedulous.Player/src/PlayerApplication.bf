@@ -287,17 +287,18 @@ class PlayerApplication : DefaultApplication
 				"Player: no startup scene resolved, and no run behavior to own boot, so nothing is running");
 	}
 
-	/// The manifest's run behavior is a cooked BehaviorClass, bound from the content
-	/// database by id. None is fine; one that does not resolve is an error the run survives.
+	/// The manifest's run behavior: its cooked class, under the id its language and key make,
+	/// bound from the content database. None is fine; one that does not resolve is an error the
+	/// run survives.
 	private void LoadAndStartRunBehavior()
 	{
-		let scriptId = mSettings.RunBehaviorId;
-		if ((scriptId == Guid()) || (Resources == null))
+		if (mSettings.RunBehaviorClass.IsEmpty || (Resources == null))
 			return;
+		let scriptId = BehaviorKeys.BehaviorClassId(mSettings.RunBehaviorLanguage, mSettings.RunBehaviorClass);
 		let scriptClass = Resources.Bind<BehaviorClass>(scriptId).Get;
 		if (scriptClass == null)
 		{
-			GlobalLog(.Error, "Player: the run behavior asset did not resolve");
+			GlobalLog(.Error, "Player: the run behavior {} '{}' was not found among the cooked code", mSettings.RunBehaviorLanguage, mSettings.RunBehaviorClass);
 			return;
 		}
 		StartRunBehavior(scriptClass);

@@ -42,8 +42,10 @@ namespace Sedulous.Engine.Project;
 /// of 9 to 16 had physics, with Jolt, in the engine, and reads with the physics and physics_jolt
 /// plugins enabled. Version 18 is audio's: a manifest of 9 to 17 had audio, with miniaudio, in the
 /// engine and its default bus layout here, and reads with the audio and audio_miniaudio plugins
-/// enabled and the layout moved into audio's settings.
-[Serializable(18, true, 9)]
+/// enabled and the layout moved into audio's settings. Version 19 names the run behavior by its
+/// language and key: a manifest of 9 to 18 carries its asset's id and path, the id read aside for
+/// the editor to name by its key (RunBehaviorIdBeforeKeys) and the path read past.
+[Serializable(19, true, 9)]
 class ProjectSettings
 {
 	[Setting("Name", "General")]
@@ -56,9 +58,10 @@ class ProjectSettings
 	public Guid DefaultSceneId;
 	/// The default scene's source database path.
 	public String DefaultScene = new .() ~ delete _;
-	/// The run behavior's source database path. Superseded by RunBehaviorId.
-	[Renamed(12, "startupScript")]
-	public String RunBehavior = new .() ~ delete _;
+	/// The run behavior's source database path a manifest before 19 carried beside its id: read
+	/// past, never written.
+	[Retired(19, "runBehavior"), Renamed(12, "startupScript")]
+	public String RunBehaviorPathBeforeKeys = new .() ~ delete _;
 
 	/// The input map bound at startup. Nil for none.
 	[Setting("Default input map", "InputMapAsset", "(none)", "Startup"), SettingSummary("Input map")]
@@ -68,10 +71,18 @@ class ProjectSettings
 	/// and never written; nil when the manifest has none.
 	[Retired(18, "defaultBusLayoutId")]
 	public Guid BusLayoutBeforeAudioPlugin;
-	/// The run behavior the player and the Game tab start: an asset that cooks to a behavior class
-	/// deriving from RunBehavior (a script's, a native behavior's). Nil for none.
-	[Setting("Run behavior", "BehaviorClass", "(none)", "Startup"), SettingSummary("Run behavior"), Renamed(12, "startupScriptId")]
-	public Guid RunBehaviorId;
+	/// What a manifest before 19 named the run behavior by: its asset's id, for the editor to name
+	/// by its key. Never written; nil when the manifest has none.
+	[Retired(19, "runBehaviorId"), Renamed(12, "startupScriptId")]
+	public Guid RunBehaviorIdBeforeKeys;
+	/// The run behavior (a class deriving from RunBehavior) the player and the Game tab start, by
+	/// its key (a script's path within Code/, a native class's full name) and its language. Its
+	/// cooked class is the one under the id the two make. An empty key: none.
+	[Appended(19), Setting("Run behavior", "Startup"), SettingBehavior("RunBehavior", "runBehaviorLanguage"), SettingSummary("Run behavior")]
+	public String RunBehaviorClass = new .() ~ delete _;
+	/// The run behavior's language, which its picker sets with it.
+	[Appended(19), Setting("Run behavior language", "Startup")]
+	public String RunBehaviorLanguage = new .() ~ delete _;
 	/// The cooked font the game UI defaults to. Nil for the development fallback.
 	[Setting("Default UI font", "FontAsset", "(built-in)", "UI"), SettingSummary("UI font")]
 	public Guid DefaultUiFontId;
@@ -327,16 +338,13 @@ class ProjectSettings
 			outText.AppendF("{} × {}, {}", WindowWidth, WindowHeight, (WindowMode == .Fullscreen) ? "fullscreen" : "windowed");
 	}
 
-	/// Rewrites the readable path mirrors from their guids (the default scene's, the run
-	/// behavior's), after a settings editor changed the guids. `pathOf` appends an asset's path,
-	/// or nothing for a guid that names none.
+	/// Rewrites the readable path mirror from its guid (the default scene's), after a settings
+	/// editor changed the guid. `pathOf` appends an asset's path, or nothing for a guid that names
+	/// none.
 	public void RefreshPathMirrors(delegate void(Guid id, String outPath) pathOf)
 	{
 		DefaultScene.Clear();
 		if (DefaultSceneId.IsSet)
 			pathOf(DefaultSceneId, DefaultScene);
-		RunBehavior.Clear();
-		if (RunBehaviorId.IsSet)
-			pathOf(RunBehaviorId, RunBehavior);
 	}
 }

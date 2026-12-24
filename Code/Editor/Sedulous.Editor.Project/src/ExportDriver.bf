@@ -78,7 +78,10 @@ static class ExportDriver
 		}
 		let settings = project.Settings;
 		Add(settings.DefaultSceneId, .DefaultScene);
-		Add(settings.RunBehaviorId, .StartupScript);
+		// The run behavior's class, under the id its key makes: a code record's, which the cook
+		// plans by it.
+		if (!settings.RunBehaviorClass.IsEmpty)
+			Add(Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId(settings.RunBehaviorLanguage, settings.RunBehaviorClass), .StartupScript);
 		Add(settings.DefaultInputMapId, .ManifestDefault);
 		Add(settings.DefaultUiFontId, .ManifestDefault);
 		for (let id in settings.UiFontIds)

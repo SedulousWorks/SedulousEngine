@@ -100,7 +100,7 @@ class SettingFieldsTests
 			SettingFields.Key(field, keys);
 		}
 		// The engine stamp, the path mirrors and an older manifest's MSAA count are not settings.
-		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,runBehaviorId,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
+		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,runBehaviorClass,runBehaviorLanguage,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
 
 		SettingKind Kind(StringView name)
 		{
@@ -128,6 +128,7 @@ class SettingFieldsTests
 		Test.Assert(Kind("WindowResizable") == .Flag);
 		Test.Assert(Kind("Orientation") == .Choice);
 		Test.Assert(Kind("PresentMode") == .Choice);
+		Test.Assert(Kind("RunBehaviorClass") == .Text, "a behavior's key");
 
 		for (let field in fields)
 		{
@@ -201,13 +202,14 @@ class SettingFieldsTests
 		let settings = scope ProjectSettings();
 		let scene = Guid.Create();
 		settings.DefaultSceneId = scene;
-		settings.RunBehavior.Set("stale/path");
 		settings.RefreshPathMirrors(scope (id, outPath) =>
 			{
 				if (id == scene)
 					outPath.Append("Scenes/Main.scene");
 			});
 		Test.Assert(settings.DefaultScene == "Scenes/Main.scene");
-		Test.Assert(settings.RunBehavior.IsEmpty, "an unset guid clears its mirror");
+		settings.DefaultSceneId = .Empty;
+		settings.RefreshPathMirrors(scope (id, outPath) => { });
+		Test.Assert(settings.DefaultScene.IsEmpty, "an unset guid clears its mirror");
 	}
 }

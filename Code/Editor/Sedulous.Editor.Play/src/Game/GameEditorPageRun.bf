@@ -253,13 +253,15 @@ extension GameEditorPage
 
 	private void StartGameScriptFromProject()
 	{
-		let scriptId = mContext.Project.Settings.RunBehaviorId;
-		if (scriptId.IsNil || (mContext.Resources == null))
+		// The run behavior's cooked class, under the id its language and key make.
+		let settings = mContext.Project.Settings;
+		if (settings.RunBehaviorClass.IsEmpty || (mContext.Resources == null))
 			return;
+		let scriptId = Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId(settings.RunBehaviorLanguage, settings.RunBehaviorClass);
 		let scriptClass = mContext.Resources.Bind<BehaviorClass>(scriptId).Get;
 		if (scriptClass == null)
 		{
-			mContext.Notify(.Warning, "Game: the run behavior asset was not found.");
+			mContext.Notify(.Warning, scope $"Game: the run behavior '{settings.RunBehaviorClass}' is not cooked (it is not in the project's code, or the cook failed).");
 			return;
 		}
 		if ((mApplicationRun == null) || !mApplicationRun.StartRunBehavior(scriptClass))

@@ -75,7 +75,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">19</u32>"));
 		Test.Assert(!saved.Contains("defaultUiThemeId") && !saved.Contains("name=\"loadingDocumentId\""));
 		Test.Assert(!saved.Contains("renderMsaaSamples"), "the count is a quality level's now");
 	}
@@ -128,12 +128,13 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">19</u32>"));
 		Test.Assert(!saved.Contains("nativeModule") && !saved.Contains("renderMsaaSamples"));
 	}
 
 	/// A manifest of version 11 or before names the run behavior startupScript and
-	/// startupScriptId: it still opens with them read, and a save writes the new keys alone.
+	/// startupScriptId: it still opens with them read aside, and a save writes the run behavior by
+	/// its key alone.
 	[Test]
 	public static void AVersion11ManifestsStartupScriptIsItsRunBehavior()
 	{
@@ -161,22 +162,59 @@ class ProjectManifestTests
 		Test.Assert(fs.Save("Project.xml", .((uint8*)cVersion11.Ptr, cVersion11.Length)) case .Ok);
 		let settings = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
-		Test.Assert(settings.RunBehavior == "Scripts/Game");
-		Test.Assert(settings.RunBehaviorId == Guid.Parse("5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a").Get());
+		Test.Assert(settings.RunBehaviorPathBeforeKeys == "Scripts/Game");
+		Test.Assert(settings.RunBehaviorIdBeforeKeys == Guid.Parse("5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a").Get(), "read aside, for the editor to name by its key");
+		Test.Assert(settings.RunBehaviorClass.IsEmpty);
 		Test.Assert(settings.DefaultUiFontId == Guid.Parse("23da25e1-47fe-2044-a727-d7fbcde40a8f").Get(), "after it");
 
+		// Saved, it names the run behavior by its key: neither the old keys nor the asset's are written.
+		settings.RunBehaviorLanguage.Set("angelscript");
+		settings.RunBehaviorClass.Set("Scripts/Game.as");
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
-		Test.Assert(saved.Contains("<string name=\"runBehavior\">Scripts/Game</string>"), saved);
-		Test.Assert(saved.Contains("<string name=\"runBehaviorId\">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>"), saved);
+		Test.Assert(saved.Contains("<u32 name=\"version\">19</u32>"));
 		Test.Assert(!saved.Contains("startupScript"), "the old keys are not written");
+		Test.Assert(!saved.Contains("runBehaviorId") && !saved.Contains("\"runBehavior\""), saved);
 
-		// Read again, the new keys alone carry it.
 		let reread = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
-		Test.Assert((reread.RunBehavior == "Scripts/Game") && (reread.RunBehaviorId == settings.RunBehaviorId));
+		Test.Assert((reread.RunBehaviorLanguage == "angelscript") && (reread.RunBehaviorClass == "Scripts/Game.as"));
+		Test.Assert(reread.RunBehaviorIdBeforeKeys.IsNil);
+	}
+
+	/// A manifest of 12 to 18 names the run behavior by its asset's id (runBehaviorId) and path:
+	/// the id is read aside for the editor to name by its key, the path read past.
+	[Test]
+	public static void AVersion18ManifestsRunBehaviorIdIsReadAside()
+	{
+		FreshScratch();
+		const String cVersion18 = """
+			<root>
+				<array name="dataVersions" count="1">
+					<u64 name="type">15697994609334965484</u64>
+					<u32 name="version">18</u32>
+				</array>
+				<object>
+					<string name="name">Old</string>
+					<string name="engineVersion">0.1.0</string>
+					<string name="defaultSceneId">abf41c6a-3a62-4a4f-830f-47fb88f610ff</string>
+					<string name="defaultScene">Scenes/Start</string>
+					<string name="runBehavior">Scripts/Game</string>
+					<string name="defaultInputMapId">7c0d2a51-0f6e-4b8e-9a3d-5e2f1c4b6a70</string>
+					<string name="runBehaviorId">5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a</string>
+					<string name="defaultUiFontId">23da25e1-47fe-2044-a727-d7fbcde40a8f</string>
+				</object>
+			</root>
+			""";
+		let fs = scope NativeFileSystem(kScratch);
+		Test.Assert(fs.Save("Project.xml", .((uint8*)cVersion18.Ptr, cVersion18.Length)) case .Ok);
+		let settings = scope ProjectSettings();
+		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
+		Test.Assert(settings.RunBehaviorIdBeforeKeys == Guid.Parse("5d3e1a2b-8c4f-4e6a-9b7d-0f1e2d3c4b5a").Get());
+		Test.Assert(settings.RunBehaviorPathBeforeKeys == "Scripts/Game");
+		Test.Assert(settings.RunBehaviorClass.IsEmpty && settings.RunBehaviorLanguage.IsEmpty);
+		Test.Assert(settings.DefaultUiFontId == Guid.Parse("23da25e1-47fe-2044-a727-d7fbcde40a8f").Get(), "after it");
 	}
 
 	/// Systems left the engine for official plugins: particles at version 13, terrain (its
@@ -234,9 +272,9 @@ class ProjectManifestTests
 		}
 		let current = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
-		Test.Assert(current.Contains("<u32 name=\"version\">18</u32>"));
+		Test.Assert(current.Contains("<u32 name=\"version\">19</u32>"));
 		let text = scope String(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">12</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let settings = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, settings, "Project.xml") case .Ok);
@@ -257,8 +295,8 @@ class ProjectManifestTests
 		// keeps the one entry each.
 		text.Clear();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), text) case .Ok);
-		Test.Assert(text.Contains("<u32 name=\"version\">18</u32>") && text.Contains("particles"));
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">12</u32>");
+		Test.Assert(text.Contains("<u32 name=\"version\">19</u32>") && text.Contains("particles"));
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">12</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let listed = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, listed, "Project.xml") case .Ok);
@@ -267,7 +305,7 @@ class ProjectManifestTests
 		// Version 13, written after particles left and before terrain did: terrain, navigation,
 		// physics and audio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">13</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">13</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let between = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, between, "Project.xml") case .Ok);
@@ -277,7 +315,7 @@ class ProjectManifestTests
 		// Version 14, written after terrain left and before navigation did: navigation, physics and
 		// audio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">14</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">14</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let later = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, later, "Project.xml") case .Ok);
@@ -286,7 +324,7 @@ class ProjectManifestTests
 		// A language is not enabled by the read: AngelScript, which left at 16, is enabled as the
 		// editor opens a project whose scripts use it. The read only records its version.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">15</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">15</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let fifteen = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, fifteen, "Project.xml") case .Ok);
@@ -297,7 +335,7 @@ class ProjectManifestTests
 		// Version 16, written after AngelScript left and before physics did: physics and its Jolt
 		// backend, which left at 17, and audio with miniaudio.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">16</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">16</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let sixteen = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, sixteen, "Project.xml") case .Ok);
@@ -306,7 +344,7 @@ class ProjectManifestTests
 		// Version 17, written after physics left and before audio did: audio and its miniaudio
 		// backend, which left at 18.
 		text.Set(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">17</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">17</u32>");
 		Test.Assert(fs.Save("Project.xml", .((uint8*)text.Ptr, text.Length)) case .Ok);
 		let seventeen = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, seventeen, "Project.xml") case .Ok);
@@ -314,7 +352,7 @@ class ProjectManifestTests
 		Test.Assert(fs.Save("Project.xml", .((uint8*)current.Ptr, current.Length)) case .Ok);
 		let currentRead = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, currentRead, "Project.xml") case .Ok);
-		Test.Assert((currentRead.ReadDataVersion == 18) && !currentRead.ReadBefore(18), "a current manifest enables no language");
+		Test.Assert((currentRead.ReadDataVersion == 19) && !currentRead.ReadBefore(19), "a current manifest enables no language");
 		Test.Assert(currentRead.Plugins.IsEmpty, "nor physics, nor audio");
 
 		// Turned off at the current version: they stay off.
@@ -354,7 +392,7 @@ class ProjectManifestTests
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), current) case .Ok);
 		let layout = "6b1e9c3d-2f4a-4c5b-8d7e-1a2b3c4d5e6f";
 		let text = scope String(current);
-		text.Replace("<u32 name=\"version\">18</u32>", "<u32 name=\"version\">17</u32>");
+		text.Replace("<u32 name=\"version\">19</u32>", "<u32 name=\"version\">17</u32>");
 		Test.Assert(text.Contains("<string name=\"defaultInputMapId\">"));
 		let inputAt = text.IndexOf("<string name=\"defaultInputMapId\">");
 		let after = text.IndexOf("</string>", inputAt) + "</string>".Length;
@@ -373,7 +411,7 @@ class ProjectManifestTests
 		Test.Assert(ProjectManifest.Save(fs, settings, "Project.xml") case .Ok);
 		let saved = scope String();
 		Test.Assert(System.IO.File.ReadAllText(PathJoin(kScratch, "Project.xml", .. scope .()), saved) case .Ok);
-		Test.Assert(saved.Contains("<u32 name=\"version\">18</u32>"));
+		Test.Assert(saved.Contains("<u32 name=\"version\">19</u32>"));
 		let reread = scope ProjectSettings();
 		Test.Assert(ProjectManifest.Load(fs, reread, "Project.xml") case .Ok);
 		Test.Assert(!reread.BusLayoutBeforeAudioPlugin.IsSet, "not written back");
@@ -444,7 +482,8 @@ class ProjectManifestTests
 		written.Name.Set("Demo");
 		written.DefaultSceneId = .(0x11223344, 0x5566, 0x7788, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00);
 		written.DefaultScene.Set("Scenes/Main");
-		written.RunBehavior.Set("Scripts/Game");
+		written.RunBehaviorLanguage.Set("angelscript");
+		written.RunBehaviorClass.Set("Scripts/Game.as");
 		written.RenderWidth = 640;
 
 		{
@@ -459,7 +498,7 @@ class ProjectManifestTests
 		Test.Assert(read.Name == "Demo");
 		Test.Assert(read.DefaultSceneId == written.DefaultSceneId);
 		Test.Assert(read.DefaultScene == "Scenes/Main");
-		Test.Assert(read.RunBehavior == "Scripts/Game");
+		Test.Assert((read.RunBehaviorLanguage == "angelscript") && (read.RunBehaviorClass == "Scripts/Game.as"));
 		Test.Assert(read.RenderWidth == 640);
 	}
 

@@ -59,3 +59,19 @@ struct SettingSummaryAttribute : Attribute
 		Label = label;
 	}
 }
+
+/// A text setting naming a behavior by its key: the kind it takes, by its base type
+/// ("RunBehavior"), and the String setting beside it that holds the behavior's language, by its
+/// wire key ("runBehaviorLanguage"). The dialog picks both as one.
+[AttributeUsage(.Field, .ReflectAttribute, ReflectUser = .Type | .NonStaticFields)]
+struct SettingBehaviorAttribute : Attribute
+{
+	public String Kind;
+	public String LanguageSetting;
+
+	public this(String kind, String languageSetting)
+	{
+		Kind = kind;
+		LanguageSetting = languageSetting;
+	}
+}
