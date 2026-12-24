@@ -14,9 +14,9 @@ namespace Sedulous.Editor.App;
 
 // EditorCodeOpener: where the editor opens code, by the user's Code Editor preference
 // (EditorCodeEditorSettings). An outside editor gets its command with the file, line, column and
-// the project's Code/ folder put in; the built-in editor opens the asset's page at the line, and a
-// file in the Code folder or under Plugins/ that is no asset in the page made for it (a script's
-// code page), or as plain text (a .csproj). A command
+// the project's Code/ folder put in; the built-in editor opens the page of the asset a file is (a
+// shader's) at the line, and a file in the Code folder or under Plugins/, which is no asset, in the
+// page made for it (a script's code page) or as plain text (a .csproj). A command
 // that does not start falls back to the built-in editor, saying so. The Code folder opens in the
 // outside editor's folder command, or the system's file manager. Every way the user opens code
 // comes here (the Assets browser, a log line, the menu); an agent's page_open keeps its page.
@@ -82,16 +82,6 @@ class EditorCodeOpener
 		return OpenBuiltIn(project, file, line, column);
 	}
 
-	/// Opens a code asset where the preference says (the Assets browser's Open), or in the built-in
-	/// editor when `builtIn`. False when it is not code, or nothing opened.
-	public bool OpenAsset(Instance instance, bool builtIn = false)
-	{
-		let project = (mServices.Context != null) ? mServices.Context.Project : null;
-		if ((project == null) || !IsCode(instance))
-			return false;
-		return Open(project.SourceFile(instance.SourceName, .. scope .()), 0, 0, builtIn);
-	}
-
 	/// Whether code opens in an outside editor (the Code Editor preference names one).
 	public bool OpensOutside
 	{
@@ -101,12 +91,6 @@ class EditorCodeOpener
 				return false;
 			return CodeEditorCommands.Of(Preference(), scope .(), scope .());
 		}
-	}
-
-	/// Whether the asset's file is code (it lives in the project's Code/ folder).
-	public static bool IsCode(Instance instance)
-	{
-		return SourcePath.AfterFolder(instance.SourceName, SourceGroups.Code, let rest) && !rest.IsEmpty;
 	}
 
 	private EditorCodeEditorSettings Preference()

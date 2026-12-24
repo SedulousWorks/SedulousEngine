@@ -55,6 +55,9 @@ class EditorProject
 	private NativeFileSystem mCookedMount ~ delete _;
 	/// Sources/ with Code/ and the plugins' Sources/ linked (SourceFile).
 	private NativeFileSystem mSourcesMount ~ delete _;
+	/// What PlaceAllFiles renamed an older Sources/Code to, for the code in it (NameBehaviorsByKey
+	/// places it); empty when nothing was renamed.
+	private String mCodeFolderRenamedTo = new .() ~ delete _;
 	private SerializerFactory mSourceFactory ~ delete _;
 	/// The sources' scan reads each envelope's header alone, not the payload after it.
 	private SerializerFactory mSourceHeaderFactory ~ delete _;

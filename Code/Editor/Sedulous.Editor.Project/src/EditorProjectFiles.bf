@@ -22,11 +22,11 @@ class PlacedFile
 }
 
 /// A project's files follow its asset groups: each asset's file sits in its group's folder,
-/// Sources/<group>/, or Code/<group>/ for code (Asset.IsCode).
+/// Sources/<group>/. Code is no asset: it stays where it is in Code/.
 extension EditorProject
 {
-	/// Puts the files of `assets` in their groups' folders (Sources/<group>/, Code/<group>/ for
-	/// code): each file not there moves, with its companions (a .gltf's sidecars), and every
+	/// Puts the files of `assets` in their groups' folders (Sources/<group>/; code is no asset, and
+	/// stays where it is): each file not there moves, with its companions (a .gltf's sidecars), and every
 	/// asset naming it or a companion follows (ids kept, the import ledger's origins carried). A
 	/// file assets in different groups share stays where it is, and so does another asset's
 	/// companion, which moves only with that asset's file; a name taken in the folder takes the
@@ -58,7 +58,7 @@ extension EditorProject
 			let entry = new PlacedFile();
 			entry.Instance = instance;
 			entry.File.Set(asset.FileName.Value);
-			ImportPaths.GroupFolder(instance.OwningGroup, asset.IsCode ? StringView(SourceGroups.Code) : StringView(), entry.Folder);
+			ImportPaths.GroupFolder(instance.OwningGroup, StringView(), entry.Folder);
 			asset.CompanionFiles(SourceFile(entry.File, .. scope .()), entry.Companions);
 			placed.Add(entry);
 		}
@@ -193,9 +193,10 @@ extension EditorProject
 	}
 
 	/// A project made before its files followed their groups kept them flat in Sources/, its code
-	/// among them. Puts every asset's file in its group's folder (PlaceInGroupFolders: code under
-	/// Code/); a folder already at Sources/Code, which Code/ would hide, is renamed first and the
-	/// assets naming files in it follow. Nothing to do once every file is in place.
+	/// among them. Puts every asset's file in its group's folder (PlaceInGroupFolders; its code goes
+	/// to Code/ with NameBehaviorsByKey); a folder already at Sources/Code, which Code/ would hide,
+	/// is renamed first and the assets naming files in it follow. Nothing to do once every file is
+	/// in place.
 	///
 	/// A host runs it once after opening, when the types the project's assets are read as are
 	/// registered (the pipeline's and the enabled plugins'): an asset of a type not registered does
@@ -225,6 +226,7 @@ extension EditorProject
 				return;
 			}
 			GlobalLog(.Warning, "Project: Sources/{} is now Sources/{}: Code/ is the project's code folder", code, renamed);
+			mCodeFolderRenamedTo.Set(renamed); // the code assets naming files in it are placed as they go (NameBehaviorsByKey)
 			for (let instance in instances)
 			{
 				// Only an asset whose header names a file in the folder is read: most name none.
@@ -248,6 +250,51 @@ extension EditorProject
 		let moved = project.PlaceInGroupFolders((Span<Instance>)instances);
 		if (moved > 0)
 			GlobalLog(.Information, "Project: moved {} file(s) into their groups' folders", moved);
+	}
+
+	/// Moves an older code asset's file (`fileName`, as it recorded it) into Code/, in its group's
+	/// folder there, unless it is under Code/ already; where it is now into `outPlaced`. A project
+	/// from before Code/ kept its code among the other files, in its group's folder, or in a
+	/// Sources/Code that PlaceAllFiles renamed. A file that is gone, or one whose place another file
+	/// holds, stays as it was named.
+	private void PlaceOldCode(Instance instance, StringView fileName, String outPlaced)
+	{
+		outPlaced.Set(fileName);
+		let code = SourceGroups.Code;
+		StringView rest = default;
+		let inCode = SourcePath.AfterFolder(fileName, code, out rest) && !rest.IsEmpty;
+		if (fileName.IsEmpty || (inCode && FileExists(SourceFile(fileName, .. scope .()))))
+			return;
+		let from = SourceFile(fileName, .. scope .());
+		if (inCode && !mCodeFolderRenamedTo.IsEmpty)
+			PathJoin(PathJoin(SourcesRoot(.. scope .()), mCodeFolderRenamedTo, .. scope .()), rest, from..Clear());
+		if (!FileExists(from))
+			return; // gone: what names it is reported missing
+		let folder = ImportPaths.GroupFolder(instance.OwningGroup, code, .. scope .());
+		let placed = PathJoin(folder, ImportPaths.FileNameOf(fileName), .. scope .());
+		let to = SourceFile(placed, .. scope .());
+		if (FileExists(to))
+		{
+			GlobalLog(.Warning, "Project: '{}' stays where it is: {} holds a file of its name", fileName, folder);
+			return;
+		}
+		CreateDirectory(PathParent(to, .. scope .()));
+		if (!MoveFile(from, to))
+		{
+			GlobalLog(.Error, "Project: '{}' could not move into {}", fileName, folder);
+			return;
+		}
+		// The folders it leaves empty go, as a group's move leaves none.
+		let restFolder = PathParent(rest, .. scope .());
+		let left = scope String();
+		if (!inCode)
+			PathParent(fileName, left);
+		else if (restFolder.IsEmpty)
+			left.Set(mCodeFolderRenamedTo);
+		else
+			PathJoin(mCodeFolderRenamedTo, restFolder, left);
+		RemoveEmptyFolders(left);
+		outPlaced.Set(placed);
 	}
 
 	/// Points every asset naming `from` at `to` (its record and the placement's view of it), and

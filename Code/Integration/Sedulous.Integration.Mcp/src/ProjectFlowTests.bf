@@ -183,7 +183,7 @@ static class ProjectFlowTests
 	}
 
 	[Test]
-	public static void AnAgentImportsAndCooksAScriptSource()
+	public static void AnAgentWritesAndCooksAScriptFileUnderCode()
 	{
 		let dir = Scratch("mcp_write_project", .. scope .());
 		defer RemoveDirectoryRecursive(dir);
@@ -221,24 +221,18 @@ static class ProjectFlowTests
 			}
 			""").IgnoreError();
 
-		let imported = CallOk(server, "asset_import", With(With(Obj(), "source", sourcePath), "group", "scripts"));
-		defer delete imported;
-		Test.Assert(imported.Get("type").AsString() == "Sedulous.Script.Pipeline.ScriptClassAsset");
-		Test.Assert(imported.Get("name").AsString() == "mcp_write_as_src");
-		Test.Assert(imported.Get("importer").AsString() == "Script");
-		Test.Assert(imported.Get("typeNamespace").AsString() == "Sedulous.Script.Pipeline");
-		for (let timing in StringView[?]("deferredWrites", "prepareMs", "mainMs", "flushMs"))
-			Test.Assert(imported.Get(timing) != null, scope $"the result reports {timing}");
-		Test.Assert(imported.Get("alsoClaimableBy") == null, "one claimant, nothing to choose");
-		Test.Assert(!imported.Get("guid").AsString().IsEmpty);
+		// Code is not imported: an asset_import of it is refused, nothing written.
+		let refused = scope String();
+		CallErr(server, "asset_import", With(With(Obj(), "source", sourcePath), "group", "scripts"), refused);
 		let list = CallOk(server, "asset_list", Obj());
 		defer delete list;
-		Test.Assert(list.Get("count").AsInt() == 1);
-		Test.Assert(list.Get("assets").At(0).Get("group").AsString() == "scripts");
-		// A script is code: copied into the project's Code/ folder, in its group's folder there.
-		Test.Assert(FileExists(PathJoin(dir, "Code/scripts/mcp_write_as_src.as", .. scope .())), "copied under Code/scripts/");
-		Test.Assert(!FileExists(PathJoin(dir, "Sources/mcp_write_as_src.as", .. scope .())));
-		Test.Assert(FileExists(PathJoin(dir, "Content/scripts/mcp_write_as_src.xasset", .. scope .())), "the source envelope");
+		Test.Assert(list.Get("count").AsInt() == 0);
+		Test.Assert(!FileExists(PathJoin(dir, "Code/scripts/mcp_write_as_src.as", .. scope .())));
+
+		// The script is its file, under the project's Code/.
+		let inCode = PathJoin(dir, "Code/scripts/mcp_write_as_src.as", .. scope .());
+		Test.Assert(CreateDirectory(PathParent(inCode, .. scope .())));
+		Test.Assert(File.Copy(sourcePath, inCode) case .Ok);
 
 		let cooked = CallOk(server, "asset_cook", Obj());
 		defer delete cooked;
@@ -296,6 +290,10 @@ static class ProjectFlowTests
 
 		let unhinted = CallOk(server, "asset_import", With(Obj(), "source", sourcePath));
 		defer delete unhinted;
+		Test.Assert(!unhinted.Get("guid").AsString().IsEmpty);
+		Test.Assert(!unhinted.Get("typeNamespace").AsString().IsEmpty);
+		for (let timing in StringView[?]("deferredWrites", "prepareMs", "mainMs", "flushMs"))
+			Test.Assert(unhinted.Get(timing) != null, scope $"the result reports {timing}");
 		let alternatives = unhinted.Get("alsoClaimableBy");
 		Test.Assert(alternatives != null, "the alternatives are named");
 		Test.Assert(alternatives.Count >= 1);

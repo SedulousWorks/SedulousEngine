@@ -45,7 +45,7 @@ static class CodeRecords
 			project.Language.Set(language);
 			PathParent(file, project.Folder);
 			project.Id = BehaviorKeys.ScriptAssemblyId(language, project.Folder);
-			let asset = new ScriptAssemblyAsset();
+			let asset = new ScriptAssemblyCode();
 			asset.FileName.Set(scope $"{SourceGroups.Code}/{file}");
 			asset.Language.Set(language);
 			Add(outRecords, project.Id, file, PathFilename(file, .. scope .()), asset, language, "");
@@ -76,7 +76,7 @@ static class CodeRecords
 						let id = BehaviorKeys.BehaviorClassId(language, className);
 						if (Holds(outRecords, id))
 							continue; // a class declared in several files (partial): one record
-						let asset = new ScriptClassAsset();
+						let asset = new ScriptClassCode();
 						asset.FileName.Set(sourcePath);
 						asset.Language.Set(language);
 						asset.AssemblyClass.Set(className);
@@ -88,7 +88,7 @@ static class CodeRecords
 				// No project holds it, or it does not read: a record of the file, whose cook says
 				// why.
 			}
-			let asset = new ScriptClassAsset();
+			let asset = new ScriptClassCode();
 			asset.FileName.Set(sourcePath);
 			asset.Language.Set(language);
 			Add(outRecords, BehaviorKeys.BehaviorClassId(language, file), file, PathFilename(file, .. scope .()), asset, language, file);
@@ -103,7 +103,7 @@ static class CodeRecords
 			type.GetFullName(name..Clear());
 			if (name.StartsWith(scope $"{NativeBehaviorTypes.cBasesNamespace}."))
 				continue;
-			let asset = new NativeBehaviorAsset();
+			let asset = new NativeBehaviorCode();
 			asset.ClassName.Set(name);
 			let record = new CodeRecord();
 			record.Id = BehaviorKeys.BehaviorClassId(NativeBehaviorTypes.cLanguage, name);

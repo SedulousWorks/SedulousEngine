@@ -8,20 +8,18 @@ using Sedulous.Script.Resource;
 
 namespace Sedulous.Script.Pipeline;
 
-/// Cooks a Native Behavior asset: the class's declaration, read from its reflection as a script's
+/// Cooks a native behavior (NativeBehaviorCode): the class's declaration, read from its reflection as a script's
 /// cook reads source. Its kind comes from its base chain, its handlers from its methods named
 /// `On<Name>`, and its properties from the fields it marks BehaviorProperty, their defaults read
 /// from an object of it. A marked field of a type no property holds fails the cook, naming it.
-class NativeBehaviorAssetBuilder : IAssetBuilder
+class NativeBehaviorBuilder : IAssetBuilder
 {
-	public Type AssetType => typeof(NativeBehaviorAsset);
+	public Type AssetType => typeof(NativeBehaviorCode);
 	public Type ProductType => typeof(BehaviorClassSource);
 	/// Its scan reads only the asset, so the cook keeps it while the asset is unchanged.
 	public bool ScanReadsOnlyTheAsset => true;
 	public int32 Version => 1;
 
-	/// Code: built from the project's code records alone.
-	public bool BuildsCode => true;
 	/// A class rebuilt with a property more recooks its asset.
 	public uint64 EnvironmentHash => NativeBehaviorHarvest.DeclarationsHash();
 
@@ -29,7 +27,7 @@ class NativeBehaviorAssetBuilder : IAssetBuilder
 	{
 		if (context.Output == null)
 			return .Err(.InvalidArgument);
-		let native = (NativeBehaviorAsset)asset;
+		let native = (NativeBehaviorCode)asset;
 		// An asset made before its class is named (New Asset with no class of its name) cooks to the
 		// empty class: nothing to instantiate, which the engine reads as no class rather than a fault.
 		if (native.ClassName.IsEmpty)

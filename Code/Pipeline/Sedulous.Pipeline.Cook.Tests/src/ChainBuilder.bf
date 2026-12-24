@@ -18,11 +18,6 @@ class ChainBuilder : IAssetBuilder
 
 	public bool ScanReadsOnlyTheAsset => ReadsOnlyTheAsset;
 
-	/// What BuildsCode answers: cooks only from code records. The fixture sets it false.
-	public static bool CodeOnly = false;
-
-	public bool BuildsCode => CodeOnly;
-
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
 		Scans++;

@@ -202,10 +202,10 @@ static class ScriptAssemblyPipelineTests
 
 		public Instance AddProject(StringView name, StringView file)
 		{
-			let asset = scope ScriptAssemblyAsset();
+			let asset = scope ScriptAssemblyCode();
 			asset.FileName.Set(file);
 			asset.Language.Set(ScriptAssemblyPipelineTests.cLanguage);
-			let instance = SourceDb.RootGroup.CreateInstance(name, ScriptAssemblies.cAssetType);
+			let instance = SourceDb.RootGroup.CreateInstance(name, typeof(ScriptAssemblyCode).GetFullName(.. scope .()));
 			Test.Assert(instance != null);
 			Test.Assert(instance.WriteObject(asset) case .Ok);
 			return instance;
@@ -230,8 +230,8 @@ static class ScriptAssemblyPipelineTests
 			defer delete object;
 			let context = scope AssetBuildContext();
 			Context(context, product);
-			let builder = scope ScriptAssemblyAssetBuilder();
-			return builder.Build((ScriptAssemblyAsset)object, context);
+			let builder = scope ScriptAssemblyBuilder();
+			return builder.Build((ScriptAssemblyCode)object, context);
 		}
 
 		/// The project's cooked record; null when it has none. The caller deletes it.
@@ -247,15 +247,16 @@ static class ScriptAssemblyPipelineTests
 			return built;
 		}
 
-		/// Cooks the class at `file` into `outRecord`; with `deps`, scans it first as the cook
-		/// driver does, the source database as the scan context's Database.
-		public Result<void, ErrorCode> CookClass(StringView file, BehaviorClassSource outRecord, AssetDependencies deps = null)
+		/// Cooks the class at `file`, built into the assembly `assembly` (empty: in no project), into
+		/// `outRecord`; with `deps`, scans it first as the cook driver does.
+		public Result<void, ErrorCode> CookClass(StringView file, BehaviorClassSource outRecord, AssetDependencies deps = null, Guid assembly = .Empty)
 		{
-			let asset = scope ScriptClassAsset();
+			let asset = scope ScriptClassCode();
 			asset.FileName.Set(file);
 			asset.Language.Set(ScriptAssemblyPipelineTests.cLanguage);
+			asset.Assembly = assembly;
 			let product = OutputDb.RootGroup.CreateInstance(scope $"class{mCooked++}", ScriptAssemblyPipelineTests.cClassType);
-			let builder = scope ScriptClassAssetBuilder();
+			let builder = scope ScriptClassBuilder();
 			if (deps != null)
 			{
 				let scan = scope AssetBuildContext();
@@ -301,19 +302,19 @@ static class ScriptAssemblyPipelineTests
 		bed.Write("lost.lost", "anything");
 		bed.Write("Lost/Lost.lostproj", "project");
 
-		let script = scope ScriptClassAsset();
+		let script = scope ScriptClassCode();
 		script.FileName.Set("lost.lost");
 		script.Language.Set("lostlang");
 		let classContext = scope AssetBuildContext();
 		bed.Context(classContext, bed.OutputDb.RootGroup.CreateInstance("lost", cClassType));
-		Test.Assert(scope ScriptClassAssetBuilder().Build(script, classContext) case .Err(.Unavailable));
+		Test.Assert(scope ScriptClassBuilder().Build(script, classContext) case .Err(.Unavailable));
 
-		let project = scope ScriptAssemblyAsset();
+		let project = scope ScriptAssemblyCode();
 		project.FileName.Set("Lost/Lost.lostproj");
 		project.Language.Set("lostlang");
 		let projectContext = scope AssetBuildContext();
 		bed.Context(projectContext, bed.OutputDb.RootGroup.CreateInstance("lostproj", cAssemblyType));
-		Test.Assert(scope ScriptAssemblyAssetBuilder().Build(project, projectContext) case .Err(.Unavailable));
+		Test.Assert(scope ScriptAssemblyBuilder().Build(project, projectContext) case .Err(.Unavailable));
 	}
 
 	[Test]
@@ -327,12 +328,9 @@ static class ScriptAssemblyPipelineTests
 		bed.Write("Game/bin/Stale.si", "class Stale"); // an IDE's build output: not a source
 		bed.Write("Game/Notes.txt", "class Notes"); // another language's file
 		bed.Write("Tools/Tools.siproj", "project");
-		bed.Write("Tools/Inner/Inner.siproj", "project");
-		bed.Write("Tools/Inner/Deep.si", "class Deep");
 		bed.Write("Loose.si", "class Loose"); // in no project
 		let game = bed.AddProject("Game", "Game/Game.siproj");
 		let tools = bed.AddProject("Tools", "Tools/Tools.siproj");
-		let inner = bed.AddProject("Inner", "Tools/Inner/Inner.siproj");
 
 		// The sources a project builds from are its inputs, sorted.
 		{
@@ -341,8 +339,8 @@ static class ScriptAssemblyPipelineTests
 			let context = scope AssetBuildContext();
 			bed.Context(context, null);
 			let deps = scope AssetDependencies();
-			let builder = scope ScriptAssemblyAssetBuilder();
-			builder.ScanDependencies((ScriptAssemblyAsset)object, context, deps);
+			let builder = scope ScriptAssemblyBuilder();
+			builder.ScanDependencies((ScriptAssemblyCode)object, context, deps);
 			Test.Assert(deps.Files.Count == 3, scope $"{deps.Files.Count} inputs");
 			Test.Assert(deps.Files[0].Value == "Game/Enemies/Wolf.si");
 			Test.Assert(deps.Files[1].Value == "Game/Helpers.si");
@@ -361,8 +359,8 @@ static class ScriptAssemblyPipelineTests
 		// A class reads its project (which cooks first) and names it; its description is the build's.
 		let player = scope BehaviorClassSource();
 		let deps = scope AssetDependencies();
-		Test.Assert(bed.CookClass("Game/Player.si", player, deps) case .Ok);
-		Test.Assert((deps.Reads.Count == 1) && (deps.Reads[0] == game.Id), "the scan finds the class's project");
+		Test.Assert(bed.CookClass("Game/Player.si", player, deps, game.Id) case .Ok);
+		Test.Assert((deps.Reads.Count == 1) && (deps.Reads[0] == game.Id), "the scan reads the class's project");
 		Test.Assert((deps.References.Count == 1) && (deps.References[0] == game.Id));
 		Test.Assert(deps.Files.IsEmpty);
 		Test.Assert(player.Assembly == game.Id);
@@ -370,23 +368,16 @@ static class ScriptAssemblyPipelineTests
 		Test.Assert((player.Handlers.Count == 1) && (player.Handlers[0] == "onUpdate"));
 		Test.Assert(player.Source == "class Player", "the record keeps its source");
 
-		// Nested projects: the nearest holds the file.
-		Test.Assert(bed.BuildProject(inner) case .Ok);
-		let deep = scope BehaviorClassSource();
-		Test.Assert(bed.CookClass("Tools/Inner/Deep.si", deep) case .Ok);
-		Test.Assert(deep.Assembly == inner.Id);
-		Test.Assert(deep.Assembly != tools.Id);
-
 		// In no project, or in one that has not built: the cook fails.
 		let loose = scope BehaviorClassSource();
 		Test.Assert(IsNotFound(bed.CookClass("Loose.si", loose)));
 		bed.Write("Tools/Tool.si", "class Tool");
 		let tool = scope BehaviorClassSource();
-		Test.Assert(IsNotFound(bed.CookClass("Tools/Tool.si", tool)));
+		Test.Assert(IsNotFound(bed.CookClass("Tools/Tool.si", tool, null, tools.Id)));
 	}
 
 	[Test]
-	public static void AProjectThatDoesNotBuildWritesNothingAndItsFileImportsAsItsLanguagesProject()
+	public static void AProjectThatDoesNotBuildWritesNothing()
 	{
 		let bed = scope Bed("scratch_scriptassembly_broken");
 		bed.Write("Game/Game.siproj", "broken");
@@ -396,11 +387,6 @@ static class ScriptAssemblyPipelineTests
 		let built = bed.BuiltProject(game);
 		Test.Assert(built == null, "nothing written");
 		delete built;
-
-		let importer = scope ScriptAssemblyFileImporter();
-		Test.Assert(importer.Accepts("siproj"));
-		Test.Assert(!importer.Accepts("si"));
-		Test.Assert(importer.AssetTypeName("Game.siproj") == ScriptAssemblies.cAssetType);
 	}
 
 	/// A project's local files (this machine's, for an IDE) are written beside it when it is made
@@ -412,8 +398,9 @@ static class ScriptAssemblyPipelineTests
 		let bed = scope Bed("scratch_scriptassembly_local");
 		let text = scope String();
 
-		// Made: the project file from its build's template in the project's code folder (its file
-		// name Code/Made.siproj) and, beside it, the local files; nothing under the sources folder.
+		// Made: the project file from its build's template in the project's code folder and, beside
+		// it, the local files; nothing under the sources folder. A name taken is refused, the file
+		// kept.
 		let code = PathJoin(Directory.GetCurrentDirectory(.. scope .()), scope $"{bed.Root}/code", .. scope .());
 		String ReadAt(StringView path, String outText)
 		{
@@ -423,28 +410,17 @@ static class ScriptAssemblyPipelineTests
 		}
 		let sourcesMount = scope NativeFileSystem(bed.Src);
 		sourcesMount.Link(SourceGroups.Code, code);
-		let made = ScriptCreators.CreateProject(.(null, bed.SourceDb.RootGroup, sourcesMount, "Made"), cLanguage, "siproj");
-		Test.Assert(made != null);
-		Test.Assert(made.TypeName == ScriptAssemblies.cAssetType);
+		let made = ScriptCreators.CreateScriptProjectFile(sourcesMount, cLanguage, "", "Made", .. scope .());
+		Test.Assert(made == "Code/Made.siproj", made);
 		Test.Assert(ReadAt("Made.siproj", text) == "project Made");
 		Test.Assert(ReadAt("obj/Local.txt", text) == "this machine");
 		Test.Assert(!File.Exists(PathJoin(bed.Src, "Made.siproj", .. scope .())));
-		{
-			let object = made.ReadObject();
-			defer delete object;
-			let asset = object as ScriptAssemblyAsset;
-			Test.Assert((asset != null) && (asset.FileName.Value == "Code/Made.siproj"));
-		}
-		// Made in a group: in that group's folder under Code/, its local files beside it.
-		let tools = bed.SourceDb.RootGroup.CreateGroup("Tools");
-		let grouped = ScriptCreators.CreateProject(.(tools, bed.SourceDb.RootGroup, sourcesMount, "Builder"), cLanguage, "siproj");
-		Test.Assert(grouped != null);
-		{
-			let object = grouped.ReadObject();
-			defer delete object;
-			let asset = object as ScriptAssemblyAsset;
-			Test.Assert((asset != null) && (asset.FileName.Value == "Code/Tools/Builder.siproj"));
-		}
+		File.WriteAllText(PathJoin(code, "Made.siproj", .. scope .()), "kept").IgnoreError();
+		Test.Assert(!ScriptCreators.CreateScriptProjectFile(sourcesMount, cLanguage, "", "Made", scope .()));
+		Test.Assert(ReadAt("Made.siproj", text) == "kept");
+		// Made in a folder under Code/, its local files beside it.
+		let grouped = ScriptCreators.CreateScriptProjectFile(sourcesMount, cLanguage, "Tools", "Builder", .. scope .());
+		Test.Assert(grouped == "Code/Tools/Builder.siproj", grouped);
 		Test.Assert(ReadAt("Tools/Builder.siproj", text) == "project Builder");
 		Test.Assert(ReadAt("Tools/obj/Local.txt", text) == "this machine");
 
@@ -466,50 +442,15 @@ static class ScriptAssemblyPipelineTests
 		Test.Assert(ImageText(built) == "Game/Player.si;");
 	}
 
-	/// File > New has a project creator for a language whose classes build together, beside its
-	/// three class creators, and it makes the project's asset.
 	[Test]
-	public static void ALanguageThatBuildsInAProjectGetsAProjectCreator()
-	{
-		let bed = scope Bed("scratch_scriptassembly_creator");
-		let creators = scope AssetCreatorRegistry();
-		ScriptCreators.Register(creators);
-		let languages = scope List<String>();
-		defer { ClearAndDeleteItems!(languages); }
-		ScriptLanguageCooks.CollectLanguages(languages);
-		int projectLanguages = 0;
-		for (let language in languages)
-		{
-			if (ScriptAssemblyCooks.Find(language) != null)
-				projectLanguages++;
-		}
-		Test.Assert(projectLanguages >= 1);
-		Test.Assert(creators.Count == ScriptCreators.CountFor(languages.Count, projectLanguages), scope $"{creators.Count} creators");
-		let creator = creators.FindByLabel(scope $"{cLanguage} Project");
-		Test.Assert(creator != null);
-		let instance = creator.Create(null, bed.SourceDb.RootGroup, bed.Sources);
-		Test.Assert((instance != null) && (instance.TypeName == ScriptAssemblies.cAssetType));
-		let object = instance.ReadObject();
-		defer delete object;
-		let asset = object as ScriptAssemblyAsset;
-		Test.Assert(asset != null);
-		// Code, with no code folder given: a folder Code under the sources.
-		Test.Assert((asset.Language == cLanguage) && (asset.FileName.Value == "Code/Game.siproj"));
-		let text = scope String();
-		Test.Assert(bed.Read("Code/Game.siproj", text) == "project Game");
-	}
-
-	/// A native behaviour asset made before its class is named (New Asset with no class of its name)
-	/// cooks to the empty class, which the engine reads as nothing to instantiate: no error.
-	[Test]
-	public static void ANativeBehaviorAssetNamingNoClassCooksToTheEmptyClass()
+	public static void ANativeBehaviorCodeNamingNoClassCooksToTheEmptyClass()
 	{
 		let bed = scope Bed("scratch_scriptassembly_native_unnamed");
 		let product = bed.OutputDb.RootGroup.CreateInstance("Unnamed", cClassType);
 		Test.Assert(product != null);
 		let context = scope AssetBuildContext();
 		bed.Context(context, product);
-		Test.Assert(scope NativeBehaviorAssetBuilder().Build(scope NativeBehaviorAsset(), context) case .Ok);
+		Test.Assert(scope NativeBehaviorBuilder().Build(scope NativeBehaviorCode(), context) case .Ok);
 		let object = product.ReadObject();
 		defer delete object;
 		let cooked = object as BehaviorClassSource;
@@ -558,7 +499,7 @@ static class ScriptAssemblyPipelineTests
 		Test.Assert(turret != null);
 		Test.Assert(turret.Path == "Code/Game/Enemies/Game.Turret");
 		Test.Assert((turret.Language == cLanguage) && (turret.Key == "Game.Turret"));
-		let turretClass = turret.Asset as ScriptClassAsset;
+		let turretClass = turret.Asset as ScriptClassCode;
 		Test.Assert(turretClass != null);
 		Test.Assert(turretClass.FileName.Value == "Code/Game/Enemies/Turret.si");
 		Test.Assert(turretClass.AssemblyClass == "Game.Turret");

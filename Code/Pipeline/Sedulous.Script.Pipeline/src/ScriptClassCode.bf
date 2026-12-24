@@ -5,24 +5,19 @@ using Sedulous.Pipeline.Core;
 
 namespace Sedulous.Script.Pipeline;
 
-/// A script file as authored: the source under the sources tree and the language it is in,
-/// defaulted from the file's extension at import. Nothing language specific lives here;
-/// the cook for the language does the rest.
-[Category("Scripting")]
-[DisplayName("Script Class")]
+/// A script file under the project's Code/ and the language it is in (from the file's extension),
+/// as the cook finds it (CodeRecords): never stored, code being files, not assets. It is made
+/// fresh for each cook, and its serialized bytes are what the cook hashes to know it changed.
+/// Nothing language specific lives here; the cook for the language does the rest.
+[DisplayName("Script")]
 [Serializable]
-class ScriptClassAsset : Asset
+class ScriptClassCode : Asset
 {
 	/// The backend id, "angelscript".
-	[DisplayName("Language")]
 	public String Language = new .() ~ delete _;
 	/// For a language whose classes build together into their project's assembly, a file may
 	/// hold several behaviors: the one this record cooks, by its full type name, and the assembly
 	/// it is built into. Empty for a script that plays the one class deriving from a kind.
-	[Appended, Hidden]
 	public String AssemblyClass = new .() ~ delete _;
-	[Appended, Hidden]
 	public Guid Assembly = .Empty;
-
-	public override bool IsCode => true;
 }

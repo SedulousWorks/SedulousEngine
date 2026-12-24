@@ -5,7 +5,6 @@ using Sedulous.Core.IO;
 using Sedulous.Content;
 using Sedulous.VFS;
 using Sedulous.Editor.Project;
-using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Core.Tests;
 
@@ -40,27 +39,22 @@ static class BehaviorNamingTests
 	[Test]
 	public static void AProjectMadeWhenCodeWasAssetsNamesItsBehaviorsByKey()
 	{
-		ScriptPipeline.RegisterAll();
 		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_editor_behavior_keys", .. scope .());
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
 		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let coinId = Guid(0xC012, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7);
+		OldCodeAssets.Write(dir, coinId, "Scripts", "Coin", EditorProject.cOldScriptType, "Code/Scripts/Coin.as", "angelscript");
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
+		Test.Assert(project.SourceDb.GetInstance(coinId) != null, "the old record is found, though its type is gone");
 		let coinFile = project.SourceFile("Code/Scripts/Coin.as", .. scope .());
 		Test.Assert(CreateDirectory(PathParent(coinFile, .. scope .())));
 		let coinText = "class Coin {}\n";
 		Test.Assert(WriteFile(coinFile, .((uint8*)coinText.Ptr, coinText.Length)) case .Ok);
 
 		let root = project.SourceDb.RootGroup;
-		let coin = root.CreateGroup("Scripts").CreateInstance("Coin", typeof(ScriptClassAsset).GetFullName(.. scope .()));
-		Test.Assert(coin != null);
-		let asset = scope ScriptClassAsset();
-		asset.FileName.Set("Code/Scripts/Coin.as");
-		asset.Language.Set("angelscript");
-		Test.Assert(coin.WriteObject(asset) case .Ok);
-		let coinId = coin.Id;
 		let coinGuid = coinId.ToString(.. scope .());
 
 		let scene = root.CreateInstance("Level", "Sedulous.Scene.Resource.SceneDocument");

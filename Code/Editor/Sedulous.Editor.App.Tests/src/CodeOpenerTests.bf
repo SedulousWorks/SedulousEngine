@@ -61,7 +61,7 @@ static class CodeOpenerTests
 			Test.Assert(Project != null);
 			Script = Project.SourceDb.RootGroup.CreateInstance("Player", "OpenerAsset");
 			Test.Assert(Script != null);
-			Script.SetSourceName("Code/Scripts/Player.cs");
+			Script.SetSourceName("Shaders/Player.hlsl"); // an asset written as code (a shader)
 			Context.SetProject(Project);
 			Context.UserEditorSettings = User;
 			Context.OnNotice = new (kind, message) =>
@@ -99,7 +99,7 @@ static class CodeOpenerTests
 			RemoveDirectoryRecursive(cDir);
 		}
 
-		public void ScriptFile(String outPath) => Project.SourceFile("Code/Scripts/Player.cs", outPath);
+		public void ScriptFile(String outPath) => Project.SourceFile("Shaders/Player.hlsl", outPath);
 		public void CodeRoot(String outPath) => Project.CodeRoot(outPath);
 
 		public void Prefer(StringView editorId, StringView fileCommand = default, StringView folderCommand = default)
@@ -128,7 +128,7 @@ static class CodeOpenerTests
 	}
 
 	[Test]
-	public static void VSCodeGetsTheFolderAndTheFileAtItsLineACodeAssetOpensThereToo()
+	public static void VSCodeGetsTheFolderAndTheFileAtItsLine()
 	{
 		let bed = scope Bed();
 		bed.Prefer("vscode");
@@ -144,15 +144,11 @@ static class CodeOpenerTests
 		Test.Assert(bed.Opened.IsEmpty);
 		Test.Assert(bed.BeforeLaunches == 1, "the Code folder made ready before the editor starts");
 
-		Test.Assert(bed.Opener.OpenAsset(bed.Script));
-		Test.Assert(bed.Launched.Count == 2);
-		Test.Assert(bed.Opened.IsEmpty);
-
-		// Open in Built-in Editor takes the page whatever is preferred.
-		Test.Assert(bed.Opener.OpenAsset(bed.Script, true));
-		Test.Assert(bed.Launched.Count == 2);
+		// The built-in editor, asked for, takes the page whatever is preferred.
+		Test.Assert(bed.Opener.Open(file, 7, 0, true));
+		Test.Assert(bed.Launched.Count == 1);
 		Test.Assert(bed.Opened.Count == 1);
-		Test.Assert(bed.BeforeLaunches == 2, "none for the built-in editor");
+		Test.Assert(bed.BeforeLaunches == 1, "none for the built-in editor");
 	}
 
 	[Test]

@@ -311,7 +311,13 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   lists them as `missingBehaviors`, and a behavior is no longer counted as a dangling reference.
   The editor says so in the Console after the code changes.
 - MCP: `script_create` writes a file under Code/ (`folder` says where) and answers the behavior's
-  `key`; it makes no asset, and the behavior can be attached at once, before any cook.
+  `key`; it makes no asset, and the behavior can be attached at once, before any cook. A first
+  script of a language whose classes build together into a project, with no project file above it,
+  gets one at the top of Code/ (`projectFile`).
+- Code is no asset: a script, a script project or a native behavior has no asset, and File > New's
+  script and script project entries are gone. A project made when code was assets has its code
+  placed under Code/ and its code assets removed as it opens, as before. Dropping a script onto the
+  Assets panel no longer imports it: put it under Code/.
 - Editor: a script opens by its file in its code page, with its check, problems and API browser,
   wherever it is opened from.
 - Scripts: code is files. A behavior is named by what it is, with its language: a script by its

@@ -54,7 +54,6 @@ class CookFixture
 		CookWidgetBuilder.CurrentEnvironment = 0;
 		CookWidgetBuilder.ShouldFail = false;
 		ChainBuilder.ReadsOnlyTheAsset = false;
-		ChainBuilder.CodeOnly = false;
 		ChainBuilder.Scans = 0;
 		CookTestTypes.RegisterAll();
 	}

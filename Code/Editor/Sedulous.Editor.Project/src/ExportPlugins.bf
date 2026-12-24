@@ -219,7 +219,7 @@ static class ExportPlugins
 		defer { ClearAndDeleteItems!(records); }
 		for (let record in records)
 		{
-			let script = record.Asset as ScriptClassAsset;
+			let script = record.Asset as ScriptClassCode;
 			if (script == null)
 				continue;
 			let cook = ScriptLanguageCooks.Find(script.Language.IsEmpty ? "angelscript" : StringView(script.Language));

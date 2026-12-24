@@ -74,14 +74,14 @@ static class ScriptClassCookTests
 			let instance = database.RootGroup.CreateInstance("mover", cProductType);
 			id = instance.Id;
 
-			let asset = scope ScriptClassAsset();
+			let asset = scope ScriptClassCode();
 			asset.FileName.Set("scripts/Mover.as");
 			asset.Language.Set("angelscript");
 
 			let context = scope AssetBuildContext();
 			context.Sources = mount;
 			context.Output = instance;
-			let builder = scope ScriptClassAssetBuilder();
+			let builder = scope ScriptClassBuilder();
 			Test.Assert(builder.Version == 9, "the shell's 8 plus the cook's 1");
 			Test.Assert(builder.Build(asset, context) case .Ok, "cooked");
 		}
@@ -132,13 +132,13 @@ static class ScriptClassCookTests
 		SerializerFactory serializers = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		let database = scope ContentDatabase(mount, serializers, "rasset");
 		let instance = database.RootGroup.CreateInstance("player", cProductType);
-		let asset = scope ScriptClassAsset();
+		let asset = scope ScriptClassCode();
 		asset.FileName.Set("scripts/Player.as");
 		asset.Language.Set("angelscript");
 		let context = scope AssetBuildContext();
 		context.Sources = mount;
 		context.Output = instance;
-		let builder = scope ScriptClassAssetBuilder();
+		let builder = scope ScriptClassBuilder();
 
 		let deps = scope AssetDependencies();
 		builder.ScanDependencies(asset, context, deps);
@@ -458,144 +458,6 @@ static class ScriptClassCookTests
 		Test.Assert(className.IsEmpty && problems.Back.Contains("behavior classes Hero, Arena"), problems.Back);
 	}
 
-	/// An imported script lands in the code folder and plays the class that derives from a kind,
-	/// wherever its copy lands: kept beside another file's ("Battle.2.as") it still plays Battle,
-	/// where the file's stem names no class and the first one (EffectDef) is a helper.
-	[Test]
-	public static void AnImportedScriptPlaysItsClassDerivingFromAKindWhereverItsCopyLands()
-	{
-		Registered();
-		let root = "scratch_scriptpipe_import_class";
-		RemoveDirectoryRecursive(root);
-		defer RemoveDirectoryRecursive(root);
-		let sources = PathJoin(root, "Sources", .. scope .());
-		let code = PathJoin(root, "Code", .. scope .());
-		let one = PathJoin(root, "one", .. scope .());
-		let two = PathJoin(root, "two", .. scope .());
-		let dbRoot = PathJoin(root, "db", .. scope .());
-		CreateDirectory(root);
-		for (let folder in scope StringView[](sources, code, one, two, dbRoot))
-			Test.Assert(CreateDirectory(folder));
-		let first = PathJoin(one, "Battle.as", .. scope .());
-		let second = PathJoin(two, "Battle.as", .. scope .());
-		Test.Assert(File.WriteAllText(first, "class EffectDef { int turns; }\nclass Battle : EntityBehavior { void onStart() {} }\n") case .Ok);
-		Test.Assert(File.WriteAllText(second, "class EffectDef { int turns; }\nclass Fighter { int hp; }\nclass Battle : EntityBehavior { void onUpdate(float dt) {} }\n") case .Ok);
-
-		let mount = scope NativeFileSystem(dbRoot);
-		SerializerFactory serializers = scope (stream, mode) => new BinarySerializerContext(stream, mode);
-		let sourceDb = scope ContentDatabase(mount, serializers, "asset");
-		let group = sourceDb.RootGroup;
-		let importMount = scope NativeFileSystem(sources);
-		importMount.Link(SourceGroups.Code, code);
-		let context = scope Sedulous.Pipeline.Importer.ImportContext(importMount);
-		Sedulous.Pipeline.Importer.ImportPaths.ImportLedgerPath(PathJoin(root, ".cache", .. scope .()), context.LedgerPath);
-		let importer = scope ScriptFileImporter();
-
-		ScriptClassAsset AssetOf(Instance instance)
-		{
-			let object = instance.ReadObject();
-			let asset = object as ScriptClassAsset;
-			Test.Assert(asset != null);
-			return asset;
-		}
-		let sourcesMount = scope NativeFileSystem(sources);
-		sourcesMount.Link(SourceGroups.Code, code);
-		let cookedMount = scope NativeFileSystem(PathJoin(root, "cooked", .. scope .()));
-		CreateDirectory(PathJoin(root, "cooked", .. scope .()));
-		let cooked = scope ContentDatabase(cookedMount, serializers, "rasset");
-		let output = cooked.RootGroup.CreateInstance("cooked", cProductType);
-		bool CookClass(ScriptClassAsset asset, String outClass)
-		{
-			let build = scope AssetBuildContext();
-			build.Sources = sourcesMount;
-			build.Output = output;
-			let builder = scope ScriptClassAssetBuilder();
-			if (builder.Build(asset, build) case .Err)
-				return false;
-			let object = output.ReadObject();
-			defer delete object;
-			if (let record = object as BehaviorClassSource)
-				outClass.Set(record.ClassName);
-			return true;
-		}
-
-		Instance made = null;
-		if (importer.Import(first, context, group, null, null, null) case .Ok(let instance))
-			made = instance;
-		Test.Assert(made != null);
-		{
-			let asset = AssetOf(made);
-			defer delete asset;
-			// A script lands in the code folder.
-			Test.Assert(asset.FileName.Value == "Code/Battle.as", scope String(asset.FileName.Value));
-			Test.Assert(FileExists(PathJoin(code, "Battle.as", .. scope .())));
-			Test.Assert(!FileExists(PathJoin(sources, "Battle.as", .. scope .())));
-		}
-
-		context.OnConflict = .KeepBoth;
-		Instance beside = null;
-		if (importer.Import(second, context, group, null, null, null) case .Ok(let besideInstance))
-			beside = besideInstance;
-		Test.Assert(beside != null);
-		let kept = AssetOf(beside);
-		defer delete kept;
-		Test.Assert(kept.FileName.Value == "Code/Battle.2.as", scope String(kept.FileName.Value));
-		let played = scope String();
-		Test.Assert(CookClass(kept, played));
-		Test.Assert(played == "Battle");
-	}
-
-	/// A script asset saved while it recorded its class (every one written before kinds) still
-	/// reads, the name passed over, as does one that never had it; written again, it carries none.
-	[Test]
-	public static void AScriptAssetThatRecordedItsClassReadsAndIsWrittenWithoutIt()
-	{
-		Registered();
-		let root = "scratch_scriptpipe_class_gone";
-		for (let recorded in scope StringView[]("\t\t\t<string name=\"className\">Paper</string>\n", "\t\t\t<string name=\"className\"/>\n", ""))
-		{
-			RemoveDirectoryRecursive(root);
-			Test.Assert(CreateDirectory(root));
-			defer RemoveDirectoryRecursive(root);
-			let text = scope String();
-			text.AppendF("""
-				<root>
-					<string name="guid">20ce951c-b789-4c02-b3b0-63e3ba3993ef</string>
-					<string name="typeName">Sedulous.Script.Pipeline.ScriptClassAsset</string>
-					<string name="source">Code/Paper.as</string>
-					<array name="dataVersions" count="1">
-						<u64 name="type">{}</u64>
-						<u32 name="version">0</u32>
-					</array>
-					<object name="payload">
-						<object>
-							<string name="fileName">Code/Paper.as</string>
-							<string name="language">angelscript</string>
-
-				""", ScriptClassAsset.TypeId);
-			text.Append(recorded);
-			text.Append("\t\t</object>\n\t</object>\n</root>\n");
-			let file = PathJoin(root, "Paper.xasset", .. scope .());
-			Test.Assert(File.WriteAllText(file, text) case .Ok);
-			{
-				let mount = scope NativeFileSystem(root);
-				SerializerFactory xml = scope (stream, mode) => new XmlSerializerContext(stream, mode);
-				let db = scope ContentDatabase(mount, xml, "xasset");
-				let instance = db.RootGroup.GetInstance("Paper");
-				Test.Assert(instance != null);
-				let object = instance.ReadObject();
-				defer delete object;
-				let asset = object as ScriptClassAsset;
-				Test.Assert(asset != null, "it reads");
-				Test.Assert((asset.FileName.Value == "Code/Paper.as") && (asset.Language == "angelscript"));
-				Test.Assert(instance.WriteObject(asset) case .Ok);
-			}
-			let saved = scope String();
-			Test.Assert(File.ReadAllText(file, saved) case .Ok);
-			Test.Assert(!saved.Contains("className") && saved.Contains("<string name=\"language\">angelscript</string>"), saved);
-		}
-	}
-
 	[Test]
 	public static void AUtilityModuleCooksWithNoClass()
 	{
@@ -609,11 +471,9 @@ static class ScriptClassCookTests
 	}
 
 	[Test]
-	public static void TheImporterClaimsTheCooksExtension()
+	public static void TheEntityStarterIsAnEntityBehaviorThatUpdates()
 	{
 		Registered();
-		let importer = scope ScriptFileImporter();
-		Test.Assert(importer.Accepts("as") && !importer.Accepts("lua"));
 		let template = scope String();
 		ScriptLanguageCooks.Find("angelscript").NewAssetTemplate(.Entity, "", template);
 		Test.Assert(template.Contains("class NewEntityBehavior") && template.Contains("onUpdate"));

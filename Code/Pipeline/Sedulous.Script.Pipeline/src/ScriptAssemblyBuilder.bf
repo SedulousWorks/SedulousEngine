@@ -12,16 +12,13 @@ namespace Sedulous.Script.Pipeline;
 
 /// Builds a project's script assembly: the project file and every source of its language under
 /// its folder, through the language's project build (ScriptAssemblyCooks). Never names a language.
-class ScriptAssemblyAssetBuilder : IAssetBuilder
+class ScriptAssemblyBuilder : IAssetBuilder
 {
-	public Type AssetType => typeof(ScriptAssemblyAsset);
+	public Type AssetType => typeof(ScriptAssemblyCode);
 	public Type ProductType => typeof(ScriptAssemblySource);
 
 	/// The shell's own version plus every project build's, so a toolchain change rebuilds.
 	public int32 Version => 1 + ScriptAssemblyCooks.VersionSum;
-
-	/// Code: built from the project's code records alone.
-	public bool BuildsCode => true;
 
 	/// The surface the assembly is built against: a change rebuilds it.
 	public uint64 EnvironmentHash => ScriptLanguageCooks.SurfaceHashSum;
@@ -30,7 +27,7 @@ class ScriptAssemblyAssetBuilder : IAssetBuilder
 	/// rebuilds it.
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
-		let project = (ScriptAssemblyAsset)asset;
+		let project = (ScriptAssemblyCode)asset;
 		let cook = ScriptAssemblyCooks.Find(project.Language);
 		if ((cook == null) || (context.Sources == null))
 			return; // Build says so
@@ -45,7 +42,7 @@ class ScriptAssemblyAssetBuilder : IAssetBuilder
 	{
 		if ((context.Output == null) || (context.Sources == null))
 			return .Err(.InvalidArgument);
-		let project = (ScriptAssemblyAsset)asset;
+		let project = (ScriptAssemblyCode)asset;
 
 		// A language is a plugin, so no project build means the project does not enable it (or the
 		// host did not load it): the project is skipped, not failed, and says the plugin to enable.

@@ -878,7 +878,7 @@ static class ExportDriverTests
 		fx.Project.Settings.RunBehaviorLanguage.Set("angelscript");
 		fx.Project.Settings.RunBehaviorClass.Set("Game.as");
 		Test.Assert(fx.Project.SaveSettings() case .Ok);
-		fx.Builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		fx.Builders.Register(new Sedulous.Script.Pipeline.ScriptClassBuilder());
 
 		let distDir = PathJoin(fx.OutRoot, "dist", .. scope .());
 		let stats = scope ExportStats();
@@ -920,7 +920,7 @@ static class ExportDriverTests
 		fx.Project.Settings.RunBehaviorLanguage.Set("angelscript");
 		fx.Project.Settings.RunBehaviorClass.Set("Game.as");
 		Test.Assert(fx.Project.SaveSettings() case .Ok);
-		fx.Builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		fx.Builders.Register(new Sedulous.Script.Pipeline.ScriptClassBuilder());
 
 		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
 		let pruned = ExportProjectFixture.HostPreset("Pruned", "pruned");

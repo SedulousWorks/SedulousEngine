@@ -200,11 +200,11 @@ class NativeBehaviorCookTests
 	{
 		ScriptPipeline.RegisterAll();
 		let builders = scope BuilderRegistry();
-		builders.Register(new ScriptClassAssetBuilder());
-		builders.Register(new NativeBehaviorAssetBuilder());
+		builders.Register(new ScriptClassBuilder());
+		builders.Register(new NativeBehaviorBuilder());
 		let assets = scope System.Collections.List<Type>();
 		SceneReference.SourceAssetTypesFor(builders, typeof(BehaviorClass), assets);
-		Test.Assert(assets.Contains(typeof(ScriptClassAsset)) && assets.Contains(typeof(NativeBehaviorAsset)));
+		Test.Assert(assets.Contains(typeof(ScriptClassCode)) && assets.Contains(typeof(NativeBehaviorCode)));
 
 		let dir = PathJoin(System.IO.Directory.GetCurrentDirectory(.. scope .()), "scratch_native_run_behavior", .. scope .());
 		RemoveDirectoryRecursive(dir);

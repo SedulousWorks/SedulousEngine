@@ -63,21 +63,18 @@ static class EditorCookServiceTests
 		RemoveDirectoryRecursive(dir);
 		defer RemoveDirectoryRecursive(dir);
 		Test.Assert(EditorProject.Create(dir, "Skipped", Span<StringView>()) case .Ok);
+		let lost = Guid(0x1057, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0xDE);
+		OldCodeAssets.Write(dir, lost, "", "Lost", EditorProject.cOldScriptType, "lost.lost", "lostlang");
 		let project = EditorProject.Open(dir);
 		Test.Assert(project != null);
 		defer delete project;
-		Sedulous.Script.Pipeline.ScriptPipeline.RegisterAll();
+		Test.Assert(project.SourceDb.GetInstance(lost) != null);
 		Sedulous.Script.Resource.ScriptResources.RegisterAll();
 		let text = "anything\n";
 		Test.Assert(WriteFile(PathJoin(project.SourcesRoot(.. scope .()), "lost.lost", .. scope .()), .((uint8*)text.Ptr, text.Length)) case .Ok);
-		let instance = project.SourceDb.RootGroup.CreateInstance("Lost", typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .()));
-		let script = scope Sedulous.Script.Pipeline.ScriptClassAsset();
-		script.FileName.Set("lost.lost");
-		script.Language.Set("lostlang");
-		Test.Assert(instance.WriteObject(script) case .Ok);
 
 		let builders = scope BuilderRegistry();
-		builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		builders.Register(new Sedulous.Script.Pipeline.ScriptClassBuilder());
 		let cook = scope EditorCookService();
 		cook.Initialize(project, builders);
 		Test.Assert(cook.IsReady);
@@ -88,7 +85,7 @@ static class EditorCookServiceTests
 		let summary = cook.LastCookSummary;
 		Test.Assert((summary.Cooked == 0) && (summary.Skipped == 0) && (summary.Failed == 0),
 			scope $"{summary.Cooked} cooked, {summary.Skipped} skipped, {summary.Failed} failed");
-		Test.Assert(project.CookedDb.GetInstance(instance.Id) == null);
+		Test.Assert(project.CookedDb.GetInstance(lost) == null);
 	}
 
 	[Test]
@@ -196,7 +193,7 @@ static class EditorCookServiceTests
 		Write("Code/Game.as", "class Game : RunBehavior\n{\n\tvoid onStart() {}\n}\n");
 
 		let builders = scope BuilderRegistry();
-		builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		builders.Register(new Sedulous.Script.Pipeline.ScriptClassBuilder());
 		let cook = scope EditorCookService();
 		cook.Initialize(project, builders);
 		Test.Assert(cook.IsReady);
@@ -223,9 +220,8 @@ static class EditorCookServiceTests
 			all.AddRange(groups[at].Instances);
 			groups.AddRange(groups[at].Groups);
 		}
-		let scriptType = typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .());
 		for (let instance in all)
-			Test.Assert(instance.TypeName != scriptType);
+			Test.Assert(!instance.TypeName.Contains("Script.Pipeline"), scope String(instance.TypeName));
 
 		// The file goes: its class is swept with it.
 		Test.Assert(project.SourcesMount.Delete("Code/Pickups/Coin.as") case .Ok);

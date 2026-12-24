@@ -651,7 +651,7 @@ static class NativeSampleTests
 		}
 
 		let builders = scope BuilderRegistry();
-		builders.Register(new NativeBehaviorAssetBuilder());
+		builders.Register(new NativeBehaviorBuilder());
 		let importers = scope ImporterRegistry();
 		let creators = scope AssetCreatorRegistry();
 		let pluginTools = scope McpPluginServices();

@@ -27,29 +27,35 @@ class BehaviorNaming
 /// A project made when its code was assets names its behaviors by their language and key.
 extension EditorProject
 {
+	/// The stored type names of an older project's code assets, whose types are gone.
+	public const String cOldScriptType = "Sedulous.Script.Pipeline.ScriptClassAsset";
+	public const String cOldNativeType = "Sedulous.Script.Pipeline.NativeBehaviorAsset";
+	public const String cOldAssemblyType = "Sedulous.Script.Pipeline.ScriptAssemblyAsset";
+
 	/// A project made when its code was assets names each behavior by its language and key
 	/// instead of its asset's id: every scene's and prefab's behaviors and scene behavior, and the
 	/// run behavior. A code asset records what it named (its file, its native class), which gives
-	/// the key. The code assets whose behaviors it named are removed; their files stay, being the
-	/// code. A payload naming an id no asset gives a key for is left as it is, and said. Nothing to
-	/// do once no code asset is left.
+	/// the key, read from its envelope's text since the types that wrote them are gone; a code file
+	/// not yet under Code/ goes there first, in its group's folder. The code assets whose behaviors
+	/// it named are removed; their files stay, being the code. A payload naming an id no asset gives
+	/// a key for is left as it is, and said. Nothing to do once no code asset is left.
 	///
-	/// A host runs it once after opening, after PlaceAllFiles (code assets read as their types,
-	/// and their files are under Code/). What it did goes to `outNaming` when one is given.
+	/// A host runs it once after opening, after PlaceAllFiles. What it did goes to `outNaming` when
+	/// one is given.
 	public void NameBehaviorsByKey(BehaviorNaming outNaming = null)
 	{
 		let naming = (outNaming != null) ? outNaming : scope:: BehaviorNaming();
 		let all = scope List<Instance>();
 		CollectInstances(mSourceDb.RootGroup, all);
 
-		// What each code asset names, from what it records.
-		let scriptType = typeof(ScriptClassAsset).GetFullName(.. scope .());
-		let nativeType = typeof(NativeBehaviorAsset).GetFullName(.. scope .());
-		let assemblyType = typeof(ScriptAssemblyAsset).GetFullName(.. scope .());
+		// What each code asset names, from what its envelope records: read as text, since the types
+		// that wrote them are gone.
 		let keys = scope Dictionary<Guid, BehaviorClassKey>();
 		defer { for (let key in keys.Values) delete key; }
 		let named = scope List<Instance>();
 		let assemblies = scope List<Instance>();
+		let assemblyLanguages = scope List<String>(); // each assembly's, beside it
+		defer { ClearAndDeleteItems!(assemblyLanguages); }
 		let languagesUnnamed = scope HashSet<String>(); // a language some class asset of which no key names
 		defer { ClearAndDeleteItems!(languagesUnnamed); }
 		let reading = scope AssetBuildContext();
@@ -57,33 +63,38 @@ extension EditorProject
 		let codePrefix = scope $"{SourceGroups.Code}/";
 		for (let instance in all)
 		{
-			if (instance.TypeName == assemblyType)
+			let type = instance.TypeName;
+			if ((type != cOldScriptType) && (type != cOldNativeType) && (type != cOldAssemblyType))
+				continue;
+			let envelope = scope OldCodeEnvelope();
+			if (!envelope.Read(instance))
 			{
-				assemblies.Add(instance);
+				naming.Unnamed.Add(new $"{instance.GetPath(.. scope .())} (its record does not read)");
 				continue;
 			}
-			if ((instance.TypeName != scriptType) && (instance.TypeName != nativeType))
-				continue;
-			let object = instance.ReadObject();
-			defer delete object;
-			if (let native = object as NativeBehaviorAsset)
+			if (type != cOldNativeType)
+				PlaceOldCode(instance, scope String(envelope.FileName), envelope.FileName);
+			if (type == cOldAssemblyType)
 			{
-				keys[instance.Id] = new BehaviorClassKey(NativeBehaviorTypes.cLanguage, native.ClassName);
+				assemblies.Add(instance);
+				assemblyLanguages.Add(new .(envelope.Language));
+				continue;
+			}
+			if (type == cOldNativeType)
+			{
+				keys[instance.Id] = new BehaviorClassKey(NativeBehaviorTypes.cLanguage, envelope.ClassName);
 				named.Add(instance);
 				continue;
 			}
-			let script = object as ScriptClassAsset;
-			if (script == null)
-				continue;
-			StringView language = script.Language.IsEmpty ? "angelscript" : script.Language; // as an asset without one played
-			StringView file = script.FileName.Value;
+			StringView language = envelope.Language.IsEmpty ? "angelscript" : envelope.Language; // as an asset without one played
+			StringView file = envelope.FileName;
 			let key = scope String();
 			let cook = ScriptLanguageCooks.Find(language);
 			if ((cook != null) && cook.BuildsInAssembly)
 			{
 				// A class built into an assembly is named by the name its host knows it by: the
 				// one its record gives, else the one class its file declares.
-				key.Set(script.AssemblyClass);
+				key.Set(envelope.ClassName);
 				let text = scope String();
 				if (key.IsEmpty && (AssetSource.ReadText(reading, file, text) case .Ok))
 				{
@@ -172,13 +183,10 @@ extension EditorProject
 
 		// The assets whose behaviors are named by key go, their files staying: they are the code.
 		// A project's assembly asset goes with its language's classes, unless one of them stays.
-		for (let instance in assemblies)
+		for (int i < assemblies.Count)
 		{
-			let object = instance.ReadObject();
-			defer delete object;
-			let assembly = object as ScriptAssemblyAsset;
-			if ((assembly == null) || !languagesUnnamed.ContainsAlt(assembly.Language))
-				named.Add(instance);
+			if (!languagesUnnamed.ContainsAlt(assemblyLanguages[i]))
+				named.Add(assemblies[i]);
 		}
 		for (let instance in named)
 		{
@@ -195,6 +203,54 @@ extension EditorProject
 	}
 }
 
+/// What an older project's code asset recorded, read from its envelope's text: its file, its
+/// language, and its class (a native class's name, or the class of a project's assembly a script
+/// file cooked).
+class OldCodeEnvelope
+{
+	public String FileName = new .() ~ delete _;
+	public String Language = new .() ~ delete _;
+	public String ClassName = new .() ~ delete _;
+
+	/// False when the envelope does not open or does not parse.
+	public bool Read(Instance instance)
+	{
+		let stream = instance.OpenEnvelope();
+		if (stream == null)
+			return false;
+		let bytes = scope List<uint8>();
+		bytes.Resize((int)stream.Size());
+		let read = (bytes.Count == 0) || (stream.Read(bytes) == bytes.Count);
+		delete stream;
+		if (!read)
+			return false;
+		let document = scope XmlDocument();
+		if ((document.Parse(StringView((char8*)bytes.Ptr, bytes.Count)) != .Ok) || (document.RootElement == null))
+			return false;
+		let payload = BehaviorRenamer.Child(document.RootElement, "object", "payload");
+		if (payload == null)
+			return false;
+		// The payload's fields sit in its one object.
+		let fields = (payload.FirstChildElement != null) ? payload.FirstChildElement : payload;
+		Field(fields, "fileName", FileName);
+		Field(fields, "language", Language);
+		// A script file's record named the class of its project's assembly as assemblyClass (a
+		// className there is the short name an early record held, which names nothing now); a
+		// native record's has always been its className.
+		if (instance.TypeName == EditorProject.cOldNativeType)
+			Field(fields, "className", ClassName);
+		else
+			Field(fields, "assemblyClass", ClassName);
+		return true;
+	}
+
+	private static void Field(XmlElement fields, StringView name, String outText)
+	{
+		if (let element = BehaviorRenamer.Child(fields, "string", name))
+			element.GetTextContent(outText);
+	}
+}
+
 /// Names each behavior a scene's or a prefab's text holds by its key, in the shape it is
 /// serialized in: a component record (an entity's, or a prefab instance's override) of type
 /// `behavior`, whose behaviors' `class` was an asset's id at version 1, and the `sceneBehavior`
@@ -203,7 +259,7 @@ extension EditorProject
 static class BehaviorRenamer
 {
 	/// The child element <tag name="name"> of `parent`, null when it has none.
-	static XmlElement Child(XmlElement parent, StringView tag, StringView name)
+	public static XmlElement Child(XmlElement parent, StringView tag, StringView name)
 	{
 		for (var child = parent.FirstChildElement; child != null; child = child.NextSiblingElement)
 		{

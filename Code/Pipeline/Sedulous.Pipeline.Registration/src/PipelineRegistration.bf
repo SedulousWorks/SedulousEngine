@@ -64,9 +64,8 @@ static class PipelineRegistration
 	/// sequence's; 33 with the Native Behavior's; 28 and 11 with the particle effect's, the
 	/// terrain's three and their two importers, and the navigation zone's builders their plugins'.
 	public const int cBuilderCount = 23 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins; 23: audio's clip, cue and bus layout its plugin's
-	public const int cImporterCount = 10; // the sound file importer is the audio plugin's
-	/// The creators every build has; the scripts add three per language with a cook on top, and
-	/// a project creator for each whose classes build together (ScriptCreators.CountFor).
+	public const int cImporterCount = 8; // code is files, not imported; the sound file importer is the audio plugin's
+	/// The creators every build has. Code is no asset: a script is made as a file.
 	public const int cCreatorCount = 23 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'; 26: the collision shape and the physical material physics'; 24: the bus layout and the sound cue audio'; 23: a native behavior needs none
 
 	/// The pipeline surface the script cooks compile against, made by the type registration
@@ -171,9 +170,9 @@ static class PipelineRegistration
 		registry.Register(new VectorImageAssetBuilder());
 		registry.Register(new GuiDocumentAssetBuilder());
 		registry.Register(new GuiStyleSheetAssetBuilder());
-		registry.Register(new ScriptAssemblyAssetBuilder());
-		registry.Register(new ScriptClassAssetBuilder());
-		registry.Register(new NativeBehaviorAssetBuilder());
+		registry.Register(new ScriptAssemblyBuilder());
+		registry.Register(new ScriptClassBuilder());
+		registry.Register(new NativeBehaviorBuilder());
 
 		// Scenes and prefabs are not built: their streams ship as the sources hold them.
 		registry.RegisterStaged(typeof(SceneDocument));
@@ -207,7 +206,6 @@ static class PipelineRegistration
 		ShaderCreators.Register(registry);
 		HeightfieldCreators.Register(registry);
 		TextureCreators.Register(registry);
-		ScriptCreators.Register(registry);
 	}
 
 	/// Fills `registry` with every OS file importer the engine ships, the drag and drop
@@ -219,8 +217,6 @@ static class PipelineRegistration
 		registry.Register(new VectorImageFileImporter());
 		registry.Register(new GuiFileImporter());
 		registry.Register(new ShaderFileImporter());
-		registry.Register(new ScriptFileImporter());
-		registry.Register(new ScriptAssemblyFileImporter());
 		registry.Register(new FontAssetImporter());
 		registry.Register(new ImageFileImporter());
 		registry.Register(new HeightfieldFileImporter());

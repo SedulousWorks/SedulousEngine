@@ -36,11 +36,6 @@ interface IAssetBuilder
 	/// scan looks anything up says nothing here.
 	bool ScanReadsOnlyTheAsset => false;
 
-	/// Whether what it builds is code: the cook builds it from the project's code records alone
-	/// (CookDriver.SetCode), each named by its key, and a content record of its asset type (a
-	/// project made when code was assets) cooks nothing.
-	bool BuildsCode => false;
-
 	/// What in `asset` is likely a mistake though it cooks (a sound cue with no clip), one line
 	/// each, appended to `outWarnings` as strings the caller owns, for project_health to report.
 	/// Never fails a cook. None by default.

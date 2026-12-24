@@ -8,11 +8,11 @@ using Sedulous.Script.Resource;
 
 namespace Sedulous.Script.Pipeline;
 
-/// Cooks a script asset into its class record: reads the source, hands it to the cook for
+/// Cooks a script file (ScriptClassCode) into its class record: reads the source, hands it to the cook for
 /// its language, writes the record. A thin shell that never names a language.
-class ScriptClassAssetBuilder : IAssetBuilder
+class ScriptClassBuilder : IAssetBuilder
 {
-	public Type AssetType => typeof(ScriptClassAsset);
+	public Type AssetType => typeof(ScriptClassCode);
 	public Type ProductType => typeof(BehaviorClassSource);
 
 	/// The shell's own version (2: each property a replicated flag; 3: the record carries
@@ -21,9 +21,6 @@ class ScriptClassAssetBuilder : IAssetBuilder
 	/// 6: the record names the assembly its class is built into; 7: the behavior kind; 8: the
 	/// record's type is BehaviorClassSource) plus every cook's, so a cook change recooks.
 	public int32 Version => 8 + ScriptLanguageCooks.VersionSum;
-
-	/// Code: built from the project's code records alone.
-	public bool BuildsCode => true;
 
 	/// The surface the scripts are checked against: a change (an engine whose facades changed)
 	/// recooks them, so a script that no longer compiles is found at cook time, not at load.
@@ -35,7 +32,7 @@ class ScriptClassAssetBuilder : IAssetBuilder
 	/// recooks it, and it refers to the assembly at run time.
 	public void ScanDependencies(Asset asset, AssetBuildContext context, AssetDependencies outDeps)
 	{
-		let authored = (ScriptClassAsset)asset;
+		let authored = (ScriptClassCode)asset;
 		let cook = ScriptLanguageCooks.Find(authored.Language);
 		if ((cook != null) && cook.BuildsInAssembly)
 		{
@@ -43,17 +40,8 @@ class ScriptClassAssetBuilder : IAssetBuilder
 			{
 				outDeps.Reads.Add(authored.Assembly);
 				outDeps.References.Add(authored.Assembly);
-				return;
 			}
-			// A scan's context carries the source database as Database (a build's as SourceDatabase).
-			let sourceDb = (context.SourceDatabase != null) ? context.SourceDatabase : context.Database;
-			let project = ScriptAssemblies.FindFor(sourceDb, authored.Language, authored.FileName.Value);
-			if (project != null)
-			{
-				outDeps.Reads.Add(project.Id);
-				outDeps.References.Add(project.Id);
-			}
-			return;
+			return; // with none, no project holds it: Build says so
 		}
 		let source = scope String();
 		if ((cook == null) || (AssetSource.ReadText(context, authored.FileName.Value, source) case .Err))
@@ -85,7 +73,7 @@ class ScriptClassAssetBuilder : IAssetBuilder
 	{
 		if (context.Output == null)
 			return .Err(.InvalidArgument);
-		let authored = (ScriptClassAsset)asset;
+		let authored = (ScriptClassCode)asset;
 
 		// A language is a plugin, so no cook means the project does not enable it (or the host did
 		// not load it): the script is skipped, not failed, and says the plugin to enable.
@@ -130,20 +118,15 @@ class ScriptClassAssetBuilder : IAssetBuilder
 	/// A class of a language that builds per project: its description from the project's cooked
 	/// assembly, which cooks first, and the record naming that assembly. Not found when no project
 	/// holds the file or its project has not built.
-	private static Result<void, ErrorCode> CookFromProject(IScriptLanguageCook cook, ScriptClassAsset authored, StringView source,
+	private static Result<void, ErrorCode> CookFromProject(IScriptLanguageCook cook, ScriptClassCode authored, StringView source,
 		AssetBuildContext context, BehaviorClassSource record, List<String> problems)
 	{
 		let file = authored.FileName.Value;
-		var projectId = authored.Assembly;
+		let projectId = authored.Assembly;
 		if (projectId == .Empty)
 		{
-			let project = ScriptAssemblies.FindFor(context.SourceDatabase, authored.Language, file);
-			if (project == null)
-			{
-				GlobalLog(.Error, "Cook: '{}': no {} project holds it (a project file in its folder or one above)", file, authored.Language);
-				return .Err(.NotFound);
-			}
-			projectId = project.Id;
+			GlobalLog(.Error, "Cook: '{}': no {} project holds it (a project file in its folder or one above)", file, authored.Language);
+			return .Err(.NotFound);
 		}
 		let built = (context.Database != null) ? context.Database.GetInstance(projectId) : null;
 		let stored = (built != null) ? built.ReadObject() : null;

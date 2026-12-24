@@ -219,7 +219,6 @@ class EditorApplication : IApplication
 				};
 			mCodeOpener = new EditorCodeOpener(code);
 			mContext.OpenCode = new (file, line, column) => { mCodeOpener.Open(file, line, column); };
-			mContext.AddOpenAssetInterceptor(new (instance) => mCodeOpener.OpenAsset(instance));
 			// A log line's file opens where code opens; its asset is selected in the Assets panel,
 			// and opened on a double click.
 			mContext.SetLogReferenceHandler(LogReference.Source, new (reference, open) =>
@@ -314,12 +313,7 @@ class EditorApplication : IApplication
 		services.Context = mContext;
 		services.Cook = mCookService;
 		services.Builders = mBuilders;
-		// New code opens where the Code Editor preference says, like code opened from the browser.
-		services.OnOpenPage = new (instance) =>
-			{
-				if ((mCodeOpener == null) || !mCodeOpener.OpenAsset(instance))
-					mPages.Open(instance);
-			};
+		services.OnOpenPage = new (instance) => { mPages.Open(instance); };
 		// The assets view shows the new row once it is on the GUI.
 		return services;
 	}
@@ -897,7 +891,6 @@ class EditorApplication : IApplication
 			RefServices(); // the type icons
 			assets.Icons = mTypeIcons;
 			assets.Open = new (instance) => { mPages.OpenForUser(instance.Id); };
-			assets.OpenBuiltIn = new (instance) => { mCodeOpener.OpenAsset(instance, true); };
 			assets.Picture = new (id) => mThumbnailService.Get(id);
 			assets.Operations = mAssetOps;
 			assets.Create = new (creator, group, name) => { mCreation.CreateAndOpen(creator, group, name); };

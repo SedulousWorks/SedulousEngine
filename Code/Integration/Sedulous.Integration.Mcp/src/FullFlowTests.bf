@@ -21,8 +21,8 @@ using Sedulous.VFS;
 
 namespace Sedulous.Integration.Mcp;
 
-/// ONE sequence through the tools in the order the guide teaches: create, open, import a
-/// real source (the starter), cook it clean, write a scene from a real save, validate it
+/// ONE sequence through the tools in the order the guide teaches: create, open, write a
+/// script (the starter) under Code/, cook it clean, write a scene from a real save, validate it
 /// by guid, and read the project as sound with nothing dirty and nothing failed.
 static class FullFlowTests
 {
@@ -53,15 +53,13 @@ static class FullFlowTests
 		delete CallOk(server, "project_create", With(With(Obj(), "directory", dir), "name", "Full"));
 		delete CallOk(server, "project_open", With(Obj(), "directory", dir));
 
-		// A real source: the backend's own behavior starter, on disk.
+		// A script: the backend's own behavior starter, which compiles, as a file under Code/, named
+		// by its path.
 		let starter = scope String();
 		ScriptLanguageCooks.Find("angelscript").NewAssetTemplate(.Entity, "", starter);
-		let sourcePath = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "mcp_full_starter.as", .. scope .());
-		defer DeleteFile(sourcePath);
-		File.WriteAllText(sourcePath, starter).IgnoreError();
-		let imported = CallOk(server, "asset_import", With(With(Obj(), "source", sourcePath), "group", "scripts"));
-		defer delete imported;
-		Test.Assert(imported.Get("type").AsString() == typeof(ScriptClassAsset).GetFullName(.. scope .()));
+		let created = CallOk(server, "script_create", With(With(With(Obj(), "name", "Starter"), "language", "angelscript"), "kind", "entity"));
+		defer delete created;
+		Test.Assert(created.Get("key").AsString() == "Starter.as", scope String(created.Get("key").AsString()));
 
 		let cooked = CallOk(server, "asset_cook", Obj());
 		defer delete cooked;

@@ -297,9 +297,7 @@ shares with the project's or another plugin's (`answering` is the record a refer
 project's own, else the plugin listed first), and `pluginReferences`, a plugin's asset referring to
 one outside its plugin and the plugins it depends on.
 
-**Assets**: `asset_import` (an OS file into Sources/ plus a typed asset; a script or a script
-project file goes to the project's Code/ folder instead, its fileName starting `Code/`, which
-`project_info`'s `codeRoot` names) then `asset_cook`
+**Assets**: `asset_import` (an OS file into Sources/ plus a typed asset) then `asset_cook`
 (incremental; `force` for a full one). When several importers claim an extension, `.png`
 say, the first is used and the result lists the others under `alsoClaimableBy`; re-import
 with `importer` set to choose. `options` sets the importer's settings by label, as the import
@@ -467,7 +465,10 @@ and writes as the Guid it holds). A member with `readOnly: true` (a network iden
 `Authority`, for one) reads and refuses assignment. `script_create` writes a starter file under `Code/` (`kind`: an entity, scene or run behavior;
 `folder`: where within `Code/`, `Code/<folder>/<name>.<ext>`) and answers its `key`; edit the
 returned source FILE, loop on `script_validate`, and attach it by the key (no cook is needed
-first). A script is its file: there is no script asset. Their `language` is one the host has a cook for; an unknown one is refused with
+first). A script is its file: there is no script asset, and none is imported (code goes into
+`Code/`, which `project_info`'s `codeRoot` names, as files). For a language whose classes build
+together into a project, the first script with no project file in its folder or one above also gets
+one at the top of `Code/`, named for the project, answered as `projectFile`. Their `language` is one the host has a cook for; an unknown one is refused with
 the list. A script whose language's plugin the project does not enable is counted under
 `asset_cook`'s `skipped`, not `failed`: it is not broken, and the log names the plugin to enable.
 A script file may declare several classes (data, helpers); the one it plays is

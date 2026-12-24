@@ -125,10 +125,11 @@ static class ProjectFilePlacementTests
 	}
 
 	/// A project from before its files followed their groups: everything flat under Sources/,
-	/// scripts too. Opened, each file moves into its group's folder, code under Code/, and its
-	/// asset follows (id kept, the import ledger's origin carried); a folder already at
-	/// Sources/Code, which Code/ would hide, is renamed and the asset naming a file in it follows;
-	/// opening again moves nothing more.
+	/// scripts too. Opened, each file moves into its group's folder and its asset follows (id kept,
+	/// the import ledger's origin carried); its code goes into Code/ as its code assets go, a script
+	/// in a folder at Sources/Code, which Code/ would hide, following it there once the folder is
+	/// renamed; opening again moves nothing more. The host places them (PlaceAllFiles, then
+	/// NameBehaviorsByKey) once its types are registered.
 	[Test]
 	public static void AnOlderProjectsFilesMoveIntoTheirGroupsFoldersWhenItOpens()
 	{
@@ -141,51 +142,52 @@ static class ProjectFilePlacementTests
 		let code = PathJoin(dir, ProjectLayout.CodeDir, .. scope .());
 		let ledger = ImportPaths.ImportLedgerPath(PathJoin(dir, ProjectLayout.CacheDir, .. scope .()), .. scope .());
 
-		Guid heroId, projectId, notesId, tilesId;
+		// As an older editor left it: the assets naming files under Sources/, a folder Code there.
+		let heroId = Guid(0x4E50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+		let projectId = Guid(0x4E50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2);
+		let notesId = Guid(0x4E50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3);
+		OldCodeAssets.Write(dir, heroId, "", "Hero", EditorProject.cOldScriptType, "Hero.as", "angelscript");
+		OldCodeAssets.Write(dir, projectId, "", "Game", EditorProject.cOldAssemblyType, "Game/Game.siproj", "silang");
+		// A script that was in the folder Code/ will hide.
+		OldCodeAssets.Write(dir, notesId, "", "Notes", EditorProject.cOldScriptType, "Code/Notes.as", "angelscript");
+		WriteText(PathJoin(sources, "Hero.as", .. scope .()), "class Hero {}");
+		WriteText(PathJoin(sources, "Game/Game.siproj", .. scope .()), "project");
+		WriteText(PathJoin(sources, "Code/Notes.as", .. scope .()), "older");
+		WriteText(PathJoin(sources, "Tiles.png", .. scope .()), "png");
+		ImportPaths.RecordImportOrigin(ledger, "Tiles.png", "/elsewhere/Tiles.png");
+		Guid tilesId;
 		{
-			// As an older editor left it: the assets naming files under Sources/, a folder Code
-			// there.
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);
 			defer delete project;
-			let root = project.SourceDb.RootGroup;
-			let quality = root.CreateGroup("Quality");
+			let quality = project.SourceDb.RootGroup.CreateGroup("Quality");
 			Test.Assert(quality != null);
-			heroId = Add(root, "Hero", scope ScriptClassAsset(), "Hero.as");
-			projectId = Add(root, "Game", scope ScriptAssemblyAsset(), "Game/Game.siproj");
-			// A script in the folder Code/ will hide.
-			notesId = Add(root, "Notes", scope ScriptClassAsset(), "Code/Notes.as");
-			// Not code.
-			tilesId = Add(quality, "Tiles", scope RenderQualityAsset(), "Tiles.png");
-			WriteText(PathJoin(sources, "Hero.as", .. scope .()), "class Hero {}");
-			WriteText(PathJoin(sources, "Game/Game.siproj", .. scope .()), "project");
-			WriteText(PathJoin(sources, "Code/Notes.as", .. scope .()), "older");
-			WriteText(PathJoin(sources, "Tiles.png", .. scope .()), "png");
-			ImportPaths.RecordImportOrigin(ledger, "Hero.as", "/elsewhere/Hero.as");
+			tilesId = Add(quality, "Tiles", scope RenderQualityAsset(), "Tiles.png"); // not code
 		}
 
 		{
-			// The host places them (PlaceAllFiles) once its types are registered.
 			let project = EditorProject.Open(dir);
 			Test.Assert(project != null);
 			defer delete project;
 			project.PlaceAllFiles();
+			project.NameBehaviorsByKey();
 			let db = project.SourceDb;
-			Test.Assert(FileNameOf(db.GetInstance(heroId), .. scope .()) == "Code/Hero.as");
+			// Code: in Code/, its assets gone.
 			Test.Assert(FileExists(PathJoin(code, "Hero.as", .. scope .())));
 			Test.Assert(!FileExists(PathJoin(sources, "Hero.as", .. scope .())));
-			Test.Assert(ImportPaths.ImportOriginOf(ledger, "Code/Hero.as", .. scope .()) == "/elsewhere/Hero.as", "the origin follows the file");
+			Test.Assert(db.GetInstance(heroId) == null);
 			// In the root group: Code/ itself (its folder under Sources/, Game/, left empty and gone).
-			Test.Assert(FileNameOf(db.GetInstance(projectId), .. scope .()) == "Code/Game.siproj");
 			Test.Assert(FileExists(PathJoin(code, "Game.siproj", .. scope .())));
 			Test.Assert(!DirectoryExists(PathJoin(sources, "Game", .. scope .())));
-			// Not code, in the Quality group: Sources/Quality/.
+			Test.Assert(db.GetInstance(projectId) == null);
+			// Not code, in the Quality group: Sources/Quality/, its origin carried.
 			Test.Assert(FileNameOf(db.GetInstance(tilesId), .. scope .()) == "Quality/Tiles.png");
 			Test.Assert(FileExists(PathJoin(sources, "Quality/Tiles.png", .. scope .())));
-			// The older folder, renamed; its script followed it and then moved into Code/ as any
-			// other (the renamed folder, left empty, gone).
-			Test.Assert(FileNameOf(db.GetInstance(notesId), .. scope .()) == "Code/Notes.as");
+			Test.Assert(ImportPaths.ImportOriginOf(ledger, "Quality/Tiles.png", .. scope .()) == "/elsewhere/Tiles.png", "the origin follows the file");
+			// The older folder, renamed; its script moved from it into Code/ (the renamed folder, left
+			// empty, gone).
 			Test.Assert(FileExists(PathJoin(code, "Notes.as", .. scope .())));
+			Test.Assert(db.GetInstance(notesId) == null);
 			Test.Assert(!DirectoryExists(PathJoin(sources, "Code", .. scope .())));
 			Test.Assert(!DirectoryExists(PathJoin(sources, "Code.moved", .. scope .())));
 			Test.Assert(project.SourceFile("Code/Hero.as", .. scope .()) == PathJoin(code, "Hero.as", .. scope .()));
@@ -196,8 +198,12 @@ static class ProjectFilePlacementTests
 		Test.Assert(project != null);
 		defer delete project;
 		project.PlaceAllFiles();
-		Test.Assert(FileNameOf(project.SourceDb.GetInstance(heroId), .. scope .()) == "Code/Hero.as");
-		Test.Assert(project.PlaceInGroupFolders(scope Instance[](project.SourceDb.GetInstance(heroId), project.SourceDb.GetInstance(tilesId))) == 0);
+		let again = scope BehaviorNaming();
+		project.NameBehaviorsByKey(again);
+		Test.Assert(again.AssetsRemoved == 0);
+		Test.Assert(FileNameOf(project.SourceDb.GetInstance(tilesId), .. scope .()) == "Quality/Tiles.png");
+		Test.Assert(FileExists(PathJoin(code, "Hero.as", .. scope .())));
+		Test.Assert(project.PlaceInGroupFolders(scope Instance[](project.SourceDb.GetInstance(tilesId))) == 0);
 	}
 
 	/// Placing the files reads only the assets whose header names one: a project of thousands of a
