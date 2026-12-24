@@ -712,6 +712,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			return;
 
 		let settings = system.Trail;
+		let stretchTexture = settings.TextureMode == .Stretch;
 		let states = system.TrailStates;
 		let points = system.TrailPoints;
 		let now = system.TotalTime;
@@ -772,12 +773,15 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 				let l1 = pos1 + side * w1;
 				let r1 = pos1 - side * w1;
 
-				PushTrailVertex(vertices, l0, 0.0f, c0, ref boundsMin, ref boundsMax);
-				PushTrailVertex(vertices, r0, 1.0f, c0, ref boundsMin, ref boundsMax);
-				PushTrailVertex(vertices, l1, 0.0f, c1, ref boundsMin, ref boundsMax);
-				PushTrailVertex(vertices, r0, 1.0f, c0, ref boundsMin, ref boundsMax);
-				PushTrailVertex(vertices, r1, 1.0f, c1, ref boundsMin, ref boundsMax);
-				PushTrailVertex(vertices, l1, 0.0f, c1, ref boundsMin, ref boundsMax);
+				// Along it: the centre column, or newest to oldest over the texture's width.
+				let u0 = stretchTexture ? f0 : 0.5f;
+				let u1 = stretchTexture ? f1 : 0.5f;
+				PushTrailVertex(vertices, l0, u0, 0.0f, c0, ref boundsMin, ref boundsMax);
+				PushTrailVertex(vertices, r0, u0, 1.0f, c0, ref boundsMin, ref boundsMax);
+				PushTrailVertex(vertices, l1, u1, 0.0f, c1, ref boundsMin, ref boundsMax);
+				PushTrailVertex(vertices, r0, u0, 1.0f, c0, ref boundsMin, ref boundsMax);
+				PushTrailVertex(vertices, r1, u1, 1.0f, c1, ref boundsMin, ref boundsMax);
+				PushTrailVertex(vertices, l1, u1, 0.0f, c1, ref boundsMin, ref boundsMax);
 			}
 		}
 
@@ -801,14 +805,14 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		data.WorldRadius = Length(boundsMax - center) + settings.WidthStart * mSizeScale;
 	}
 
-	/// The horizontal coordinate sits at the dot's opaque centre column, and the vertical runs
-	/// across the ribbon so its edges stay soft.
-	private static void PushTrailVertex(List<TrailVertex> vertices, Float3 position, float v,
+	/// `u` runs along the ribbon (TrailTextureMode) and `v` across it, so its edges take the
+	/// texture's top and bottom.
+	private static void PushTrailVertex(List<TrailVertex> vertices, Float3 position, float u, float v,
 		Float4 color, ref Float3 boundsMin, ref Float3 boundsMax)
 	{
 		var vertex = TrailVertex();
 		vertex.Position = position;
-		vertex.TexCoord = .(0.5f, v);
+		vertex.TexCoord = .(u, v);
 		vertex.Color = color;
 		vertices.Add(vertex);
 

@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 13);
-		Test.Assert(ParticleEffectResource.DataVersion == 9);
-		Test.Assert(ParticleEffectAsset.DataVersion == 8);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 14);
+		Test.Assert(ParticleEffectResource.DataVersion == 10);
+		Test.Assert(ParticleEffectAsset.DataVersion == 9);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -377,6 +377,8 @@ class ParticleEffectCookTests
 		Test.Assert(versionAt > 0, outText);
 		outText.Remove(versionAt, current.Length);
 		outText.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", version));
+		if (version < 9)
+			RemoveField(outText, "textureMode");
 		if (version < 8)
 			RemoveField(outText, "every");
 		if (version < 7)
@@ -432,8 +434,8 @@ class ParticleEffectCookTests
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
 	}
 
-	/// A system's offset, depth bias, flipbook random start and sub-emitter Every persist through
-	/// the asset's text; the same asset as an older layout wrote it reads with none of what came
+	/// A system's offset, depth bias, flipbook random start, sub-emitter Every and trail texture
+	/// mode persist through the asset's text; the same asset as an older layout wrote it reads with none of what came
 	/// after, and nothing after them shifts.
 	[Test]
 	public static void ASystemsNewerFieldsPersistAndOlderAssetsHaveNone()
@@ -448,6 +450,7 @@ class ParticleEffectCookTests
 			flash.DepthBias = 0.4f;
 			flash.Flipbook.Enabled = true;
 			flash.Flipbook.RandomStart = true;
+			flash.Trail.TextureMode = .Stretch;
 			asset.Effect.AddSystem(16); // what the link spawns into
 			var shed = SubEmitterLink.Default();
 			shed.Trigger = .Distance;
@@ -471,6 +474,22 @@ class ParticleEffectCookTests
 			Test.Assert(read.Effect.GetSystem(0).DepthBias == 0.4f);
 			Test.Assert(read.Effect.GetSystem(0).Flipbook.RandomStart);
 			Test.Assert(read.Effect.GetSystem(0).SubEmitters.Count == 1);
+			Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].Every == 0.75f);
+			Test.Assert(read.Effect.GetSystem(0).Trail.TextureMode == .Stretch);
+		}
+
+		// Written before a trail had its texture mode: the column, and its Every still read.
+		{
+			let column = AsVersion(text, 8, .. scope .());
+			Test.Assert(!column.Contains("\"textureMode\""), column);
+			let columnBuffer = scope MemoryStream();
+			columnBuffer.Write(.((uint8*)column.Ptr, column.Length));
+			columnBuffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(columnBuffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk, column);
+			Test.Assert(read.Effect.GetSystem(0).Trail.TextureMode == .Column);
 			Test.Assert(read.Effect.GetSystem(0).SubEmitters[0].Every == 0.75f);
 		}
 

@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a trail can stretch its texture along its length (Texture: Stretch), newest end to
+  oldest, so a streak or gradient runs along the ribbon; Column, the default, draws as before.
 - Particles: a sub-emitter can fire every so long of a particle's life (Interval) or every so far
   it travels (Distance), so a bolt sheds sparks or smoke along its way.
 - Particles: a flipbook can start each particle on a random cell (Random Start), so a field of

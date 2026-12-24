@@ -208,6 +208,54 @@ class ParticleEffectRefTests
 		Test.Assert(batch.Instances[1].DepthBias == 0.75f);
 	}
 
+	/// A ribbon draws its texture's centre column along its length by default, and stretched over
+	/// it, newest to oldest, in Stretch; across it the texture's top to bottom either way.
+	[Test]
+	public static void ATrailLaysItsTextureAlongItsLengthWhenStretched()
+	{
+		ParticleResources.RegisterAll();
+		for (let mode in TrailTextureMode[2](.Column, .Stretch))
+		{
+			let scene = scope Scene();
+			let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+			let resource = scope ParticleEffectResource();
+			let system = resource.Effect.AddSystem(4);
+			system.RenderMode = .Trail;
+			system.AddInitializer<LifetimeInitializer>().Lifetime = .(10.0f, 10.0f);
+			system.AddInitializer<VelocityInitializer>().BaseVelocity = .(4.0f, 0.0f, 0.0f);
+			system.Emitter.Mode = .Burst;
+			system.Emitter.BurstCount = 1;
+			system.Trail.Enabled = true;
+			system.Trail.TextureMode = mode;
+
+			let entity = scene.CreateEntity("Bolt");
+			scene.SetLocalPosition(entity, .(0.0f, 0.0f, -10.0f));
+			manager.Add(entity).EffectAsset.SetDirect(resource);
+			for (int32 step < 8)
+				scene.Update(0.05f);
+
+			let snapshot = scope ExtractedScene();
+			manager.ExtractRenderData(snapshot);
+			Test.Assert(snapshot.Size == 1);
+			let trail = snapshot.Items[0] as ParticleTrailRenderData;
+			Test.Assert((trail != null) && (trail.VertexCount > 0));
+			float least = 1.0f;
+			float most = 0.0f;
+			for (uint32 i < trail.VertexCount)
+			{
+				let uv = trail.Vertices[i].TexCoord;
+				least = Math.Min(least, uv.X);
+				most = Math.Max(most, uv.X);
+				Test.Assert((uv.Y == 0.0f) || (uv.Y == 1.0f));
+			}
+			if (mode == .Column)
+				Test.Assert((least == 0.5f) && (most == 0.5f), scope $"{least} to {most}");
+			else
+				Test.Assert((least == 0.0f) && (most == 1.0f), scope $"{least} to {most}");
+		}
+	}
+
 	/// The entity's rotation reaches its effect: a world space start velocity authored along Z
 	/// leaves along X from an entity turned a quarter about Y.
 	[Test]

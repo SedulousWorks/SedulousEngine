@@ -29,6 +29,8 @@ struct TrailSettings
 	public bool UseParticleColor = true;
 	[AsColor, VisibleWhen("UseParticleColor=0")]
 	public Float4 TrailColor = .(1, 1, 1, 1);
+	[DisplayName("Texture"), Description("Along the ribbon: the texture's centre column, or its width stretched over it")]
+	public TrailTextureMode TextureMode = .Column;
 
 	public this() {}
 
@@ -37,7 +39,8 @@ struct TrailSettings
 
 	public static TrailSettings Default() => .();
 
-	public void Serialize(ISerializer ar) mut
+	/// In the effect's `layout` (ParticleEffectSerialization.cLayout): TextureMode from 9.
+	public void Serialize(ISerializer ar, uint32 layout = ParticleEffectSerialization.cLayout) mut
 	{
 		SerializeValue(ar, "enabled", ref Enabled);
 		SerializeValue(ar, "maxPoints", ref MaxPoints);
@@ -48,5 +51,10 @@ struct TrailSettings
 		SerializeValue(ar, "minVertexDistance", ref MinVertexDistance);
 		SerializeValue(ar, "useParticleColor", ref UseParticleColor);
 		SerializeValue(ar, "trailColor", ref TrailColor);
+		if (layout >= 9)
+		{
+			ar.Key("textureMode");
+			SerializeEnum(ar, ref TextureMode);
+		}
 	}
 }
