@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
 using Sedulous.Resource;
@@ -51,6 +52,9 @@ class EditorPages
 	public const String cSaveAsPath = "Editor/SaveAs.xml";
 	private const float cSaveAsWidth = 420.0f;
 	private const float cSaveAsHeight = 200.0f;
+
+	/// A file's page's panel: "file:<path>".
+	private const String cFilePanelPrefix = "file:";
 
 	private struct OpenPage
 	{
@@ -166,7 +170,7 @@ class EditorPages
 	/// else its plain text (a script project's file).
 	public UIEditorPage OpenFile(StringView file)
 	{
-		let panel = scope String()..AppendF("file:{}", file);
+		let panel = scope String()..AppendF("{}{}", cFilePanelPrefix, file);
 		for (let open in mOpen)
 		{
 			if ((open.Panel == panel) && !mClosing.Contains(open.Page))
@@ -434,44 +438,71 @@ class EditorPages
 			open.Page.OnAfterSceneRender(host, ref frame);
 	}
 
-	/// The open pages with an asset, and the active one, into the store.
+	/// The open pages with an asset, those that show a file in the project's folder (by its path
+	/// within it), and the active one, into the store.
 	public void Capture(Settings store)
 	{
-		let pages = scope List<Guid>();
-		Guid active = .Empty;
+		let pages = scope ProjectEditorSettings.OpenPages();
+		let project = (mServices.Project != null) ? mServices.Project() : null;
 		for (let open in mOpen)
 		{
-			if (!open.Page.InstanceId.IsSet)
-				continue; // a Game tab: nothing to reopen
-			pages.Add(open.Page.InstanceId);
-			if (mServices.Context.ActivePage === open.Page)
-				active = open.Page.InstanceId;
+			let active = mServices.Context.ActivePage === open.Page;
+			if (open.Page.InstanceId.IsSet)
+			{
+				pages.Pages.Add(open.Page.InstanceId);
+				if (active)
+					pages.Active = open.Page.InstanceId;
+				continue;
+			}
+			// A file's page, by its panel ("file:<path>"); a Game tab has nothing to reopen.
+			if ((project == null) || !open.Panel.StartsWith(cFilePanelPrefix))
+				continue;
+			let file = scope String(open.Panel, cFilePanelPrefix.Length)..Replace('\\', '/');
+			let folder = scope String(project.Directory)..Replace('\\', '/');
+			StringView inProject;
+			if (!Sedulous.VFS.SourcePath.AfterFolder(file, folder, out inProject) || inProject.IsEmpty)
+				continue;
+			pages.Files.Add(new .(inProject));
+			if (active)
+				pages.ActiveFile.Set(inProject);
 		}
-		ProjectEditorSettings.CaptureOpenPages(store, pages, active);
+		ProjectEditorSettings.CaptureOpenPages(store, pages);
 	}
 
 	/// The store's open pages opened again (`progress` hears each, its name and the share done
 	/// before it: the splash), the active one active. False when none were saved (a project's
-	/// first open: the caller opens the default scene).
+	/// first open: the caller opens the default scene). A file no longer there is passed by.
 	public bool Restore(Settings store, delegate void(StringView name, float done) progress = null)
 	{
 		let sources = Sources;
-		if (sources == null)
+		let project = (mServices.Project != null) ? mServices.Project() : null;
+		if ((sources == null) || (project == null))
 			return false;
-		let pages = scope List<Guid>();
-		Guid active;
-		if (ProjectEditorSettings.ApplyOpenPages(store, pages, out active) case .Err)
+		let pages = scope ProjectEditorSettings.OpenPages();
+		if (ProjectEditorSettings.ApplyOpenPages(store, pages) case .Err)
 			return false;
 		UIEditorPage toActivate = null;
-		for (int i < pages.Count)
+		let total = pages.Pages.Count + pages.Files.Count;
+		for (int i < pages.Pages.Count)
 		{
-			let instance = sources.GetInstance(pages[i]);
+			let instance = sources.GetInstance(pages.Pages[i]);
 			if (instance == null)
 				continue; // deleted since
 			if (progress != null)
-				progress(instance.Name, (float)i / (float)pages.Count);
+				progress(instance.Name, (float)i / (float)total);
 			let page = Open(instance);
-			if ((page != null) && (pages[i] == active))
+			if ((page != null) && (pages.Pages[i] == pages.Active))
+				toActivate = page;
+		}
+		for (int i < pages.Files.Count)
+		{
+			let file = PathJoin(project.Directory, pages.Files[i], .. scope .());
+			if (!FileExists(file))
+				continue; // deleted or moved since
+			if (progress != null)
+				progress(PathFilename(file, .. scope .()), (float)(pages.Pages.Count + i) / (float)total);
+			let page = OpenFile(file);
+			if ((page != null) && (pages.Files[i] == pages.ActiveFile))
 				toActivate = page;
 		}
 		if (toActivate != null)

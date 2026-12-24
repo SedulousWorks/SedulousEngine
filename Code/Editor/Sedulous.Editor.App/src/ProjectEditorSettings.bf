@@ -100,26 +100,43 @@ static class ProjectEditorSettings
 			context.SetFavorites(section.Favorites);
 	}
 
-	public static void CaptureOpenPages(Settings store, Span<Guid> pages, Guid activePage)
+	/// The open pages: the assets' by guid and the files' by their paths within the project's
+	/// folder, and the active one (an empty guid and an empty file when neither).
+	public class OpenPages
+	{
+		public List<Guid> Pages = new .() ~ delete _;
+		public Guid Active = .Empty;
+		public List<String> Files = new .() ~ DeleteContainerAndItems!(_);
+		public String ActiveFile = new .() ~ delete _;
+	}
+
+	public static void CaptureOpenPages(Settings store, OpenPages open)
 	{
 		let section = store.Section<EditorOpenPagesSettings>();
 		section.Pages.Clear();
-		section.Pages.AddRange(pages);
-		section.Active = activePage;
+		section.Pages.AddRange(open.Pages);
+		section.Active = open.Active;
+		ClearAndDeleteItems!(section.Files);
+		for (let file in open.Files)
+			section.Files.Add(new .(file));
+		section.ActiveFile.Set(open.ActiveFile);
 		store.MarkChanged<EditorOpenPagesSettings>();
 	}
 
 	/// NotFound when no page set was ever saved: a first launch, the caller opens the
 	/// default document.
-	public static Result<void, ErrorCode> ApplyOpenPages(Settings store, List<Guid> outPages, out Guid outActivePage)
+	public static Result<void, ErrorCode> ApplyOpenPages(Settings store, OpenPages outOpen)
 	{
-		outActivePage = .Empty;
 		let section = store.Find<EditorOpenPagesSettings>();
 		if (section == null)
 			return .Err(.NotFound);
-		outPages.Clear();
-		outPages.AddRange(section.Pages);
-		outActivePage = section.Active;
+		outOpen.Pages.Clear();
+		outOpen.Pages.AddRange(section.Pages);
+		outOpen.Active = section.Active;
+		ClearAndDeleteItems!(outOpen.Files);
+		for (let file in section.Files)
+			outOpen.Files.Add(new .(file));
+		outOpen.ActiveFile.Set(section.ActiveFile);
 		return .Ok;
 	}
 

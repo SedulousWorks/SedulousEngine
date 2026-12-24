@@ -46,6 +46,15 @@ class EditorSessionTests
 		public void RequestExit(int code = 0) {}
 	}
 
+	/// The views' capture of open asset pages, `active` the active one.
+	static void CapturePages(Settings store, Span<Guid> pages, Guid active)
+	{
+		let open = scope ProjectEditorSettings.OpenPages();
+		open.Pages.AddRange(pages);
+		open.Active = active;
+		ProjectEditorSettings.CaptureOpenPages(store, open);
+	}
+
 	/// The services a session runs on; the status lines land in Said, the hooks in Events.
 	class Bench
 	{
@@ -146,7 +155,7 @@ class EditorSessionTests
 					bench.ClosingSawServicesUp = (bench.Session.Project != null) && (context.Project == bench.Session.Project)
 						&& (context.Resources != null) && (context.ProjectEditorSettings == bench.Session.Store) && bench.Cook.IsReady;
 					if (!bench.PagesToCapture.IsEmpty)
-						ProjectEditorSettings.CaptureOpenPages(bench.Session.Store, bench.PagesToCapture, bench.PagesToCapture[0]);
+						CapturePages(bench.Session.Store, bench.PagesToCapture, bench.PagesToCapture[0]);
 					if (bench.CloseConsoleOnClosing && (bench.DockBed != null))
 						Test.Assert(bench.DockBed.Dock.Controller.Close(EditorDock.cPanelConsole).Ok);
 					if (bench.RequestSaveOnClosing)
@@ -164,7 +173,7 @@ class EditorSessionTests
 					if (bench.DockBed != null)
 						bench.DockBed.Dock.CaptureLayout(store);
 					if (bench.RequestSaveOnClosing)
-						ProjectEditorSettings.CaptureOpenPages(store, bench.LivePages, bench.LivePages.IsEmpty ? Guid() : bench.LivePages[0]);
+						CapturePages(store, bench.LivePages, bench.LivePages.IsEmpty ? Guid() : bench.LivePages[0]);
 				};
 			services.OnCookFinished = new [=bench]() =>
 				{
@@ -479,7 +488,7 @@ class EditorSessionTests
 			Test.Assert(favorites.Favorites.Count == 2);
 			Test.Assert(favorites.Favorites[0] == pinned);
 			Test.Assert(favorites.Favorites[1] == added);
-			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, scope .(), let none) case .Err(.NotFound));
+			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, scope .()) case .Err(.NotFound));
 		}
 
 		// The views capture the open pages as the project closes; the close writes them.
@@ -488,8 +497,10 @@ class EditorSessionTests
 		{
 			let read = scope Settings();
 			ReadStore(dir, read);
-			let pages = scope List<Guid>();
-			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, pages, let active) case .Ok);
+			let saved = scope ProjectEditorSettings.OpenPages();
+			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, saved) case .Ok);
+			let pages = saved.Pages;
+			let active = saved.Active;
 			Test.Assert(pages.Count == 1);
 			Test.Assert(pages[0] == page);
 			Test.Assert(active == page);
@@ -536,8 +547,9 @@ class EditorSessionTests
 		{
 			let read = scope Settings();
 			ReadStore(second, read);
-			let pages = scope List<Guid>();
-			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, pages, let active) case .Ok);
+			let saved = scope ProjectEditorSettings.OpenPages();
+			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, saved) case .Ok);
+			let pages = saved.Pages;
 			Test.Assert((pages.Count == 1) && (pages[0] == page));
 		}
 	}
@@ -624,8 +636,10 @@ class EditorSessionTests
 			Test.Assert(layout.StackOf(EditorDock.cPanelConsole) != cNoDock);
 			Test.Assert(layout.StackOf(EditorDock.cPanelConsole) == layout.StackOf(EditorDock.cPanelAssets));
 			// What the closing views captured, written after them.
-			let pages = scope List<Guid>();
-			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, pages, let active) case .Ok);
+			let saved = scope ProjectEditorSettings.OpenPages();
+			Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, saved) case .Ok);
+			let pages = saved.Pages;
+			let active = saved.Active;
 			Test.Assert((pages.Count == 1) && (pages[0] == page) && (active == page));
 		}
 	}
@@ -650,8 +664,10 @@ class EditorSessionTests
 		// Opened again: the page is there to reopen.
 		let read = scope Settings();
 		ReadStore(dir, read);
-		let pages = scope List<Guid>();
-		Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, pages, let active) case .Ok);
+		let saved = scope ProjectEditorSettings.OpenPages();
+		Test.Assert(ProjectEditorSettings.ApplyOpenPages(read, saved) case .Ok);
+		let pages = saved.Pages;
+		let active = saved.Active;
 		Test.Assert(pages.Count == 1);
 		Test.Assert(pages[0] == page);
 		Test.Assert(active == page);

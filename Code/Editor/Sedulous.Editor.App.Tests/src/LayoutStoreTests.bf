@@ -292,8 +292,10 @@ class LayoutStoreTests
 		Test.Assert(section != null);
 		Test.Assert(section.Captured);
 		// The open pages still reopen.
-		let pages = scope List<Guid>();
-		let reopened = ProjectEditorSettings.ApplyOpenPages(loaded, pages, let active);
+		let reopenedPages = scope ProjectEditorSettings.OpenPages();
+		let reopened = ProjectEditorSettings.ApplyOpenPages(loaded, reopenedPages);
+		let pages = reopenedPages.Pages;
+		let active = reopenedPages.Active;
 		Test.Assert(reopened case .Ok);
 		Test.Assert(pages.Count == 1);
 		Test.Assert(active != .Empty);

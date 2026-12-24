@@ -563,6 +563,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a script left open reopens with its project, as an asset's page does, and the active
+  one comes back active; a file deleted since is passed by.
 - Editor: a file under Code/ that is no asset (a project's .csproj) opens with its text filling the
   page; the page was blank, its editor laid out a few pixels tall.
 - Editor: a script in a hidden folder under Code/ (.vscode/) no longer becomes an asset, nor starts

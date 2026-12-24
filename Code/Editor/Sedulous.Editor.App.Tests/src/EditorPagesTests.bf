@@ -831,7 +831,12 @@ class EditorPagesTests
 		let bed = scope PagesBed("scratch_editor_pages_restore");
 		let store = scope Settings();
 		let gone = Guid.Create();
-		ProjectEditorSettings.CaptureOpenPages(store, scope Guid[](bed.One.Id, gone, bed.Two.Id), bed.Two.Id);
+		let captured = scope ProjectEditorSettings.OpenPages();
+		captured.Pages.Add(bed.One.Id);
+		captured.Pages.Add(gone);
+		captured.Pages.Add(bed.Two.Id);
+		captured.Active = bed.Two.Id;
+		ProjectEditorSettings.CaptureOpenPages(store, captured);
 
 		// A restored layout placed One's panel beside Assets.
 		let onePanel = PagesBed.PanelId(bed.One, .. scope .());
@@ -1133,5 +1138,42 @@ class EditorPagesTests
 		Test.Assert(System.IO.File.WriteAllText(outside, "x") case .Ok);
 		let loose = bed.Pages.OpenFile(outside);
 		Test.Assert((loose != null) && (loose.Title == "Loose.probe"));
+	}
+
+	/// An open file's page goes into the store by its path within the project's folder, and the
+	/// active one with it; restored, it opens again, and a file no longer there is passed by.
+	[Test]
+	public static void AnOpenFilesPageGoesThroughTheStoreByItsPathInTheProjectAndOneNoLongerThereIsPassedBy()
+	{
+		let bed = scope PagesBed("scratch_editor_pages_file_store");
+		bed.Context.FilePages.Register(new PagesTestFilePageFactory());
+		let code = bed.Project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(code));
+		let wolf = PathJoin(code, "Wolf.probe", .. scope .());
+		let gone = PathJoin(code, "Gone.probe", .. scope .());
+		Test.Assert(System.IO.File.WriteAllText(wolf, "x") case .Ok);
+		Test.Assert(System.IO.File.WriteAllText(gone, "x") case .Ok);
+		let store = scope Settings();
+		Test.Assert(bed.Pages.Open(bed.One) != null);
+		Test.Assert(bed.Pages.OpenFile(gone) != null);
+		let page = bed.Pages.OpenFile(wolf);
+		Test.Assert(page != null);
+		bed.Pages.Reveal(page);
+		bed.Pages.Capture(store);
+		let saved = store.Find<EditorOpenPagesSettings>();
+		Test.Assert(saved != null);
+		Test.Assert(saved.Files.Count == 2);
+		Test.Assert(saved.Files[1] == "Code/Wolf.probe", saved.Files[1]); // within the project's folder
+		Test.Assert(saved.ActiveFile == "Code/Wolf.probe", saved.ActiveFile);
+		Test.Assert((saved.Pages.Count == 1) && (saved.Pages[0] == bed.One.Id));
+		bed.Pages.CloseAll();
+		bed.Frame();
+		Test.Assert(bed.Pages.Count == 0);
+		Test.Assert(System.IO.File.Delete(gone) case .Ok);
+
+		Test.Assert(bed.Pages.Restore(store));
+		Test.Assert(bed.Pages.Count == 2); // the asset's page and Wolf's
+		Test.Assert(bed.Context.ActivePage != null);
+		Test.Assert(bed.Context.ActivePage.Title == "Code/Wolf.probe", scope String(bed.Context.ActivePage.Title));
 	}
 }
