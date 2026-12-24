@@ -424,6 +424,9 @@ waveform::cut { background-color: rgba(0, 0, 0, 0.45); }
 .code-page { flex-direction: column; }
 .code-pane { flex-grow: 1; min-width: 0; }
 .page-code { font-family: var(--mono-font); font-size: var(--font-code); min-height: 0; }
+/* A page that is its code editor alone (a plain file): the editor fills it, as it has no height of
+   its own. The asset code pages hold theirs in a splitter, which sizes it. */
+.code-page > .page-code { flex-grow: 1; flex-basis: 0; }
 .page-problems { min-height: 0; }
 .preview-stale { color: var(--warning); font-size: var(--font-small); }
 .gui-markup-pane { flex-direction: column; }
