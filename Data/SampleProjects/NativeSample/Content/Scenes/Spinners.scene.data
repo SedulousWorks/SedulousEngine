@@ -371,10 +371,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="1">
-					<string name="class">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+					<string name="language">native</string>
+					<string name="class">NativeSample.Bobber</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="2">
@@ -394,10 +395,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="1">
-					<string name="class">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+					<string name="language">native</string>
+					<string name="class">NativeSample.Bobber</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="2">
@@ -417,10 +419,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="1">
-					<string name="class">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+					<string name="language">native</string>
+					<string name="class">NativeSample.Bobber</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="2">
@@ -440,10 +443,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="1">
-					<string name="class">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+					<string name="language">native</string>
+					<string name="class">NativeSample.Bobber</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="2">
@@ -463,10 +467,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="1">
-					<string name="class">53d0ea23-ca71-6941-ae86-5e9c4105368a</string>
+					<string name="language">native</string>
+					<string name="class">NativeSample.Bobber</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="2">
@@ -940,10 +945,11 @@
 			<string name="system">sceneBehavior</string>
 			<array name="dataVersions" count="1">
 				<u64 name="type">10812655053158480213</u64>
-				<u32 name="version">1</u32>
+				<u32 name="version">2</u32>
 			</array>
 			<object name="settings">
-				<string name="class">fb465802-a313-6b46-ab4b-cfce8d24a82f</string>
+				<string name="language">native</string>
+				<string name="class">NativeSample.Showcase</string>
 				<bool name="enabled">true</bool>
 				<array name="overrides" count="0"/>
 			</object>

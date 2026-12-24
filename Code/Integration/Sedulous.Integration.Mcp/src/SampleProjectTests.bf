@@ -125,40 +125,41 @@ static class SampleProjectTests
 	[Test]
 	public static void EveryPaperKidSourceReadsAtTheCurrentDataVersionsAndCooks()
 	{
-		// 234 instances: 6 scenes (five blocks and the title), 19 kit prefabs, 13 scripts, 18
-		// audio clips, 4 fonts, 5 meshes, 5 navigation zones, 7 UI documents and their theme, 4
+		// 221 instances: 6 scenes (five blocks and the title), 19 kit prefabs, 18 audio clips, 4 fonts, 5 meshes, 5 navigation zones, 7 UI documents and their theme, 4
 		// particle effects and their sprite, 2 animation clips, a material, the two render
 		// profiles, the input map, the minimap's render texture, and the 13 Blender models with
-		// their prefabs, meshes, materials, skeletons and clips (146). 196 cook: all but the
-		// scenes and the prefabs, which stage rather than cook. 107 overrides: the five blocks'
+		// their prefabs, meshes, materials, skeletons and clips (146); its 13 scripts are files
+		// under Code/, no assets. 196 cook: all but the scenes and the prefabs, which stage
+		// rather than cook, and the 13 scripts. 107 overrides: the five blocks'
 		// Level settings (35), their camera's and minimap's behaviours (15), the kit's (13, the
 		// pedestrian's walk clip among them) and the title street's strollers and pets (44).
 		// Raise the floors when the sample grows.
-		CheckSampleProject("PaperKid", "scratch_paperkid_versions", 234, 196, 107);
+		CheckSampleProject("PaperKid", "scratch_paperkid_versions", 221, 196, 107);
 	}
 
 	[Test]
 	public static void TheShaderGallerySourcesReadAtTheCurrentDataVersionsAndCook()
 	{
-		// 50 instances: 11 lesson shaders (surface and low-level, every program compiled by the
+		// 49 instances: 11 lesson shaders (surface and low-level, every program compiled by the
 		// cook) and their materials, the hall's 3 materials, 4 textures and the sky, 4 Blender
-		// models with their meshes and prefabs, the 3 primitives, the hall, the camera's script,
-		// the list, the font and the input map. 45 cook: all but the hall and the 4 prefabs. The 2
+		// models with their meshes and prefabs, the 3 primitives, the hall, the list, the font and
+		// the input map. 45 cook: all but the hall and the 4 prefabs, and the camera's script,
+		// from Code/. The 2
 		// overrides are the camera's starting yaw and pitch.
-		CheckSampleProject("ShaderGallery", "scratch_shadergallery_versions", 50, 45, 2);
+		CheckSampleProject("ShaderGallery", "scratch_shadergallery_versions", 49, 45, 2);
 	}
 
 	[Test]
 	public static void TheMasqueradeSourcesReadAtTheCurrentDataVersionsAndCook()
 	{
-		// 338 instances: 3 maps and 3 hunter prefabs, 6 rigged costumes with their clips and
+		// 332 instances: 3 maps and 3 hunter prefabs, 6 rigged costumes with their clips and
 		// materials (the masks and fabrics on 2 custom shaders), the palace, canal and garden kits,
-		// 3 navigation zones, 6 scripts, 4 UI documents, 10 generated sounds and music, the
+		// 3 navigation zones, 4 UI documents, 10 generated sounds and music, the
 		// profiles, the input map, the font, the sky and the primitives. 293 cook: all but the
-		// maps, the prefabs and the model manifests. The 957 overrides are the guests', bots',
+		// maps, the prefabs and the model manifests, and the 6 scripts, files under Code/. The 957 overrides are the guests', bots',
 		// player's, camera's and Ball's settings and references. Raise the floors when the sample
 		// grows.
-		CheckSampleProject("Masquerade", "scratch_masquerade_versions", 338, 293, 957);
+		CheckSampleProject("Masquerade", "scratch_masquerade_versions", 332, 293, 957);
 	}
 
 	/// The number of script overrides checked under `group`: a behaviour's against its cooked

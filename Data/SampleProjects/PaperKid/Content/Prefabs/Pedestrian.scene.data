@@ -31,10 +31,11 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">17472135722874785959</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">2</u32>
 				</array>
 				<array name="behaviors" count="2">
-					<string name="class">9d34372f-a305-0a40-98fb-1578a4d48d24</string>
+					<string name="language">angelscript</string>
+					<string name="class">Scripts/Pedestrian.as</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="1">
@@ -42,7 +43,8 @@
 						<u8 name="kind">8</u8>
 						<string name="id">dc829861-918f-7a44-8cf2-7765a517ea85</string>
 					</array>
-					<string name="class">d2ca3802-da98-a348-84dc-7ad1116059ac</string>
+					<string name="language">angelscript</string>
+					<string name="class">Scripts/Obstacle.as</string>
 					<bool name="enabled">true</bool>
 					<f32 name="updateInterval">0</f32>
 					<array name="overrides" count="1">

@@ -1,16 +1,16 @@
 <root>
 	<array name="dataVersions" count="1">
 		<u64 name="type">15697994609334965484</u64>
-		<u32 name="version">18</u32>
+		<u32 name="version">19</u32>
 	</array>
 	<object>
 		<string name="name">NativeSample</string>
 		<string name="engineVersion">0.1.0</string>
 		<string name="defaultSceneId">277157da-5977-e541-92d4-0e6e1eab95f1</string>
 		<string name="defaultScene">Scenes/Spinners</string>
-		<string name="runBehavior">NativeGame</string>
 		<string name="defaultInputMapId">00000000-0000-0000-0000-000000000000</string>
-		<string name="runBehaviorId">9a36a0ad-ab4e-9541-9ad4-7b8cb5878226</string>
+		<string name="runBehaviorClass">NativeSample.NativeGame</string>
+		<string name="runBehaviorLanguage">native</string>
 		<string name="defaultUiFontId">00000000-0000-0000-0000-000000000000</string>
 		<array name="uiFontIds" count="0"/>
 		<u32 name="renderWidth">0</u32>
@@ -20,6 +20,7 @@
 		<u32 name="windowHeight">720</u32>
 		<u8 name="windowMode">0</u8>
 		<bool name="windowResizable">true</bool>
+		<u8 name="presentMode">0</u8>
 		<u8 name="orientation">0</u8>
 		<array name="guiStyleSheetIds" count="0"/>
 		<string name="guiLoadingDocumentId">00000000-0000-0000-0000-000000000000</string>
@@ -32,31 +33,31 @@
 			</object>
 			<object>
 				<string name="id">particles</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">terrain</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">navigation</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">physics_jolt</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">physics</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
@@ -66,5 +67,6 @@
 		</array>
 		<string name="defaultQualityId">7428b779-f477-5241-b3cb-a34134b6ed81</string>
 		<array name="mcpFolders" count="0"/>
+		<array name="disabledPlugins" count="0"/>
 	</object>
 </root>
