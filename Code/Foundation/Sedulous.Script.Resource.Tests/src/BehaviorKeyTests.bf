@@ -22,4 +22,19 @@ static class BehaviorKeyTests
 		Test.Assert(BehaviorKeys.cBehaviorClassSpace == Guid.Parse("a3aa98c0-f2fd-48bd-a62b-44603eaef091").Value);
 		Test.Assert(BehaviorKeys.cScriptAssemblySpace == Guid.Parse("041cd815-6878-4f8e-afa6-4eee1508eb1a").Value);
 	}
+
+	/// A behavior key names its class's id, and an empty one names none.
+	[Test]
+	public static void ABehaviorKeyNamesItsClassesIdAndAnEmptyOneNamesNone()
+	{
+		let coin = scope BehaviorClassKey("angelscript", "Scripts/Coin.as");
+		Test.Assert(!coin.IsEmpty);
+		Test.Assert(coin.Id == BehaviorKeys.BehaviorClassId("angelscript", "Scripts/Coin.as"));
+		Test.Assert(scope BehaviorClassKey().IsEmpty);
+		Test.Assert(scope BehaviorClassKey().Id == Guid.Empty);
+		Test.Assert(coin == scope BehaviorClassKey("angelscript", "Scripts/Coin.as"));
+		Test.Assert(coin != scope BehaviorClassKey("angelscript", "Scripts/Gem.as"));
+		let copied = scope BehaviorClassKey()..CopyFrom(coin);
+		Test.Assert(copied == coin);
+	}
 }

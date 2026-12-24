@@ -30,3 +30,49 @@ static class BehaviorKeys
 		return Guid.FromName(space, name);
 	}
 }
+
+/// What a scene, a prefab, a scene's behavior or the run behavior stores to name a behavior: its
+/// language and its key (BehaviorKeys). Empty names none.
+class BehaviorClassKey
+{
+	public String Language = new .() ~ delete _;
+	public String Key = new .() ~ delete _;
+
+	public this()
+	{
+	}
+
+	public this(StringView language, StringView key)
+	{
+		Language.Set(language);
+		Key.Set(key);
+	}
+
+	public bool IsEmpty => Key.IsEmpty;
+
+	/// The id its cooked class is stored under; empty when it names none.
+	public Guid Id => IsEmpty ? Guid.Empty : BehaviorKeys.BehaviorClassId(Language, Key);
+
+	public void Set(StringView language, StringView key)
+	{
+		Language.Set(language);
+		Key.Set(key);
+	}
+
+	public void CopyFrom(BehaviorClassKey other) => Set(other.Language, other.Key);
+
+	public void Clear()
+	{
+		Language.Clear();
+		Key.Clear();
+	}
+
+	public static bool operator==(BehaviorClassKey lhs, BehaviorClassKey rhs)
+	{
+		if (((Object)lhs == null) || ((Object)rhs == null))
+			return (Object)lhs == (Object)rhs;
+		return (lhs.Language == rhs.Language) && (lhs.Key == rhs.Key);
+	}
+
+	public static bool operator!=(BehaviorClassKey lhs, BehaviorClassKey rhs) => !(lhs == rhs);
+}
