@@ -71,6 +71,40 @@ class ChangeSourceTests
 		Test.Assert(RemoveDirectoryRecursive(kScratch));
 	}
 
+	/// A folder the mount's change source is told to skip is not walked, a linked one included: what
+	/// changes there is no change. Skipped after the baseline, the files it knew are reported
+	/// removed once, and are quiet after.
+	[Test]
+	public static void AChangeSourcePassesByTheFoldersItIsToldToSkip()
+	{
+		let dir = "scratch_vfs_watch_skip";
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		let sources = PathJoin(dir, "Sources", .. scope .());
+		let code = PathJoin(dir, "Code", .. scope .());
+		Test.Assert(CreateDirectory(PathJoin(code, "obj", .. scope .())));
+		Test.Assert(CreateDirectory(sources));
+		let fs = scope NativeFileSystem(sources);
+		fs.Link("Code", code);
+		Save(fs, "Code/obj/Known.as", 2);
+
+		let watcher = fs.ChangeSource;
+		watcher.Track("");
+		fs.SetChangeSkip(new (folder) => folder == "Code/obj");
+		let changed = scope List<String>();
+		defer { ClearAndDeleteItems!(changed); }
+		Test.Assert(watcher.Poll(changed));
+		Test.Assert((changed.Count == 1) && (changed[0] == "Code/obj/Known.as"), "known, now passed by: removed once");
+		ClearAndDeleteItems!(changed);
+
+		Save(fs, "Code/obj/Generated.as", 2);
+		Save(fs, "Code/Player.as", 2);
+		Test.Assert(watcher.Poll(changed));
+		Test.Assert((changed.Count == 1) && (changed[0] == "Code/Player.as"), scope $"saw {changed.Count}");
+		ClearAndDeleteItems!(changed);
+		Test.Assert(!watcher.Poll(changed));
+	}
+
 	/// Tracking a subdirectory watches only that subtree, so an editor can watch one
 	/// content group without sweeping the whole mount.
 	[Test]

@@ -10,6 +10,7 @@ using Sedulous.Pipeline.Registration;
 using Sedulous.Editor.Core;
 using Sedulous.Editor.Project;
 using Sedulous.VFS;
+using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Core.Tests;
 
@@ -269,5 +270,48 @@ static class EditorCookServiceTests
 		Test.Assert(cook.Revision == 0, "held, not cooked");
 		busy = false;
 		Test.Assert(PumpUntil(cook, scope [&]() => (cook.Revision == 1) && cook.IsIdle));
+	}
+
+	/// Under Code/, what a language's tools write (the folders its cook names) and a hidden folder
+	/// are not walked: a build from an outside editor writing there starts no cook, while a file
+	/// beside them does.
+	[Test]
+	public static void ALanguagesBuildOutputAndHiddenFoldersUnderCodeAreNotSwept()
+	{
+		ScriptLanguageCooks.Register("build-output-test", "bo", new BuildOutputLanguageCook());
+		defer ScriptLanguageCooks.Unregister("build-output-test");
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_cook_service_code_skip", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Skipped") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		let builders = scope BuilderRegistry();
+		let tasks = scope TaskPool(1);
+		let lane = tasks.CreateLane("Watch");
+		let cook = scope EditorCookService();
+		cook.Initialize(project, builders);
+		defer cook.Shutdown();
+		cook.SetTasks(tasks, lane);
+
+		let code = project.CodeRoot(.. scope .());
+		for (let path in StringView[3]("obj/Debug/Generated.cs", "Tools/obj/project.assets.json", ".vscode/launch.json"))
+		{
+			let full = PathJoin(code, path, .. scope .());
+			Test.Assert(CreateDirectory(PathParent(full, .. scope .())));
+			Test.Assert(System.IO.File.WriteAllText(full, "written outside") case .Ok);
+		}
+		cook.PollSoon();
+		cook.Update();
+		tasks.Finish();
+		// Given the time a cook takes, none comes.
+		Test.Assert(!PumpUntil(cook, scope [&]() => { tasks.Finish(); return cook.Revision != 0; }));
+
+		Test.Assert(System.IO.File.WriteAllText(PathJoin(code, "Notes.txt", .. scope .()), "written outside") case .Ok);
+		cook.PollSoon();
+		cook.Update();
+		tasks.Finish();
+		Test.Assert(PumpUntil(cook, scope [&]() => { tasks.Finish(); return (cook.Revision == 1) && cook.IsIdle; }));
 	}
 }

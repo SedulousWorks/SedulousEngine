@@ -27,6 +27,8 @@ class NativeChangeSource : IChangeSource
 	private IFileSystem mFileSystem;
 	private List<String> mRoots = new .() ~ DeleteContainerAndItems!(_);
 	private Dictionary<String, Entry> mSnapshot = new .() ~ DeleteDictionaryAndKeys!(_);
+	/// Null: every folder is walked.
+	private delegate bool(StringView folder) mSkipFolder ~ delete _;
 
 	public this(IFileSystem fileSystem)
 	{
@@ -43,6 +45,16 @@ class NativeChangeSource : IChangeSource
 		mRoots.Add(new String(locator));
 		// Baseline WITHOUT emitting: files that were already there are not changes.
 		Sweep(locator, null);
+	}
+
+	/// The folders the walk does not enter (`skip` given a folder's path on the mount): what
+	/// changes there is no change of the mount's. TAKES OWNERSHIP of `skip` (null walks every
+	/// folder). Set between polls, never while one runs; files already known under a folder newly
+	/// passed by are reported removed at the next.
+	public void SetSkipFolder(delegate bool(StringView folder) skip)
+	{
+		delete mSkipFolder;
+		mSkipFolder = skip;
 	}
 
 	public void Untrack(StringView locator)
@@ -116,7 +128,8 @@ class NativeChangeSource : IChangeSource
 
 			if (entry.IsDirectory)
 			{
-				Sweep(child, outChanged);
+				if ((mSkipFolder == null) || !mSkipFolder(child))
+					Sweep(child, outChanged);
 				continue;
 			}
 

@@ -3,12 +3,14 @@ using System.Collections;
 using System.Diagnostics;
 using System.Threading;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Core.Logging;
 using Sedulous.Content;
 using Sedulous.VFS;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.Cook;
+using Sedulous.Script.Pipeline;
 using Sedulous.Engine.Project;
 
 namespace Sedulous.Editor.Project;
@@ -99,6 +101,10 @@ class EditorCookService
 	private bool mPlanForce = false;
 	/// Borrowed; the sources mount owns it.
 	private IChangeSource mWatcher = null;
+	/// The folders the registered languages' tools write under Code/ (BuildOutputFolders), read on
+	/// the main thread before each sweep, since a plugin may bring a language at any time. A sweep
+	/// on the pool reads them; none is out while they are read again.
+	private List<String> mCodeBuildOutput = new .() ~ DeleteContainerAndItems!(_);
 	/// Seen changed, waiting for no reader to have the databases.
 	private List<String> mWatchChanged = new .() ~ DeleteContainerAndItems!(_);
 	/// The window came back: Sources/ is looked at on the next Update, whatever the clock says.
@@ -180,7 +186,11 @@ class EditorCookService
 		// Sources/ watched for external edits: a stat sweep, throttled from Update.
 		mWatcher = mSources.ChangeSource;
 		if (mWatcher != null)
+		{
+			ReadNoCodeUnderCode();
+			mSources.SetChangeSkip(new => IsNoCodeUnderCode);
 			mWatcher.Track("");
+		}
 		mLastWatchPoll = Stopwatch.GetTimestamp();
 		// Content/ watched for outside edits: a stat sweep, throttled from Update, the editor's
 		// own writes taken in silently.
@@ -486,6 +496,7 @@ class EditorCookService
 			{
 				mSourcesPollSoon = false;
 				mLastWatchPoll = now;
+				ReadNoCodeUnderCode();
 				if (mTasks != null)
 					StartSourcesSweep();
 				else
@@ -552,6 +563,24 @@ class EditorCookService
 			},
 			mWatchLane);
 		mSourcesSweep.AddRef();
+	}
+
+	/// The sources sweep passes by what under Code/ is no code (a language's build output, a hidden
+	/// folder), so a build from an outside editor neither cooks again nor is adopted. The
+	/// languages are read here, on the main thread, before each sweep.
+	private void ReadNoCodeUnderCode()
+	{
+		ClearAndDeleteItems!(mCodeBuildOutput);
+		ScriptLanguageCooks.BuildOutputFolders(mCodeBuildOutput);
+	}
+
+	/// Whether the sweep passes `folder`, a folder's path on the sources mount, by: one under Code/
+	/// CodeTooling.IsSkippedFolder names.
+	private bool IsNoCodeUnderCode(StringView folder)
+	{
+		if (!SourcePath.AfterFolder(folder, SourceGroups.Code, let rest) || rest.IsEmpty)
+			return false;
+		return CodeTooling.IsSkippedFolder(PathFilename(rest, .. scope .()), mCodeBuildOutput);
 	}
 
 	/// The Sources/ paths seen changed, acted on once no reader has the databases.

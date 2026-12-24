@@ -86,6 +86,15 @@ static class ScriptLanguageCooks
 		return false;
 	}
 
+	/// The folders the registered languages' tools write under Code/
+	/// (IScriptLanguageCook.BuildOutputFolders), appended to `outFolders` (the caller's, each new).
+	/// The registry is the main thread's: a walk on a worker is handed this copy.
+	public static void BuildOutputFolders(List<String> outFolders)
+	{
+		for (let entry in sEntries)
+			entry.Cook.BuildOutputFolders(outFolders);
+	}
+
 	/// The language a file extension belongs to, empty when none claims it.
 	public static void LanguageOf(StringView suffix, String outLanguage)
 	{

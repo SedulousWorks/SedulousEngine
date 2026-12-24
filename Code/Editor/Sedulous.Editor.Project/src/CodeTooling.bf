@@ -50,6 +50,37 @@ static class CodeTooling
 		return ScriptLanguageCooks.IsDeclarationsFile(pathInCode);
 	}
 
+	/// Whether a folder named `name`, anywhere under Code/, is passed by as no code of the
+	/// project's: a hidden one (.vscode/, .vs/), or one a language's tools write (`buildOutput`,
+	/// ScriptLanguageCooks.BuildOutputFolders).
+	public static bool IsSkippedFolder(StringView name, Span<String> buildOutput)
+	{
+		if (name.StartsWith('.'))
+			return true;
+		for (let folder in buildOutput)
+		{
+			if (folder == name)
+				return true;
+		}
+		return false;
+	}
+
+	/// Whether `pathInCode`, a file's path inside the Code folder ("Tools/obj/Generated.as"), lies
+	/// in a folder IsSkippedFolder passes by, at any depth.
+	public static bool InSkippedFolder(StringView pathInCode, Span<String> buildOutput)
+	{
+		int start = 0;
+		for (int i < pathInCode.Length)
+		{
+			if ((pathInCode[i] != '/') && (pathInCode[i] != '\\'))
+				continue;
+			if (IsSkippedFolder(pathInCode.Substring(start, i - start), buildOutput))
+				return true;
+			start = i + 1;
+		}
+		return false;
+	}
+
 	/// The tooling files for the registered script languages, appended to `outFiles` (the
 	/// caller's): each one's declarations, and with `vscode` the two VS Code files. A language
 	/// without a cook or declarations adds none.

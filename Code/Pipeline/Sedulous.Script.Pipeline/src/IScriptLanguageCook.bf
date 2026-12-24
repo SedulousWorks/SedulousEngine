@@ -64,6 +64,12 @@ interface IScriptLanguageCook
 	/// file in a Code folder from the project's scripts. Empty for a language without one.
 	StringView DeclarationsFile => default;
 
+	/// The folders its own tools write beside a project's code, appended to `outFolders` (the
+	/// caller's, each new) as they are named in any folder under Code/ (a build from an outside
+	/// editor writing its generated sources there): never the project's code, so the editor's
+	/// walks of Code/ pass them by. None by default.
+	void BuildOutputFolders(List<String> outFolders) { }
+
 	/// How many times Check has made the runtime it keeps for checks: once, and again each time
 	/// the surface changes. 0 for a language whose every check builds its own.
 	uint32 CheckRuntimeBuildCount => 0;

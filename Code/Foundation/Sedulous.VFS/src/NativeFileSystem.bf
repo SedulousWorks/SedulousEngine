@@ -207,6 +207,13 @@ class NativeFileSystem : IFileSystem, IEnumerableFileSystem, IWritableFileSystem
 		}
 	}
 
+	/// The folders this mount's change source does not walk (NativeChangeSource.SetSkipFolder).
+	/// TAKES OWNERSHIP of `skip`.
+	public void SetChangeSkip(delegate bool(StringView folder) skip)
+	{
+		(ChangeSource as NativeChangeSource).SetSkipFolder(skip);
+	}
+
 	// ---- IStatFileSystem ----
 
 	public bool Stat(StringView path, out FileStatInfo info)

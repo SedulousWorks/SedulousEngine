@@ -7,6 +7,7 @@ using Sedulous.Content;
 using Sedulous.VFS;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Importer;
+using Sedulous.Script.Pipeline;
 
 namespace Sedulous.Editor.Project;
 
@@ -333,6 +334,9 @@ extension EditorProject
 		int adopted = 0;
 		HashSet<String> named = null; // every asset's file, read once when a candidate needs it
 		defer { if (named != null) DeleteContainerAndItems!(named); }
+		let buildOutput = scope List<String>();
+		defer { ClearAndDeleteItems!(buildOutput); }
+		ScriptLanguageCooks.BuildOutputFolders(buildOutput);
 		for (let path in changed)
 		{
 			if (!SourcePath.AfterFolder(path, SourceGroups.Code, let rest) || rest.IsEmpty)
@@ -340,6 +344,10 @@ extension EditorProject
 			// Written here for an outside editor (a language's declarations, whose extension a
 			// code importer may take): not the project's code.
 			if (CodeTooling.IsToolingFile(rest))
+				continue;
+			// A language's build output, or a hidden folder: the sweep passes them by, but a folder
+			// only newly passed by reports its files once, as removed.
+			if (CodeTooling.InSkippedFolder(rest, buildOutput))
 				continue;
 			let onDisk = SourceFile(path, .. scope .());
 			if (!FileExists(onDisk))

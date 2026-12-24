@@ -68,6 +68,27 @@ class AdoptedLanguageCook : IScriptLanguageCook
 	public StringView DeclarationsFile => "engine.d.ad";
 }
 
+/// A language whose tools write obj/ beside a project's code, as a build from an outside editor
+/// does.
+class BuildOutputLanguageCook : IScriptLanguageCook
+{
+	public void NewAssetTemplate(BehaviorKind kind, StringView className, String outSource)
+	{
+		outSource.AppendF("class {}", className);
+	}
+
+	public bool Cook(StringView source, StringView sourceName, BehaviorClassSource outRecord, List<String> problems,
+		IScriptIncludeReader includes = null) => false;
+
+	public bool Check(StringView source, StringView sourceName, String outClassName, List<String> problems, Span<StringView> hidden,
+		IScriptIncludeReader includes = null) => true;
+
+	public void BuildOutputFolders(List<String> outFolders)
+	{
+		outFolders.Add(new .("obj"));
+	}
+}
+
 /// A project's files follow its asset groups: Sources/<group>/, Code/<group>/ for code.
 static class ProjectFilePlacementTests
 {
@@ -378,5 +399,36 @@ static class ProjectFilePlacementTests
 
 		// Reported again: it is an asset's now.
 		Test.Assert(project.AdoptNewCode(changed, importers) == 0);
+	}
+
+	/// What a language's own tools write under Code/ (the folders its cook names, where a build
+	/// from an outside editor puts generated sources) and a hidden folder (.vscode/) are not the
+	/// project's code: a script there is not adopted, at any depth, while the script beside them
+	/// is. They used to become assets in groups named obj and Debug.
+	[Test]
+	public static void ALanguagesBuildOutputAndHiddenFoldersUnderCodeAreNotAdopted()
+	{
+		ScriptPipeline.RegisterAll();
+		ScriptLanguageCooks.Register("adopted", "ad", new AdoptedLanguageCook());
+		ScriptLanguageCooks.Register("build-output-test", "bo", new BuildOutputLanguageCook());
+		defer ScriptLanguageCooks.Unregister("build-output-test");
+		let dir = Scratch("scratch_editor_adopt_build_output", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		let importers = scope ImporterRegistry();
+		importers.Register(new ScriptFileImporter());
+
+		String[4] changed = .("Code/Enemies/Boss.ad", "Code/obj/Debug/Generated.ad", "Code/Tools/obj/Generated.ad",
+			"Code/.vscode/Tool.ad");
+		for (let path in changed)
+			WriteText(project.SourceFile(path, .. scope .()), "class Boss {}");
+		Test.Assert(project.AdoptNewCode(changed, importers) == 1);
+		Test.Assert(project.SourceDb.RootGroup.GetGroup("obj") == null);
+		Test.Assert(project.SourceDb.RootGroup.GetGroup("Tools") == null);
+		Test.Assert(project.SourceDb.RootGroup.GetGroup(".vscode") == null);
+		Test.Assert(project.SourceDb.RootGroup.GetGroup("Enemies") != null);
 	}
 }
