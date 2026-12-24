@@ -56,6 +56,7 @@ class InlineProjectOperations : IProjectOperations
 		let jobs = scope JobSystem();
 		let driver = scope CookDriver(project.SourceDb, project.CookedDb, mBuilders,
 			sourcesMount, cacheMount, jobs);
+		driver.SetCode(project.ListCode(.. scope .()));
 		let plan = scope CookPlan();
 		driver.Plan(plan, force);
 		let stats = scope CookStats();

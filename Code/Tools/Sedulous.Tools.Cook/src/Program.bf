@@ -115,6 +115,7 @@ class Program
 		// The host cook always runs: it is the editor's database AND the copy forward
 		// source for any target.
 		let host = scope CookDriver(project.SourceDb, project.CookedDb, builders, sourcesMount, cacheMount, jobs);
+		host.SetCode(project.ListCode(.. scope .()));
 		let hostPlan = scope CookPlan();
 		host.Plan(hostPlan, rebuild);
 		Console.WriteLine("cook plan (host): {} dirty, {} up to date, {} orphan(s), {} staged, {} without builders, {} unreadable",
@@ -152,7 +153,7 @@ class Program
 
 			let targetStats = scope CookStats();
 			CookDriver.CookForTarget(project.SourceDb, targetDb, project.CookedDb, host.Db, builders,
-				sourcesMount, targetCacheMount, CookTarget.For(targetId), targetStats, jobs, rebuild, progress);
+				sourcesMount, targetCacheMount, CookTarget.For(targetId), targetStats, jobs, rebuild, progress, project.ListCode(.. scope .()));
 			Console.WriteLine("target '{}' cooked {}, copied forward {}, failed {}", targetId,
 				targetStats.Cooked, targetStats.CopiedForward, targetStats.Failed);
 			totalFailed += targetStats.Failed;

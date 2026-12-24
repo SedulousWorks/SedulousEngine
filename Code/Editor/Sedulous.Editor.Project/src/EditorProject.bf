@@ -460,6 +460,62 @@ class EditorProject
 	/// The project's sources, its code folder laid in as their code group (LinkSourceFolders): what
 	/// an import, a creator or a script page writes and reads a source file through.
 	public NativeFileSystem SourcesMount => mSourcesMount;
+
+	/// Appends to `outRecords` (the caller's) the project's code as the cook builds it
+	/// (CookDriver.SetCode): a record of each script, project assembly, assembly class and native
+	/// class, made from walking Code/ now, each under the id made from what names it, passing by a
+	/// language's build output and an outside editor's files. Reads the registries: the main
+	/// thread's, before a plan.
+	public void ListCode(List<CodeRecord> outRecords)
+	{
+		let buildOutput = ScriptLanguageCooks.BuildOutputFolders(.. scope .());
+		defer { ClearAndDeleteItems!(buildOutput); }
+		let records = scope List<CodeRecord>();
+		CodeRecords.List(mSourcesMount, scope (pathInCode, folder) =>
+			{
+				if (folder)
+					return CodeTooling.IsSkippedFolder(PathFilename(pathInCode, .. scope .()), buildOutput);
+				return CodeTooling.IsToolingFile(pathInCode);
+			}, records);
+
+		// What a code asset still names cooks as that asset, not twice: a script or project file by
+		// its path, a native class by its name. The migration to keys removes the assets.
+		let all = scope List<Instance>();
+		CollectInstances(mSourceDb.RootGroup, all);
+		let namedFiles = scope HashSet<String>();
+		let namedNatives = scope HashSet<String>();
+		defer
+		{
+			ClearAndDeleteItems!(namedFiles);
+			ClearAndDeleteItems!(namedNatives);
+		}
+		let nativeType = typeof(NativeBehaviorAsset).GetFullName(.. scope .());
+		for (let instance in all)
+		{
+			if (instance.TypeName == nativeType)
+			{
+				let object = instance.ReadObject();
+				defer delete object;
+				if (let native = object as NativeBehaviorAsset)
+				{
+					if (!namedNatives.ContainsAlt(native.ClassName))
+						namedNatives.Add(new String(native.ClassName));
+				}
+				continue;
+			}
+			if (instance.SourceName.StartsWith(SourceGroups.Code) && !namedFiles.ContainsAlt(instance.SourceName))
+				namedFiles.Add(new String(instance.SourceName));
+		}
+		for (let record in records)
+		{
+			let native = record.Asset as NativeBehaviorAsset;
+			let named = (native != null) ? namedNatives.ContainsAlt(native.ClassName) : namedFiles.ContainsAlt(record.Asset.FileName.Value);
+			if (named)
+				delete record;
+			else
+				outRecords.Add(record);
+		}
+	}
 	/// Makes a mount of SourcesRoot read the code folder as its code group and each linked plugin's
 	/// Sources/ at Plugins/<id>: every mount the sources are read through (the cook, an export, the
 	/// tools) is given them.

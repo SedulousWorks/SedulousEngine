@@ -272,6 +272,11 @@ class EditorCookService
 		}
 		JoinWorker();
 		FollowPluginLinks();
+		// The code as it is now (its files, the plugins' native classes), listed here: the plan is
+		// the worker's, the registries the main thread's.
+		let code = scope List<CodeRecord>();
+		mProject.ListCode(code);
+		mDriver.SetCode(code);
 		if (SettingsAssets != null)
 		{
 			let named = scope List<Guid>();

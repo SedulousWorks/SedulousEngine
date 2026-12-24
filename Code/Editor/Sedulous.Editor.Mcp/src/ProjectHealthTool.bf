@@ -110,6 +110,7 @@ static class ProjectHealthTool
 		// Cook state: the plan only, no build, plus the persisted records' failure flags.
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		let driver = scope CookDriver(db, project.CookedDb, context.Builders, sourcesMount, cacheMount);
+		driver.SetCode(project.ListCode(.. scope .()));
 		let plan = scope CookPlan();
 		driver.Plan(plan, false);
 		int failedCooks = 0;

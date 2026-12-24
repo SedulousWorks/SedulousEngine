@@ -167,10 +167,77 @@ static class EditorCookServiceTests
 		Test.Assert(!cook.IsReady);
 	}
 
-	/// Pumps until done says so, or about five seconds pass: a cook of nothing takes far less.
-	private static bool PumpUntil(EditorCookService cook, delegate bool() done)
+	/// Code is files: a script under Code/ cooks with no asset of its own, its class stored under
+	/// the id its language and its path within Code/ make, and its file's removal sweeps the class.
+	[Test]
+	public static void EachScriptUnderCodeCooksWithNoAssetOfItsOwnUnderTheIdItsPathMakes()
 	{
-		for (int i < 5000)
+		let dir = PathJoin(Directory.GetCurrentDirectory(.. scope .()), "scratch_cook_service_code", .. scope .());
+		RemoveDirectoryRecursive(dir);
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "Code") case .Ok);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		PipelineRegistration.RegisterPipelineTypes();
+		defer PipelineRegistration.Teardown();
+		// The scripts' language, its cook registered as the angelscript plugin registers it (this
+		// host loads no plugins).
+		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
+		void Write(StringView path, StringView text)
+		{
+			let file = project.SourceFile(path, .. scope .());
+			Test.Assert(CreateDirectory(PathParent(file, .. scope .())));
+			Test.Assert(WriteFile(file, .((uint8*)text.Ptr, text.Length)) case .Ok);
+		}
+		Write("Code/Pickups/Coin.as", "class Coin : EntityBehavior\n{\n\tvoid onStart() {}\n}\n");
+		Write("Code/Game.as", "class Game : RunBehavior\n{\n\tvoid onStart() {}\n}\n");
+
+		let builders = scope BuilderRegistry();
+		builders.Register(new Sedulous.Script.Pipeline.ScriptClassAssetBuilder());
+		let cook = scope EditorCookService();
+		cook.Initialize(project, builders);
+		Test.Assert(cook.IsReady);
+		cook.RequestCook(false);
+		Test.Assert(PumpUntil(cook, scope [&]() => (cook.Revision == 1) && cook.IsIdle, 60000));
+		Test.Assert((cook.LastCookSummary.Cooked == 2) && (cook.LastCookSummary.Failed == 0),
+			scope $"{cook.LastCookSummary.Cooked} cooked, {cook.LastCookSummary.Failed} failed");
+
+		let coin = Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Pickups/Coin.as");
+		let game = Sedulous.Script.Resource.BehaviorKeys.BehaviorClassId("angelscript", "Game.as");
+		for (let id in scope Guid[](coin, game))
+		{
+			let object = project.CookedDb.ReadObject(id);
+			defer delete object;
+			let made = object as Sedulous.Script.Resource.BehaviorClassSource;
+			Test.Assert(made != null);
+			Test.Assert(made.ClassName == ((id == coin) ? "Coin" : "Game"));
+		}
+		// No asset was made for either: the content holds no script.
+		let all = scope List<Instance>();
+		let groups = scope List<Group>() { project.SourceDb.RootGroup };
+		for (int at = 0; at < groups.Count; at++)
+		{
+			all.AddRange(groups[at].Instances);
+			groups.AddRange(groups[at].Groups);
+		}
+		let scriptType = typeof(Sedulous.Script.Pipeline.ScriptClassAsset).GetFullName(.. scope .());
+		for (let instance in all)
+			Test.Assert(instance.TypeName != scriptType);
+
+		// The file goes: its class is swept with it.
+		Test.Assert(project.SourcesMount.Delete("Code/Pickups/Coin.as") case .Ok);
+		cook.RequestCook(false);
+		Test.Assert(PumpUntil(cook, scope [&]() => (cook.Revision == 2) && cook.IsIdle, 60000));
+		Test.Assert(project.CookedDb.GetInstance(coin) == null, "swept");
+		Test.Assert(project.CookedDb.GetInstance(game) != null);
+		cook.Shutdown();
+	}
+
+	/// Pumps until done says so, or about five seconds pass: a cook of nothing takes far less.
+	private static bool PumpUntil(EditorCookService cook, delegate bool() done, int spins = 5000)
+	{
+		for (int i < spins)
 		{
 			cook.Update();
 			if (done())

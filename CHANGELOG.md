@@ -9,6 +9,7 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- A script placed under the project's Code folder cooks on its own, with no asset to import first; removing the file removes its cooked class.
 - Editor: the Assets panel shows the project's code below Content, as it is on disk: a Code node
   for Code/ and a Plugins node for the project's own plugin packages. A file opens where the Code
   Editor preference says; its menu offers the other editor, the file manager and its path.
