@@ -5,12 +5,16 @@ using Sedulous.RHI;
 
 namespace Sedulous.Render;
 
-/// A GPU buffer of instance records, brought up to date from a CPU copy once a frame: only the
+/// The instance table's and each retained mesh scene's buffer of instance records.
+typealias GpuInstanceBuffer = GpuRecordBuffer<MeshInstanceData>;
+
+/// A GPU buffer of records of one kind, brought up to date from a CPU copy once a frame: only the
 /// changed records are copied, through a staging ring, as runs of neighbouring slots (or one span
 /// over them all when they scatter too far), between a transition from shader reads to the copy
 /// and back. Outgrown, it is made again twice as large (Generation moves, so a bind group over it
-/// is made again) and filled whole. The instance table and each retained mesh scene keep one.
-class GpuInstanceBuffer
+/// is made again) and filled whole. The instance table and each retained mesh scene keep one of
+/// instance records, and the material table one of its rows.
+class GpuRecordBuffer<TRecord> where TRecord : struct
 {
 	public const uint32 cInitialSlots = 1024;
 	/// Above this many runs of changed slots, one copy covers them all, from the first to the last.
@@ -50,7 +54,7 @@ class GpuInstanceBuffer
 		mDevice = device;
 		mLabel.Set(label);
 		let stagingLabel = scope String()..AppendF("{}.staging", label);
-		mStaging = new .(device, framesInFlight, (uint64)sizeof(MeshInstanceData), .CopySrc, stagingLabel);
+		mStaging = new .(device, framesInFlight, (uint64)sizeof(TRecord), .CopySrc, stagingLabel);
 	}
 
 	public ~this()
@@ -61,7 +65,7 @@ class GpuInstanceBuffer
 
 	/// Copies the `changed` slots of `records` (every slot in use, by slot) to the GPU, or all of
 	/// them when the buffer is made again. A frame with nothing changed records nothing.
-	public void Upload(ICommandEncoder encoder, uint32 frameIndex, Span<MeshInstanceData> records,
+	public void Upload(ICommandEncoder encoder, uint32 frameIndex, Span<TRecord> records,
 		Span<uint32> changed, ref InstanceTableFrameStats stats)
 	{
 		// Whatever was staged is flushed and unmapped however the upload ends.
@@ -122,8 +126,8 @@ class GpuInstanceBuffer
 		let staged = mStaging.AllocateRange(total);
 		if (!staged.Ok)
 			return;
-		StageRecords(records, runs, (MeshInstanceData*)staged.Ptr, total);
-		let stride = (uint64)sizeof(MeshInstanceData);
+		StageRecords(records, runs, (TRecord*)staged.Ptr, total);
+		let stride = (uint64)sizeof(TRecord);
 		encoder.TransitionBuffer(mBuffer, grow ? .Undefined : .ShaderRead, .CopyDst);
 		stats.Transitions++;
 		for (let run in runs)
@@ -156,7 +160,7 @@ class GpuInstanceBuffer
 
 	/// The runs' records into staging, in pieces the job system copies at once when there are
 	/// enough of them: a frame where every mesh moved stages megabytes.
-	private void StageRecords(Span<MeshInstanceData> records, List<Run> runs, MeshInstanceData* staged, uint32 total)
+	private void StageRecords(Span<TRecord> records, List<Run> runs, TRecord* staged, uint32 total)
 	{
 		if ((total < 2 * cStagePieceRecords) || !HasGlobalJobSystem())
 		{
@@ -176,9 +180,9 @@ class GpuInstanceBuffer
 		GlobalJobs().ParallelFor((int32)pieces.Count, scope [&] (i) => StageRange(records, staged, pieces[i]), 1);
 	}
 
-	private static void StageRange(Span<MeshInstanceData> records, MeshInstanceData* staged, Run run)
+	private static void StageRange(Span<TRecord> records, TRecord* staged, Run run)
 	{
-		Internal.MemCpy(staged + run.Staged, records.Ptr + run.First, (int)run.Count * sizeof(MeshInstanceData));
+		Internal.MemCpy(staged + run.Staged, records.Ptr + run.First, (int)run.Count * sizeof(TRecord));
 	}
 
 	private bool Grow(uint32 used)
@@ -189,7 +193,7 @@ class GpuInstanceBuffer
 		if (mBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mBuffer); // the device keeps it while frames in flight read it
 		var desc = BufferDesc();
-		desc.Size = (uint64)capacity * (uint64)sizeof(MeshInstanceData);
+		desc.Size = (uint64)capacity * (uint64)sizeof(TRecord);
 		desc.Usage = .StorageRead | .CopyDst;
 		desc.Memory = .GpuOnly;
 		desc.Label = mLabel;
