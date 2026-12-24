@@ -284,7 +284,7 @@ class ProjectHomeView
 				// A behavior by its name.
 				let name = *(String*)SettingFields.Address(settings, field);
 				StringView shown = !name.IsEmpty ? StringView(name) : ((setting.EmptyText != null) ? StringView(setting.EmptyText) : "Not set");
-				AddRow(summary, label, Text(shown, "home-value"), shown);
+				AddRow(summary, label, Text(shown, name.IsEmpty ? "home-value dim" : "home-value"), shown); // unset: dim, as an unset asset
 				continue;
 			}
 			if (kind != .Asset)

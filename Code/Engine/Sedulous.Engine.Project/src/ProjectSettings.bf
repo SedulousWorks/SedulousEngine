@@ -78,7 +78,7 @@ class ProjectSettings
 	/// The run behavior (a class deriving from RunBehavior) the player and the Game tab start, by
 	/// its key (a script's path within Code/, a native class's full name) and its language. Its
 	/// cooked class is the one under the id the two make. An empty key: none.
-	[Appended(19), Setting("Run behavior", "Startup"), SettingBehavior("RunBehavior", "runBehaviorLanguage"), SettingSummary("Run behavior")]
+	[Appended(19), Setting("Run behavior", null, "(none)", "Startup"), SettingBehavior("RunBehavior", "runBehaviorLanguage"), SettingSummary("Run behavior")]
 	public String RunBehaviorClass = new .() ~ delete _;
 	/// The run behavior's language, which its picker sets with it.
 	[Appended(19), Setting("Run behavior language", "Startup")]

@@ -440,7 +440,7 @@ class ProjectSettingsDialog
 
 	/// Whether `field` is the language another of `fields` names as its behavior's: the behavior's
 	/// picker sets it, so it has no row of its own.
-	private static bool IsBehaviorLanguage(Span<FieldInfo> fields, FieldInfo field)
+	public static bool IsBehaviorLanguage(Span<FieldInfo> fields, FieldInfo field)
 	{
 		let key = SettingFields.Key(field, .. scope .());
 		for (let other in fields)

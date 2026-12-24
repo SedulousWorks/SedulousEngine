@@ -262,8 +262,17 @@ class ProjectSettingsTests
 	public static void ASectionPerCategoryInTheOrderTheSettingsFirstNameThemEachRowByItsLabel()
 	{
 		let bed = scope Bed();
+		let all = scope List<FieldInfo>();
+		SettingFields.Of(typeof(ProjectSettings), all);
+		// The run behavior's language has no row of its own: its picker sets it.
 		let fields = scope List<FieldInfo>();
-		SettingFields.Of(typeof(ProjectSettings), fields);
+		for (let field in all)
+		{
+			if (!ProjectSettingsDialog.IsBehaviorLanguage(all, field))
+				fields.Add(field);
+		}
+		Test.Assert(fields.Count == all.Count - 1);
+		Test.Assert(bed.Bag.FindInfo("runBehaviorLanguage") == null);
 		let categories = scope List<StringView>();
 		for (let field in fields)
 		{
