@@ -143,6 +143,10 @@ class ScriptPageTests
 		Test.Assert(page.Title == "Hero.as");
 		Test.Assert(page.Language == "angelscript");
 		Test.Assert(page.InstanceId == .Empty);
+		// A script is no asset, so its page shows no asset's state: no "did not read", no kind.
+		let state = page.Content.FindElement("page-state");
+		Test.Assert((state == null) || !state.Displayed);
+		Test.Assert(page.Content.FindElement("page-kind") == null);
 	}
 
 	/// Discard puts back the source as last saved, and the code's own history goes with the page's.
