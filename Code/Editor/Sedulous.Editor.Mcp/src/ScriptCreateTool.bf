@@ -1,19 +1,17 @@
 using System;
-using System.Collections;
 using Sedulous.Core;
-using Sedulous.Core.IO;
 using Sedulous.Json;
 using Sedulous.Mcp;
-using Sedulous.Pipeline.Core;
 using Sedulous.Script.Pipeline;
 using Sedulous.Script;
-using Sedulous.VFS;
+using Sedulous.Editor.Project;
 
 namespace Sedulous.Editor.Mcp;
 
 /// script_create: a new script file from the chosen backend's own starter for the kind of
 /// behavior, never hand written text, at Code/<folder>/<name>.<ext>, its class named after the
-/// file. A script is its file: there is no asset. The name uniquifies rather than overwrites. A first
+/// file (EditorProject.CreateScript, as the Assets panel's New Script). A script is its file: there
+/// is no asset. The name uniquifies rather than overwrites. A first
 /// script of a language whose classes build together into a project gets that project's file too.
 /// The description teaches the loop: edit the FILE, script_validate, attach it by the key it answers.
 static class ScriptCreateTool
@@ -72,82 +70,21 @@ static class ScriptCreateTool
 		}
 		let kind = ParseKind(McpTools.ArgString(arguments, "kind", .. scope .()));
 		let folder = McpTools.ArgString(arguments, "folder", .. scope .());
-		if (!folder.IsEmpty && !PathStaysInside(folder))
+		let made = scope CreatedScript();
+		session.Project.CreateScript(language, folder, requestedName, kind, made);
+		if (made.FileName.IsEmpty)
 		{
-			outError.AppendF("folder '{}' is not a path within Code/", folder);
+			outError.Append(made.Problem);
 			return false;
 		}
 
-		// A language whose classes build together needs a project file holding the script: with none
-		// in its folder or one above, one goes at the top of Code/, named for the project.
-		let projectFile = scope String();
-		if (cook.BuildsInAssembly && !ProjectFileHolds(session.Project.SourcesMount, language, folder))
-		{
-			let projectName = PathIsPlainComponent(session.Project.Name) ? session.Project.Name : "Game";
-			if (!ScriptCreators.CreateScriptProjectFile(session.Project.SourcesMount, language, "", projectName, projectFile))
-			{
-				outError.AppendF("could not write a {} project file at the top of '{}' (log_read says why)", language,
-					session.Project.CodeRoot(.. scope .()));
-				return false;
-			}
-		}
-		let fileName = scope String();
-		if (!ScriptCreators.CreateScriptFile(session.Project.SourcesMount, language, folder, requestedName, kind, fileName))
-		{
-			outError.AppendF("could not create '{}': the name is not one plain file name, or the file under '{}' did not write (log_read says which)",
-				requestedName, session.Project.CodeRoot(.. scope .()));
-			return false;
-		}
-		// The key the code gives it: its path within Code/.
-		let key = scope String();
-		{
-			let records = scope List<CodeRecord>();
-			defer { ClearAndDeleteItems!(records); }
-			session.Project.ListCode(records);
-			for (let record in records)
-			{
-				if ((record.Asset != null) && (record.Asset.FileName.Value == fileName) && !record.Key.IsEmpty)
-				{
-					key.Set(record.Key);
-					break;
-				}
-			}
-		}
-
-		outResult.Set("key", JsonValue.MakeString(key));
+		outResult.Set("key", JsonValue.MakeString(made.Key));
 		outResult.Set("language", JsonValue.MakeString(language));
 		outResult.Set("kind", JsonValue.MakeString(KindName(kind)));
-		outResult.Set("sourceFile", JsonValue.MakeString(session.Project.SourceFile(fileName, .. scope .())));
-		outResult.Set("fileName", JsonValue.MakeString(fileName));
-		if (!projectFile.IsEmpty)
-			outResult.Set("projectFile", JsonValue.MakeString(projectFile));
+		outResult.Set("sourceFile", JsonValue.MakeString(session.Project.SourceFile(made.FileName, .. scope .())));
+		outResult.Set("fileName", JsonValue.MakeString(made.FileName));
+		if (!made.ProjectFile.IsEmpty)
+			outResult.Set("projectFile", JsonValue.MakeString(made.ProjectFile));
 		return true;
-	}
-
-	/// Whether a project file of `language` is in `folder` (a path within Code/) or a folder above
-	/// it, up to Code/ itself.
-	private static bool ProjectFileHolds(IFileSystem sources, StringView language, StringView folder)
-	{
-		let build = ScriptAssemblyCooks.Find(language);
-		if (build == null)
-			return false;
-		let at = scope String(folder);
-		let files = scope List<String>();
-		defer { ClearAndDeleteItems!(files); }
-		while (true)
-		{
-			let inCode = at.IsEmpty ? scope String(SourceGroups.Code) : PathJoin(SourceGroups.Code, at, .. scope .());
-			ClearAndDeleteItems!(files);
-			ScriptAssemblies.ListSourcesUnder(sources, inCode, build.ProjectExtension, files);
-			for (let file in files)
-			{
-				if (PathParent(file, .. scope .()) == inCode)
-					return true;
-			}
-			if (at.IsEmpty)
-				return false;
-			let parent = PathParent(at, .. scope .());
-			at.Set(parent);
-		}
 	}
 }
