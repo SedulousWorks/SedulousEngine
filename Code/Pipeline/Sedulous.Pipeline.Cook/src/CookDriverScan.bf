@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using Sedulous.Content;
+using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Pipeline.Core;
 using Sedulous.VFS;
@@ -42,12 +44,31 @@ extension CookDriver
 	/// The record's scan is taken again, without reading the asset, while the envelope is unchanged
 	/// and the builder says its scan reads only the asset; otherwise the asset is read and scanned,
 	/// and only an envelope that changed is hashed again. Each declared stream is kept the same way.
-	private PlannedScan ScanOf(Instance instance, IAssetBuilder builder)
+	private PlannedScan ScanOf(SourceRef source, IAssetBuilder builder)
 	{
-		if (mScans.TryGetValue(instance.Id, let known))
+		if (mScans.TryGetValue(source.Id, let known))
 			return known;
 		let scan = new PlannedScan();
-		mScans[instance.Id] = scan;
+		mScans[source.Id] = scan;
+
+		if (let code = source.Code)
+		{
+			// A code record is in memory: its scan is read every plan, and its own bytes stand
+			// where an envelope's are hashed.
+			let scanContext = scope AssetBuildContext();
+			scanContext.Sources = mSources;
+			scanContext.Database = mSourceDb;
+			builder.ScanDependencies(code.Asset, scanContext, scan.Deps);
+			scan.FileName.Set(code.Asset.FileName.Value);
+			scan.EnvelopeHash = HashRecord(code.Asset);
+			scan.Memo.FileName.Set(scan.FileName);
+			for (let file in scan.Deps.Files)
+				scan.Memo.Files.Add(new String(file.Value));
+			scan.Memo.Reads.AddRange(scan.Deps.Reads);
+			scan.Memo.References.AddRange(scan.Deps.References);
+			return scan;
+		}
+		let instance = source.Instance;
 
 		let record = mDb.Find(instance.Id);
 		let previous = (record != null) ? record.Scan : null;
@@ -155,6 +176,23 @@ extension CookDriver
 			}
 		}
 		return scan;
+	}
+
+	/// A code record's own bytes (its serialized form and its type's name), hashed where an
+	/// envelope's are.
+	private uint64 HashRecord(Asset record)
+	{
+		let serializable = record as ISerializable;
+		if (serializable == null)
+			return 0;
+		let bytes = scope MemoryStream();
+		{
+			let writer = scope BinarySerializer(bytes, .Write);
+			Serialize(writer, serializable);
+		}
+		bytes.Seek(0, .Begin);
+		let type = record.GetType().GetFullName(.. scope .());
+		return HashBytes(type.Ptr, type.Length, RecipeHash.HashStream(bytes));
 	}
 
 	/// Appends a copy of every dependency in `from` to `to`.

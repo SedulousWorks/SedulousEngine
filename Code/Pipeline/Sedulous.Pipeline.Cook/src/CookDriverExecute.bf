@@ -38,7 +38,7 @@ extension CookDriver
 		for (let item in plan.Dirty)
 		{
 			item.Product = EnsureProduct(item);
-			item.SourceInstance = mSourceDb.GetInstance(item.Source);
+			item.SourceInstance = FindSource(item.Source).Instance;
 			item.CopiedForward = TryCopyForward(item);
 		}
 	}
@@ -159,22 +159,44 @@ extension CookDriver
 			mCookedDb.DeleteInstance(item.Source).IgnoreError();
 		}
 
-		let source = mSourceDb.GetInstance(item.Source);
-		if (source == null)
+		let source = FindSource(item.Source);
+		if (!source.IsSet)
 			return null;
-		let group = MirrorGroup(source.OwningGroup);
+		// A content record's product mirrors its group; a code record's goes where its path says.
+		Group group;
+		StringView name;
+		if (source.Instance != null)
+		{
+			group = MirrorGroup(source.Instance.OwningGroup);
+			name = source.Instance.Name;
+		}
+		else
+		{
+			StringView path = source.Code.Path;
+			group = mCookedDb.RootGroup;
+			int start = 0;
+			for (int i < path.Length)
+			{
+				if (path[i] != '/')
+					continue;
+				if (i > start)
+					group = group.CreateGroup(path.Substring(start, i - start));
+				start = i + 1;
+			}
+			name = path.Substring(start);
+		}
 
 		// The same guard for a NAME collision: creating with an identity returns an existing
 		// same named instance whatever ITS identity is, so a stale product from an earlier
 		// generation, not yet swept, would silently keep its old one and break the rule that a
 		// product carries its source's identity.
-		if (let stale = group.GetInstance(source.Name))
+		if (let stale = group.GetInstance(name))
 		{
 			if (stale.Id != item.Source)
 				mCookedDb.DeleteInstance(stale.Id).IgnoreError();
 		}
 
-		return group.CreateInstanceWithId(item.Source, source.Name, typeName);
+		return group.CreateInstanceWithId(item.Source, name, typeName);
 	}
 
 	/// Cooks one item into its pre-created product and records what it did. Runs on a WORKER:
@@ -185,7 +207,7 @@ extension CookDriver
 		let asset = (item.AssetObject != null)
 			? Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(item.AssetObject)) as Asset
 			: null;
-		if ((source == null) || (asset == null) || (item.Product == null))
+		if (((source == null) && !item.Code) || (asset == null) || (item.Product == null))
 			return .Failed;
 
 		let context = scope AssetBuildContext();
@@ -209,7 +231,8 @@ extension CookDriver
 		// The source object goes NOW rather than when the plan does: keeping every item's
 		// deserialised object alive until the whole cook finished runs a large scene out of
 		// memory.
-		delete item.AssetObject;
+		if (!item.Code)
+			delete item.AssetObject;
 		item.AssetObject = null;
 		return ok ? .Built : (skipped ? .Skipped : .Failed);
 	}

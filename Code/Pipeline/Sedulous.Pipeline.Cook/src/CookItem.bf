@@ -17,10 +17,13 @@ class CookItem
 	/// BORROWED from the registry.
 	public IAssetBuilder Builder = null;
 
-	/// OWNED: the deserialised source object, read for the build once the plan finds the item
+	/// OWNED (BORROWED for a code record): the deserialised source object, read for the build once the plan finds the item
 	/// dirty (the plan itself keeps no objects) and RELEASED as soon as it finishes. Holding every item's object until the whole cook ended runs a large scene out
 	/// of memory, mesh blobs and texture tables and all.
-	public ISerializable AssetObject = null ~ delete _;
+	public ISerializable AssetObject = null ~ { if (!Code) delete _; };
+	/// A code record (CookDriver.SetCode): it has no source instance, and its object is the
+	/// driver's, never deleted here.
+	public bool Code = false;
 
 	public uint64 RecipeHash = 0;
 	public AssetDependencies Deps = new .() ~ delete _;

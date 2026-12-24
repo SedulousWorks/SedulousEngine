@@ -55,6 +55,42 @@ class CookDriver
 	private List<Guid> mHeldBackRoots = new .() ~ delete _;
 	/// SetRecipeSalt; null: nothing folded. OWNED.
 	private delegate uint64(Instance instance) mRecipeSalt ~ delete _;
+	/// SetCode, OWNED, and each record by its id.
+	private List<CodeRecord> mCode = new .() ~ DeleteContainerAndItems!(_);
+	private Dictionary<Guid, CodeRecord> mCodeIndex = new .() ~ delete _;
+
+	/// A record the cook builds from: a content instance, or a code record (SetCode).
+	private struct SourceRef
+	{
+		public Instance Instance;
+		public CodeRecord Code;
+
+		public this(Instance instance, CodeRecord code)
+		{
+			Instance = instance;
+			Code = code;
+		}
+
+		public bool IsSet => (Instance != null) || (Code != null);
+		public Guid Id => (Instance != null) ? Instance.Id : Code.Id;
+
+		public void GetPath(String outPath)
+		{
+			if (Instance != null)
+				Instance.GetPath(outPath);
+			else
+				outPath.Append(Code.Path);
+		}
+
+		public void TypeName(String outName)
+		{
+			if (Instance != null)
+				Instance.TypeName.ToString(outName);
+			else
+				Code.Asset.GetType().GetFullName(outName);
+		}
+	}
+
 	public this(ContentDatabase sourceDb, ContentDatabase cookedDb, BuilderRegistry builders,
 		IFileSystem sourcesMount, IFileSystem cacheMount, JobSystem jobs = null)
 	{
@@ -97,6 +133,31 @@ class CookDriver
 		mRecipeSalt = salt;
 	}
 
+	/// The project's code, as records to build beside the content's (CodeRecord): each plans, cooks
+	/// and is swept as a content record is, under the id what names it makes, with the record's own
+	/// bytes where a content record's envelope is hashed. A snapshot the caller takes (on the thread
+	/// that owns the registries) before planning. TAKES OWNERSHIP of the records, leaving `code`
+	/// empty; none (the default) cooks no code.
+	public void SetCode(List<CodeRecord> code)
+	{
+		ClearAndDeleteItems!(mCode);
+		mCodeIndex.Clear();
+		mCode.AddRange(code);
+		code.Clear();
+		for (let record in mCode)
+			mCodeIndex[record.Id] = record;
+	}
+
+	/// The record `id`: the content database's, else the code's.
+	private SourceRef FindSource(Guid id)
+	{
+		if (let found = mSourceDb.GetInstance(id))
+			return .(found, null);
+		if (mCodeIndex.TryGetValue(id, let code))
+			return .(null, code);
+		return .(null, null);
+	}
+
 	/// The export target this driver cooks for.
 	///
 	/// It SALTS the recipe of a variant builder, so a texture re-cooks per target, and reaches
@@ -123,13 +184,16 @@ class CookDriver
 	/// carrying platform invariant products forward from the already cooked host database,
 	/// gated by the host's records, instead of cooking them again. `targetCache` is the
 	/// target's own cook records mount. The cooker's --target and the web export both drive
-	/// this; `force` re-cooks everything.
+	/// this; `force` re-cooks everything. `code` is the project's code records (SetCode, which
+	/// takes them).
 	public static void CookForTarget(ContentDatabase sourceDb, ContentDatabase targetCookedDb,
 		ContentDatabase hostCookedDb, CookDb hostRecords, BuilderRegistry builders, IFileSystem sources,
 		IFileSystem targetCache, CookTarget target, CookStats outStats, JobSystem jobs = null,
-		bool force = false, CookProgress progress = null)
+		bool force = false, CookProgress progress = null, List<CodeRecord> code = null)
 	{
 		let driver = scope CookDriver(sourceDb, targetCookedDb, builders, sources, targetCache, jobs);
+		if (code != null)
+			driver.SetCode(code);
 		driver.Target = target;
 		driver.SetCopyForwardSource(hostCookedDb, hostRecords);
 		let plan = scope CookPlan();
@@ -152,7 +216,7 @@ class CookDriver
 		if (mHeldBack == null)
 		{
 			for (let instance in instances)
-				PlanInstance(instance, force, outPlan, levels, null);
+				PlanSource(.(instance, null), force, outPlan, levels, null);
 		}
 		else
 		{
@@ -169,7 +233,7 @@ class CookDriver
 					continue;
 				}
 				let deps = scope AssetDependencies();
-				PlanInstance(instance, force, outPlan, levels, deps);
+				PlanSource(.(instance, null), force, outPlan, levels, deps);
 				queue.AddRange(deps.Reads);
 				queue.AddRange(deps.References);
 			}
@@ -178,19 +242,23 @@ class CookDriver
 				if (!(waiting.GetAndRemove(queue[head]) case .Ok(let reached)))
 					continue;
 				let deps = scope AssetDependencies();
-				PlanInstance(reached.value, force, outPlan, levels, deps);
+				PlanSource(.(reached.value, null), force, outPlan, levels, deps);
 				queue.AddRange(deps.Reads);
 				queue.AddRange(deps.References);
 			}
 			outPlan.HeldBack = waiting.Count;
 		}
 
+		// The project's code: never held back, its records are what the code is now.
+		for (let record in mCode)
+			PlanSource(.(null, record), force, outPlan, levels, null);
+
 		SortByLevel(outPlan.Dirty);
 
-		// The orphan sweep: records whose source instance is gone.
+		// The orphan sweep: records whose source (an instance, or a code record) is gone.
 		mDb.ForEach(scope [&] (record) =>
 			{
-				if (mSourceDb.GetInstance(record.Source) == null)
+				if (!FindSource(record.Source).IsSet)
 					outPlan.Orphans.Add(record.Source);
 			});
 	}
@@ -219,8 +287,8 @@ class CookDriver
 				continue;
 			outPlan.Reachable.Add(id);
 
-			let instance = mSourceDb.GetInstance(id);
-			if (instance == null)
+			let source = FindSource(id);
+			if (!source.IsSet)
 				continue;
 
 			var isRoot = false;
@@ -234,7 +302,7 @@ class CookDriver
 			}
 
 			let deps = scope AssetDependencies();
-			PlanInstance(instance, force && isRoot, outPlan, levels, deps);
+			PlanSource(source, force && isRoot, outPlan, levels, deps);
 			for (let dep in deps.Reads)
 				queue.Add(dep);
 			for (let dep in deps.References)
@@ -244,15 +312,15 @@ class CookDriver
 		SortByLevel(outPlan.Dirty);
 	}
 
-	/// Scans one source instance and appends it when dirty.
+	/// Scans one source (an instance, or a code record) and appends it when dirty.
 	///
 	/// `outDeps`, when given, receives its dependencies even if it was CLEAN: a scoped plan
 	/// walks the closure through clean items too, since something dirty may sit beneath one.
-	private void PlanInstance(Instance instance, bool force, CookPlan plan,
+	private void PlanSource(SourceRef source, bool force, CookPlan plan,
 		Dictionary<Guid, int32> levels, AssetDependencies outDeps)
 	{
 		let typeName = scope String();
-		instance.TypeName.ToString(typeName);
+		source.TypeName(typeName);
 		let builder = mBuilders.FindByTypeName(typeName);
 		if (builder == null)
 		{
@@ -267,11 +335,12 @@ class CookDriver
 		var keep = false;
 		defer { if (!keep) delete item; }
 
-		item.Source = instance.Id;
-		instance.GetPath(item.Path);
+		item.Source = source.Id;
+		source.GetPath(item.Path);
 		item.Builder = builder;
+		item.Code = source.Code != null;
 
-		let scan = ScanOf(instance, builder);
+		let scan = ScanOf(source, builder);
 		if (!scan.Readable)
 		{
 			if (scan.NotAsset)
@@ -285,7 +354,7 @@ class CookDriver
 				// debuggable from the log alone.
 				GlobalLog(.Warning,
 					"Cook: '{}' failed to deserialize. Its stored type is '{}' and its identity {}, which usually means an unknown type name or a stale record. Delete and re-import if re-cooking does not recover it",
-					item.Path, instance.TypeName, instance.Id);
+					item.Path, typeName, item.Source);
 			}
 			plan.Unreadable++;
 			return;
@@ -295,7 +364,7 @@ class CookDriver
 		if (outDeps != null)
 			CopyDeps(item.Deps, outDeps);
 
-		item.RecipeHash = ComputeRecipe(instance, builder, scan, 0);
+		item.RecipeHash = ComputeRecipe(source, builder, scan, 0);
 		item.Level = ReadDepth(item.Source, item.Deps, levels, 0);
 
 		let record = mDb.Find(item.Source);
@@ -313,7 +382,7 @@ class CookDriver
 		}
 
 		// The build needs the object, which the plan does not keep.
-		item.AssetObject = instance.ReadObject();
+		item.AssetObject = (source.Instance != null) ? source.Instance.ReadObject() : (source.Code.Asset as ISerializable);
 		if ((item.AssetObject == null)
 			|| ((Internal.UnsafeCastToObject(Internal.UnsafeCastToPtr(item.AssetObject)) as Asset) == null))
 		{

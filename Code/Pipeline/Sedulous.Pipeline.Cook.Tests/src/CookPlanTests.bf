@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Content;
+using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Cook;
 
 namespace Sedulous.Pipeline.Cook.Tests;
@@ -262,5 +263,83 @@ class CookPlanTests
 		let off = scope CookPlan();
 		driver.Plan(off);
 		Test.Assert(off.Orphans.Count == 3);
+	}
+
+	/// The project's code records (SetCode, which takes them), one reading `reads` and referring
+	/// to `refers`.
+	private static void Code(CookDriver driver, Guid id, Guid reads, Guid refers = .Empty)
+	{
+		let record = new CodeRecord();
+		record.Id = id;
+		record.Path.Set("Code/Pickups/Coin.as");
+		let chain = new ChainAsset();
+		chain.ReadDep = reads; // a code record reading a content record
+		chain.RefDep = refers;
+		record.Asset = chain;
+		let records = scope List<CodeRecord>() { record };
+		driver.SetCode(records);
+		Test.Assert(records.IsEmpty, "taken");
+	}
+
+	/// A code record plans, cooks, reads a content record and is swept when it goes, as content's
+	/// records do.
+	[Test]
+	public static void ACodeRecordPlansCooksReadsAContentRecordAndIsSweptWhenItGoes()
+	{
+		let fixture = scope CookFixture("scratch_cook_code");
+		let widget = fixture.AddWidget("Widget", 7);
+		let coin = Guid(0x1234, 0, 0, 0, 0, 0, 0, 0, 0, 0x56, 0x78);
+		let driver = fixture.MakeDriver();
+		defer delete driver;
+		Code(driver, coin, widget);
+		let plan = scope CookPlan();
+		driver.Plan(plan);
+		Test.Assert(plan.Dirty.Count == 2);
+		Test.Assert(plan.Dirty[0].Source == widget, "what it reads cooks first");
+		Test.Assert(plan.Dirty[1].Source == coin);
+		let stats = scope CookStats();
+		driver.Execute(plan, stats);
+		Test.Assert(stats.Cooked == 2);
+		Test.Assert(fixture.CookedValue(coin) == 42);
+		let product = fixture.CookedDb.GetInstance(coin);
+		Test.Assert(product != null);
+		Test.Assert(product.GetPath(.. scope .()) == "Code/Pickups/Coin.as", "where its path says");
+		Test.Assert(CookFixture.PlanDirty(driver) == 0);
+
+		// A change only its own bytes show (what it refers to folds into no recipe): it cooks again.
+		Code(driver, coin, widget, widget);
+		Test.Assert(CookFixture.PlanDirty(driver) == 1);
+		let referred = scope CookPlan();
+		driver.Plan(referred);
+		driver.Execute(referred, scope CookStats());
+
+		// The record itself changes (it reads nothing now): it cooks again.
+		Code(driver, coin, .Empty);
+		Test.Assert(CookFixture.PlanDirty(driver) == 1);
+		let changed = scope CookPlan();
+		driver.Plan(changed);
+		driver.Execute(changed, scope CookStats());
+
+		// A content record it reads changes: it cooks again.
+		Code(driver, coin, widget);
+		let reread = scope CookPlan();
+		driver.Plan(reread);
+		driver.Execute(reread, scope CookStats());
+		let edited = scope CookWidgetAsset();
+		edited.Quality = 8;
+		Test.Assert(fixture.SourceDb.GetInstance(widget).WriteObject(edited) case .Ok);
+		Test.Assert(CookFixture.PlanDirty(driver) == 2);
+		let again = scope CookPlan();
+		driver.Plan(again);
+		driver.Execute(again, scope CookStats());
+
+		// Gone from the code: swept as any source that goes.
+		driver.SetCode(scope List<CodeRecord>());
+		let sweep = scope CookPlan();
+		driver.Plan(sweep);
+		Test.Assert(sweep.Orphans.Count == 1);
+		Test.Assert(sweep.Orphans[0] == coin);
+		driver.Execute(sweep, scope CookStats());
+		Test.Assert(fixture.CookedDb.GetInstance(coin) == null);
 	}
 }

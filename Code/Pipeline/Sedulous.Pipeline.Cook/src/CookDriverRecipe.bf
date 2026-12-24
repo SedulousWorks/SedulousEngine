@@ -20,14 +20,15 @@ extension CookDriver
 	///
 	/// Guarded against a read dependency CYCLE by depth rather than by a visited set, because
 	/// the memo already collapses a diamond and only a real cycle can reach the limit.
-	private uint64 ComputeRecipe(Instance instance, IAssetBuilder builder, PlannedScan scan, int32 depth)
+	private uint64 ComputeRecipe(SourceRef source, IAssetBuilder builder, PlannedScan scan, int32 depth)
 	{
-		if (mRecipeMemo.TryGetValue(instance.Id, let memo))
+		let id = source.Id;
+		if (mRecipeMemo.TryGetValue(id, let memo))
 			return memo;
 		if (depth > cMaxDepth)
 		{
 			GlobalLog(.Warning, "Cook: a read dependency cycle reaches '{}'",
-				instance.GetPath(.. scope String()));
+				source.GetPath(.. scope String()));
 			return 0;
 		}
 
@@ -37,20 +38,20 @@ extension CookDriver
 		// directory of embedded streams.
 		h = RecipeHash.Fold(h, (uint64)'E', scan.EnvelopeHash);
 		// What the owner folds in for it (a plugin's version, for its content).
-		if (mRecipeSalt != null)
-			h = RecipeHash.Fold(h, (uint64)'P', mRecipeSalt(instance));
+		if ((mRecipeSalt != null) && (source.Instance != null))
+			h = RecipeHash.Fold(h, (uint64)'P', mRecipeSalt(source.Instance));
 
 		// The source files: the implicit one, then the declared extras in declaration order.
-		let previous = mDb.Find(instance.Id);
+		let previous = mDb.Find(id);
 		let memos = new List<CookFileMemo>();
 		if (!scan.FileName.IsEmpty)
 			h = RecipeHash.Fold(h, (uint64)'F', HashSourceFile(scan.FileName, previous, memos));
 		for (let file in scan.Deps.Files)
 			h = RecipeHash.Fold(h, (uint64)'F', HashSourceFile(file.Value, previous, memos));
 
-		if (mPendingMemos.GetAndRemove(instance.Id) case .Ok(let stale))
+		if (mPendingMemos.GetAndRemove(id) case .Ok(let stale))
 			DeleteContainerAndItems!(stale.value);
-		mPendingMemos[instance.Id] = memos;
+		mPendingMemos[id] = memos;
 
 		// The declared embedded streams, which are sidecar files the envelope's own hash does
 		// not cover.
@@ -94,19 +95,19 @@ extension CookDriver
 			h = RecipeHash.Fold(h, (uint64)'G', HashBytes(&read, sizeof(Guid), HashBytes(null, 0)));
 		}
 
-		mRecipeMemo[instance.Id] = h;
+		mRecipeMemo[id] = h;
 		return h;
 	}
 
 	/// The recipe of a read dependency, or nought when it is not something this build cooks.
 	private uint64 RecipeOf(Guid read, int32 depth)
 	{
-		let dep = mSourceDb.GetInstance(read);
-		if (dep == null)
+		let dep = FindSource(read);
+		if (!dep.IsSet)
 			return 0;
 
 		let typeName = scope String();
-		dep.TypeName.ToString(typeName);
+		dep.TypeName(typeName);
 		let depBuilder = mBuilders.FindByTypeName(typeName);
 		if (depBuilder == null)
 			return 0;
@@ -181,12 +182,12 @@ extension CookDriver
 		int32 level = 0;
 		for (let read in deps.Reads)
 		{
-			let dep = mSourceDb.GetInstance(read);
-			if (dep == null)
+			let dep = FindSource(read);
+			if (!dep.IsSet)
 				continue;
 
 			let typeName = scope String();
-			dep.TypeName.ToString(typeName);
+			dep.TypeName(typeName);
 			let depBuilder = mBuilders.FindByTypeName(typeName);
 			if (depBuilder == null)
 				continue;
