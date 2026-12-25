@@ -376,7 +376,7 @@ class MeshScene
 		mCasterChanges.Clear(); // last frame's, read by last frame's shadows
 		for (let slot in mChanged)
 		{
-			if ((int)slot < mSlotChanged.Count)
+			if (slot < (uint32)mSlotChanged.Count)
 				mSlotChanged[(int)slot] = false;
 		}
 		mChanged.Clear();
@@ -388,7 +388,7 @@ class MeshScene
 		// vector is nought again once the object rests.
 		for (let index in mMovedLastFrame)
 		{
-			if (((int)index < mObjects.Count) && mObjects[(int)index].Alive)
+			if ((index < (uint32)mObjects.Count) && mObjects[(int)index].Alive)
 				WriteRecord(index, mObjects[(int)index].World);
 		}
 	}
@@ -426,7 +426,7 @@ class MeshScene
 		return mBatches[(int)state.Batch].FirstSlot + state.Member;
 	}
 
-	public bool IsBatch(uint32 batch) => ((int)batch < mBatches.Count) && mBatches[(int)batch].Alive;
+	public bool IsBatch(uint32 batch) => (batch < (uint32)mBatches.Count) && mBatches[(int)batch].Alive;
 
 	/// One past the highest batch index (some below it may be free: IsBatch).
 	public uint32 BatchIndexEnd => (uint32)mBatches.Count;
@@ -528,7 +528,7 @@ class MeshScene
 	// ---- inside ----
 
 	private bool Live(MeshObjectHandle handle) =>
-		((int)handle.Index < mObjects.Count) && mObjects[(int)handle.Index].Alive &&
+		(handle.Index < (uint32)mObjects.Count) && mObjects[(int)handle.Index].Alive &&
 		(mObjects[(int)handle.Index].Generation == handle.Generation);
 
 	/// Whether `description` draws in `batch`: the same mesh, the same material in every slot, the

@@ -897,7 +897,7 @@ class RenderFrame
 				for (let posed in context.MeshScene.Posed)
 				{
 					let index = (int)posed;
-					if ((index < casterFlags.Length) && (casterFlags[index] != 0) && (spheres[index].W >= 0.0f))
+					if ((posed < (uint32)casterFlags.Length) && (casterFlags[index] != 0) && (spheres[index].W >= 0.0f))
 					{
 						let sphere = spheres[index];
 						context.AnimatedSpheres.Add(BoundingSphere(Float3(sphere.X, sphere.Y, sphere.Z), sphere.W));

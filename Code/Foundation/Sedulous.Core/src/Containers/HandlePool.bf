@@ -247,7 +247,8 @@ class HandlePool<TTag, T>
 
 	private Slot* SlotAt(uint32 index)
 	{
-		let slots = Interlocked.Load(ref mPages[(int)index / (int)cPageSize], .Acquire);
+		let page = (int)(index / cPageSize);
+		let slots = Interlocked.Load(ref mPages[page], .Acquire);
 		return (slots != null) ? &slots[index % cPageSize] : null;
 	}
 
