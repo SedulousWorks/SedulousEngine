@@ -40,7 +40,7 @@ class ShaderCreatorTests
 		Test.Assert(check.IsOk);
 		Test.Assert(check.Block.Properties.Count == 6);
 		// WIND: the starter sways by its material's Wind group.
-		Test.Assert(check.VertexMask == (ShaderFlags.Skinned | .Instanced | .Wind));
+		Test.Assert(check.VertexMask == (ShaderFlags.Skinned | .Instanced | .Wind | .MaterialTable));
 	}
 
 	[Test]

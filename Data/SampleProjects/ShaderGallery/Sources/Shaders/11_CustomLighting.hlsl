@@ -10,8 +10,8 @@
 //   AmbientLight(...)        the sky and the reflection probes' light, as the engine's PBR has it.
 // The rest of the file is lesson 10's frame: the same variants, vertex stage and outputs.
 
-// variants(vertex): SKINNED INSTANCED
-// variants(fragment): ALPHA_TEST GBUFFER DITHER
+// variants(vertex): SKINNED INSTANCED MATERIAL_TABLE
+// variants(fragment): ALPHA_TEST GBUFFER DITHER MATERIAL_TABLE
 // preserve-interface (the pixel stage keeps VSOutput's fade input when DITHER is off)
 
 #define FORWARD_VS_ENTRY VSMain
@@ -50,6 +50,7 @@ GBufferOutput PSMain(VSOutput input) {
 #else
 float4 PSMain(VSOutput input) : SV_Target0 {
 #endif
+    LOAD_MATERIAL(input.materialRow); // the properties, under MATERIAL_TABLE
 #ifdef DITHER
     ScreenDoorFade(input.clip.xy, input.fade);
 #endif

@@ -603,7 +603,7 @@ class MeshRenderer : Renderer
 				BindGroupLayoutEntry.StorageBuffer(0, .Vertex, true, sizeof(MeshInstanceData)),
 				BindGroupLayoutEntry.UniformBuffer(1, .Vertex),
 				offsetsEntry,
-				BindGroupLayoutEntry.StorageBuffer(3, .Fragment, true, MaterialTable.cRowBytes)); // MaterialRows
+				BindGroupLayoutEntry.StorageBuffer(3, .Vertex | .Fragment, true, MaterialTable.cRowBytes)); // MaterialRows
 			var desc = BindGroupLayoutDesc();
 			desc.Entries = .(&instanceEntries[0], 4);
 			if (!(mDevice.CreateBindGroupLayout(desc) case .Ok(let layout)))

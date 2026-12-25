@@ -36,7 +36,8 @@ class SurfaceEquivalenceProbeTests
 	/// `timedAlpha`: the cut-out also reads Time() (the depth and pick views' clock), through a
 	/// factor that is always one but that the compiler cannot fold, as a dissolve does; otherwise
 	/// the depth pixel stage reads nothing of the view's buffer and its layout goes untested.
-	private static ShaderCheck CookSurfacePbr(String library, bool timedAlpha = false)
+	/// `appended` goes at the end of the source.
+	private static ShaderCheck CookSurfacePbr(String library, bool timedAlpha = false, StringView appended = default)
 	{
 		let dataRoot = FindDataRoot(.. scope String());
 		Test.Assert(!dataRoot.IsEmpty);
@@ -49,6 +50,7 @@ class SurfaceEquivalenceProbeTests
 			Test.Assert(text.Contains(alphaLine));
 			text.Replace(alphaLine, "surface.alpha  = input.color.a * BaseColor.a * albedoTex.a * step(-1.0, Time());");
 		}
+		text.Append(appended);
 		var options = ShaderCheckOptions();
 		options.ShaderLibrary = library;
 		let check = new ShaderCheck();
@@ -113,8 +115,11 @@ class SurfaceEquivalenceProbeTests
 	/// The scene drawn twice at one time (the second frame's previous time equals its own) and
 	/// read back. Empty when the frame could not be built. `cutOut` makes the ball a masked
 	/// material whose alpha is under its cut-off everywhere, so its depth and shadow draws run the
-	/// surface's own pixel stage and cut the whole ball away.
-	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false)
+	/// surface's own pixel stage and cut the whole ball away. `table` false takes MATERIAL_TABLE out
+	/// of the surface programs' lattices: their materials' constants then come from buffers of
+	/// their own. `ballWind` is the ball's sway (an active effect keeps its material's own buffers).
+	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false,
+		bool table = true, float ballWind = 0.15f)
 	{
 		let dataMount = scope NativeFileSystem(FindDataRoot(.. scope String()));
 		let host = scope ShaderSystemHost();
@@ -125,8 +130,9 @@ class SurfaceEquivalenceProbeTests
 		for (let program in cooked.Programs)
 		{
 			let name = scope String(cSurfaceName)..Append(program.Suffix);
-			shaders.RegisterSource(name, .Vertex, program.Text, program.VertexEntryPoint, program.VertexMask);
-			shaders.RegisterSource(name, .Fragment, program.Text, program.FragmentEntryPoint, program.FragmentMask);
+			let tableOff = table ? Sedulous.Shaders.ShaderFlags.None : Sedulous.Shaders.ShaderFlags.MaterialTable;
+			shaders.RegisterSource(name, .Vertex, program.Text, program.VertexEntryPoint, program.VertexMask & ~tableOff);
+			shaders.RegisterSource(name, .Fragment, program.Text, program.FragmentEntryPoint, program.FragmentMask & ~tableOff);
 		}
 		if (surface)
 		{
@@ -162,7 +168,7 @@ class SurfaceEquivalenceProbeTests
 		Test.Assert(wind != null);
 		if (wind == null)
 			return;
-		let ball = PbrMaterial("ball", .(0.8f, 0.3f, 0.2f, 1.0f), 0.2f, 0.4f, surface, cooked, wind, 0.15f);
+		let ball = PbrMaterial("ball", .(0.8f, 0.3f, 0.2f, 1.0f), 0.2f, 0.4f, surface, cooked, wind, ballWind);
 		defer delete ball;
 		let floor = PbrMaterial("floor", .(0.7f, 0.7f, 0.7f, 1.0f), 0.0f, 0.8f, surface, cooked, wind, 0.0f); // stays put
 		defer delete floor;
@@ -260,6 +266,12 @@ class SurfaceEquivalenceProbeTests
 			pool.DestroyEncoder(ref encoder);
 		}
 
+		if (surface)
+		{
+			// The floor never sways, so its constants are in the table whenever its shader reads
+			// them there; the ball's as well when it does not sway either.
+			Test.Assert((meshRenderer.Materials.RowCount > 0) == table, "the material table holds the surface's constants");
+		}
 		let image = RhiTestSupport.Readback(device, target, cSize, cSize);
 		defer delete image;
 		device.WaitIdle();
@@ -297,15 +309,34 @@ class SurfaceEquivalenceProbeTests
 		Test.Assert(differing <= cSize * cSize / 200, scope $"{kind}: {differing} pixels differ");
 	}
 
-	[Test]
-	public static void TheBuiltInPbrAsASurfaceRendersAsForwardDoesWindAndShadowIncluded()
+	/// The surface programs reading their constants from the material table against the same
+	/// ones reading each material's own buffer: the same picture, in Surface() and in Vertex().
+	private static void TableProbe(IDevice device, ShaderCheck cooked, Backend kind)
 	{
+		let buffer = scope List<uint8>();
+		RenderScene(device, cooked, true, buffer, false, false, 0.0f);
+		let table = scope List<uint8>();
+		RenderScene(device, cooked, true, table, false, true, 0.0f);
+		Test.Assert(buffer.Count == cSize * cSize * 4, scope $"{kind}: the buffer form rendered");
+		Test.Assert(table.Count == buffer.Count, scope $"{kind}: the table form rendered");
+
+		uint32 lit = 0;
+		uint32 worst = 0;
+		for (int i = 0; i < buffer.Count; i += 4)
 		{
-			let compiler = scope ShaderCompiler();
-			if (compiler.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+			if ((uint32)buffer[i] + buffer[i + 1] + buffer[i + 2] > 15)
+				lit++;
+			for (int c < 3)
+				worst = Math.Max(worst, (uint32)Math.Abs((int32)buffer[i + c] - (int32)table[i + c]));
 		}
-		let cooked = CookSurfacePbr(scope .());
-		defer delete cooked;
+		Console.WriteLine(scope $"{kind}: lit pixels {lit}, worst channel difference {worst}");
+		Test.Assert(lit > cSize * cSize / 4, scope $"{kind}: the scene fills the frame");
+		Test.Assert(worst <= 1, scope $"{kind}: the table draws what the buffers draw ({worst})");
+	}
+
+	/// Runs `probe` on each backend this machine has.
+	private static void ForEachBackend(ShaderCheck cooked, function void(IDevice device, ShaderCheck cooked, Backend kind) probe)
+	{
 		for (let kind in scope Backend[](.Vulkan, .WebGpu, .Dx12))
 		{
 			IBackend backend = null;
@@ -328,7 +359,7 @@ class SurfaceEquivalenceProbeTests
 			let device = RhiTestSupport.MakeTestDevice(backend);
 			if (device != null)
 			{
-				Probe(device, cooked, kind);
+				probe(device, cooked, kind);
 				device.Destroy();
 			}
 			else
@@ -338,6 +369,34 @@ class SurfaceEquivalenceProbeTests
 			backend.Destroy();
 			delete backend;
 		}
+	}
+
+	[Test]
+	public static void TheBuiltInPbrAsASurfaceRendersAsForwardDoesWindAndShadowIncluded()
+	{
+		{
+			let compiler = scope ShaderCompiler();
+			if (compiler.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		}
+		let cooked = CookSurfacePbr(scope .());
+		defer delete cooked;
+		ForEachBackend(cooked, => Probe);
+	}
+
+	/// A surface's properties from the material table draw what its own buffer draws. A Vertex()
+	/// that reads properties: the ball, less rough than the floor, is raised by a different
+	/// amount, so constants missing from the vertex stage would move it.
+	[Test]
+	public static void ASurfacesPropertiesFromTheMaterialTableDrawWhatItsOwnBufferDraws()
+	{
+		{
+			let compiler = scope ShaderCompiler();
+			if (compiler.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		}
+		let cooked = CookSurfacePbr(scope .(), false,
+			"\nvoid Vertex(inout VertexInput v) {\n    v.position.y += Roughness * 0.5 + BaseColor.r * 0.25;\n}\n");
+		defer delete cooked;
+		ForEachBackend(cooked, => TableProbe);
 	}
 
 	/// A masked surface's depth and pick pixel stages run its Surface() at the view's camera and

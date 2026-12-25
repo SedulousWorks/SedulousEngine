@@ -77,8 +77,8 @@ static class ShaderCreators
 	public const String cStarter = """
 		// A low-level shader: the whole pixel stage is yours. This one shades the engine's way, with
 		// every light, shadow and reflection probe; change the pixel stage to make it your own.
-		// variants(vertex): SKINNED INSTANCED WIND
-		// variants(fragment): ALPHA_TEST GBUFFER DITHER
+		// variants(vertex): SKINNED INSTANCED WIND MATERIAL_TABLE
+		// variants(fragment): ALPHA_TEST GBUFFER DITHER MATERIAL_TABLE
 		// preserve-interface (the pixel stage keeps VSOutput's fade input when DITHER is off)
 
 		// The vertex stage: the engine's, under the name VSMain.
@@ -105,6 +105,7 @@ static class ShaderCreators
 		#else
 		float4 PSMain(VSOutput input) : SV_Target0 {
 		#endif
+		    LOAD_MATERIAL(input.materialRow); // the properties, under MATERIAL_TABLE
 		#ifdef DITHER
 		    ScreenDoorFade(input.clip.xy, input.fade);
 		#endif

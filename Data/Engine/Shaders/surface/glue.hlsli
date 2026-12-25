@@ -7,6 +7,11 @@
 #ifndef SURFACE_GLUE_HLSLI
 #define SURFACE_GLUE_HLSLI
 
+// A shader with no properties block has no constants to load.
+#ifndef LOAD_MATERIAL
+#define LOAD_MATERIAL(row)
+#endif
+
 // Runs the author's Vertex() at `time` on a world-space point; nothing without one.
 void SurfaceVertexApply(inout float3 position, inout float3 normal, inout float3 tangent,
                         float3 localPosition, float2 uv, float4 color, float time) {

@@ -292,11 +292,12 @@ static class ShaderProperties
 		outBlock.UniformSize = anyUniform ? CbufferSize(cursor) : 0;
 	}
 
-	/// The set-2 declarations a block stands for: the `Material` cbuffer (members in order, which
-	/// HLSL packs exactly as PackCbufferMember did), then each texture and sampler at its slot.
+	/// The declarations a block stands for: its constants (the `Material` cbuffer, members in
+	/// order, which HLSL packs exactly as PackCbufferMember did, or under MATERIAL_TABLE the same
+	/// rows of the material table), then each texture and sampler at its slot of set 2.
 	public static void GenerateMaterialDeclarations(ShaderPropertiesBlock block, String outHlsl)
 	{
-		AppendCbuffer(outHlsl, "Material", "register(b0, space2)", block.Properties);
+		AppendMaterialConstants(outHlsl, block.Properties);
 		for (let property in block.Properties)
 		{
 			if (property.Size != 0)
@@ -528,6 +529,39 @@ static class ShaderProperties
 		outHlsl.AppendF("cbuffer {} : {} {{\n", name, registerText);
 		AppendUniformMembers(outHlsl, properties);
 		outHlsl.Append("};\n");
+	}
+
+	/// The same constants read from the material table (MATERIAL_TABLE, material_table.hlsli): a
+	/// global of each property's name and type, and LOAD_MATERIAL(row), which fills them from the
+	/// rows the block's buffer would hold. Without the variant, or constants, LOAD_MATERIAL is
+	/// nothing and drops its argument, so a stage writes the one line either way.
+	private static void AppendMaterialConstants(String outHlsl, List<ShaderProperty> properties)
+	{
+		let globals = scope String();
+		let loads = scope String();
+		for (let property in properties)
+		{
+			if (property.Size == 0)
+				continue;
+			let row = RowOf(property.Type);
+			globals.AppendF("static {} {};\n", row.Hlsl, property.Name);
+			let lanes = StringView("xyzw").Substring((property.Offset % 16) / 4, row.Components);
+			let isInt = property.Type == .Int;
+			loads.AppendF("    {} = {}MaterialRows[_materialRow + {}u].{}{};\n", property.Name, isInt ? "asint(" : "",
+				property.Offset / 16, lanes, isInt ? ")" : "");
+		}
+		if (globals.IsEmpty)
+		{
+			outHlsl.Append("#define LOAD_MATERIAL(row)\n");
+			return;
+		}
+		outHlsl.Append("#ifdef MATERIAL_TABLE\n#include \"material_table.hlsli\"\n");
+		outHlsl.Append(globals);
+		outHlsl.Append("void LoadMaterialConstants(uint _materialRow) {\n");
+		outHlsl.Append(loads);
+		outHlsl.Append("}\n#define LOAD_MATERIAL(row) LoadMaterialConstants(row)\n#else\n");
+		AppendCbuffer(outHlsl, "Material", "register(b0, space2)", properties);
+		outHlsl.Append("#define LOAD_MATERIAL(row)\n#endif\n");
 	}
 
 	/// A block's uniforms as members, in declaration order, one per line with its offset.

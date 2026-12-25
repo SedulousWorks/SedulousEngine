@@ -78,10 +78,11 @@ class ShaderCheck
 {
 	/// A surface shader's lattices: the template's, the same for every surface shader. WIND in
 	/// each vertex lattice: the engine's vertex stages sway by the material's Wind group, so every
-	/// surface shader can sway, its shadow and pick with it. NO_MOTION in both forward stages, as
-	/// the engine's own forward pair: a view nothing reads motion vectors in skips them.
-	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind | .NoMotion;
-	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither | .NoMotion;
+	/// surface shader can sway, its shadow and pick with it. NO_MOTION and MATERIAL_TABLE in both
+	/// forward stages, as the engine's own forward pair: a view nothing reads motion vectors in
+	/// skips them, and materials that differ only by their constants draw together.
+	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind | .NoMotion | .MaterialTable;
+	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither | .NoMotion | .MaterialTable;
 	public const ShaderFlags cSurfaceDepthVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind;
 	public const ShaderFlags cSurfaceDepthFragmentMask = .AlphaTest;
 
@@ -135,6 +136,18 @@ class ShaderCheck
 			if (VertexMask.HasFlag(.NoMotion) != FragmentMask.HasFlag(.NoMotion))
 			{
 				Fail(file, 0, "declares NO_MOTION in one stage's variants only: declare it in both or neither");
+				return;
+			}
+			// MATERIAL_TABLE likewise: the vertex stage passes on the row the pixel stage reads.
+			// And a pixel stage that never loads its constants would draw with zeros.
+			if (VertexMask.HasFlag(.MaterialTable) != FragmentMask.HasFlag(.MaterialTable))
+			{
+				Fail(file, 0, "declares MATERIAL_TABLE in one stage's variants only: declare it in both or neither");
+				return;
+			}
+			if (FragmentMask.HasFlag(.MaterialTable) && (Block.UniformSize > 0) && !text.Contains("LOAD_MATERIAL("))
+			{
+				Fail(file, 0, "declares MATERIAL_TABLE but never loads its properties: begin the pixel stage with LOAD_MATERIAL(input.materialRow);");
 				return;
 			}
 			let main = new ShaderCheckProgram();

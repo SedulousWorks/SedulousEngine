@@ -19,6 +19,7 @@ GBufferOutput PSMain(VSOutput input) {
 #else
 float4 PSMain(VSOutput input) : SV_Target0 {
 #endif
+    LOAD_MATERIAL(input.materialRow);
 #ifdef DITHER
     ScreenDoorFade(input.clip.xy, input.fade);
 #endif

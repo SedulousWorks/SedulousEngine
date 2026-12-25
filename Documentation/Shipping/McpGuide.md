@@ -496,7 +496,9 @@ line) holds `void Surface(SurfaceInput input, inout SurfaceOutput surface)` and 
 engine wraps it in its forward, depth and pick programs and every variant, so it writes no
 variants lines. A LOW-LEVEL shader is the whole program, `VSMain` and `PSMain` with its own
 variants lines and the forward contract (`forward_vs.hlsli`, `lighting.hlsli`,
-`forward_ps.hlsli`). `asset_create` with `Lit Surface Shader`, `Unlit Surface Shader` or
+`forward_ps.hlsli`). Declaring `MATERIAL_TABLE` in both stages' variants, with
+`LOAD_MATERIAL(input.materialRow);` first in `PSMain`, lets meshes whose materials differ only by
+their values draw together (the starter does; a surface shader always does). `asset_create` with `Lit Surface Shader`, `Unlit Surface Shader` or
 `Low-Level Shader` writes a starter to Sources/ (in its group's folder, `Sources/Shaders/` by
 default) and links it; edit that FILE, loop on
 `shader_validate` (every program and variant, as the cook compiles them; each error with its

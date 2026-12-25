@@ -8,10 +8,12 @@
 //   - the frame's lights, shadows and fog (the lighting library), which it walks itself;
 //   - the targets the effects after it read, under GBUFFER (colour, normal, motion and so on).
 // The `variants` lines say which versions the engine may ask for: skinned or instanced meshes,
-// cut-out materials (ALPHA_TEST), the deferred targets (GBUFFER), the distance fade (DITHER).
+// cut-out materials (ALPHA_TEST), the deferred targets (GBUFFER), the distance fade (DITHER), and
+// MATERIAL_TABLE, under which LOAD_MATERIAL fills the properties from one buffer of every
+// material's, so meshes whose materials differ only by their values are drawn together.
 
-// variants(vertex): SKINNED INSTANCED
-// variants(fragment): ALPHA_TEST GBUFFER DITHER
+// variants(vertex): SKINNED INSTANCED MATERIAL_TABLE
+// variants(fragment): ALPHA_TEST GBUFFER DITHER MATERIAL_TABLE
 // preserve-interface (the pixel stage keeps VSOutput's fade input when DITHER is off)
 
 // ==== The vertex stage: the engine's, named VSMain ====
@@ -60,6 +62,7 @@ GBufferOutput PSMain(VSOutput input) {
 #else
 float4 PSMain(VSOutput input) : SV_Target0 {
 #endif
+    LOAD_MATERIAL(input.materialRow); // the properties, under MATERIAL_TABLE
 #ifdef DITHER
     ScreenDoorFade(input.clip.xy, input.fade);
 #endif

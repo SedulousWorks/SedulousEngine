@@ -122,6 +122,31 @@ class ShaderPropertiesTests
 		Test.Assert(OnlyErrorLine("properties\n") == 1);                                  // no {
 	}
 
+	/// The constants read from the material table keep their buffer's rows and lanes, and a block
+	/// of textures alone has nothing to load in either form.
+	[Test]
+	public static void TheConstantsReadFromTheMaterialTableKeepTheirBuffersRowsAndLanes()
+	{
+		let expanded = scope String();
+		let block = scope ShaderPropertiesBlock();
+		ShaderProperties.Expand("properties\n{\n    Color   Tint;\n    float   Strength = 2;\n    float2  Scroll;\n    int     Steps = 3;\n    float3  Axis;\n    float   Last;\n    Texture Map;\n}\n",
+			"a.hlsl", expanded, block);
+		Test.Assert(block.IsOk);
+		Test.Assert(expanded.Contains("Tint = MaterialRows[_materialRow + 0u].xyzw;"));
+		Test.Assert(expanded.Contains("Strength = MaterialRows[_materialRow + 1u].x;"));
+		Test.Assert(expanded.Contains("Scroll = MaterialRows[_materialRow + 1u].yz;"));
+		Test.Assert(expanded.Contains("Steps = asint(MaterialRows[_materialRow + 1u].w);"));
+		Test.Assert(expanded.Contains("Axis = MaterialRows[_materialRow + 2u].xyz;"));
+		Test.Assert(expanded.Contains("Last = MaterialRows[_materialRow + 2u].w;"));
+		Test.Assert(expanded.Contains("cbuffer Material : register(b0, space2)"), "without the variant");
+		Test.Assert(expanded.Contains("Texture2D Map : register(t0, space2);"));
+
+		let textures = scope String();
+		ShaderProperties.Expand("properties\n{\n    Texture Map;\n}\n", "a.hlsl", textures, scope ShaderPropertiesBlock());
+		Test.Assert(textures.Contains("#define LOAD_MATERIAL(row)\n"));
+		Test.Assert(!textures.Contains("MaterialRows"));
+	}
+
 	/// The expanded source is what the compiler sees: the block becomes the set-2 declarations,
 	/// and `#line` keeps every later line's number, so a mistake after the block is reported
 	/// where its author sees it.

@@ -131,6 +131,9 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
 #ifdef SURFACE_PROGRAM
     // A surface shader's Vertex(): this frame's position at this frame's time, and last frame's at
     // last frame's (so a moving surface reprojects); the normal and tangent are this frame's.
+  #ifdef INSTANCED
+    LOAD_MATERIAL(MaterialRowOf(drawOffsets.w)); // what Vertex() reads of the material
+  #endif
     float3 nWS = mul(float4(ln, 0.0), world).xyz;
     float3 tWS = mul(float4(lt, 0.0), world).xyz;
     float4 color = input.color * tint;

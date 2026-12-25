@@ -265,8 +265,8 @@ class ShaderAssetCookTests
 		Test.Assert(result case .Ok, scope $"the toon cooks: {errors.Text}");
 		Test.Assert(source != null);
 		defer delete source;
-		Test.Assert(source.VertexVariantMask == (uint32)(ShaderFlags.Skinned | .Instanced));
-		Test.Assert(source.FragmentVariantMask == (uint32)(ShaderFlags.AlphaTest | .GBuffer | .Dither));
+		Test.Assert(source.VertexVariantMask == (uint32)(ShaderFlags.Skinned | .Instanced | .MaterialTable));
+		Test.Assert(source.FragmentVariantMask == (uint32)(ShaderFlags.AlphaTest | .GBuffer | .Dither | .MaterialTable));
 		Test.Assert(!source.PropertyNames.IsEmpty);
 	}
 

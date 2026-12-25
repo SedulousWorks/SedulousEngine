@@ -122,6 +122,22 @@ class ShaderCheckTests
 		Test.Assert(shared.IsOk);
 	}
 
+	/// MATERIAL_TABLE is both stages', and its pixel stage loads its properties: the vertex stage
+	/// passes on the row the pixel stage reads, and constants never loaded would draw as zeros.
+	[Test]
+	public static void MaterialTableIsBothStagesAndItsPixelStageLoadsItsProperties()
+	{
+		let one = scope ShaderCheck();
+		one.Run("// variants(vertex): MATERIAL_TABLE\n// variants(fragment): GBUFFER\n", "a.hlsl");
+		Test.Assert(one.Errors.Count == 1);
+		Test.Assert(one.Errors[0].Message.Contains("MATERIAL_TABLE in one stage's variants only"));
+
+		let unread = scope ShaderCheck();
+		unread.Run("// variants: MATERIAL_TABLE\nproperties\n{\n    float Glow = 1;\n}\n", "a.hlsl");
+		Test.Assert(unread.Errors.Count == 1);
+		Test.Assert(unread.Errors[0].Message.Contains("never loads its properties"));
+	}
+
 	[Test]
 	public static void AnErrorUnderAFlagIsTheFullChecksNamedWithItsFlag()
 	{

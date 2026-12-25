@@ -245,8 +245,8 @@ class WgslCookTests
 		Test.Assert(pack.EntryPoint("toon", .Vertex) == "VSMain");
 		Test.Assert(pack.EntryPoint("toon", .Fragment) == "PSMain");
 		Test.Assert(pack.DeclaredMask("toon", .Fragment) == fragmentMask);
-		// Every variant of every stage, in every format: 4 vertex and 8 fragment per format.
-		Test.Assert(report.VariantsCooked == 12 * formats.Count);
+		// Every variant of every stage, in every format: 8 vertex and 16 fragment per format.
+		Test.Assert(report.VariantsCooked == 24 * formats.Count);
 		for (let format in formats)
 		{
 			Test.Assert(pack.Find("toon", .Vertex, .Skinned | .Instanced, format) case .Ok);
