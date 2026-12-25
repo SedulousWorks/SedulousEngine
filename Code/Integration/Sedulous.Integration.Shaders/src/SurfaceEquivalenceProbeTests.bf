@@ -118,9 +118,10 @@ class SurfaceEquivalenceProbeTests
 	/// surface's own pixel stage and cut the whole ball away. `table` false takes MATERIAL_TABLE out
 	/// of the surface programs' lattices: their materials' constants, and their wind, then come
 	/// from buffers of their own. `ballWind` is the ball's sway. `beside` adds a second masked ball
-	/// of the same mesh, over its cut-off and with a wind of its own.
+	/// of the same mesh, over its cut-off and with a wind of its own. `retained` draws the same
+	/// meshes from a mesh scene instead of as items.
 	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false,
-		bool table = true, float ballWind = 0.15f, bool beside = false)
+		bool table = true, float ballWind = 0.15f, bool beside = false, bool retained = false)
 	{
 		let dataMount = scope NativeFileSystem(FindDataRoot(.. scope String()));
 		let host = scope ShaderSystemHost();
@@ -184,8 +185,6 @@ class SurfaceEquivalenceProbeTests
 		scene.SetAmbient(.(0.15f, 0.15f, 0.18f));
 		let b = scene.Add<MeshRenderData>();
 		b.World = Float4x4.Translation(.(0.0f, 1.3f, -6.0f));
-		b.WorldCenter = .(0.0f, 1.3f, -6.0f);
-		b.WorldRadius = 1.5f;
 		b.Mesh = sphere;
 		b.Material = ball;
 		b.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(ball)); // as extraction sets it
@@ -197,8 +196,6 @@ class SurfaceEquivalenceProbeTests
 		{
 			let o = scene.Add<MeshRenderData>();
 			o.World = Float4x4.Translation(.(1.8f, 1.3f, -6.5f));
-			o.WorldCenter = .(1.8f, 1.3f, -6.5f);
-			o.WorldRadius = 1.5f;
 			o.Mesh = sphere;
 			o.Material = other;
 			o.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(other));
@@ -206,12 +203,41 @@ class SurfaceEquivalenceProbeTests
 		}
 		let g = scene.Add<MeshRenderData>();
 		g.World = Float4x4.Translation(.(0.0f, 0.0f, -6.0f));
-		g.WorldCenter = .(0.0f, 0.0f, -6.0f);
-		g.WorldRadius = 6.0f;
 		g.Mesh = ground;
 		g.Material = floor;
 		g.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(ground), Internal.UnsafeCastToPtr(floor));
 		g.Category = RenderCategories.Opaque;
+		// Their bounds as extraction gives them, which the shadow is fitted to.
+		for (let item in scene.Items)
+		{
+			let mesh = (MeshRenderData)item;
+			let local = mesh.Mesh.Bounds;
+			mesh.WorldBounds = AABB(TransformPoint(local.Min, mesh.World), TransformPoint(local.Max, mesh.World));
+			mesh.WorldCenter = TransformPoint(local.Center(), mesh.World);
+			mesh.WorldRadius = 0.5f * Length(local.Max - local.Min);
+		}
+		let meshes = scope MeshScene();
+		defer meshRenderer.ForgetMeshScene(meshes);
+		if (retained)
+		{
+			uint64 entity = 1;
+			Material[3] used = .();
+			int n = 0;
+			for (let item in scene.Items)
+			{
+				let mesh = (MeshRenderData)item;
+				used[n] = mesh.Material;
+				var description = MeshObjectDescription();
+				description.Mesh = mesh.Mesh;
+				description.Materials = .(&used[n], 1);
+				description.Category = mesh.Category;
+				description.EntityId = entity++;
+				Test.Assert(meshes.Add(description, mesh.World, mesh.Mesh.Bounds).IsAssigned);
+				n++;
+			}
+			scene.Reset();
+			scene.SetAmbient(.(0.15f, 0.15f, 0.18f));
+		}
 		var sun = GpuLight();
 		sun.Type = 0.0f;
 		sun.DirectionWS = Normalized(Float3(0.4f, -1.0f, -0.3f));
@@ -267,7 +293,11 @@ class SurfaceEquivalenceProbeTests
 			settings.TargetCurrentState = (i == 0) ? .Undefined : .CopySrc;
 			frame.SetTime(1.25f); // mid-sway: the sphere's top has moved
 			frame.Begin(encoder, i % 2);
-			frame.AddView(scene, camera, settings, targetView, .RGBA8Unorm, cSize, cSize);
+			meshes.BeginFrame();
+			let view = frame.AddView(scene, camera, settings, targetView, .RGBA8Unorm, cSize, cSize);
+			Test.Assert(view != null);
+			if (retained)
+				view.SetMeshScene(meshes);
 			frame.End();
 			let commandBuffer = encoder.Finish();
 			if (commandBuffer == null)
@@ -385,7 +415,23 @@ class SurfaceEquivalenceProbeTests
 			scope $"{kind}: every form rendered");
 		let worst = WorstDifference(buffer, table);
 		let worstBuiltIn = WorstDifference(builtIn, table);
-		Console.WriteLine(scope $"{kind} cut-outs: worst channel difference {worst}, from the built-in {worstBuiltIn}");
+		// From a mesh scene the second ball takes the first's draws, with its own material's
+		// values; from buffers of their own each ball is resolved by itself.
+		let retainedBuffer = scope List<uint8>();
+		RenderScene(device, cooked, true, retainedBuffer, true, false, wind, true, true);
+		let retained = scope List<uint8>();
+		RenderScene(device, cooked, true, retained, true, true, wind, true, true);
+		let retainedBuiltIn = scope List<uint8>();
+		RenderScene(device, cooked, false, retainedBuiltIn, true, true, wind, true, true);
+		Test.Assert((retainedBuffer.Count == buffer.Count) && (retained.Count == buffer.Count)
+			&& (retainedBuiltIn.Count == buffer.Count), scope $"{kind}: every mesh scene form rendered");
+		let worstRetained = WorstDifference(retained, retainedBuffer);
+		let worstRetainedBuiltIn = WorstDifference(retainedBuiltIn, retainedBuffer);
+		let fromItems = WorstDifference(retainedBuffer, buffer);
+		Console.WriteLine(scope $"{kind} cut-outs: worst channel difference {worst}, from the built-in {worstBuiltIn}, in a mesh scene {worstRetained}, its built-in {worstRetainedBuiltIn}, a mesh scene from items {fromItems}");
+		Test.Assert(fromItems <= 1, scope $"{kind}: the mesh scene draws what the items draw ({fromItems})");
+		Test.Assert(worstRetained <= 1, scope $"{kind}: the mesh scene's table shadow is its buffers' ({worstRetained})");
+		Test.Assert(worstRetainedBuiltIn <= 1, scope $"{kind}: the mesh scene's built-in shadow is its buffers' ({worstRetainedBuiltIn})");
 		Test.Assert(worst <= 1, scope $"{kind}: the table's shadow is the buffers' ({worst})");
 		Test.Assert(worstBuiltIn <= 3, scope $"{kind}: the built-in program's shadow is the surface's ({worstBuiltIn})");
 		Test.Assert(WorstDifference(alone, table) > 8, scope $"{kind}: the second ball does draw");

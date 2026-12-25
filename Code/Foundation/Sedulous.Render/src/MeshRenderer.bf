@@ -341,9 +341,9 @@ class MeshRenderer : Renderer
 	private List<uint32> mSceneBindObjects = new .() ~ delete _;
 	/// GroupMeshScene's levels of detail, at most.
 	private const uint32 cMaxSceneLods = 8;
-	/// GroupMeshScene's scratch: a batch's visible members' slots and objects, by level of detail.
-	private List<List<uint32>> mSceneLodSlots = new .() ~ DeleteContainerAndItems!(_);
-	private List<List<uint32>> mSceneLodObjects = new .() ~ DeleteContainerAndItems!(_);
+	/// GroupMeshScene's scratch: the slots and objects of a batch's visible members at one level.
+	private List<uint32> mSceneSlots = new .() ~ delete _;
+	private List<uint32> mSceneObjects = new .() ~ delete _;
 	/// A pass's grouping of a mesh scene: each drawn batch's visible members as member keys
 	/// (DrawItemSorter.MemberKey), sorted, every batch in a region of one array.
 	private class MeshSceneGrouping
@@ -430,7 +430,126 @@ class MeshRenderer : Renderer
 		public uint32 Members = 0;
 		/// The mFrameClock they were found in.
 		public uint32 Frame = uint32.MaxValue;
+		/// What each run's draws differ by from another's of its kind: its materials' places in
+		/// the material table, a slot each from FirstValue. By run.
+		public List<RunKind> Kinds = new .() ~ delete _;
+		public List<SlotValue> SlotValues = new .() ~ delete _;
 	}
+	/// A run's kinds (BatchKindOf), for the forward and for the depth like passes.
+	private struct RunKind
+	{
+		public uint32 Forward = cNoKind;
+		public uint32 Depth = cNoKind;
+		public uint32 FirstValue = 0;
+
+		public this() {}
+	}
+	/// What a slot's material puts in its draws' records: its row and its cut-off.
+	private struct SlotValue
+	{
+		public uint32 Row = 0;
+		public float Cutoff = 0.0f;
+
+		public this() {}
+
+		public this(uint32 row, float cutoff)
+		{
+			Row = row;
+			Cutoff = cutoff;
+		}
+	}
+	/// Batches of one kind resolve to the same draws in a pass, but for the instances and the
+	/// material rows their records carry: the same mesh, drawn the same way, with materials that
+	/// differ by their values alone. Found once a frame, so a pass resolves its first batch of a
+	/// kind and adds every other's instances to what that one made. No kind: a material of it
+	/// binds a set of its own, and it is resolved by itself.
+	private const uint32 cNoKind = 0xFFFFFFFF;
+	/// How a material draws, its values apart (MaterialKindOf): kept between frames and checked
+	/// against the material each time, as its pipeline can change unannounced.
+	private class MaterialKind
+	{
+		/// Its shader name empty, kept below.
+		public PipelineConfig Config;
+		public String ShaderName = new .() ~ delete _;
+		public String DepthShaderName = new .() ~ delete _;
+		public ShaderFlags Effects = .None;
+		public BindGroupHandle Textures = .Invalid;
+		public bool Depth = false;
+		public uint32 NextOfHash = cNoKind;
+	}
+	/// Material kinds past which they are found anew.
+	private const int cMaxMaterialKinds = 4096;
+	/// A frame's batch kind (BatchKindOf): the mesh, how it is drawn, and each slot's material
+	/// kind with the first slot that has the same material (a depth pass draws a mesh of one
+	/// material whole).
+	private struct BatchKind
+	{
+		public StaticMesh Mesh;
+		public uint32 Flags;
+		/// Into mBatchKindSlots.
+		public uint32 FirstSlot;
+		public uint32 SlotCount;
+		public uint32 NextOfHash;
+	}
+	/// What a pass's first batch of a kind resolved to: a group of mDrawMerger, and the slot whose
+	/// material its records read from the table (`Table`), else the records as they are.
+	private struct KindDraw
+	{
+		public int32 Group;
+		public uint32 Slot;
+		public bool Table;
+
+		public this(int32 group, uint32 slot, bool table)
+		{
+			Group = group;
+			Slot = slot;
+			Table = table;
+		}
+	}
+	/// A kind's draws at one level of detail, category and skinning, in mKindDraws.
+	private struct KindDraws
+	{
+		public uint32 Level;
+		public uint16 Category;
+		public bool Skinned;
+		public uint32 First;
+		public uint32 Count;
+		/// The kind's draws at another level, category or skinning.
+		public uint32 Next;
+	}
+	/// Members of one batch a pass draws together: at one level of detail, in one category, and
+	/// all with bones this frame (`Skinned`) or none.
+	private struct SceneBatchDraw
+	{
+		/// The batch's run, in MeshSceneBatches, and its index in the scene.
+		public uint32 Run;
+		public uint32 Batch;
+		public uint32 Level;
+		public uint16 Category;
+		/// Its slots draw in several categories: this one's alone.
+		public bool Split;
+		public bool Skinned;
+		public bool Faded;
+		/// The members' instance slots, and their objects.
+		public Span<uint32> Slots;
+		public Span<uint32> Objects;
+	}
+	/// The kinds (MaterialKindOf, BatchKindOf), each found by a hash and compared whole.
+	private List<MaterialKind> mMaterialKinds = new .() ~ DeleteContainerAndItems!(_);
+	private Dictionary<uint64, uint32> mMaterialKindByHash = new .() ~ delete _;
+	private List<BatchKind> mBatchKinds = new .() ~ delete _;
+	private List<uint64> mBatchKindSlots = new .() ~ delete _;
+	private Dictionary<uint64, uint32> mBatchKindByHash = new .() ~ delete _;
+	/// PrepareMeshMaterials' last mesh's instances, by slot (BORROWED).
+	private List<MaterialInstance> mSlotInstances = new .() ~ delete _;
+	/// FindRunKinds' scratch.
+	private List<uint64> mKindSlots = new .() ~ delete _;
+	/// What this pass has resolved of each kind (KindDraws): the first by kind, then linked.
+	private List<uint32> mKindDrawsOf = new .() ~ delete _;
+	private List<KindDraws> mKindDrawsKept = new .() ~ delete _;
+	private List<KindDraw> mKindDraws = new .() ~ delete _;
+	/// A mesh scene's pass is resolving: its draws note their groups (KindDraw).
+	private bool mKeepKindDraws = false;
 	/// Each mesh scene's batches this frame, by its scene (BORROWED keys); dropped with the
 	/// scene's records (ForgetMeshScene).
 	private Dictionary<MeshScene, MeshSceneBatches> mSceneBatches = new .() ~ DeleteDictionaryAndValues!(_);
@@ -1295,6 +1414,10 @@ class MeshRenderer : Renderer
 		DrawItemSorter.SplitByWeight((uint32)batches.Chunks.Count, cGroupChunkMembers,
 			scope [&] (c) => batches.Chunks[(int)c].Members, batches.ChunkJobs);
 		batches.Members = total;
+		// None until their materials are prepared (PrepareMaterials).
+		batches.Kinds.Clear();
+		batches.Kinds.Resize(batches.Runs.Count, RunKind()); // Resize alone zeroes them, which is a kind
+		batches.SlotValues.Clear();
 		return batches;
 	}
 
@@ -1446,13 +1569,6 @@ class MeshRenderer : Renderer
 		}
 	}
 
-	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
-	/// context's view (shadow casters alone when castersOnly): for each batch and level of detail
-	/// with visible members, a stand in head (the batch's mesh and materials, the level forced) per
-	/// opaque or masked category its slots draw in, the members' slots and their objects, nearest
-	/// first in a camera pass. A skinned batch's members with bones this frame draw `skinned`,
-	/// apart from any without. A camera view's prepass and forward share one grouping
-	/// (GroupingFor).
 	/// A mesh scene's stand-in head for a batch, into `head`: the batch's mesh and materials, and
 	/// its one member's overrides when it draws alone; the rest as a plain mesh's.
 	private static void FillBatchHead(MeshScene scene, uint32 index, MeshRenderData head)
@@ -1489,66 +1605,77 @@ class MeshRenderer : Renderer
 		head.MultiMesh = false;
 	}
 
+	/// The same for members of a batch drawn together, into `head`: its level forced, its
+	/// category's slots alone.
+	private void FillBatchHead(MeshScene scene, SceneBatchDraw draw, MeshRenderData head)
+	{
+		FillBatchHead(scene, draw.Batch, head);
+		head.RendererId = RendererId;
+		head.ForceLod = (int32)draw.Level;
+		head.Category = draw.Category;
+		head.CategorySlots = draw.Split;
+	}
+
+	/// A mesh scene's batches the batch path draws (MeshScene.BatchPathDraws), culled against the
+	/// context's view (shadow casters alone when castersOnly): each batch's visible members by
+	/// level of detail and by the opaque or masked category its slots draw in, nearest first in a
+	/// camera pass. A skinned batch's members with bones this frame draw `Skinned`, apart from any
+	/// without. A camera view's prepass and forward share one grouping (GroupingFor).
 	private void GroupMeshScene(RenderRecordContext context, MeshScene scene, bool castersOnly,
-		delegate void(MeshRenderData head, GpuMesh mesh, bool skinned, Span<uint32> slots, Span<uint32> objects) each)
+		delegate void(SceneBatchDraw draw) each)
 	{
 		let retained = RetainedOf(scene);
-		while (mSceneLodSlots.Count < cMaxSceneLods)
-			mSceneLodSlots.Add(new List<uint32>());
-		while (mSceneLodObjects.Count < cMaxSceneLods)
-			mSceneLodObjects.Add(new List<uint32>());
 		let grouping = GroupingFor(context, scene, castersOnly);
-		for (let run in grouping.Runs)
+		for (uint32 r < (uint32)grouping.Runs.Count)
 		{
+			let run = grouping.Runs[(int)r];
 			if (run.Count == 0)
 				continue;
 			let batch = scene.Batch(run.Batch);
-			// Looked up again rather than kept: an upload between the passes may move what it
-			// points at.
-			let uploaded = mMeshes.GetOrUpload(batch.Mesh);
-			if (uploaded case .Err)
-				continue;
-			let gpuMesh = uploaded.Value;
-			let members = scene.BatchMembers(run.Batch);
-			for (uint32 lod < cMaxSceneLods)
+			var skinned = false;
+			if (batch.Skinned)
 			{
-				mSceneLodSlots[(int)lod].Clear();
-				mSceneLodObjects[(int)lod].Clear();
-			}
-			for (uint32 i < run.Count)
-			{
-				let key = grouping.Keys[(int)(run.Base + i)];
-				let k = DrawItemSorter.MemberKeyIndex(key);
-				let lod = (int)DrawItemSorter.MemberKeyLevel(key);
-				mSceneLodSlots[lod].Add(batch.FirstSlot + k);
-				mSceneLodObjects[lod].Add(members[k]);
-			}
-			for (uint32 lod < cMaxSceneLods)
-			{
-				let slots = mSceneLodSlots[(int)lod];
-				if (slots.IsEmpty)
+				let uploaded = mMeshes.GetOrUpload(batch.Mesh);
+				if (uploaded case .Err)
 					continue;
-				// What every member shares: the batch's mesh and materials, the level forced; the
-				// category per draw below; the rest as a plain mesh's.
-				let head = mSceneHead;
-				FillBatchHead(scene, run.Batch, head);
-				head.RendererId = RendererId;
-				head.ForceLod = (int32)lod;
-				let objects = mSceneLodObjects[(int)lod];
-				// A mesh split by category draws once per opaque or masked category, each its own
-				// slots' submeshes (CategorySlots), as extraction's items of it do; its blended
-				// slots are the items'.
-				let split = MeshScene.BatchSplitsCategories(batch);
+				skinned = uploaded.Value.SkinBuffer.IsValid;
+			}
+			var draw = SceneBatchDraw();
+			draw.Run = r;
+			draw.Batch = run.Batch;
+			// A mesh split by category draws once per opaque or masked category, each its own
+			// slots' submeshes (CategorySlots), as extraction's items of it do; its blended slots
+			// are the items'.
+			draw.Split = MeshScene.BatchSplitsCategories(batch);
+			draw.Faded = batch.Faded;
+			let members = scene.BatchMembers(run.Batch);
+			let keys = &grouping.Keys[(int)run.Base];
+			// The keys are sorted by level first: each level's members are together.
+			uint32 first = 0;
+			while (first < run.Count)
+			{
+				draw.Level = DrawItemSorter.MemberKeyLevel(keys[first]);
+				mSceneSlots.Clear();
+				mSceneObjects.Clear();
+				while ((first < run.Count) && (DrawItemSorter.MemberKeyLevel(keys[first]) == draw.Level))
+				{
+					let k = DrawItemSorter.MemberKeyIndex(keys[first]);
+					mSceneSlots.Add(batch.FirstSlot + k);
+					mSceneObjects.Add(members[k]);
+					first++;
+				}
 				uint16[2] drawn = .(RenderCategories.Opaque, RenderCategories.Masked);
 				for (let category in drawn)
 				{
-					if (split ? !MeshScene.BatchDrawsIn(batch, category) : (category != batch.Category))
+					if (draw.Split ? !MeshScene.BatchDrawsIn(batch, category) : (category != batch.Category))
 						continue;
-					head.Category = category;
-					head.CategorySlots = split;
-					if (!batch.Skinned || !gpuMesh.SkinBuffer.IsValid)
+					draw.Category = category;
+					if (!skinned)
 					{
-						each(head, gpuMesh, false, .(slots.Ptr, slots.Count), .(objects.Ptr, objects.Count));
+						draw.Skinned = false;
+						draw.Slots = mSceneSlots;
+						draw.Objects = mSceneObjects;
+						each(draw);
 						continue;
 					}
 					// Skinned: the members with bones this frame draw skinned; any the bone pool
@@ -1557,32 +1684,229 @@ class MeshRenderer : Renderer
 					mSceneSkinnedObjects.Clear();
 					mSceneBindSlots.Clear();
 					mSceneBindObjects.Clear();
-					for (int k < objects.Count)
+					for (int k < mSceneObjects.Count)
 					{
-						if (SceneBones(retained, objects[k]) != null)
+						if (SceneBones(retained, mSceneObjects[k]) != null)
 						{
-							mSceneSkinnedSlots.Add(slots[k]);
-							mSceneSkinnedObjects.Add(objects[k]);
+							mSceneSkinnedSlots.Add(mSceneSlots[k]);
+							mSceneSkinnedObjects.Add(mSceneObjects[k]);
 						}
 						else
 						{
-							mSceneBindSlots.Add(slots[k]);
-							mSceneBindObjects.Add(objects[k]);
+							mSceneBindSlots.Add(mSceneSlots[k]);
+							mSceneBindObjects.Add(mSceneObjects[k]);
 						}
 					}
 					if (!mSceneSkinnedSlots.IsEmpty)
 					{
-						each(head, gpuMesh, true, .(mSceneSkinnedSlots.Ptr, mSceneSkinnedSlots.Count),
-							.(mSceneSkinnedObjects.Ptr, mSceneSkinnedObjects.Count));
+						draw.Skinned = true;
+						draw.Slots = mSceneSkinnedSlots;
+						draw.Objects = mSceneSkinnedObjects;
+						each(draw);
 					}
 					if (!mSceneBindSlots.IsEmpty)
 					{
-						each(head, gpuMesh, false, .(mSceneBindSlots.Ptr, mSceneBindSlots.Count),
-							.(mSceneBindObjects.Ptr, mSceneBindObjects.Count));
+						draw.Skinned = false;
+						draw.Slots = mSceneBindSlots;
+						draw.Objects = mSceneBindObjects;
+						each(draw);
 					}
 				}
 			}
 		}
+	}
+
+	/// Whether `material`, its table slot as given, draws as `kind` does.
+	private static bool IsKind(MaterialKind kind, Material material, MaterialInstance.TableSlot slot)
+	{
+		if ((kind.Textures != slot.Textures) || (kind.Depth != slot.Depth) || (kind.Effects != MaterialEffectFlags(material)))
+			return false;
+		var config = material.Pipeline;
+		config.ShaderName = default;
+		return (kind.Config == config) && (StringView(kind.ShaderName) == material.Pipeline.ShaderName)
+			&& (kind.DepthShaderName == material.DepthShaderName);
+	}
+
+	/// How an instance draws, its values apart: an index into mMaterialKinds, cNoKind when it does
+	/// not draw from the material table.
+	private uint32 MaterialKindOf(MaterialInstance instance)
+	{
+		if (!DrawsFromTable(instance))
+			return cNoKind;
+		let material = instance.Material;
+		let slot = instance.Table;
+		if ((slot.Kind < (uint32)mMaterialKinds.Count) && IsKind(mMaterialKinds[(int)slot.Kind], material, slot))
+			return slot.Kind;
+		let effects = MaterialEffectFlags(material);
+		uint64[4] identity = .(material.Pipeline.HashCode, slot.Textures.Key, (uint64)effects,
+			HashBytes(material.DepthShaderName.Ptr, material.DepthShaderName.Length));
+		let hash = HashBytes(&identity[0], sizeof(uint64[4]));
+		var head = cNoKind;
+		if (mMaterialKindByHash.TryGetValue(hash, let found))
+			head = found;
+		for (var k = head; k != cNoKind; k = mMaterialKinds[(int)k].NextOfHash)
+		{
+			if (IsKind(mMaterialKinds[(int)k], material, slot))
+			{
+				instance.Table.Kind = k;
+				return k;
+			}
+		}
+		let added = new MaterialKind();
+		added.Config = material.Pipeline;
+		added.Config.ShaderName = default;
+		added.ShaderName.Set(material.Pipeline.ShaderName);
+		added.DepthShaderName.Set(material.DepthShaderName);
+		added.Effects = effects;
+		added.Textures = slot.Textures;
+		added.Depth = slot.Depth;
+		added.NextOfHash = head;
+		let id = (uint32)mMaterialKinds.Count;
+		mMaterialKinds.Add(added);
+		mMaterialKindByHash[hash] = id;
+		instance.Table.Kind = id;
+		return id;
+	}
+
+	/// A material's kind in a depth or shadow pass, where a plain opaque material binds nothing.
+	private uint32 DepthKindOf(Material material, uint32 materialKind)
+	{
+		const uint32 cPlainKinds = 256;
+		let plain = (material.Pipeline.BlendMode != .Masked) && material.DepthShaderName.IsEmpty
+			&& (MaterialEffectFlags(material) == .None);
+		if (plain)
+		{
+			// The built-in program over no material (DepthLikeFor): its faces are all it takes
+			// from one. The blend mode is in the kind for a split mesh, whose blended slots do not
+			// draw.
+			return (uint32)material.Pipeline.CullMode | ((uint32)material.Pipeline.BlendMode << 4);
+		}
+		return ((materialKind != cNoKind) && mMaterialKinds[(int)materialKind].Depth) ? cPlainKinds + materialKind : cNoKind;
+	}
+
+	/// This frame's kind of a batch of `mesh` drawn by `flags`, its slots' kinds as given.
+	private uint32 BatchKindOf(StaticMesh mesh, uint32 flags, Span<uint64> slots)
+	{
+		bool Same(BatchKind kind)
+		{
+			return (kind.Mesh === mesh) && (kind.Flags == flags) && (kind.SlotCount == (uint32)slots.Length)
+				&& (Internal.MemCmp(&mBatchKindSlots[(int)kind.FirstSlot], slots.Ptr, slots.Length * sizeof(uint64)) == 0);
+		}
+		uint64[3] identity = .((uint64)(int)Internal.UnsafeCastToPtr(mesh), flags,
+			HashBytes(slots.Ptr, slots.Length * sizeof(uint64)));
+		let hash = HashBytes(&identity[0], sizeof(uint64[3]));
+		var head = cNoKind;
+		if (mBatchKindByHash.TryGetValue(hash, let found))
+			head = found;
+		for (var k = head; k != cNoKind; k = mBatchKinds[(int)k].NextOfHash)
+		{
+			if (Same(mBatchKinds[(int)k]))
+				return k;
+		}
+		var added = BatchKind();
+		added.Mesh = mesh;
+		added.Flags = flags;
+		added.FirstSlot = (uint32)mBatchKindSlots.Count;
+		added.SlotCount = (uint32)slots.Length;
+		added.NextOfHash = head;
+		mBatchKindSlots.AddRange(slots);
+		let id = (uint32)mBatchKinds.Count;
+		mBatchKinds.Add(added);
+		mBatchKindByHash[hash] = id;
+		return id;
+	}
+
+	/// Finds the kinds of run `run` of `batches`, whose materials PrepareMeshMaterials has just
+	/// prepared (mSlotInstances).
+	private void FindRunKinds(MeshSceneBatches batches, uint32 run, MeshBatchView batch)
+	{
+		var found = ref batches.Kinds[(int)run];
+		found.FirstValue = (uint32)batches.SlotValues.Count;
+		let count = mSlotInstances.Count;
+		let flags = (uint32)batch.Category | (batch.Skinned ? (1U << 16) : 0) | (batch.Faded ? (1U << 17) : 0)
+			| (MeshScene.BatchSplitsCategories(batch) ? (1U << 18) : 0);
+		const uint32 cDepthFlag = 1U << 19;
+		const uint32 cUnresolved = cNoKind - 1; // a slot that draws as the first
+		// The forward's kind of each slot, then the depth passes'.
+		mKindSlots.Clear();
+		mKindSlots.Resize(count * 2);
+		var forward = true;
+		var depth = true;
+		for (int i < count)
+		{
+			let instance = mSlotInstances[i];
+			var value = SlotValue();
+			var kind = cUnresolved;
+			var depthKind = cUnresolved;
+			var firstSame = (uint32)i;
+			if (instance != null)
+			{
+				let material = instance.Material;
+				kind = MaterialKindOf(instance);
+				// A depth pass draws with the shared material, whatever this object overrides.
+				depthKind = DepthKindOf(material, batch.Alone ? cNoKind : kind);
+				value = .(instance.Table.ConstantsRow, instance.Table.Cutoff);
+				for (uint32 k < firstSame)
+				{
+					if ((mSlotInstances[(int)k] != null) && (mSlotInstances[(int)k].Material === material))
+						firstSame = k;
+				}
+			}
+			forward = forward && (kind != cNoKind);
+			depth = depth && (depthKind != cNoKind);
+			let place = (uint64)firstSame << 32;
+			mKindSlots[i] = place | kind;
+			mKindSlots[count + i] = place | depthKind;
+			batches.SlotValues.Add(value);
+		}
+		if (forward)
+			found.Forward = BatchKindOf(batch.Mesh, flags, .(mKindSlots.Ptr, count));
+		if (depth)
+			found.Depth = BatchKindOf(batch.Mesh, flags | cDepthFlag, .(mKindSlots.Ptr + count, count));
+	}
+
+	/// Opens a mesh scene's pass: nothing of a kind is resolved yet.
+	private void BeginKindDraws()
+	{
+		mKindDrawsOf.Clear();
+		mKindDrawsOf.Resize(mBatchKinds.Count, cNoKind);
+		mKindDrawsKept.Clear();
+		mKindDraws.Clear();
+		mKeepKindDraws = true;
+	}
+
+	/// What this pass resolved of `kind` for draws like `draw`, or null.
+	private KindDraws* FindKindDraws(uint32 kind, SceneBatchDraw draw)
+	{
+		var k = (kind != cNoKind) ? mKindDrawsOf[(int)kind] : cNoKind;
+		while (k != cNoKind)
+		{
+			let kept = &mKindDrawsKept[(int)k];
+			if ((kept.Level == draw.Level) && (kept.Category == draw.Category) && (kept.Skinned == draw.Skinned))
+				return kept;
+			k = kept.Next;
+		}
+		return null;
+	}
+
+	/// Keeps what `draw` of `kind` resolved to, its KindDraw entries from `firstDraw`, for the
+	/// pass's other batches of the kind.
+	private void KeepKindDraws(uint32 kind, SceneBatchDraw draw, int firstDraw)
+	{
+		if (kind == cNoKind)
+		{
+			mKindDraws.Count = firstDraw;
+			return;
+		}
+		var kept = KindDraws();
+		kept.Level = draw.Level;
+		kept.Category = draw.Category;
+		kept.Skinned = draw.Skinned;
+		kept.First = (uint32)firstDraw;
+		kept.Count = (uint32)(mKindDraws.Count - firstDraw);
+		kept.Next = mKindDrawsOf[(int)kind];
+		mKindDrawsOf[(int)kind] = (uint32)mKindDrawsKept.Count;
+		mKindDrawsKept.Add(kept);
 	}
 
 	public override void ResolveMeshScene(RenderRecordContext context, MeshScene scene,
@@ -1598,27 +1922,56 @@ class MeshRenderer : Renderer
 		let retained = RetainedOf(scene);
 		mDrawMerger.Clear();
 		let drawnBefore = outDraws.Count;
-		GroupMeshScene(context, scene, false, scope [&] (head, mesh, skinned, slots, objects) =>
+		let batches = BatchesFor(scene);
+		BeginKindDraws();
+		GroupMeshScene(context, scene, false, scope [&] (draw) =>
 			{
-				let count = (uint32)slots.Length;
+				let count = (uint32)draw.Slots.Length;
 				mRunRecords.Clear();
-				// Each member's own fade (0 in an unfaded batch) and bones, as an item's.
+				// Each member's own fade and bones, as an item's.
 				for (uint32 k < count)
 				{
-					let bones = skinned ? SceneBones(retained, objects[k]) : null;
-					mRunRecords.Add(.(slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
-						scene.Description(objects[k]).Fade));
+					let bones = draw.Skinned ? SceneBones(retained, draw.Objects[k]) : null;
+					mRunRecords.Add(.(draw.Slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
+						draw.Faded ? scene.Description(draw.Objects[k]).Fade : 0.0f));
 				}
+				let kind = batches.Kinds[(int)draw.Run];
+				let kept = FindKindDraws(kind.Forward, draw);
+				if (kept != null)
+				{
+					// The kind's first batch resolved the draws: these members join them, each draw
+					// with its own slot's material row.
+					for (uint32 i = kept.First; i < kept.First + kept.Count; i++)
+					{
+						let joined = mKindDraws[(int)i];
+						let row = batches.SlotValues[(int)(kind.FirstValue + joined.Slot)].Row;
+						for (let record in mRunRecords)
+						{
+							mDrawMerger.Add(joined.Group, MeshTableDrawOffsets(record.InstanceIndex, record.BoneBase,
+								record.PrevBoneBase, MeshTableDrawOffsets.Pack(row, record.Fade)));
+						}
+					}
+					return;
+				}
+				let head = mSceneHead;
+				FillBatchHead(scene, draw, head);
+				// Looked up for each rather than kept: an upload may move what it points at.
+				let uploaded = mMeshes.GetOrUpload(head.Mesh);
+				if (uploaded case .Err)
+					return;
 				let material = (head.Material != null) ? head.Material : mDefaultMaterial;
 				var config = ConfigFor(head, context);
-				if (skinned)
+				if (draw.Skinned)
 				{
 					config.VertexLayout = .SkinnedMesh;
 					config.ShaderFlags |= .Skinned;
 				}
-				EmitInstanced(context, viewOffset, clusterBindGroup, head, mesh, config, material,
-					skinned, mRunRecords, null, instances, outDraws);
+				let firstDraw = mKindDraws.Count;
+				EmitInstanced(context, viewOffset, clusterBindGroup, head, uploaded.Value, config, material,
+					draw.Skinned, mRunRecords, null, instances, outDraws);
+				KeepKindDraws(kind.Forward, draw, firstDraw);
 			});
+		mKeepKindDraws = false;
 		EmitMerged("forward (mesh scene)", outDraws);
 		mSceneDraws += (uint32)(outDraws.Count - drawnBefore);
 	}
@@ -1658,38 +2011,66 @@ class MeshRenderer : Renderer
 		// materials that a depth like pass draws alike) are joined: one draw over all their
 		// instances, which go into the offsets ring together.
 		mDrawMerger.Clear();
-		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (head, mesh, skinned, slots, objects) =>
+		let batches = BatchesFor(scene);
+		BeginKindDraws();
+		GroupMeshScene(context, scene, pass == .Shadow, scope [&] (draw) =>
 			{
-				if ((pass == .Prepass) && (head.Category != RenderCategories.Opaque))
+				if ((pass == .Prepass) && (draw.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
-				mDepthDraws.Clear();
-				mDepthReads.Clear();
-				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, instances, pick, mDepthDraws,
-					pick ? null : mDepthReads);
-				if (mDepthDraws.IsEmpty)
-					return;
-				let count = (uint32)slots.Length;
+				let count = (uint32)draw.Slots.Length;
 				mDepthRecords.Count = (int)count;
 				for (uint32 k < count)
 				{
-					let bones = skinned ? SceneBones(retained, objects[k]) : null;
+					let bones = draw.Skinned ? SceneBones(retained, draw.Objects[k]) : null;
 					if (pick)
 					{
 						// Each instance writes its own entity (index plus one, generation).
-						let entity = scene.Description(objects[k]).EntityId;
-						var record = MeshPickDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+						let entity = scene.Description(draw.Objects[k]).EntityId;
+						var record = MeshPickDrawOffsets(draw.Slots[k], (bones != null) ? bones.Base : 0,
 							EntityTag.Generation(entity), EntityTag.Index(entity) + 1);
 						Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
 					}
 					else
 					{
-						var record = MeshDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+						var record = MeshDrawOffsets(draw.Slots[k], (bones != null) ? bones.Base : 0,
 							(bones != null) ? bones.PrevBase : 0, 0.0f);
 						Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
 					}
 				}
+				// The pick binds each material's own set, so it resolves each batch.
+				let kinds = batches.Kinds[(int)draw.Run];
+				let kind = pick ? cNoKind : kinds.Depth;
+				let kept = FindKindDraws(kind, draw);
+				if (kept != null)
+				{
+					for (uint32 i = kept.First; i < kept.First + kept.Count; i++)
+					{
+						let joined = mKindDraws[(int)i];
+						let value = batches.SlotValues[(int)(kinds.FirstValue + joined.Slot)];
+						for (let record in mDepthRecords)
+						{
+							if (joined.Table)
+								mDrawMerger.Add(joined.Group, MeshDepthTableDrawOffsets(record.Words[0], record.Words[1], value.Cutoff, value.Row));
+							else
+								mDrawMerger.Add(joined.Group, record);
+						}
+					}
+					return;
+				}
+				let head = mSceneHead;
+				FillBatchHead(scene, draw, head);
+				let uploaded = mMeshes.GetOrUpload(head.Mesh);
+				if (uploaded case .Err)
+					return;
+				mDepthDraws.Clear();
+				mDepthReads.Clear();
+				EmitDepthInstanced(context, shadowViewOffset, head, uploaded.Value, draw.Skinned, 0, 0, instances, pick,
+					mDepthDraws, pick ? null : mDepthReads);
+				let firstDraw = mKindDraws.Count;
 				MergeDepthRun();
+				KeepKindDraws(kind, draw, firstDraw);
 			});
+		mKeepKindDraws = false;
 		mSceneDraws += EmitMerged(label, outDraws);
 	}
 
@@ -1762,19 +2143,30 @@ class MeshRenderer : Renderer
 				last = md;
 			}
 		}
+		// This frame's kinds, from nothing: what a mesh or a material draws with may have changed.
+		mBatchKinds.Clear();
+		mBatchKindSlots.Clear();
+		mBatchKindByHash.Clear();
+		if (mMaterialKinds.Count > cMaxMaterialKinds)
+		{
+			ClearAndDeleteItems!(mMaterialKinds);
+			mMaterialKindByHash.Clear();
+		}
 		for (let scene in mFrameMeshScenes)
 		{
-			for (uint32 b < scene.BatchIndexEnd)
+			let batches = BatchesFor(scene);
+			for (uint32 r < (uint32)batches.Runs.Count)
 			{
-				if (scene.IsBatch(b) && !scene.BatchMembers(b).IsEmpty && MeshScene.BatchPathDraws(scene.Batch(b)))
-				{
-					FillBatchHead(scene, b, mPrepareHead);
-					mPrepareHead.RendererId = RendererId;
-					let extra = PrepareMeshMaterials(mPrepareHead);
-					let members = (uint64)scene.BatchMembers(b).Length;
-					more += extra.forward * members;
-					moreDepth += extra.depth * members;
-				}
+				let b = batches.Runs[(int)r].Batch;
+				let members = (uint64)scene.BatchMembers(b).Length;
+				if (members == 0)
+					continue;
+				FillBatchHead(scene, b, mPrepareHead);
+				mPrepareHead.RendererId = RendererId;
+				let extra = PrepareMeshMaterials(mPrepareHead);
+				more += extra.forward * members;
+				moreDepth += extra.depth * members;
+				FindRunKinds(batches, r, scene.Batch(b));
 			}
 		}
 		if (more > 0)
@@ -1803,6 +2195,9 @@ class MeshRenderer : Renderer
 		let own = InstanceFor(md, 0, first);
 		PrepareTableMaterial(own);
 		var depth = InDepth(own);
+		mSlotInstances.Clear();
+		mSlotInstances.Resize(Math.Max((int)md.SubmeshMaterialCount, 1));
+		mSlotInstances[0] = own;
 		for (uint32 slot < md.SubmeshMaterialCount)
 		{
 			let material = md.SubmeshMaterials[slot];
@@ -1811,6 +2206,7 @@ class MeshRenderer : Renderer
 			let instance = InstanceFor(md, slot, material);
 			PrepareTableMaterial(instance);
 			depth = depth || InDepth(instance);
+			mSlotInstances[slot] = instance;
 		}
 		// A level of a detail chain draws its submeshes one by one too.
 		uint32 submeshes = 1;
@@ -3024,6 +3420,8 @@ class MeshRenderer : Renderer
 				draw.MaterialSet = instance.Table.Textures;
 				mDrawMerger.Open().Add(draw);
 				let group = mDrawMerger.Join();
+				if (mKeepKindDraws)
+					mKindDraws.Add(.(group, slot, true));
 				for (let record in records)
 				{
 					mDrawMerger.Add(group, MeshTableDrawOffsets(record.InstanceIndex, record.BoneBase, record.PrevBoneBase,
@@ -3155,6 +3553,8 @@ class MeshRenderer : Renderer
 		public bool Table = false;
 		public float Cutoff = 0.0f;
 		public uint32 Row = 0;
+		/// The material's slot, in its mesh.
+		public uint32 Slot = 0;
 
 		public this() {}
 
@@ -3167,8 +3567,9 @@ class MeshRenderer : Renderer
 	}
 
 	/// Puts a run's draws (mDepthDraws, mDepthReads) and its instances' records (mDepthRecords)
-	/// into mDrawMerger: the draws that read the material table each with records of their own,
-	/// which carry its material, the rest over one set.
+	/// into mDrawMerger, noting their groups in a mesh scene's pass (KindDraw): the draws that
+	/// read the material table each with records of their own, which carry its material, the rest
+	/// over one set.
 	private void MergeDepthRun()
 	{
 		bool ReadsTable(int draw) => (draw < mDepthReads.Count) && mDepthReads[draw].Table;
@@ -3181,6 +3582,8 @@ class MeshRenderer : Renderer
 		let group = mDrawMerger.Join();
 		if (group >= 0)
 		{
+			if (mKeepKindDraws)
+				mKindDraws.Add(.(group, 0, false));
 			for (let record in mDepthRecords)
 				mDrawMerger.Add(group, record);
 		}
@@ -3193,6 +3596,8 @@ class MeshRenderer : Renderer
 			if (own < 0)
 				continue;
 			let read = mDepthReads[i];
+			if (mKeepKindDraws)
+				mKindDraws.Add(.(own, read.Slot, true));
 			for (let record in mDepthRecords)
 				mDrawMerger.Add(own, MeshDepthTableDrawOffsets(record.Words[0], record.Words[1], read.Cutoff, read.Row));
 		}
@@ -3266,13 +3671,16 @@ class MeshRenderer : Renderer
 		public uint32 StartIndex;
 		public uint32 IndexCount;
 		public bool Whole;
+		/// The material's slot, nought where its own is unresolved.
+		public uint32 Slot;
 
-		public this(Material material, uint32 startIndex, uint32 indexCount, bool whole)
+		public this(Material material, uint32 startIndex, uint32 indexCount, bool whole, uint32 slot = 0)
 		{
 			Material = material;
 			StartIndex = startIndex;
 			IndexCount = indexCount;
 			Whole = whole;
+			Slot = slot;
 		}
 	}
 
@@ -3300,11 +3708,12 @@ class MeshRenderer : Renderer
 			var material = ((slots != null) && (sub.MaterialIndex >= 0) && ((uint32)sub.MaterialIndex < slotCount))
 				? slots[sub.MaterialIndex]
 				: null;
+			let slot = (material != null) ? (uint32)sub.MaterialIndex : 0;
 			if (material == null)
 				material = slot0; // an unresolved slot draws as slot zero, as the forward does
 			if (filter && (RenderCategories.MeshSlotCategory(material, only.Fade) != only.Category))
 				continue; // another of the mesh's items draws it (in its own pass, or none)
-			outRanges.Add(.(material, (uint32)sub.StartIndex, (uint32)sub.IndexCount, false));
+			outRanges.Add(.(material, (uint32)sub.StartIndex, (uint32)sub.IndexCount, false, slot));
 		}
 		if (chain || filter || outRanges.IsEmpty)
 			return; // a level is its ranges (the buffer holds every level), as is a filtered mesh's
@@ -3321,9 +3730,11 @@ class MeshRenderer : Renderer
 		}
 		if (alike)
 		{
+			// The first range's slot: every range that reads a material reads this one.
 			let material = outRanges[0].Material;
+			let slot = outRanges[0].Slot;
 			outRanges.Clear();
-			outRanges.Add(.(material, 0, 0, true));
+			outRanges.Add(.(material, 0, 0, true, slot));
 		}
 	}
 
@@ -3472,7 +3883,10 @@ class MeshRenderer : Renderer
 			}
 			outDraws.Add(draw);
 			if (reads != null)
+			{
+				read.Slot = range.Slot;
 				reads.Add(read);
+			}
 		}
 	}
 

@@ -71,6 +71,8 @@ class MaterialInstance
 		public bool Depth = false;
 		/// The threshold the built-in one cuts out at.
 		public float Cutoff = 0.5f;
+		/// The renderer's last answer to how it draws, its values apart.
+		public uint32 Kind = 0xFFFFFFFF;
 		public BindGroupHandle Textures = .Invalid;
 
 		public this() {}

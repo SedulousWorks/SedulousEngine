@@ -1362,6 +1362,127 @@ class RenderFrameTests
 		}
 	}
 
+	/// A mesh scene's batches share draws only where theirs would be the same. A pass resolves the
+	/// first batch of a kind and adds the others' instances to its draws. A mesh of two cut-out
+	/// slots casts whole when both are one material and slot by slot when they are not; a
+	/// two-sided material, or a swaying one, is another kind again. Each scene of several draws
+	/// what its batches draw alone, less the draws they truly share.
+	[Test]
+	public static void AMeshScenesBatchesShareDrawsOnlyWhereTheirsWouldBeTheSame()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let shadows = scope ShadowSystem(fixture.Device, 2);
+		Test.Assert(shadows.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, null, shadows);
+		let pair = Primitives.Cube(1.0f);
+		defer delete pair;
+		var second = pair.SubMeshes[0];
+		pair.SubMeshes[0].IndexCount /= 2;
+		second.StartIndex += pair.SubMeshes[0].IndexCount;
+		second.IndexCount -= pair.SubMeshes[0].IndexCount;
+		second.MaterialIndex = 1;
+		pair.SubMeshes.Add(second);
+		let wind = fixture.Shaders.EffectForFlag(.Wind);
+		Test.Assert(wind != null);
+		Material Cut(float cutoff, bool sways)
+		{
+			let made = MaterialPresets.CreatePbr("cut", .(1, 1, 1, 1));
+			made.AddEffectGroup(wind);
+			made.Pipeline.BlendMode = .Masked;
+			made.SetDefaultFloat("AlphaCutoff", cutoff);
+			made.SetDefaultFloat("Wind.Strength", sways ? 1.0f : 0.0f);
+			return made;
+		}
+		let a = Cut(0.2f, false);
+		defer delete a;
+		let b = Cut(0.4f, false);
+		defer delete b;
+		let c = Cut(0.6f, false);
+		defer delete c;
+		let d = Cut(0.8f, false);
+		defer delete d;
+		let sways = Cut(0.2f, true);
+		defer delete sways;
+		let twoSided = Cut(0.2f, false);
+		defer delete twoSided;
+		twoSided.Pipeline.CullMode = .None;
+
+		var camera = ViewCamera();
+		camera.View = Float4x4.LookAtRH(.(0, 4, 12), .(0, 0, 0), .(0, 1, 0));
+		camera.Projection = Float4x4.PerspectiveFovRH(1.0472f, 1.0f, 0.1f, 100.0f);
+		uint32 frameIndex = 0;
+		// Each object's two slot materials, objects one after another.
+		uint64 DrawsOf(Span<Material> objects)
+		{
+			let meshes = scope MeshScene();
+			defer meshRenderer.ForgetMeshScene(meshes);
+			for (int n < objects.Length / 2)
+			{
+				var description = MeshObjectDescription();
+				description.Mesh = pair;
+				description.Materials = .(&objects[n * 2], 2);
+				description.Category = RenderCategories.Masked;
+				description.EntityId = (uint64)n + 1;
+				meshes.Add(description, Float4x4.Translation(.((float)n * 1.5f - 1.0f, 0, 0)), pair.Bounds);
+			}
+			let scene = scope ExtractedScene();
+			scene.SetDirectionalShadow(.() { Direction = Normalized(Float3(0.3f, -1.0f, 0.2f)), Valid = true });
+			uint64 draws = 0;
+			for (uint32 f < 2) // the first frame uploads the scene; the second is measured
+			{
+				meshes.BeginFrame();
+				let before = fixture.Device.Counters().Draws;
+				frame.Begin(fixture.Encoder, frameIndex++ % 2);
+				let view = frame.AddView(scene, camera, .(), fixture.ColorView, .BGRA8Unorm, 256, 256);
+				Test.Assert(view != null);
+				view.SetMeshScene(meshes);
+				frame.End();
+				draws = fixture.Device.Counters().Draws - before;
+			}
+			return draws;
+		}
+		let none = DrawsOf(.());
+		uint64 Alone(Material first, Material other)
+		{
+			Material[2] one = .(first, other);
+			return DrawsOf(one) - none;
+		}
+		uint64 Together(Material a0, Material a1, Material b0, Material b1)
+		{
+			Material[4] two = .(a0, a1, b0, b1);
+			return DrawsOf(two) - none;
+		}
+		let whole = Alone(a, a);
+		let split = Alone(a, b);
+		Test.Assert(whole > 0);
+		Test.Assert(split > whole, scope $"slot by slot in the cascades: {split} draws against {whole}");
+
+		let oneKind = Together(a, b, c, d);
+		Test.Assert(oneKind == split, scope $"one kind, the same draws: {oneKind} against {split}");
+		let oneKindWhole = Together(a, a, c, c);
+		Test.Assert(oneKindWhole == whole, scope $"one kind cast whole: {oneKindWhole} against {whole}");
+		// Whichever comes first, one is cast whole and the other by its slots; the forward shares
+		// its two.
+		uint64 forward = 2;
+		let wholeFirst = Together(a, a, c, d);
+		Test.Assert(wholeFirst == whole + split - forward, scope $"{wholeFirst} draws, whole first");
+		let splitFirst = Together(c, d, a, a);
+		Test.Assert(splitFirst == whole + split - forward, scope $"{splitFirst} draws, split first");
+		// Other pipelines: nothing is shared.
+		let withTwoSided = Together(a, b, twoSided, twoSided);
+		Test.Assert(withTwoSided == split + Alone(twoSided, twoSided), scope $"{withTwoSided} draws with a two-sided one");
+		let withSwaying = Together(a, b, sways, sways);
+		Test.Assert(withSwaying == split + Alone(sways, sways), scope $"{withSwaying} draws with a swaying one");
+	}
+
 	/// Every submesh of a detail chain under one material draws. Each submesh of a level is a draw
 	/// with records of its own in the forward, each set of them on the storage alignment: the
 	/// frame's records must hold them all, or the draws past the end are dropped. One instance, as
