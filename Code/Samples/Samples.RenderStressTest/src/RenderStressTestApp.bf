@@ -28,6 +28,7 @@ namespace Samples.RenderStressTest;
 /// starts them moving (`--bob-count N` moves only the first N, the rest at rest), `--unique` gives
 /// each its own material (no batching), `--taa` starts with TAA on (motion vectors written),
 /// `--masked` makes the sphere materials alpha tested (the masked depth and shadow variants),
+/// `--blended` makes them transparent (sorted by depth, no shadows),
 /// `--multi-material` draws each sphere as two submeshes with a material each, and the base app's
 /// `--measure N` (with `--measure-out <file>`) averages N frames from the profiler and exits, and
 /// its `--no-mesh-scene` draws through per-frame extraction instead of the retained mesh scene.
@@ -65,6 +66,8 @@ class RenderStressTestApp : DefaultApplication
 	private bool mUnique = false;
 	/// --masked: alpha tested sphere materials.
 	private bool mMasked = false;
+	/// --blended: transparent sphere materials.
+	private bool mBlended = false;
 	/// --multi-material: two submeshes, two materials.
 	private bool mMultiMaterial = false;
 	private bool mBob = false;
@@ -128,8 +131,7 @@ class RenderStressTestApp : DefaultApplication
 		// the renderer collapse the grid into a single instanced draw.
 		mSharedMaterial = MaterialPresets.CreatePbr("stress.shared", .(0.7f, 0.7f, 0.7f, 1.0f),
 			0.1f, 0.4f);
-		if (mMasked)
-			mSharedMaterial.Pipeline.BlendMode = .Masked;
+		ApplyBlend(mSharedMaterial);
 		mSphere = Primitives.Sphere(0.5f, 16, 8);
 		if (mMultiMaterial)
 		{
@@ -140,8 +142,7 @@ class RenderStressTestApp : DefaultApplication
 			mSphere.SubMeshes.Add(.(0, half, 0, .Triangles));
 			mSphere.SubMeshes.Add(.(half, indices - half, 1, .Triangles));
 			mSecondMaterial = MaterialPresets.CreatePbr("stress.second", .(0.9f, 0.5f, 0.2f, 1.0f), 0.0f, 0.6f);
-			if (mMasked)
-				mSecondMaterial.Pipeline.BlendMode = .Masked;
+			ApplyBlend(mSecondMaterial);
 		}
 
 		if (let meshes = mScene.GetSystem<MeshComponentManager>())
@@ -465,6 +466,8 @@ class RenderStressTestApp : DefaultApplication
 				mUnique = true; // a material per sphere: every sphere draws alone
 			else if (args[i] == "--masked")
 				mMasked = true;
+			else if (args[i] == "--blended")
+				mBlended = true;
 			else if (args[i] == "--multi-material")
 				mMultiMaterial = true;
 			else if (args[i] == "--taa")
@@ -535,6 +538,20 @@ class RenderStressTestApp : DefaultApplication
 		PushCameraToEntity();
 	}
 
+	/// The sphere materials' blend: transparent with --blended, else alpha tested with --masked.
+	private void ApplyBlend(Material material)
+	{
+		if (mBlended)
+		{
+			material.Pipeline.BlendMode = .AlphaBlend;
+			material.Pipeline.DepthMode = .ReadOnly;
+		}
+		else if (mMasked)
+		{
+			material.Pipeline.BlendMode = .Masked;
+		}
+	}
+
 	/// Points a sphere's mesh at the right material for the current mode: its own or the shared
 	/// one, and with --multi-material the second for its other half.
 	private void AssignSphereMaterial(MeshComponent* mesh, int32 index)
@@ -546,8 +563,7 @@ class RenderStressTestApp : DefaultApplication
 			let colour = HueRamp.HsvToRgb(hue, 0.8f, 0.9f);
 			first = MaterialPresets.CreatePbr("stress.unique",
 				.(colour.X, colour.Y, colour.Z, 1.0f), 0.1f, 0.4f);
-			if (mMasked)
-				first.Pipeline.BlendMode = .Masked;
+			ApplyBlend(first);
 			mUniqueMaterials.Add(first);
 		}
 
