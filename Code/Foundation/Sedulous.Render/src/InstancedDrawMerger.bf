@@ -97,6 +97,30 @@ class InstancedDrawMerger
 		return id;
 	}
 
+	/// As Join, but only the group before it can take the run, so draws whose order is seen keep
+	/// it: instances of one draw are drawn in theirs.
+	public int32 JoinLast()
+	{
+		let length = mDraws.Count - mOpenFirst;
+		if (length == 0)
+			return -1;
+		if (!mGroups.IsEmpty)
+		{
+			let last = mGroups.Back;
+			if (Same(mOpenFirst, last.FirstDraw, length, last.DrawCount))
+			{
+				mDraws.RemoveRange(mOpenFirst, length); // the run is the group's already
+				return (int32)(mGroups.Count - 1);
+			}
+		}
+		var added = Group();
+		added.FirstDraw = mOpenFirst;
+		added.DrawCount = length;
+		added.NextOfHash = -1;
+		mGroups.Add(added);
+		return (int32)(mGroups.Count - 1);
+	}
+
 	/// Adds an instance to a group, after those already in it: the depth prepass's and the
 	/// shadows' record.
 	public void Add(int32 group, MeshDrawOffsets record)

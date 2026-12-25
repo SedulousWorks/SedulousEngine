@@ -21,8 +21,8 @@ namespace Sedulous.Render;
 /// shared per view block and its instances from the instance table (every mesh's record, kept
 /// across frames) indexed by the draw's offsets, a storage buffer bound at the draw's own run and
 /// read at SV_InstanceID: every instanced draw starts at instance nought, where that index counts
-/// from nought on every backend. A transparent draw is never batched with another, because its
-/// back to front order has to dominate.
+/// from nought on every backend. A transparent draw joins only the one sorted just before it,
+/// because its back to front order has to dominate.
 class MeshRenderer : Renderer
 {
 	/// The dynamic offset alignment, which is what a shadow view slot costs.
@@ -2111,13 +2111,24 @@ class MeshRenderer : Renderer
 		return placed;
 	}
 
+	/// Appends the forward draws merged until now and starts over: before a draw that joins none,
+	/// where the order is seen (transparent).
+	private void EmitMergedSoFar(List<ResolvedDraw> outDraws)
+	{
+		if (mDrawMerger.GroupCount > 0)
+		{
+			EmitMerged("forward", outDraws);
+			mDrawMerger.Clear();
+		}
+	}
+
 	/// Writes every distinct skinned palette of every scene the frame draws into the pool ONCE
 	/// this frame and copies the populated range to the device, then records where each landed so
 	/// a resolve can hand the draw its bone base. Before any pass: the alternative, uploading per
 	/// pass, streams the same matrices once per cascade. Every scene at once (editor pages side by
 	/// side): uploaded one scene at a time, each upload lost the one before it, and every page but
 	/// the last drew its skinned meshes in their bind pose.
-	/// Puts the constants of every material this frame's opaque and masked meshes draw with into
+	/// Puts the constants of every material this frame's meshes draw with into
 	/// the material table, and their textures in shared groups, where their shader reads them there.
 	private void PrepareMaterials(Span<ExtractedScene> scenes)
 	{
@@ -2134,7 +2145,7 @@ class MeshRenderer : Renderer
 			MeshRenderData last = null;
 			for (let data in scene.Items)
 			{
-				if ((data == null) || (data.RendererId != RendererId) || (data.Category == RenderCategories.Transparent))
+				if ((data == null) || (data.RendererId != RendererId))
 					continue;
 				let md = (MeshRenderData)data;
 				if (md.MultiMesh)
@@ -3126,7 +3137,8 @@ class MeshRenderer : Renderer
 		if (!PrepareForwardView(context, out viewOffset, out clusterBindGroup))
 			return;
 
-		// A blended run is never instanced: its back to front order has to dominate.
+		// A blended run is one item, its back to front order having to dominate: its draws join
+		// only the ones sorted just before them (EmitForward).
 		let allowInstancing = (items[0].Data.Category != RenderCategories.Transparent);
 		mDrawMerger.Clear();
 
@@ -3140,8 +3152,12 @@ class MeshRenderer : Renderer
 			if (head.MultiMesh)
 			{
 				if (mMeshes.GetOrUpload(head.Mesh) case .Ok(let gpuMesh))
+				{
+					if (!allowInstancing)
+						EmitMergedSoFar(outDraws);
 					ResolveMultiMesh(context, viewOffset, clusterBindGroup,
 						(MultiMeshRenderData)head, gpuMesh, outDraws);
+				}
 				i++;
 				continue;
 			}
@@ -3397,8 +3413,9 @@ class MeshRenderer : Renderer
 		// prepass's range, else written once, by the first of them.
 		var placed = records.IsEmpty || (written != null);
 		var placedAt = (written != null) ? *written : (uint64)template.DrawOffset;
-		// A transparent draw keeps its place in the sorted order, so it does not join another.
-		let joins = !records.IsEmpty && (md.Category != RenderCategories.Transparent);
+		let joins = !records.IsEmpty;
+		// A transparent draw keeps its place in the sorted order: it joins only the one before it.
+		let anyOrder = md.Category != RenderCategories.Transparent;
 
 		// `slot`: the material slot drawn, whose own instance the mesh uses when it overrides
 		// properties there. `block`: a set's InstanceSet block for it (SetBlockMaterial).
@@ -3437,7 +3454,7 @@ class MeshRenderer : Renderer
 			{
 				draw.MaterialSet = instance.Table.Textures;
 				mDrawMerger.Open().Add(draw);
-				let group = mDrawMerger.Join();
+				let group = anyOrder ? mDrawMerger.Join() : mDrawMerger.JoinLast();
 				if (mKeepKindDraws)
 					mKindDraws.Add(.(group, slot, true));
 				for (let record in records)
@@ -3462,6 +3479,8 @@ class MeshRenderer : Renderer
 			}
 			draw.DrawOffset = (uint32)placedAt;
 			draw.MaterialSet = mMaterials.PrepareInstance(instance, set2);
+			if (!anyOrder)
+				EmitMergedSoFar(outDraws);
 			outDraws.Add(draw);
 		}
 

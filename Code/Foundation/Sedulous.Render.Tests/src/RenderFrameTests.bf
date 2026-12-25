@@ -1362,6 +1362,80 @@ class RenderFrameTests
 		}
 	}
 
+	/// Transparent meshes that are neighbours in depth draw together, and no others. Blended draws
+	/// are seen in their order, farthest first. Two whose materials differ only by values are one
+	/// draw when nothing is sorted between them, and draw apart when something is.
+	[Test]
+	public static void TransparentMeshesThatAreNeighboursInDepthDrawTogetherAndNoOthers()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let frame = scope RenderFrame(fixture.Device, registry, 2);
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		Material Glass(float red, CullModeConfig cull)
+		{
+			return scope MaterialBuilder("glass")..Shader("forward")..Color("BaseColor", .(red, 1, 1, 0.5f))
+				..Transparent()..Cull(cull).Build();
+		}
+		let a = Glass(0.2f, .Back);
+		defer delete a;
+		let b = Glass(0.4f, .Back);
+		defer delete b;
+		let c = Glass(0.6f, .Back);
+		defer delete c;
+		let twoSided = Glass(0.2f, .None);
+		defer delete twoSided;
+
+		var camera = ViewCamera();
+		camera.View = Float4x4.LookAtRH(.(0, 0, 5), .(0, 0, 0), .(0, 1, 0));
+		camera.Projection = Float4x4.PerspectiveFovRH(1.0472f, 1.0f, 0.1f, 100.0f);
+		uint32 frameIndex = 0;
+		// Nearest first, so the order drawn is the list's reversed.
+		uint64 DrawsOf(Span<Material> panes)
+		{
+			let scene = scope ExtractedScene();
+			var z = 0.0f;
+			for (let material in panes)
+			{
+				let pane = scene.Add<MeshRenderData>();
+				pane.World = Float4x4.Translation(.(0, 0, z));
+				pane.WorldCenter = .(0, 0, z);
+				pane.WorldRadius = 1.0f;
+				pane.Mesh = cube;
+				pane.Material = material;
+				pane.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(cube), Internal.UnsafeCastToPtr(material));
+				pane.Category = RenderCategories.Transparent;
+				z -= 2.0f;
+			}
+			let before = fixture.Device.Counters().Draws;
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			Test.Assert(frame.AddView(scene, camera, .(), fixture.ColorView, .BGRA8Unorm, 256, 256) != null);
+			frame.End();
+			return fixture.Device.Counters().Draws - before;
+		}
+		let none = DrawsOf(.());
+		Material[1] justA = .(a);
+		let one = DrawsOf(justA) - none;
+		Test.Assert(one == 1, scope $"one pane is {one} draws");
+		Material[3] alike = .(a, b, c);
+		let joined = DrawsOf(alike) - none;
+		Test.Assert(joined == one, scope $"three neighbours are {joined} draws");
+		Material[3] twoSidedLast = .(a, b, twoSided);
+		let last = DrawsOf(twoSidedLast) - none;
+		Test.Assert(last == 2 * one, scope $"a two-sided one behind them: {last} draws");
+		Material[3] twoSidedBetween = .(a, twoSided, b);
+		let between = DrawsOf(twoSidedBetween) - none;
+		Test.Assert(between == 3 * one, scope $"a two-sided one between them: {between} draws");
+	}
+
 	/// A mesh scene's batches share draws only where theirs would be the same. A pass resolves the
 	/// first batch of a kind and adds the others' instances to its draws. A mesh of two cut-out
 	/// slots casts whole when both are one material and slot by slot when they are not; a

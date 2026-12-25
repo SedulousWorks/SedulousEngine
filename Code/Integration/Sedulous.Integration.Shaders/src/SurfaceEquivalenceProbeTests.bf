@@ -119,9 +119,11 @@ class SurfaceEquivalenceProbeTests
 	/// of the surface programs' lattices: their materials' constants, and their wind, then come
 	/// from buffers of their own. `ballWind` is the ball's sway. `beside` adds a second masked ball
 	/// of the same mesh, over its cut-off and with a wind of its own. `retained` draws the same
-	/// meshes from a mesh scene instead of as items.
+	/// meshes from a mesh scene instead of as items. `glass` blends both balls, one behind the
+	/// other with a third between them in the built-in shader, which reads the material table
+	/// whether or not the surface does.
 	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false,
-		bool table = true, float ballWind = 0.15f, bool beside = false, bool retained = false)
+		bool table = true, float ballWind = 0.15f, bool beside = false, bool retained = false, bool glass = false)
 	{
 		let dataMount = scope NativeFileSystem(FindDataRoot(.. scope String()));
 		let host = scope ShaderSystemHost();
@@ -180,6 +182,11 @@ class SurfaceEquivalenceProbeTests
 			ball.SetDefaultFloat4("BaseColor", .(0.8f, 0.3f, 0.2f, 0.1f));
 			ball.Pipeline.BlendMode = .Masked;
 		}
+		if (glass)
+		{
+			ball.SetDefaultFloat4("BaseColor", .(0.8f, 0.3f, 0.2f, 0.5f));
+			ball.Pipeline.BlendMode = .AlphaBlend;
+		}
 
 		let scene = scope ExtractedScene();
 		scene.SetAmbient(.(0.15f, 0.15f, 0.18f));
@@ -188,10 +195,13 @@ class SurfaceEquivalenceProbeTests
 		b.Mesh = sphere;
 		b.Material = ball;
 		b.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(ball)); // as extraction sets it
-		b.Category = cutOut ? RenderCategories.Masked : RenderCategories.Opaque;
+		b.Category = glass ? RenderCategories.Transparent : (cutOut ? RenderCategories.Masked : RenderCategories.Opaque);
 		let other = PbrMaterial("other", .(0.2f, 0.6f, 0.3f, 0.9f), 0.1f, 0.6f, surface, cooked, wind, 0.5f);
 		defer delete other;
-		other.Pipeline.BlendMode = .Masked;
+		other.Pipeline.BlendMode = glass ? .AlphaBlend : .Masked;
+		let between = PbrMaterial("between", .(0.1f, 0.2f, 0.9f, 0.6f), 0.0f, 0.5f, false, cooked, wind, 0.0f);
+		defer delete between;
+		between.Pipeline.BlendMode = .AlphaBlend;
 		if (beside)
 		{
 			let o = scene.Add<MeshRenderData>();
@@ -199,7 +209,17 @@ class SurfaceEquivalenceProbeTests
 			o.Mesh = sphere;
 			o.Material = other;
 			o.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(other));
-			o.Category = RenderCategories.Masked;
+			o.Category = glass ? RenderCategories.Transparent : RenderCategories.Masked;
+			if (glass)
+			{
+				o.World = Float4x4.Translation(.(0.9f, 1.3f, -7.5f));
+				let m = scene.Add<MeshRenderData>();
+				m.World = Float4x4.Translation(.(0.5f, 1.3f, -6.8f));
+				m.Mesh = sphere;
+				m.Material = between;
+				m.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(between));
+				m.Category = RenderCategories.Transparent;
+			}
 		}
 		let g = scene.Add<MeshRenderData>();
 		g.World = Float4x4.Translation(.(0.0f, 0.0f, -6.0f));
@@ -221,7 +241,7 @@ class SurfaceEquivalenceProbeTests
 		if (retained)
 		{
 			uint64 entity = 1;
-			Material[3] used = .();
+			Material[4] used = .();
 			int n = 0;
 			for (let item in scene.Items)
 			{
@@ -311,7 +331,7 @@ class SurfaceEquivalenceProbeTests
 			pool.DestroyEncoder(ref encoder);
 		}
 
-		if (surface)
+		if (surface && !glass) // the glass's middle ball is in it either way
 		{
 			// The constants are in the table exactly when the programs read them there.
 			Test.Assert((meshRenderer.Materials.RowCount > 0) == table, "the material table holds the surface's constants");
@@ -437,6 +457,24 @@ class SurfaceEquivalenceProbeTests
 		Test.Assert(WorstDifference(alone, table) > 8, scope $"{kind}: the second ball does draw");
 	}
 
+	/// Glass balls one behind another, the middle one from the material table and the others from
+	/// buffers of their own, then all from the table: blended farthest first either way.
+	private static void GlassTableProbe(IDevice device, ShaderCheck cooked, Backend kind)
+	{
+		let buffer = scope List<uint8>();
+		RenderScene(device, cooked, true, buffer, false, false, 0.15f, true, false, true);
+		let table = scope List<uint8>();
+		RenderScene(device, cooked, true, table, false, true, 0.15f, true, false, true);
+		let alone = scope List<uint8>();
+		RenderScene(device, cooked, true, alone, false, true, 0.15f, false, false, true);
+		Test.Assert(buffer.Count == cSize * cSize * 4, scope $"{kind}: the buffer form rendered");
+		Test.Assert((table.Count == buffer.Count) && (alone.Count == buffer.Count), scope $"{kind}: every form rendered");
+		let worst = WorstDifference(buffer, table);
+		Console.WriteLine(scope $"{kind} glass: worst channel difference {worst}");
+		Test.Assert(worst <= 1, scope $"{kind}: the table's glass is the buffers' ({worst})");
+		Test.Assert(WorstDifference(alone, table) > 8, scope $"{kind}: the balls behind do show through");
+	}
+
 	/// Runs `probe` on each backend this machine has.
 	private static void ForEachBackend(ShaderCheck cooked, function void(IDevice device, ShaderCheck cooked, Backend kind) probe)
 	{
@@ -513,6 +551,19 @@ class SurfaceEquivalenceProbeTests
 		let cooked = CookSurfacePbr(scope .());
 		defer delete cooked;
 		ForEachBackend(cooked, => CutOutTableProbe);
+	}
+
+	/// Glass blends in depth order, from the material table and beside it.
+	[Test]
+	public static void GlassBlendsInDepthOrderFromTheMaterialTableAndBesideIt()
+	{
+		{
+			let compiler = scope ShaderCompiler();
+			if (compiler.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		}
+		let cooked = CookSurfacePbr(scope .());
+		defer delete cooked;
+		ForEachBackend(cooked, => GlassTableProbe);
 	}
 
 	/// A masked surface's depth and pick pixel stages run its Surface() at the view's camera and

@@ -174,5 +174,23 @@ class DrawEmitTests
 		// A run that resolved to nothing joins nothing.
 		merger.Open();
 		Test.Assert(merger.Join() == -1);
+		Test.Assert(merger.JoinLast() == -1);
+
+		// Where the order is seen a run joins only the group before it, not one further back.
+		merger.Clear();
+		int32 Next(BindGroupHandle material)
+		{
+			let draws = merger.Open();
+			var draw = Sphere();
+			draw.MaterialSet = material;
+			draws.Add(draw);
+			return merger.JoinLast();
+		}
+		BindGroupHandle other = .(41, 1);
+		Test.Assert(Next(.Invalid) == 0);
+		Test.Assert(Next(.Invalid) == 0);
+		Test.Assert(Next(other) == 1);
+		Test.Assert(Next(.Invalid) == 2);
+		Test.Assert(merger.GroupCount == 3);
 	}
 }
