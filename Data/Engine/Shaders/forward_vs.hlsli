@@ -79,6 +79,10 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     VSOutput o;
 #ifdef INSTANCED
     const uint4 drawOffsets = DrawOffsets[input.instanceId];
+  #ifdef MATERIAL_TABLE
+    // Its material's row: the set's, for an instanced set, whose offsets every set shares.
+    const uint materialRow = SetMaterialRow != 0u ? SetMaterialRow - 1u : MaterialRowOf(drawOffsets.w);
+  #endif
 #endif
 #ifdef INSTANCED
     float4x4 world     = Instances[drawOffsets.x].World;
@@ -125,7 +129,7 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     float4 prevWorldPos = mul(float4(lpPrev, 1.0), prevWorld);
 #ifdef WIND
   #ifdef INSTANCED
-    LoadWindEffect(MaterialRowOf(drawOffsets.w));
+    LoadWindEffect(materialRow);
   #endif
     // The previous position sways at last frame's time, so motion vectors follow the sway.
     worldPos.xyz     += WindSway(worldPos.xyz, lp.y, SceneTime);
@@ -135,7 +139,7 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     // A surface shader's Vertex(): this frame's position at this frame's time, and last frame's at
     // last frame's (so a moving surface reprojects); the normal and tangent are this frame's.
   #ifdef INSTANCED
-    LOAD_MATERIAL(MaterialRowOf(drawOffsets.w)); // what Vertex() reads of the material
+    LOAD_MATERIAL(materialRow); // what Vertex() reads of the material
   #endif
     float3 nWS = mul(float4(ln, 0.0), world).xyz;
     float3 tWS = mul(float4(lt, 0.0), world).xyz;
@@ -166,7 +170,7 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
 #endif
 #if defined(INSTANCED) && defined(MATERIAL_TABLE)
     o.fade        = MaterialFadeOf(drawOffsets.w);               // the instance's fade
-    o.materialRow = MaterialRowOf(drawOffsets.w);                // and its material
+    o.materialRow = materialRow;                                 // and its material
 #elif defined(INSTANCED)
     o.fade      = asfloat(drawOffsets.w);                        // the instance's fade
 #else

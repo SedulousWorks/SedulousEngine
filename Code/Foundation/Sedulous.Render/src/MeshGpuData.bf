@@ -109,14 +109,16 @@ struct MeshInstanceData
 /// the instances in the forward, shadow and pick passes: its distance fade's window (an end at
 /// or below nought is none), its instance count (each instance's rank in the fade is (index +
 /// 0.5) over it), and the entity an instanced set picks as (index plus one and generation;
-/// nought is each instance's own id).
+/// nought is each instance's own id). An instanced set's instances share their draw offsets with
+/// every other set, so its material's row in the material table is here (the row plus one;
+/// nought is each instance's own).
 [CRepr]
 struct MeshInstanceSetData
 {
 	public float FadeStart = 0.0f;
 	public float FadeEnd = 0.0f;
 	public uint32 InstanceCount = 1;
-	public uint32 Pad0 = 0;
+	public uint32 MaterialRow = 0;
 	public uint32 PickIndex = 0;
 	public uint32 PickGeneration = 0;
 	public uint32 Pad1 = 0;

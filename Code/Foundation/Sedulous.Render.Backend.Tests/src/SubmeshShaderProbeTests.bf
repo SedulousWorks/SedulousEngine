@@ -16,7 +16,8 @@ namespace Sedulous.Render.Backend.Tests;
 /// left half stays dark (PBR, lit by nothing) and the right half shows its green. Every slot used
 /// to draw with the mesh's program over the slot's own material group: the right half came out
 /// dark, or on WebGPU not at all. Drawn alone, and as an instanced set (a crowd's per slot
-/// materials).
+/// materials). A set of two PBR slots also draws the same picture with its materials' constants
+/// in the material table as with each slot's in a buffer of its own.
 class SubmeshShaderProbeTests
 {
 	private const uint32 cSize = 96;
@@ -59,10 +60,29 @@ class SubmeshShaderProbeTests
 		public int Right = -1;
 	}
 
+	/// The forward shader whose materials bind buffers of their own: its declared variants leave
+	/// out MATERIAL_TABLE.
+	private const String cBufferShader = "forward_own_buffer";
+
+	private static void RegisterBufferShader(Sedulous.Shaders.ShaderSystem shaders)
+	{
+		Sedulous.Shaders.ShaderStage[2] stages = .(.Vertex, .Fragment);
+		for (let stage in stages)
+		{
+			let hlsl = scope String();
+			let entry = scope String();
+			Test.Assert(shaders.SourceProvider != null);
+			Test.Assert(shaders.SourceProvider.FetchSource("forward", stage, hlsl, entry));
+			let declared = shaders.DeclaredVariants("forward", stage);
+			shaders.RegisterSource(cBufferShader, stage, hlsl, entry,
+				(Sedulous.Shaders.ShaderFlags)((uint32)declared & ~(uint32)Sedulous.Shaders.ShaderFlags.MaterialTable));
+		}
+	}
+
 	/// Renders the scene twice (the second frame's history is its own) and counts the green
-	/// pixels in each half.
+	/// pixels in each half; the picture goes in `outPixels` when given.
 	private static Halves Render(BackendProbeFixture fixture, MeshRenderer meshRenderer, RenderFrame frame,
-		ExtractedScene scene)
+		ExtractedScene scene, System.Collections.List<uint8> outPixels = null)
 	{
 		let device = fixture.Device;
 		var halves = Halves();
@@ -136,6 +156,8 @@ class SubmeshShaderProbeTests
 
 		halves.Left = 0;
 		halves.Right = 0;
+		if (outPixels != null)
+			outPixels.AddRange(image.Rgba);
 		for (uint32 y < cSize)
 		{
 			for (uint32 x < cSize)
@@ -233,6 +255,55 @@ class SubmeshShaderProbeTests
 			Test.Assert(halves.Right >= 0, scope $"{kind}: the set rendered");
 			Test.Assert(halves.Right > (int)(cSize * cSize / 8), scope $"{kind}: instanced, the right half is its own green ({halves.Right})");
 			Test.Assert(halves.Left == 0, scope $"{kind}: instanced, the left half is PBR, unlit ({halves.Left})");
+		}
+
+		// Two instances, red and green PBR slots, from the material table and from buffers.
+		{
+			RegisterBufferShader(shaders);
+			Float4x4[2] transforms = .(Float4x4.Translation(.(0.0f, 0.6f, -2.5f)), Float4x4.Translation(.(0.0f, -0.6f, -2.5f)));
+			Halves Draw(StringView shader, uint64 key, System.Collections.List<uint8> outPixels)
+			{
+				let red = MaterialPresets.CreatePbr("submesh.red", .(0.9f, 0.1f, 0.1f, 1), 0, 0.9f, shader);
+				defer delete red;
+				let litGreen = MaterialPresets.CreatePbr("submesh.lit green", .(0.1f, 0.9f, 0.1f, 1), 0, 0.4f, shader);
+				defer delete litGreen;
+				Material[2] pair = .(red, litGreen);
+				let scene = scope ExtractedScene();
+				scene.SetAmbient(.(0.9f, 0.9f, 0.9f));
+				let set = scene.Add<MultiMeshRenderData>();
+				set.MultiMesh = true;
+				set.Key = key;
+				set.Transforms = &transforms[0];
+				set.InstanceCount = 2;
+				set.UploadCount = 2;
+				set.Version = 1;
+				set.Mesh = card;
+				set.Material = red;
+				set.SubmeshMaterials = &pair[0];
+				set.SubmeshMaterialCount = 2;
+				set.RendererId = meshRenderer.RendererId;
+				set.Category = RenderCategories.Opaque;
+				set.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(card), Internal.UnsafeCastToPtr(red));
+				set.WorldCenter = .(0.0f, 0.0f, -2.5f);
+				set.WorldRadius = 2.0f;
+				let halves = Render(fixture, meshRenderer, frame, scene, outPixels);
+				Test.Assert(meshRenderer.ReadMultiMeshInstanceSet(key, 0, let block));
+				Test.Assert((block.MaterialRow != 0) == (shader == "forward"), scope $"{kind}: the set's row is there when its shader reads the table");
+				return halves;
+			}
+			let bufferPixels = scope System.Collections.List<uint8>();
+			let tablePixels = scope System.Collections.List<uint8>();
+			let buffer = Draw(cBufferShader, 0x5AB6, bufferPixels);
+			let table = Draw("forward", 0x5AB7, tablePixels);
+			Test.Assert((buffer.Right >= 0) && (table.Right >= 0), scope $"{kind}: both sets rendered");
+			Test.Assert(table.Right > (int)(cSize * cSize / 32), scope $"{kind}: each half its own slot's colour ({table.Right})");
+			Test.Assert(table.Left == 0, scope $"{kind}: no green on the red half ({table.Left})");
+			Test.Assert(tablePixels.Count == bufferPixels.Count);
+			uint32 worst = 0;
+			for (int i < bufferPixels.Count)
+				worst = Math.Max(worst, (uint32)Math.Abs((int32)bufferPixels[i] - (int32)tablePixels[i]));
+			Console.WriteLine(scope $"{kind}: a set from the table against buffers, worst channel difference {worst}");
+			Test.Assert(worst <= 1, scope $"{kind}: the table draws what the buffers draw ({worst})");
 		}
 	}
 }

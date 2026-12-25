@@ -140,7 +140,7 @@ class ShaderBlockLayoutTests
 		.("FadeStart", offsetof(MeshInstanceSetData, FadeStart)),
 		.("FadeEnd", offsetof(MeshInstanceSetData, FadeEnd)),
 		.("InstanceCount", offsetof(MeshInstanceSetData, InstanceCount)),
-		.("_setPad0", offsetof(MeshInstanceSetData, Pad0)),
+		.("SetMaterialRow", offsetof(MeshInstanceSetData, MaterialRow)),
 		.("SetPickIndex", offsetof(MeshInstanceSetData, PickIndex)),
 		.("SetPickGeneration", offsetof(MeshInstanceSetData, PickGeneration)),
 		.("_setPad1", offsetof(MeshInstanceSetData, Pad1)),

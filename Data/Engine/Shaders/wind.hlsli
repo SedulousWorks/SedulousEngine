@@ -9,7 +9,7 @@
 // register(b1, space2)`, read as `Wind.Strength`, and a material whose shader declares WIND
 // carries them as its Wind group, which the material system binds at that binding whatever the
 // material's own layout is. Under MATERIAL_TABLE the same values are in the material's rows of the
-// table: a vertex stage calls LoadWindEffect(MaterialRowOf(...)) before the first WindSway
+// table: a vertex stage calls LoadWindEffect(its material's row) before the first WindSway
 // (forward_vs.hlsli does), which without the variant is nothing. The renderer selects this variant only for a material whose gate
 // (Strength) is above nought, so every other material is byte identical to what it was. The same
 // offset applies to the previous frame's position at the previous time, so the motion vectors

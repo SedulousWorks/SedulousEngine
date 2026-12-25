@@ -1,3 +1,4 @@
+using System.Collections;
 using Sedulous.RHI;
 
 namespace Sedulous.Render;
@@ -6,8 +7,8 @@ namespace Sedulous.Render;
 ///
 /// The instance data is N BUFFERED, one region per frame in flight, so a runtime change can
 /// rewrite this frame's region while the GPU still reads the previous frame's. That is what
-/// makes even a per frame dynamic crowd hazard free without a wait. Each region has its own
-/// bind group; a draw binds this frame's, at its offsets part by a dynamic offset.
+/// makes even a per frame dynamic crowd hazard free without a wait. Each region has set one bind
+/// groups of its own; a draw binds this frame's, at its offsets part by a dynamic offset.
 ///
 /// A static set uploads once and then costs nothing per frame, which is the whole point of
 /// keeping the buffer rather than filling one each frame.
@@ -17,12 +18,25 @@ class MultiMeshSet
 	public const int cMaxFramesInFlight = 4;
 
 	public BufferHandle InstanceBuffer = .Invalid;
-	public BindGroupHandle[cMaxFramesInFlight] InstanceBindGroups;
-	/// This frame's region's group.
-	public BindGroupHandle ActiveInstanceBindGroup = .Invalid;
-	/// Its InstanceSet block (the fade window, the instance count, the pick id), one view
-	/// slot per region, rewritten each frame the set draws.
+	/// Its InstanceSet blocks (the fade window, the instance count, the pick id, the material's
+	/// row), rewritten each frame the set draws: `Blocks` view slots per region, the first for the
+	/// set's own material and one for each of its submesh slots (MeshRenderer.SetBlockMaterial),
+	/// which differ by the row alone. Each block has a bind group.
 	public BufferHandle SetBuffer = .Invalid;
+	public uint32 Blocks = 0;
+	/// Region by block, then block.
+	public List<BindGroupHandle> Groups = new .() ~ delete _;
+	/// The material row each block holds this frame.
+	public List<uint32> Rows = new .() ~ delete _;
+	/// This frame's region.
+	public uint32 Region = 0;
+
+	/// This frame's group for `block`: invalid when there is none.
+	public BindGroupHandle Group(uint32 block)
+	{
+		let at = (int)Region * (int)Blocks + (int)block;
+		return (at < Groups.Count) ? Groups[at] : .Invalid;
+	}
 
 	/// Instances per region.
 	public uint32 Capacity = 0;

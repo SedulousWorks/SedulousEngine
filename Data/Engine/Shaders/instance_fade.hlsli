@@ -20,7 +20,7 @@ cbuffer InstanceSet : register(b1, space1) {
     float FadeStart;          // metres from the camera where the set starts to thin
     float FadeEnd;            // where none is left; <= 0: the set does not fade
     uint  InstanceCount;      // the whole list's count (a faded set draws a prefix of it)
-    uint  _setPad0;
+    uint  SetMaterialRow;     // an instanced set's material in the material table (its row + 1), 0 = each its own
     uint  SetPickIndex;       // the pick pass: the entity the whole set picks as (index + 1), 0 = each its own
     uint  SetPickGeneration;
     uint  _setPad1;
