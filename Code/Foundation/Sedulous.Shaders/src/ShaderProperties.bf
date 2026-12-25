@@ -407,6 +407,11 @@ static class ShaderProperties
 	/// refuse a property of its own named `Speed` or `Height`. A ConstantBuffer<T> packs its struct
 	/// by the cbuffer rules, so the offsets are PackCbufferMember's. Nothing for an effect with no
 	/// uniforms.
+	///
+	/// Under MATERIAL_TABLE it is a global of the struct instead, which Load<Name>Effect(row) fills
+	/// from the rows that end where the material's own constants begin (`row`, the one its draw
+	/// carries): found without knowing how many rows those take. Without the variant the call is
+	/// nothing, so a vertex stage writes the one line either way.
 	public static void GenerateEffectDeclaration(ShaderEffect effect, String outHlsl)
 	{
 		var any = false;
@@ -418,7 +423,11 @@ static class ShaderProperties
 		outHlsl.AppendF("struct {} {{\n", structName);
 		AppendUniformMembers(outHlsl, effect.Properties);
 		outHlsl.Append("};\n");
-		outHlsl.AppendF("ConstantBuffer<{}> {} : {};\n", structName, effect.Name, cEffectRegister);
+		outHlsl.AppendF("#ifdef MATERIAL_TABLE\n#include \"material_table.hlsli\"\nstatic {} {};\n", structName, effect.Name);
+		outHlsl.AppendF("void Load{}(uint _materialRow) {{\n", structName);
+		AppendRowLoads(outHlsl, effect.Properties, scope $"{effect.Name}.", -(int32)((effect.UniformSize + 15) / 16));
+		outHlsl.AppendF("}}\n#else\nConstantBuffer<{}> {} : {};\n#define Load{}(row)\n#endif\n", structName, effect.Name,
+			cEffectRegister, structName);
 	}
 
 	/// The struct an effect's parameters are declared in: `<Name>Effect`.
@@ -531,6 +540,22 @@ static class ShaderProperties
 		outHlsl.Append("};\n");
 	}
 
+	/// Fills each uniform, named `prefix` and its name, from the material table's rows, the first
+	/// of them at `_materialRow` and then `firstRow` (` + 0`, ` - 1`).
+	private static void AppendRowLoads(String outHlsl, List<ShaderProperty> properties, StringView prefix, int32 firstRow)
+	{
+		for (let property in properties)
+		{
+			if (property.Size == 0)
+				continue;
+			let row = firstRow + (int32)(property.Offset / 16);
+			let lanes = StringView("xyzw").Substring((property.Offset % 16) / 4, RowOf(property.Type).Components);
+			let isInt = property.Type == .Int;
+			outHlsl.AppendF("    {}{} = {}MaterialRows[_materialRow {} {}u].{}{};\n", prefix, property.Name, isInt ? "asint(" : "",
+				(row < 0) ? "-" : "+", Math.Abs(row), lanes, isInt ? ")" : "");
+		}
+	}
+
 	/// The same constants read from the material table (MATERIAL_TABLE, material_table.hlsli): a
 	/// global of each property's name and type, and LOAD_MATERIAL(row), which fills them from the
 	/// rows the block's buffer would hold. Without the variant, or constants, LOAD_MATERIAL is
@@ -538,17 +563,10 @@ static class ShaderProperties
 	private static void AppendMaterialConstants(String outHlsl, List<ShaderProperty> properties)
 	{
 		let globals = scope String();
-		let loads = scope String();
 		for (let property in properties)
 		{
-			if (property.Size == 0)
-				continue;
-			let row = RowOf(property.Type);
-			globals.AppendF("static {} {};\n", row.Hlsl, property.Name);
-			let lanes = StringView("xyzw").Substring((property.Offset % 16) / 4, row.Components);
-			let isInt = property.Type == .Int;
-			loads.AppendF("    {} = {}MaterialRows[_materialRow + {}u].{}{};\n", property.Name, isInt ? "asint(" : "",
-				property.Offset / 16, lanes, isInt ? ")" : "");
+			if (property.Size != 0)
+				globals.AppendF("static {} {};\n", RowOf(property.Type).Hlsl, property.Name);
 		}
 		if (globals.IsEmpty)
 		{
@@ -558,7 +576,7 @@ static class ShaderProperties
 		outHlsl.Append("#ifdef MATERIAL_TABLE\n#include \"material_table.hlsli\"\n");
 		outHlsl.Append(globals);
 		outHlsl.Append("void LoadMaterialConstants(uint _materialRow) {\n");
-		outHlsl.Append(loads);
+		AppendRowLoads(outHlsl, properties, "", 0);
 		outHlsl.Append("}\n#define LOAD_MATERIAL(row) LoadMaterialConstants(row)\n#else\n");
 		AppendCbuffer(outHlsl, "Material", "register(b0, space2)", properties);
 		outHlsl.Append("#define LOAD_MATERIAL(row)\n#endif\n");

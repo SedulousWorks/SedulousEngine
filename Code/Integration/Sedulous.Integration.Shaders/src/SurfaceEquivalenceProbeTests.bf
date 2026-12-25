@@ -116,8 +116,8 @@ class SurfaceEquivalenceProbeTests
 	/// read back. Empty when the frame could not be built. `cutOut` makes the ball a masked
 	/// material whose alpha is under its cut-off everywhere, so its depth and shadow draws run the
 	/// surface's own pixel stage and cut the whole ball away. `table` false takes MATERIAL_TABLE out
-	/// of the surface programs' lattices: their materials' constants then come from buffers of
-	/// their own. `ballWind` is the ball's sway (an active effect keeps its material's own buffers).
+	/// of the surface programs' lattices: their materials' constants, and their wind, then come
+	/// from buffers of their own. `ballWind` is the ball's sway.
 	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false,
 		bool table = true, float ballWind = 0.15f)
 	{
@@ -268,8 +268,7 @@ class SurfaceEquivalenceProbeTests
 
 		if (surface)
 		{
-			// The floor never sways, so its constants are in the table whenever its shader reads
-			// them there; the ball's as well when it does not sway either.
+			// The constants are in the table exactly when the programs read them there.
 			Test.Assert((meshRenderer.Materials.RowCount > 0) == table, "the material table holds the surface's constants");
 		}
 		let image = RhiTestSupport.Readback(device, target, cSize, cSize);
@@ -309,29 +308,47 @@ class SurfaceEquivalenceProbeTests
 		Test.Assert(differing <= cSize * cSize / 200, scope $"{kind}: {differing} pixels differ");
 	}
 
-	/// The surface programs reading their constants from the material table against the same
-	/// ones reading each material's own buffer: the same picture, in Surface() and in Vertex().
+	/// The largest colour channel difference between two pictures.
+	private static uint32 WorstDifference(List<uint8> a, List<uint8> b)
+	{
+		uint32 worst = 0;
+		for (int i < a.Count)
+		{
+			if ((i % 4) != 3)
+				worst = Math.Max(worst, (uint32)Math.Abs((int32)a[i] - (int32)b[i]));
+		}
+		return worst;
+	}
+
+	/// The surface programs reading their values from the material table against the same ones
+	/// reading each material's own buffers: the same picture, in Surface(), in Vertex() and in the
+	/// sway, which does move the ball.
 	private static void TableProbe(IDevice device, ShaderCheck cooked, Backend kind)
 	{
-		let buffer = scope List<uint8>();
-		RenderScene(device, cooked, true, buffer, false, false, 0.0f);
-		let table = scope List<uint8>();
-		RenderScene(device, cooked, true, table, false, true, 0.0f);
-		Test.Assert(buffer.Count == cSize * cSize * 4, scope $"{kind}: the buffer form rendered");
-		Test.Assert(table.Count == buffer.Count, scope $"{kind}: the table form rendered");
-
-		uint32 lit = 0;
-		uint32 worst = 0;
-		for (int i = 0; i < buffer.Count; i += 4)
+		let still = scope List<uint8>();
+		let swaying = scope List<uint8>();
+		for (let sways in bool[2](false, true))
 		{
-			if ((uint32)buffer[i] + buffer[i + 1] + buffer[i + 2] > 15)
-				lit++;
-			for (int c < 3)
-				worst = Math.Max(worst, (uint32)Math.Abs((int32)buffer[i + c] - (int32)table[i + c]));
+			let wind = sways ? 0.4f : 0.0f;
+			let buffer = scope List<uint8>();
+			RenderScene(device, cooked, true, buffer, false, false, wind);
+			let table = sways ? swaying : still;
+			RenderScene(device, cooked, true, table, false, true, wind);
+			let name = sways ? "swaying" : "still";
+			Test.Assert(buffer.Count == cSize * cSize * 4, scope $"{kind} {name}: the buffer form rendered");
+			Test.Assert(table.Count == buffer.Count, scope $"{kind} {name}: the table form rendered");
+			uint32 lit = 0;
+			for (int i = 0; i < buffer.Count; i += 4)
+			{
+				if ((uint32)buffer[i] + buffer[i + 1] + buffer[i + 2] > 15)
+					lit++;
+			}
+			let worst = WorstDifference(buffer, table);
+			Console.WriteLine(scope $"{kind} {name}: lit pixels {lit}, worst channel difference {worst}");
+			Test.Assert(lit > cSize * cSize / 4, scope $"{kind} {name}: the scene fills the frame");
+			Test.Assert(worst <= 1, scope $"{kind} {name}: the table draws what the buffers draw ({worst})");
 		}
-		Console.WriteLine(scope $"{kind}: lit pixels {lit}, worst channel difference {worst}");
-		Test.Assert(lit > cSize * cSize / 4, scope $"{kind}: the scene fills the frame");
-		Test.Assert(worst <= 1, scope $"{kind}: the table draws what the buffers draw ({worst})");
+		Test.Assert(WorstDifference(still, swaying) > 8, scope $"{kind}: the sway moves the ball");
 	}
 
 	/// Runs `probe` on each backend this machine has.

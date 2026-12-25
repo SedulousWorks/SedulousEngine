@@ -353,7 +353,18 @@ class ShaderPropertiesTests
 			"    float Speed; // offset 4\n" +
 			"    float Height; // offset 8\n" +
 			"};\n" +
-			"ConstantBuffer<WindEffect> Wind : register(b1, space2);\n", declaration);
+			"#ifdef MATERIAL_TABLE\n" +
+			"#include \"material_table.hlsli\"\n" +
+			"static WindEffect Wind;\n" +
+			"void LoadWindEffect(uint _materialRow) {\n" +
+			"    Wind.Strength = MaterialRows[_materialRow - 1u].x;\n" +
+			"    Wind.Speed = MaterialRows[_materialRow - 1u].y;\n" +
+			"    Wind.Height = MaterialRows[_materialRow - 1u].z;\n" +
+			"}\n" +
+			"#else\n" +
+			"ConstantBuffer<WindEffect> Wind : register(b1, space2);\n" +
+			"#define LoadWindEffect(row)\n" +
+			"#endif\n", declaration);
 
 		// The expansion replaces the block and keeps the later lines' numbers.
 		let expanded = scope String();
@@ -370,7 +381,16 @@ class ShaderPropertiesTests
 			"struct WindEffect {\n" +
 			"    float Strength; // offset 0\n" +
 			"};\n" +
+			"#ifdef MATERIAL_TABLE\n" +
+			"#include \"material_table.hlsli\"\n" +
+			"static WindEffect Wind;\n" +
+			"void LoadWindEffect(uint _materialRow) {\n" +
+			"    Wind.Strength = MaterialRows[_materialRow - 1u].x;\n" +
+			"}\n" +
+			"#else\n" +
 			"ConstantBuffer<WindEffect> Wind : register(b1, space2);\n" +
+			"#define LoadWindEffect(row)\n" +
+			"#endif\n" +
 			"#line 6 \"wind.hlsli\"\n" +
 			"float Sway() { return Wind.Strength; }\n", expanded);
 

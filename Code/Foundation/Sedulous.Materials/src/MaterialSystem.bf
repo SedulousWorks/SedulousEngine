@@ -264,18 +264,33 @@ class MaterialSystem : IMaterialInstanceSink
 		return group.Group;
 	}
 
-	/// The instance's constants as its buffer would hold them (colours linear), in whole rows,
-	/// into `outBytes`.
-	public static void EncodeConstants(MaterialInstance instance, List<uint8> outBytes)
+	/// The instance's values as its buffers would hold them (colours linear), in whole 16-byte
+	/// rows, into `outBytes`: its effect groups', the first group last, then its own constants, so
+	/// a shader finds both from where the constants begin (GenerateEffectDeclaration). Returns
+	/// that place, in rows.
+	public static uint32 EncodeConstants(MaterialInstance instance, List<uint8> outBytes)
 	{
 		let material = instance.Material;
+		uint32 own = 0;
+		for (let group in material.EffectGroups)
+			own += group.UniformSize; // a whole row already (Material.SetEffectGroup)
 		outBytes.Clear();
-		let size = ((int)material.UniformDataSize + 15) & ~15;
+		let size = (int)own + (((int)material.UniformDataSize + 15) & ~15);
 		for (int i < size)
 			outBytes.Add(0);
+		var at = own;
+		for (int g < material.EffectGroupCount)
+		{
+			let group = material.GetEffectGroup(g);
+			at -= group.UniformSize;
+			let values = instance.EffectData(g);
+			if ((values.Length > 0) && (values.Length <= (int)group.UniformSize))
+				MaterialUniforms.EncodeForGpu(group.Properties, values, outBytes.Ptr + at);
+		}
 		let data = instance.UniformData;
 		if (data.Length > 0)
-			MaterialUniforms.EncodeForGpu(material, data, outBytes.Ptr);
+			MaterialUniforms.EncodeForGpu(material, data, outBytes.Ptr + own);
+		return own / 16;
 	}
 
 	/// How many texture groups are kept (tests, measurements).

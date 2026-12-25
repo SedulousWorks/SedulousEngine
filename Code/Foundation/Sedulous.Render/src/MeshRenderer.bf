@@ -1783,7 +1783,8 @@ class MeshRenderer : Renderer
 		instance.Table.Ready = false;
 		let material = instance.Material;
 		let shader = material.ShaderName;
-		let rows = MaterialTable.RowsFor(material.UniformDataSize);
+		let constants = MaterialSystem.EncodeConstants(instance, mConstants);
+		let rows = MaterialTable.RowsFor((uint32)mConstants.Count);
 		if ((rows == 0) || !mShaders.DeclaredVariants(shader, .Vertex).HasFlag(.MaterialTable)
 			|| !mShaders.DeclaredVariants(shader, .Fragment).HasFlag(.MaterialTable))
 		{
@@ -1796,19 +1797,19 @@ class MeshRenderer : Renderer
 			instance.Table.Row = mMaterialTable.Allocate(rows);
 			instance.Table.RowCount = rows;
 		}
-		MaterialSystem.EncodeConstants(instance, mConstants);
+		instance.Table.ConstantsRow = instance.Table.Row + constants;
 		mMaterialTable.Write(instance.Table.Row, mConstants);
 		instance.Table.Textures = mMaterials.PrepareTextureGroup(instance);
-		instance.Table.Ready = instance.Table.Textures.IsValid && ((instance.Table.Row + rows) <= MeshTableDrawOffsets.cMaxRows);
+		// The row the draws carry must fit its bits.
+		instance.Table.Ready = instance.Table.Textures.IsValid && ((instance.Table.Row + rows) < MeshTableDrawOffsets.cMaxRows);
 	}
 
 	/// Whether the instance draws from the material table: its rows and texture group made from
-	/// what it is now. An effect's values are in a buffer of the instance's own, which the shared
-	/// group leaves out.
+	/// what it is now. Its effects' values are in its rows too.
 	private bool DrawsFromTable(MaterialInstance instance)
 	{
 		return instance.Table.Ready && (instance.Table.Revision == instance.Revision)
-			&& (instance.Table.ShaderChanges == mShaders.Changes) && (MaterialEffectFlags(instance.Material) == .None);
+			&& (instance.Table.ShaderChanges == mShaders.Changes);
 	}
 
 	/// Whether every submesh `md` draws reads its material from the table.
@@ -2951,7 +2952,7 @@ class MeshRenderer : Renderer
 				for (let record in records)
 				{
 					mDrawMerger.Add(group, MeshTableDrawOffsets(record.InstanceIndex, record.BoneBase, record.PrevBoneBase,
-						MeshTableDrawOffsets.Pack(instance.Table.Row, record.Fade)));
+						MeshTableDrawOffsets.Pack(instance.Table.ConstantsRow, record.Fade)));
 				}
 				return;
 			}

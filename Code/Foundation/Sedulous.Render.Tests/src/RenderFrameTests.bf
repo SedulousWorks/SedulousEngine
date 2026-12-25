@@ -1138,6 +1138,90 @@ class RenderFrameTests
 		Test.Assert(table.RowCount == rows);
 	}
 
+	/// Materials that sway by their own wind draw together in the forward, each one's wind in the
+	/// rows before its constants.
+	[Test]
+	public static void MaterialsThatSwayByTheirOwnWindDrawTogetherItsValuesBeforeTheirConstants()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let frame = scope RenderFrame(fixture.Device, registry, 2);
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let wind = fixture.Shaders.EffectForFlag(.Wind);
+		Test.Assert(wind != null);
+		RegisterBufferShader(fixture);
+		Material Card(int n, StringView shader)
+		{
+			let made = MaterialPresets.CreatePbr("card", .(1, 1, 1, 1), 0.0f, 0.2f * (float)(n + 1), shader);
+			made.AddEffectGroup(wind);
+			made.SetDefaultFloat("Wind.Strength", 0.5f + (float)n);
+			made.SetDefaultFloat("Wind.Speed", 3.0f);
+			return made;
+		}
+		Material[4] cards = .();
+		Material[4] bound = .();
+		for (int n < 4)
+		{
+			cards[n] = Card(n, "forward");
+			bound[n] = Card(n, cBufferShader);
+		}
+		defer { for (int n < 4) { delete cards[n]; delete bound[n]; } }
+
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(Material[4] from, bool distinct)
+		{
+			let scene = scope ExtractedScene();
+			for (int32 n < 4)
+			{
+				let data = scene.Add<MeshRenderData>();
+				let x = (float)n * 1.5f - 2.0f;
+				data.World = Float4x4.Translation(.(x, 0, 0));
+				data.WorldCenter = .(x, 0, 0);
+				data.WorldRadius = 1.0f;
+				data.Mesh = cube;
+				data.Material = from[distinct ? n : 0];
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
+					null, 0);
+				data.Category = RenderCategories.Opaque;
+			}
+			let before = fixture.Device.Counters().Draws;
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+				.BGRA8Unorm, 256, 256);
+			frame.End();
+			return fixture.Device.Counters().Draws - before;
+		}
+		// The depth prepass binds each one's own wind, so it draws the four apart whatever their
+		// shader: a forward that reads the table adds nothing to that, and one that does not adds
+		// as much again.
+		let alike = DrawsOf(cards, false);
+		Test.Assert(alike > 0);
+		let apart = DrawsOf(cards, true);
+		Test.Assert(apart == alike + 3, scope $"the forward joins the four: {apart} draws against {alike}");
+		Test.Assert(DrawsOf(bound, true) == DrawsOf(bound, false) + 6, "without the table the forward draws them apart too");
+
+		// Each one's wind is the row before its constants, whose second row holds its roughness.
+		let table = meshRenderer.Materials;
+		for (int n < 4)
+		{
+			var found = false;
+			for (uint32 row = 0; ((row + 2) < table.RowCount) && !found; row++)
+			{
+				found = (table.Row(row).X == 0.5f + (float)n) && (table.Row(row).Y == 3.0f)
+					&& (table.Row(row + 2).Y == 0.2f * (float)(n + 1));
+			}
+			Test.Assert(found, scope $"card {n}'s wind and roughness in the table");
+		}
+	}
+
 	/// A material's row and the fade share a lane without touching.
 	[Test]
 	public static void AMaterialsRowAndTheFadeShareALaneWithoutTouching()

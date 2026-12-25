@@ -124,6 +124,9 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     float4 worldPos     = mul(float4(lp, 1.0), world);
     float4 prevWorldPos = mul(float4(lpPrev, 1.0), prevWorld);
 #ifdef WIND
+  #ifdef INSTANCED
+    LoadWindEffect(MaterialRowOf(drawOffsets.w));
+  #endif
     // The previous position sways at last frame's time, so motion vectors follow the sway.
     worldPos.xyz     += WindSway(worldPos.xyz, lp.y, SceneTime);
     prevWorldPos.xyz += WindSway(prevWorldPos.xyz, lpPrev.y, PrevSceneTime);

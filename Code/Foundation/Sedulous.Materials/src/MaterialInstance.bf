@@ -53,12 +53,14 @@ class MaterialInstance
 	private bool mBindGroupDirty = true;
 	private uint32 mRevision = 1;
 
-	/// Its constants' rows in the material table of the renderer that draws with it, and its
-	/// textures' shared group.
+	/// Its values' rows in the material table of the renderer that draws with it, its effects'
+	/// before its own constants, and its textures' shared group.
 	public struct TableSlot
 	{
 		public uint32 Row = 0xFFFFFFFF;
 		public uint32 RowCount = 0;
+		/// Where its own constants begin, after its effects' values: the row its draws carry.
+		public uint32 ConstantsRow = 0;
 		/// The Revision the rows and the group were made from.
 		public uint32 Revision = 0;
 		/// And the shader system's Changes.
