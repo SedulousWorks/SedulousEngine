@@ -68,6 +68,9 @@ struct SurfaceVSOut {
     float4 tangentWS : TEXCOORD2;
     float2 uv        : TEXCOORD3;
     float4 color     : TEXCOORD4;
+#ifdef MATERIAL_TABLE
+    nointerpolation uint materialRow : TEXCOORD5; // the material's row in the material table
+#endif
 };
 
 #endif

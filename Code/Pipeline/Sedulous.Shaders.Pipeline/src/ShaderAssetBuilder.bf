@@ -32,8 +32,9 @@ class ShaderAssetBuilder : IAssetBuilder
 	/// block expands to a ConstantBuffer read as `Wind.Strength`. 6: a surface shader's forward
 	/// lattices declare NO_MOTION (a view nothing reads motion vectors in skips them). 7: a
 	/// properties block expands to its material table form too, and a surface shader's forward
-	/// lattices declare MATERIAL_TABLE (materials that differ only by constants draw together).
-	public int32 Version => 7;
+	/// lattices declare MATERIAL_TABLE (materials that differ only by constants draw together). 8:
+	/// and so do its depth program's.
+	public int32 Version => 8;
 
 	/// `dataRoot`: the engine's data root, whose shader library (`Shaders/`) is on every custom
 	/// shader's include path. Empty: includes resolve nowhere.

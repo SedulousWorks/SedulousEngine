@@ -43,7 +43,8 @@ StructuredBuffer<InstanceData> Instances : register(t0, space1);
 // The draw's per-instance offsets, one entry an instance (MeshDrawOffsets, as in the forward pass:
 // x = index into Instances[], y = the bone base; this pass reads x and y), bound at the draw's own
 // range (a dynamic offset): SV_InstanceID, which counts from 0 in every draw on every backend,
-// indexes it.
+// indexes it. Under MATERIAL_TABLE (MeshDepthTableDrawOffsets) z = the bits of the cut-out
+// threshold the built-in program tests and w = the material's row in the material table.
 StructuredBuffer<uint4> DrawOffsets : register(t2, space1);
 #include "instance_fade.hlsli"
 #else
@@ -81,7 +82,13 @@ struct VSInput {
 SurfaceVSOut SHADOW_DEPTH_VS_ENTRY(VSInput input) {
     SurfaceVSOut o;
 #elif defined(ALPHA_TEST)
-struct ShadowVSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+struct ShadowVSOut {
+    float4 pos : SV_Position;
+    float2 uv  : TEXCOORD0;
+  #ifdef MATERIAL_TABLE
+    nointerpolation float cutoff : TEXCOORD1; // the threshold the cut-out tests
+  #endif
+};
 ShadowVSOut SHADOW_DEPTH_VS_ENTRY(VSInput input) {
     ShadowVSOut o;
 #else
@@ -124,11 +131,15 @@ float4 SHADOW_DEPTH_VS_ENTRY(VSInput input) : SV_Position {
 #endif
     float4 worldPos = mul(float4(lp, 1.0), world);
 #ifdef WIND
+  #ifdef INSTANCED
+    LoadWindEffect(drawOffsets.w);
+  #endif
     worldPos.xyz += WindSway(worldPos.xyz, lp.y, SceneTime);
 #endif
 #ifdef SURFACE_PROGRAM
     // A surface shader's Vertex() moves what this pass draws, as it does the forward pass's.
   #ifdef INSTANCED
+    LOAD_MATERIAL(drawOffsets.w); // what Vertex() reads of the material
     float4 tint = Instances[drawOffsets.x].Tint;
   #else
     float4 tint = Tint;
@@ -145,10 +156,16 @@ float4 SHADOW_DEPTH_VS_ENTRY(VSInput input) : SV_Position {
     o.tangentWS = float4(tWS, input.tangent.w);
     o.uv        = input.uv;
     o.color     = color;
+  #if defined(INSTANCED) && defined(MATERIAL_TABLE)
+    o.materialRow = drawOffsets.w;
+  #endif
     return o;
 #elif defined(ALPHA_TEST)
     o.pos = mul(worldPos, LightViewProj);
     o.uv  = input.uv;
+  #if defined(INSTANCED) && defined(MATERIAL_TABLE)
+    o.cutoff = asfloat(drawOffsets.z);
+  #endif
     return o;
 #else
     return mul(worldPos, LightViewProj);

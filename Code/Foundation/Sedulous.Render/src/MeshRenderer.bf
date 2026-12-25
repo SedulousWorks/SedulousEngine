@@ -230,6 +230,11 @@ class MeshRenderer : Renderer
 	private List<uint8> mConstants = new .() ~ delete _;
 	/// The run being resolved.
 	private List<MeshDrawOffsets> mRunRecords = new .() ~ delete _;
+	/// And in a depth like pass: its draws, what each reads of its material (none for a pick),
+	/// and its instances' records.
+	private List<ResolvedDraw> mDepthDraws = new .() ~ delete _;
+	private List<DepthTableRead> mDepthReads = new .() ~ delete _;
+	private List<MergedInstance> mDepthRecords = new .() ~ delete _;
 	private uint32 mViewCount = 1;
 	/// The offsets ring's slots for this frame's draws (PrepareFrame).
 	private uint32 mDrawSlots = 0;
@@ -1657,12 +1662,14 @@ class MeshRenderer : Renderer
 			{
 				if ((pass == .Prepass) && (head.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
-				let run = mDrawMerger.Open();
-				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, instances, pick, run);
-				let group = mDrawMerger.Join();
-				if (group < 0)
+				mDepthDraws.Clear();
+				mDepthReads.Clear();
+				EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, instances, pick, mDepthDraws,
+					pick ? null : mDepthReads);
+				if (mDepthDraws.IsEmpty)
 					return;
 				let count = (uint32)slots.Length;
+				mDepthRecords.Count = (int)count;
 				for (uint32 k < count)
 				{
 					let bones = skinned ? SceneBones(retained, objects[k]) : null;
@@ -1670,15 +1677,18 @@ class MeshRenderer : Renderer
 					{
 						// Each instance writes its own entity (index plus one, generation).
 						let entity = scene.Description(objects[k]).EntityId;
-						mDrawMerger.Add(group, MeshPickDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
-							EntityTag.Generation(entity), EntityTag.Index(entity) + 1));
+						var record = MeshPickDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+							EntityTag.Generation(entity), EntityTag.Index(entity) + 1);
+						Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
 					}
 					else
 					{
-						mDrawMerger.Add(group, MeshDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
-							(bones != null) ? bones.PrevBase : 0, 0.0f));
+						var record = MeshDrawOffsets(slots[k], (bones != null) ? bones.Base : 0,
+							(bones != null) ? bones.PrevBase : 0, 0.0f);
+						Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
 					}
 				}
+				MergeDepthRun();
 			});
 		mSceneDraws += EmitMerged(label, outDraws);
 	}
@@ -1719,6 +1729,7 @@ class MeshRenderer : Renderer
 		// A submesh's draw has instance records of its own (each with its material's row), where a
 		// run's submeshes shared one set: room for them past what PrepareFrame counted.
 		uint64 more = 0;
+		uint64 moreDepth = 0;
 		for (let scene in scenes)
 		{
 			if (scene == null)
@@ -1743,7 +1754,11 @@ class MeshRenderer : Renderer
 				// Neighbours mostly draw with the same material, prepared already.
 				if ((last == null) || (md.OverrideCount > 0) || (md.SubmeshMaterialCount > 0) || (last.OverrideCount > 0)
 					|| (last.SubmeshMaterialCount > 0) || (md.Material != last.Material))
-					more += PrepareMeshMaterials(md);
+				{
+					let extra = PrepareMeshMaterials(md);
+					more += extra.forward;
+					moreDepth += extra.depth;
+				}
 				last = md;
 			}
 		}
@@ -1755,30 +1770,55 @@ class MeshRenderer : Renderer
 				{
 					FillBatchHead(scene, b, mPrepareHead);
 					mPrepareHead.RendererId = RendererId;
-					more += (uint64)PrepareMeshMaterials(mPrepareHead) * (uint64)scene.BatchMembers(b).Length;
+					let extra = PrepareMeshMaterials(mPrepareHead);
+					let members = (uint64)scene.BatchMembers(b).Length;
+					more += extra.forward * members;
+					moreDepth += extra.depth * members;
 				}
 			}
 		}
 		if (more > 0)
 		{
-			let slots = (uint64)mDrawSlots + more * mViewCount * (1 + mCaptureFacePasses);
+			let cameras = (uint64)mViewCount * (1 + mCaptureFacePasses);
+			let slots = (uint64)mDrawSlots + more * cameras + moreDepth * (cameras + (uint64)ShadowCascades.Count + mLocalShadowPassCount);
 			mOffsetsRing.MakeRoom((uint32)slots * OffsetsAlignSlots);
 		}
 	}
 
-	/// PrepareMaterials for what one mesh draws with; answers its submesh slots past the first.
-	private uint32 PrepareMeshMaterials(MeshRenderData md)
+	/// PrepareMaterials for what one mesh draws with; answers its submesh slots past the first,
+	/// each with instance records of its own: in the forward, and in a depth or shadow pass (none
+	/// unless one of its materials is read from the table there).
+	private (uint32 forward, uint32 depth) PrepareMeshMaterials(MeshRenderData md)
 	{
+		// Whether a depth or shadow pass reads the material from the table: one it draws with no
+		// material at all has nothing to read.
+		bool InDepth(MaterialInstance instance)
+		{
+			let material = instance.Material;
+			return instance.Table.Ready && instance.Table.Depth
+				&& ((material.Pipeline.BlendMode == .Masked) || !material.DepthShaderName.IsEmpty
+					|| (MaterialEffectFlags(material) != .None));
+		}
 		let first = (md.Material != null) ? md.Material : mDefaultMaterial;
-		PrepareTableMaterial(InstanceFor(md, 0, first));
+		let own = InstanceFor(md, 0, first);
+		PrepareTableMaterial(own);
+		var depth = InDepth(own);
 		for (uint32 slot < md.SubmeshMaterialCount)
 		{
 			let material = md.SubmeshMaterials[slot];
-			if (material != null)
-				PrepareTableMaterial(InstanceFor(md, slot, material));
+			if (material == null)
+				continue;
+			let instance = InstanceFor(md, slot, material);
+			PrepareTableMaterial(instance);
+			depth = depth || InDepth(instance);
 		}
-		let submeshes = ((md.Mesh != null) && (md.SubmeshMaterialCount > 0)) ? (uint32)md.Mesh.SubMeshes.Count : 1;
-		return Math.Max(submeshes, 1) - 1;
+		// A level of a detail chain draws its submeshes one by one too.
+		uint32 submeshes = 1;
+		if ((md.Mesh != null) && ((md.SubmeshMaterialCount > 0) || (md.Mesh.LodCount > 1)))
+			submeshes = Math.Max((uint32)md.Mesh.SubMeshes.Count, 1);
+		let extra = (uint32)(submeshes - 1);
+		uint32 depthExtra = depth ? extra : 0;
+		return (extra, depthExtra);
 	}
 
 	/// The instance's rows in the material table and its shared texture group, made again when the
@@ -1811,6 +1851,10 @@ class MeshRenderer : Renderer
 		instance.Table.Textures = mMaterials.PrepareTextureGroup(instance);
 		// The row the draws carry must fit its bits.
 		instance.Table.Ready = instance.Table.Textures.IsValid && ((instance.Table.Row + rows) < MeshTableDrawOffsets.cMaxRows);
+		let depth = material.DepthShaderName.IsEmpty ? "shadow_depth" : StringView(material.DepthShaderName);
+		instance.Table.Depth = mShaders.DeclaredVariants(depth, .Vertex).HasFlag(.MaterialTable)
+			&& mShaders.DeclaredVariants(depth, .Fragment).HasFlag(.MaterialTable);
+		instance.Table.Cutoff = CutoutThreshold(instance);
 	}
 
 	/// Whether the instance draws from the material table: its rows and texture group made from
@@ -3081,17 +3125,76 @@ class MeshRenderer : Renderer
 			return;
 		}
 
-		let run = mDrawMerger.Open();
-		EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, mInstanceBindGroup, pick, run);
-		let group = mDrawMerger.Join();
-		if (group < 0)
+		mDepthDraws.Clear();
+		mDepthReads.Clear();
+		EmitDepthInstanced(context, shadowViewOffset, head, mesh, skinned, 0, 0, mInstanceBindGroup, pick, mDepthDraws,
+			pick ? null : mDepthReads);
+		if (mDepthDraws.IsEmpty)
 			return;
+		mDepthRecords.Count = (int)count;
 		for (uint32 k < count)
 		{
 			if (pick)
-				mDrawMerger.Add(group, PickRecordOf(items, first, k, skinned));
+			{
+				var record = PickRecordOf(items, first, k, skinned);
+				Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
+			}
 			else
-				mDrawMerger.Add(group, DepthRecordOf(items, first, k, skinned));
+			{
+				var record = DepthRecordOf(items, first, k, skinned);
+				Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
+			}
+		}
+		MergeDepthRun();
+	}
+
+	/// What a depth or shadow draw reads of its material from the material table (`Table` false:
+	/// it binds the material's own set, or none): the lanes its instances' records carry.
+	private struct DepthTableRead
+	{
+		public bool Table = false;
+		public float Cutoff = 0.0f;
+		public uint32 Row = 0;
+
+		public this() {}
+
+		public this(bool table, float cutoff, uint32 row)
+		{
+			Table = table;
+			Cutoff = cutoff;
+			Row = row;
+		}
+	}
+
+	/// Puts a run's draws (mDepthDraws, mDepthReads) and its instances' records (mDepthRecords)
+	/// into mDrawMerger: the draws that read the material table each with records of their own,
+	/// which carry its material, the rest over one set.
+	private void MergeDepthRun()
+	{
+		bool ReadsTable(int draw) => (draw < mDepthReads.Count) && mDepthReads[draw].Table;
+		let shared = mDrawMerger.Open();
+		for (int i < mDepthDraws.Count)
+		{
+			if (!ReadsTable(i))
+				shared.Add(mDepthDraws[i]);
+		}
+		let group = mDrawMerger.Join();
+		if (group >= 0)
+		{
+			for (let record in mDepthRecords)
+				mDrawMerger.Add(group, record);
+		}
+		for (int i < mDepthDraws.Count)
+		{
+			if (!ReadsTable(i))
+				continue;
+			mDrawMerger.Open().Add(mDepthDraws[i]);
+			let own = mDrawMerger.Join();
+			if (own < 0)
+				continue;
+			let read = mDepthReads[i];
+			for (let record in mDepthRecords)
+				mDrawMerger.Add(own, MeshDepthTableDrawOffsets(record.Words[0], record.Words[1], read.Cutoff, read.Row));
 		}
 	}
 
@@ -3115,7 +3218,7 @@ class MeshRenderer : Renderer
 	/// once its draw offsets are written at `offsetsByteOffset`.
 	private void EmitDepthInstanced(RenderRecordContext context, uint32 shadowViewOffset,
 		MeshRenderData head, GpuMesh mesh, bool skinned, uint64 offsetsByteOffset, uint32 count,
-		BindGroupHandle instances, bool pick, List<ResolvedDraw> outDraws)
+		BindGroupHandle instances, bool pick, List<ResolvedDraw> outDraws, List<DepthTableRead> reads = null)
 	{
 		var draw = ResolvedDraw();
 		draw.ViewSet = mShadowViewBindGroup;
@@ -3138,7 +3241,7 @@ class MeshRenderer : Renderer
 		draw.IndexCount = mesh.IndexCount;
 		draw.InstanceCount = count;
 
-		EmitDepthRanges(context, draw, head, mesh, pick, skinned, outDraws);
+		EmitDepthRanges(context, draw, head, mesh, pick, skinned, outDraws, reads);
 	}
 
 	/// The submeshes a depth like draw of `md` resolves per slot: the view's level of a detail
@@ -3251,9 +3354,10 @@ class MeshRenderer : Renderer
 	/// The depth like pipeline and material set (set two) of a draw of `material` onto `draw`;
 	/// false when no pipeline is had. With `depthStream` (the mesh has one), a shadow or depth
 	/// prepass draw of the built in program reads it, and `usesDepthStream` says so: the caller
-	/// binds the stream.
+	/// binds the stream. With `read`, a material in the material table is read there where its
+	/// program does, and `read` says what the records carry.
 	private bool DepthLikeDraw(RenderRecordContext context, Material material, bool pick,
-		bool skinned, bool depthStream, ref ResolvedDraw draw, out bool usesDepthStream)
+		bool skinned, bool depthStream, ref ResolvedDraw draw, out bool usesDepthStream, DepthTableRead* read = null)
 	{
 		let choice = DepthLikeFor(context, material, pick);
 		var config = choice.Config;
@@ -3261,13 +3365,40 @@ class MeshRenderer : Renderer
 		let plain = mShadowPipelineLayoutInstanced;
 		var layout = plain;
 		BindGroupHandle materialSet = .Invalid;
+		var cutoff = -1.0f;
 		if (choice.MaterialSet && (material != null))
 		{
-			let set2 = mMaterials.GetOrCreateLayout(material);
-			layout = GetOrCreateShadowMaskedLayout(set2);
-			materialSet = mMaterials.PrepareInstance(InstanceFor(material), set2);
+			let builtIn = (config.ShaderName == "shadow_depth") || (config.ShaderName == "pick_ids");
+			let cutOut = config.ShaderFlags.HasFlag(.AlphaTest);
+			let instance = InstanceFor(material);
+			if ((read != null) && DrawsFromTable(instance) && instance.Table.Depth)
+			{
+				// Its effects and constants are the table's, and a cut-out's threshold is in the
+				// records: the set is its textures, which the built-in program samples for a
+				// cut-out alone.
+				*read = .(true, instance.Table.Cutoff, instance.Table.ConstantsRow);
+				config.ShaderFlags |= .MaterialTable;
+				if (!builtIn || cutOut)
+				{
+					layout = GetOrCreateShadowMaskedLayout(mMaterials.GetOrCreateLayout(material));
+					materialSet = instance.Table.Textures;
+				}
+			}
+			else
+			{
+				let set2 = mMaterials.GetOrCreateLayout(material);
+				layout = GetOrCreateShadowMaskedLayout(set2);
+				materialSet = mMaterials.PrepareInstance(instance, set2);
+				// A built-in program cuts out at the material's own threshold, as its forward draw
+				// does; a material's own program reads its cutoff itself.
+				if (cutOut && builtIn)
+					cutoff = CutoutThreshold(instance);
+			}
 			if (!layout.IsValid)
 			{
+				if (read != null)
+					*read = .();
+				cutoff = -1.0f;
 				// No layout over the material's set: the built-in program, without it.
 				layout = plain;
 				materialSet = .Invalid;
@@ -3281,12 +3412,7 @@ class MeshRenderer : Renderer
 			return false;
 		draw.Pso = pipeline;
 		draw.MaterialSet = materialSet; // set two: the material (a cut-out, wind, or its own program)
-		// A built in program cuts out at the material's own threshold, as its forward draw does;
-		// a material's own program reads its cutoff itself.
-		draw.AlphaThreshold = -1.0f;
-		if ((materialSet.IsValid) && config.ShaderFlags.HasFlag(.AlphaTest)
-			&& ((config.ShaderName == "shadow_depth") || (config.ShaderName == "pick_ids")))
-			draw.AlphaThreshold = CutoutThreshold(InstanceFor(material));
+		draw.AlphaThreshold = cutoff;
 		return true;
 	}
 
@@ -3323,14 +3449,16 @@ class MeshRenderer : Renderer
 	/// Appends `template` once per range, each with its range's pipeline, material set and
 	/// indices.
 	private void EmitDepthLike(RenderRecordContext context, ResolvedDraw template, GpuMesh mesh,
-		List<DepthLikeRange> ranges, bool pick, bool skinned, List<ResolvedDraw> outDraws)
+		List<DepthLikeRange> ranges, bool pick, bool skinned, List<ResolvedDraw> outDraws, List<DepthTableRead> reads = null)
 	{
 		let stride = (mesh.IndexFormat == .UInt16) ? 2UL : 4UL;
 		let depthStream = mesh.DepthBuffer.IsValid;
 		for (let range in ranges)
 		{
 			var draw = template;
-			if (!DepthLikeDraw(context, range.Material, pick, skinned, depthStream, ref draw, let usesDepthStream))
+			var read = DepthTableRead();
+			if (!DepthLikeDraw(context, range.Material, pick, skinned, depthStream, ref draw, let usesDepthStream,
+				(reads != null) ? &read : null))
 				continue;
 			if (usesDepthStream)
 			{
@@ -3343,18 +3471,22 @@ class MeshRenderer : Renderer
 				draw.IndexCount = range.IndexCount;
 			}
 			outDraws.Add(draw);
+			if (reads != null)
+				reads.Add(read);
 		}
 	}
 
 	/// Each submesh of `md` with its own slot's material, as the forward draws it (a masked slot
 	/// cuts its holes in the prepass and the shadows), in the view's level for a detail chain.
+	/// With `reads`, which takes an entry a draw, a draw reads its material from the table where it
+	/// can.
 	private void EmitDepthRanges(RenderRecordContext context, ResolvedDraw template, MeshRenderData md, GpuMesh mesh,
-		bool pick, bool skinned, List<ResolvedDraw> outDraws)
+		bool pick, bool skinned, List<ResolvedDraw> outDraws, List<DepthTableRead> reads = null)
 	{
 		let chain = (md.Mesh != null) && (md.Mesh.LodCount > 1);
 		DepthLikeRanges(context, md.Material, md.SubmeshMaterials, md.SubmeshMaterialCount,
 			DepthLikeSubMeshes(context, md, chain), chain, pick, mDepthRanges, md);
-		EmitDepthLike(context, template, mesh, mDepthRanges, pick, skinned, outDraws);
+		EmitDepthLike(context, template, mesh, mDepthRanges, pick, skinned, outDraws, reads);
 	}
 
 	/// The forward draw for an instanced set: this set's own persistent instances and the

@@ -85,6 +85,13 @@ class SurfaceShaderTests
 		Test.Assert(check.Programs[2].Suffix == ShaderSource.cPickProgramSuffix);
 		Test.Assert(check.Programs[0].FragmentMask == ShaderCheck.cSurfaceForwardFragmentMask);
 		Test.Assert(check.Programs[1].VertexMask == ShaderCheck.cSurfaceDepthVertexMask);
+		Test.Assert(check.Programs[1].FragmentMask == ShaderCheck.cSurfaceDepthFragmentMask);
+		Test.Assert(check.Programs[2].VertexMask == ShaderCheck.cSurfacePickVertexMask);
+		Test.Assert(check.Programs[2].FragmentMask == ShaderCheck.cSurfacePickFragmentMask);
+		// The depth program reads the material table; the pick, whose records have no room for the
+		// row, does not.
+		Test.Assert(check.Programs[1].VertexMask.HasFlag(.MaterialTable));
+		Test.Assert(!check.Programs[2].VertexMask.HasFlag(.MaterialTable));
 		// NO_MOTION in both forward stages, as the engine's own forward pair: a view nothing
 		// reads motion vectors in skips them.
 		Test.Assert(check.Programs[0].VertexMask.HasFlag(.NoMotion) && check.Programs[0].FragmentMask.HasFlag(.NoMotion));

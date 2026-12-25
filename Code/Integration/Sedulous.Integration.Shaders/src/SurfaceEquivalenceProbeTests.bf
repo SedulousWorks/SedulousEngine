@@ -117,9 +117,10 @@ class SurfaceEquivalenceProbeTests
 	/// material whose alpha is under its cut-off everywhere, so its depth and shadow draws run the
 	/// surface's own pixel stage and cut the whole ball away. `table` false takes MATERIAL_TABLE out
 	/// of the surface programs' lattices: their materials' constants, and their wind, then come
-	/// from buffers of their own. `ballWind` is the ball's sway.
+	/// from buffers of their own. `ballWind` is the ball's sway. `beside` adds a second masked ball
+	/// of the same mesh, over its cut-off and with a wind of its own.
 	private static void RenderScene(IDevice device, ShaderCheck cooked, bool surface, List<uint8> outPixels, bool cutOut = false,
-		bool table = true, float ballWind = 0.15f)
+		bool table = true, float ballWind = 0.15f, bool beside = false)
 	{
 		let dataMount = scope NativeFileSystem(FindDataRoot(.. scope String()));
 		let host = scope ShaderSystemHost();
@@ -189,6 +190,20 @@ class SurfaceEquivalenceProbeTests
 		b.Material = ball;
 		b.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(ball)); // as extraction sets it
 		b.Category = cutOut ? RenderCategories.Masked : RenderCategories.Opaque;
+		let other = PbrMaterial("other", .(0.2f, 0.6f, 0.3f, 0.9f), 0.1f, 0.6f, surface, cooked, wind, 0.5f);
+		defer delete other;
+		other.Pipeline.BlendMode = .Masked;
+		if (beside)
+		{
+			let o = scene.Add<MeshRenderData>();
+			o.World = Float4x4.Translation(.(1.8f, 1.3f, -6.5f));
+			o.WorldCenter = .(1.8f, 1.3f, -6.5f);
+			o.WorldRadius = 1.5f;
+			o.Mesh = sphere;
+			o.Material = other;
+			o.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(sphere), Internal.UnsafeCastToPtr(other));
+			o.Category = RenderCategories.Masked;
+		}
 		let g = scene.Add<MeshRenderData>();
 		g.World = Float4x4.Translation(.(0.0f, 0.0f, -6.0f));
 		g.WorldCenter = .(0.0f, 0.0f, -6.0f);
@@ -351,6 +366,31 @@ class SurfaceEquivalenceProbeTests
 		Test.Assert(WorstDifference(still, swaying) > 8, scope $"{kind}: the sway moves the ball");
 	}
 
+	/// Two cut-outs of one mesh, one under its cut-off everywhere and one over it, which the shadow
+	/// draws together from the material table: each keeps its own threshold and its own sway, in
+	/// the surface's depth program and in the built-in one, as from buffers of their own.
+	private static void CutOutTableProbe(IDevice device, ShaderCheck cooked, Backend kind)
+	{
+		let wind = 0.15f;
+		let buffer = scope List<uint8>();
+		RenderScene(device, cooked, true, buffer, true, false, wind, true);
+		let table = scope List<uint8>();
+		RenderScene(device, cooked, true, table, true, true, wind, true);
+		let builtIn = scope List<uint8>();
+		RenderScene(device, cooked, false, builtIn, true, true, wind, true);
+		let alone = scope List<uint8>();
+		RenderScene(device, cooked, true, alone, true, true, wind, false);
+		Test.Assert(buffer.Count == cSize * cSize * 4, scope $"{kind}: the buffer form rendered");
+		Test.Assert((table.Count == buffer.Count) && (builtIn.Count == buffer.Count) && (alone.Count == buffer.Count),
+			scope $"{kind}: every form rendered");
+		let worst = WorstDifference(buffer, table);
+		let worstBuiltIn = WorstDifference(builtIn, table);
+		Console.WriteLine(scope $"{kind} cut-outs: worst channel difference {worst}, from the built-in {worstBuiltIn}");
+		Test.Assert(worst <= 1, scope $"{kind}: the table's shadow is the buffers' ({worst})");
+		Test.Assert(worstBuiltIn <= 3, scope $"{kind}: the built-in program's shadow is the surface's ({worstBuiltIn})");
+		Test.Assert(WorstDifference(alone, table) > 8, scope $"{kind}: the second ball does draw");
+	}
+
 	/// Runs `probe` on each backend this machine has.
 	private static void ForEachBackend(ShaderCheck cooked, function void(IDevice device, ShaderCheck cooked, Backend kind) probe)
 	{
@@ -414,6 +454,19 @@ class SurfaceEquivalenceProbeTests
 			"\nvoid Vertex(inout VertexInput v) {\n    v.position.y += Roughness * 0.5 + BaseColor.r * 0.25;\n}\n");
 		defer delete cooked;
 		ForEachBackend(cooked, => TableProbe);
+	}
+
+	/// Cut-outs drawn together in a shadow each keep their own threshold and sway.
+	[Test]
+	public static void CutOutsDrawnTogetherInAShadowEachKeepTheirOwnThresholdAndSway()
+	{
+		{
+			let compiler = scope ShaderCompiler();
+			if (compiler.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		}
+		let cooked = CookSurfacePbr(scope .());
+		defer delete cooked;
+		ForEachBackend(cooked, => CutOutTableProbe);
 	}
 
 	/// A masked surface's depth and pick pixel stages run its Surface() at the view's camera and

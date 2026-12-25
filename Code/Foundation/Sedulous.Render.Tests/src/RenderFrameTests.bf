@@ -940,7 +940,7 @@ class RenderFrameTests
 				data.Material = from[distinct ? n : 0];
 				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
 					null, 0);
-				data.Category = RenderCategories.Opaque;
+				data.Category = (data.Material.Pipeline.BlendMode == .Masked) ? RenderCategories.Masked : RenderCategories.Opaque;
 			}
 			if (sun)
 				scene.SetDirectionalShadow(.() { Direction = Normalized(Float3(0.3f, -1.0f, 0.2f)), Valid = true });
@@ -961,6 +961,31 @@ class RenderFrameTests
 		let extraWith = DrawsOf(bound, true, true) - DrawsOf(bound, false, true);
 		Test.Assert(extraWithout > 0, "the forward and its prepass draw each material apart");
 		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
+
+		// Cut-outs, each with a threshold of its own, join in the cascades as well from the table,
+		// and draw apart there from their own buffers.
+		Material[8] cut = .();
+		Material[8] cutBound = .();
+		for (int n < 8)
+		{
+			for (let table in bool[2](true, false))
+			{
+				let made = MaterialPresets.CreatePbr("cut", .(1, 1, 1, 1), 0.0f, 0.5f, table ? "forward" : cBufferShader);
+				made.Pipeline.BlendMode = .Masked;
+				made.SetDefaultFloat("AlphaCutoff", 0.1f * (float)(n + 1));
+				if (table)
+					cut[n] = made;
+				else
+					cutBound[n] = made;
+			}
+		}
+		defer { for (int n < 8) { delete cut[n]; delete cutBound[n]; } }
+		Test.Assert(DrawsOf(cut, false, true) > DrawsOf(cut, false, false), "the cascades draw the cut-outs");
+		Test.Assert(DrawsOf(cut, true, false) == DrawsOf(cut, false, false));
+		Test.Assert(DrawsOf(cut, true, true) == DrawsOf(cut, false, true), "the cascades join cut-outs from the table");
+		let cutWithout = DrawsOf(cutBound, true, false) - DrawsOf(cutBound, false, false);
+		let cutWith = DrawsOf(cutBound, true, true) - DrawsOf(cutBound, false, true);
+		Test.Assert(cutWith > cutWithout, "from their own buffers the cascades draw them apart");
 	}
 
 	/// As for items, from a retained mesh scene: one draw a pass where the shader reads the
@@ -1053,6 +1078,18 @@ class RenderFrameTests
 		Test.Assert(extraWithout > 0, "the forward draws each material apart");
 		Test.Assert(extraWithout < 2 * 7, scope $"the prepass joins them: a forward's extra alone, not {extraWithout}");
 		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
+
+		// Cut-outs, each with a threshold of its own, are one draw a pass too.
+		Material[8] cut = .();
+		for (int n < 8)
+		{
+			cut[n] = MaterialPresets.CreatePbr("cut", .(1, 1, 1, 1));
+			cut[n].Pipeline.BlendMode = .Masked;
+			cut[n].SetDefaultFloat("AlphaCutoff", 0.1f * (float)(n + 1));
+		}
+		defer { for (int n < 8) delete cut[n]; }
+		Test.Assert(DrawsOf(cut, false, true) > DrawsOf(cut, false, false), "the cascades draw the cut-outs");
+		Test.Assert(DrawsOf(cut, true, true) == DrawsOf(cut, false, true), "the cut-outs are one draw a pass");
 	}
 
 	/// A drawn material's constants are in the material table, uploaded once, and its rows go to
@@ -1199,13 +1236,12 @@ class RenderFrameTests
 			frame.End();
 			return fixture.Device.Counters().Draws - before;
 		}
-		// The depth prepass binds each one's own wind, so it draws the four apart whatever their
-		// shader: a forward that reads the table adds nothing to that, and one that does not adds
-		// as much again.
+		// The depth prepass and the forward read each one's wind from the table, so the four draw
+		// as one does; from their own buffers they draw apart in both.
 		let alike = DrawsOf(cards, false);
 		Test.Assert(alike > 0);
 		let apart = DrawsOf(cards, true);
-		Test.Assert(apart == alike + 3, scope $"the forward joins the four: {apart} draws against {alike}");
+		Test.Assert(apart == alike, scope $"the four join: {apart} draws against {alike}");
 		Test.Assert(DrawsOf(bound, true) == DrawsOf(bound, false) + 6, "without the table the forward draws them apart too");
 
 		// Each one's wind is the row before its constants, whose second row holds its roughness.

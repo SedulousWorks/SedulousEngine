@@ -83,8 +83,12 @@ class ShaderCheck
 	/// skips them, and materials that differ only by their constants draw together.
 	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind | .NoMotion | .MaterialTable;
 	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither | .NoMotion | .MaterialTable;
-	public const ShaderFlags cSurfaceDepthVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind;
-	public const ShaderFlags cSurfaceDepthFragmentMask = .AlphaTest;
+	public const ShaderFlags cSurfaceDepthVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind | .MaterialTable;
+	public const ShaderFlags cSurfaceDepthFragmentMask = .AlphaTest | .MaterialTable;
+	/// The pick's records hold the entity in the lanes the table's would take, so it binds each
+	/// material's own constants.
+	public const ShaderFlags cSurfacePickVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind;
+	public const ShaderFlags cSurfacePickFragmentMask = .AlphaTest;
 
 	public ShaderPropertiesBlock Block = new .() ~ delete _;
 	public String Expanded = new .() ~ delete _;
@@ -174,7 +178,7 @@ class ShaderCheck
 			(StringView suffix, StringView pass, ShaderFlags vertexMask, ShaderFlags fragmentMask)[3] passes = .(
 				("", "forward.hlsli", cSurfaceForwardVertexMask, cSurfaceForwardFragmentMask),
 				(ShaderSource.cDepthProgramSuffix, "depth.hlsli", cSurfaceDepthVertexMask, cSurfaceDepthFragmentMask),
-				(ShaderSource.cPickProgramSuffix, "pick.hlsli", cSurfaceDepthVertexMask, cSurfaceDepthFragmentMask));
+				(ShaderSource.cPickProgramSuffix, "pick.hlsli", cSurfacePickVertexMask, cSurfacePickFragmentMask));
 			for (let pass in passes)
 			{
 				let program = new ShaderCheckProgram();

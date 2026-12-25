@@ -113,6 +113,22 @@ class InstancedDrawMerger
 		AddRecord(group, &copy, sizeof(MeshTableDrawOffsets));
 	}
 
+	/// Adds an instance to a group, after those already in it: the depth prepass's and the
+	/// shadows' record with its material's row and cut-out threshold.
+	public void Add(int32 group, MeshDepthTableDrawOffsets record)
+	{
+		var copy = record;
+		AddRecord(group, &copy, sizeof(MeshDepthTableDrawOffsets));
+	}
+
+	/// Adds an instance to a group, after those already in it: a record already in its sixteen
+	/// bytes.
+	public void Add(int32 group, MergedInstance record)
+	{
+		var copy = record;
+		AddRecord(group, &copy, sizeof(MergedInstance));
+	}
+
 	/// Adds an instance to a group, after those already in it: the pick's record.
 	public void Add(int32 group, MeshPickDrawOffsets record)
 	{

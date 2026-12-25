@@ -67,6 +67,10 @@ class MaterialInstance
 		public uint64 ShaderChanges = 0;
 		/// Both were made, and the shader reads them.
 		public bool Ready = false;
+		/// And so does the program its depth and shadow draws run.
+		public bool Depth = false;
+		/// The threshold the built-in one cuts out at.
+		public float Cutoff = 0.5f;
 		public BindGroupHandle Textures = .Invalid;
 
 		public this() {}
