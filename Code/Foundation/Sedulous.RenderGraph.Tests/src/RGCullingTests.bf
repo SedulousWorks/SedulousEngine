@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.RHI;
 using Sedulous.RenderGraph;
+using internal Sedulous.RenderGraph;
 
 namespace Sedulous.RenderGraph.Tests;
 
@@ -481,5 +482,62 @@ class RGCullingTests
 
 		Test.Assert(graph.Compile() case .Ok);
 		Test.Assert(graph.CulledPassCount == 0);
+	}
+
+	/// A chain of `length` passes, each reading what the one before it wrote, the last one kept.
+	private static void DeclareChain(RenderGraph graph, int length)
+	{
+		graph.BeginFrame(0);
+		var previous = RGHandle.Invalid;
+		for (int i < length)
+		{
+			let written = graph.CreateTransient("Target", RGTextureDesc(TextureFormat.RGBA8Unorm));
+			graph.AddRenderPass("Pass", scope [&] (builder) =>
+				{
+					if (previous.IsValid)
+						builder.ReadTexture(previous);
+					builder.SetColorTarget(0, written, .Clear, .Store);
+					if (i + 1 == length)
+						builder.NeverCull();
+				});
+			previous = written;
+		}
+	}
+
+	/// Compiling happens every frame, so the lists it works in are kept: compiling again makes
+	/// none.
+	[Test]
+	public static void CompilingAgainMakesNoNewLists()
+	{
+		let graph = scope RenderGraph(null);
+		DeclareChain(graph, 6);
+		Test.Assert(graph.Compile() case .Ok);
+		let made = graph.CompileListsMade;
+		Test.Assert(made > 0);
+		Test.Assert(graph.Compile() case .Ok);
+		Test.Assert(graph.CompileListsMade == made, scope $"{graph.CompileListsMade} lists made against {made}");
+		DeclareChain(graph, 4);
+		Test.Assert(graph.Compile() case .Ok);
+		Test.Assert(graph.CompileListsMade == made, "a shorter frame makes none either");
+	}
+
+	/// What is kept from a longer frame is not read by a shorter one, nor the other way.
+	[Test]
+	public static void AFrameOfAnotherLengthOrdersItsOwnPasses()
+	{
+		let graph = scope RenderGraph(null);
+		int[3] lengths = .(5, 2, 7);
+		for (let length in lengths)
+		{
+			DeclareChain(graph, length);
+			Test.Assert(graph.Compile() case .Ok);
+			Test.Assert(graph.CulledPassCount == 0);
+			Test.Assert(graph.ExecutionOrder.Length == length);
+			for (int i < length)
+			{
+				Test.Assert(graph.ExecutionOrder[i] == (int32)i);
+				Test.Assert(graph.Passes[i].Dependencies.Count == ((i == 0) ? 0 : 1));
+			}
+		}
 	}
 }

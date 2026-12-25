@@ -29,6 +29,19 @@ class RenderGraph
 	private List<int32> mFinalAfter = new .() ~ delete _;
 	private bool mIsCompiled = false;
 
+	// What compiling works in, kept between frames: a graph is compiled every frame, and lists made
+	// anew each time would be allocated and freed every frame.
+	/// Per pass: what it reads, and what it writes.
+	private List<List<RGResourceAccess>> mInputs = new .() ~ DeleteContainerAndItems!(_);
+	private List<List<RGResourceAccess>> mOutputs = new .() ~ DeleteContainerAndItems!(_);
+	private ReadCoverage mCoverage = new .() ~ delete _;
+	/// Per pass: the passes that wait for it, and how many it still waits for.
+	private List<List<int32>> mDependents = new .() ~ DeleteContainerAndItems!(_);
+	private List<int32> mWaitingFor = new .() ~ delete _;
+	private List<int32> mReady = new .() ~ delete _;
+	/// The per pass lists compiling has made, for as long as the graph lives.
+	internal int CompileListsMade { get; private set; }
+
 	private BarrierSolver mBarrierSolver = new .() ~ delete _;
 	private TransientTexturePool mTexturePool = null ~ delete _;
 	/// One list per buffering slot: a deletion waits a whole cycle before it happens.
@@ -112,6 +125,7 @@ class RenderGraph
 			return .Ok;
 
 		BuildResourceReferences();
+		GatherAccesses();
 		CullPasses();
 		BuildDependencies();
 		if (TopologicalSort() case .Err)
@@ -635,6 +649,30 @@ class RenderGraph
 	/// Culls everything, then keeps what has to live: passes that said so, passes writing an
 	/// imported resource with a final state, and then everything a live pass reads from,
 	/// propagated backward until it settles.
+	/// Each pass's reads and writes, gathered once for the culling and the ordering.
+	private void GatherAccesses()
+	{
+		ClearEach(mInputs, mPasses.Count);
+		ClearEach(mOutputs, mPasses.Count);
+		for (int i < mPasses.Count)
+		{
+			mPasses[i].GetInputs(mInputs[i]);
+			mPasses[i].GetOutputs(mOutputs[i]);
+		}
+	}
+
+	/// Empties the first `count` lists, adding those missing; each keeps its capacity.
+	private void ClearEach<T>(List<List<T>> lists, int count)
+	{
+		while (lists.Count < count)
+		{
+			lists.Add(new List<T>());
+			CompileListsMade++;
+		}
+		for (int i < count)
+			lists[i].Clear();
+	}
+
 	private void CullPasses()
 	{
 		for (let pass in mPasses)
@@ -648,15 +686,13 @@ class RenderGraph
 
 		// A pass writing an imported resource that was promised a final state stays: the
 		// promise is to whoever owns that resource, not to the graph.
-		for (let pass in mPasses)
+		for (int passIndex < mPasses.Count)
 		{
+			let pass = mPasses[passIndex];
 			if (!pass.IsCulled)
 				continue;
 
-			let outputs = scope List<RGResourceAccess>();
-			pass.GetOutputs(outputs);
-
-			for (let output in outputs)
+			for (let output in mOutputs[passIndex])
 			{
 				if (!output.Handle.IsValid || (output.Handle.Index >= (uint32)mResources.Count))
 					continue;
@@ -676,15 +712,12 @@ class RenderGraph
 		while (changed)
 		{
 			changed = false;
-			for (let pass in mPasses)
+			for (int passIndex < mPasses.Count)
 			{
-				if (pass.IsCulled)
+				if (mPasses[passIndex].IsCulled)
 					continue;
 
-				let inputs = scope List<RGResourceAccess>();
-				pass.GetInputs(inputs);
-
-				for (let input in inputs)
+				for (let input in mInputs[passIndex])
 				{
 					if (!input.Handle.IsValid || (input.Handle.Index >= (uint32)mResources.Count))
 						continue;
@@ -695,12 +728,9 @@ class RenderGraph
 						if (!candidate.IsCulled)
 							continue;
 
-						let outputs = scope:: List<RGResourceAccess>();
-						candidate.GetOutputs(outputs);
-
 						// The resource's own mip and layer counts: a range's count of 0 means "to the
 						// end", which the default of one mip read as nothing past mip 0.
-						if (AnyOverlap(outputs, input))
+						if (AnyOverlap(mOutputs[i], input))
 						{
 							candidate.IsCulled = false;
 							changed = true;
@@ -720,21 +750,10 @@ class RenderGraph
 	private void BuildDependencies()
 	{
 		let passCount = mPasses.Count;
-		// Each live pass's accesses, gathered once.
-		let inputs = scope List<List<RGResourceAccess>>();
-		let outputs = scope List<List<RGResourceAccess>>();
-		defer { ClearAndDeleteItems!(inputs); ClearAndDeleteItems!(outputs); }
-		let coverage = scope ReadCoverage();
-		for (int i < passCount)
-		{
-			inputs.Add(new .());
-			outputs.Add(new .());
-			if (!mPasses[i].IsCulled)
-			{
-				mPasses[i].GetInputs(inputs[i]);
-				mPasses[i].GetOutputs(outputs[i]);
-			}
-		}
+		// Each pass's accesses (GatherAccesses); a culled pass's are never read here.
+		let inputs = mInputs;
+		let outputs = mOutputs;
+		let coverage = mCoverage;
 
 		for (int passIndex < passCount)
 		{
@@ -883,12 +902,9 @@ class RenderGraph
 		mExecutionOrder.Clear();
 		let passCount = mPasses.Count;
 
-		let inDegree = scope List<int32>();
-		inDegree.Resize(passCount);
-		let adjacency = scope List<List<int32>>();
-		defer { ClearAndDeleteItems!(adjacency); }
-		for (int i < passCount)
-			adjacency.Add(new List<int32>());
+		ClearEach(mDependents, passCount);
+		mWaitingFor.Clear();
+		mWaitingFor.Resize(passCount, 0);
 
 		for (int i < passCount)
 		{
@@ -900,31 +916,31 @@ class RenderGraph
 			{
 				if (dependency.IsValid && (dependency.Index < (uint32)passCount))
 				{
-					adjacency[(int)dependency.Index].Add((int32)i);
-					inDegree[i]++;
+					mDependents[(int)dependency.Index].Add((int32)i);
+					mWaitingFor[i]++;
 				}
 			}
 		}
 
-		let queue = scope List<int32>();
+		mReady.Clear();
 		for (int i < passCount)
 		{
-			if (!mPasses[i].IsCulled && (inDegree[i] == 0))
-				queue.Add((int32)i);
+			if (!mPasses[i].IsCulled && (mWaitingFor[i] == 0))
+				mReady.Add((int32)i);
 		}
 
-		while (!queue.IsEmpty)
+		while (!mReady.IsEmpty)
 		{
-			let node = queue[0];
-			queue.RemoveAt(0);
+			let node = mReady[0];
+			mReady.RemoveAt(0);
 
 			mExecutionOrder.Add(node);
 			mPasses[node].ExecutionOrder = (int32)mExecutionOrder.Count - 1;
 
-			for (let neighbour in adjacency[node])
+			for (let neighbour in mDependents[node])
 			{
-				if (--inDegree[neighbour] == 0)
-					queue.Add(neighbour);
+				if (--mWaitingFor[neighbour] == 0)
+					mReady.Add(neighbour);
 			}
 		}
 
