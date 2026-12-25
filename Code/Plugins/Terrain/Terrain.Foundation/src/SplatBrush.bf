@@ -100,7 +100,7 @@ static class SplatBrush
 
 				let current = (float)raster[at + slot] * (1.0f / 255.0f);
 				let raised = current + t * (1.0f - current);
-				let cap = (float)(255 - Min(othersSum, 255));
+				let cap = (float)(255 - System.Math.Min(othersSum, 255));
 				let quantised = (uint8)Clamp(raised * 255.0f + 0.5f, 0.0f, cap);
 				if (quantised != raster[at + slot])
 				{

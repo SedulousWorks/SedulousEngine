@@ -96,9 +96,9 @@ static class TextureMipChain
 		var h = height;
 		for (uint32 level < levels)
 		{
-			offsets[level] = offset;
-			widths[level] = w;
-			heights[level] = h;
+			offsets[(int)level] = offset;
+			widths[(int)level] = w;
+			heights[(int)level] = h;
 			offset += (int)w * (int)h * 4;
 			w = (w > 1) ? w / 2 : 1;
 			h = (h > 1) ? h / 2 : 1;

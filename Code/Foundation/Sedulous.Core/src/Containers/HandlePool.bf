@@ -72,9 +72,9 @@ static class HandlePoolIds
 			}
 			for (uint32 id = 1; id < cPoolIdCount; id++)
 			{
-				if (!taken[id])
+				if (!taken[(int)id])
 				{
-					taken[id] = true;
+					taken[(int)id] = true;
 					return id;
 				}
 			}
@@ -88,7 +88,7 @@ static class HandlePoolIds
 		using (sLock.Enter())
 		{
 			if (sTaken.TryGetValue(tag, let taken) && (id < cPoolIdCount))
-				taken[id] = false;
+				taken[(int)id] = false;
 		}
 	}
 }
@@ -140,8 +140,8 @@ class HandlePool<TTag, T>
 	{
 		for (uint32 page < mPageCount)
 		{
-			if (mPages[page] != null)
-				delete mPages[page];
+			if (mPages[(int)page] != null)
+				delete mPages[(int)page];
 		}
 		delete mPages;
 		if (mPoolId != 0)
@@ -242,12 +242,12 @@ class HandlePool<TTag, T>
 		let slots = new Slot[cPageSize]*;
 		for (uint32 i < cPageSize)
 			slots[i] = .() { NextFree = Handle<TTag>.cInvalidIndex };
-		Interlocked.Store(ref mPages[page], slots, .Release);
+		Interlocked.Store(ref mPages[(int)page], slots, .Release);
 	}
 
 	private Slot* SlotAt(uint32 index)
 	{
-		let slots = Interlocked.Load(ref mPages[index / cPageSize], .Acquire);
+		let slots = Interlocked.Load(ref mPages[(int)index / (int)cPageSize], .Acquire);
 		return (slots != null) ? &slots[index % cPageSize] : null;
 	}
 

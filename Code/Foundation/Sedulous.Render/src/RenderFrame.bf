@@ -259,12 +259,12 @@ class RenderFrame
 		let count = (uint32)mHistorySlots.Count;
 		for (uint32 slot = 0; slot < count; slot++)
 		{
-			if (mHistorySlots[slot].Used && (mHistorySlots[slot].Key == key))
+			if (mHistorySlots[(int)slot].Used && (mHistorySlots[(int)slot].Key == key))
 			{
-				mHistorySlots[slot].LastFrame = mNoiseFrame;
+				mHistorySlots[(int)slot].LastFrame = mNoiseFrame;
 				// Another camera than last frame: what the history holds is another shot.
-				fresh = (mHistorySlots[slot].CameraKey != cameraKey);
-				mHistorySlots[slot].CameraKey = cameraKey;
+				fresh = (mHistorySlots[(int)slot].CameraKey != cameraKey);
+				mHistorySlots[(int)slot].CameraKey = cameraKey;
 				return slot;
 			}
 		}
@@ -276,12 +276,12 @@ class RenderFrame
 		var oldestAge = cHistoryStaleFrames;
 		for (uint32 slot = 0; slot < count; slot++)
 		{
-			if (!mHistorySlots[slot].Used)
+			if (!mHistorySlots[(int)slot].Used)
 			{
 				pick = slot;
 				break;
 			}
-			let age = (uint32)(mNoiseFrame &- mHistorySlots[slot].LastFrame);
+			let age = (uint32)(mNoiseFrame &- mHistorySlots[(int)slot].LastFrame);
 			if (age > oldestAge)
 			{
 				oldestAge = age;
@@ -291,7 +291,7 @@ class RenderFrame
 		if (pick == count)
 			mHistorySlots.Add(default);
 
-		mHistorySlots[pick] = .() { Key = key, CameraKey = cameraKey, LastFrame = mNoiseFrame, Used = true };
+		mHistorySlots[(int)pick] = .() { Key = key, CameraKey = cameraKey, LastFrame = mNoiseFrame, Used = true };
 		fresh = true;
 		return pick;
 	}
@@ -894,8 +894,9 @@ class RenderFrame
 				// for every skinned caster among the items above.
 				let spheres = context.MeshScene.Spheres;
 				let casterFlags = context.MeshScene.Casters;
-				for (let index in context.MeshScene.Posed)
+				for (let posed in context.MeshScene.Posed)
 				{
+					let index = (int)posed;
 					if ((index < casterFlags.Length) && (casterFlags[index] != 0) && (spheres[index].W >= 0.0f))
 					{
 						let sphere = spheres[index];

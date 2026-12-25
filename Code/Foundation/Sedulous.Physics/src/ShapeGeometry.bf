@@ -67,7 +67,7 @@ struct ShapeGeometryView
 			for (int v < 3)
 			{
 				let index = Indices[i + v];
-				outTriangles.Add((index < (uint32)Points.Length) ? Points[index] : .(0, 0, 0));
+				outTriangles.Add((index < (uint32)Points.Length) ? Points[(int)index] : .(0, 0, 0));
 			}
 		}
 	}

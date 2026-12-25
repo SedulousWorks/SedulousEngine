@@ -155,13 +155,13 @@ class InstanceTable
 	/// only that slot's record, so distinct slots refresh on any threads at once.
 	public bool Refresh(uint32 slot, Float4x4 world, Color tint)
 	{
-		let kept = &mMirror[slot];
+		let kept = &mMirror[(int)slot];
 		var newWorld = world;
 		var newTint = tint;
 		let sameWorld = Internal.MemCmp(&kept.World, &newWorld, sizeof(Float4x4)) == 0;
 		if (sameWorld && (Internal.MemCmp(&kept.Tint, &newTint, sizeof(Color)) == 0))
 		{
-			if (mSettled[slot])
+			if (mSettled[(int)slot])
 				return false;
 			Set(slot, .(world, world, tint), true);
 			return true;
@@ -174,9 +174,9 @@ class InstanceTable
 	/// slots are copied in, so items in slot order make few runs.
 	public void MarkChanged(uint32 slot)
 	{
-		if (mChangedFrame[slot] == mFrame)
+		if (mChangedFrame[(int)slot] == mFrame)
 			return;
-		mChangedFrame[slot] = mFrame;
+		mChangedFrame[(int)slot] = mFrame;
 		mChanged.Add(slot);
 		mStats.Written++;
 	}
@@ -245,7 +245,7 @@ class InstanceTable
 	/// Slots handed out and not freed.
 	public uint32 LiveSlots => mUsed - (uint32)mFreeSlots.Count;
 	/// The record a slot holds, as the mirror has it (what the table holds after Upload).
-	public MeshInstanceData Record(uint32 slot) => mMirror[slot];
+	public MeshInstanceData Record(uint32 slot) => mMirror[(int)slot];
 	public InstanceTableFrameStats FrameStats => mStats;
 
 	private SceneSlots SceneOf(uint64 scene)
@@ -280,7 +280,7 @@ class InstanceTable
 	/// write until it moves again.
 	private void Set(uint32 slot, MeshInstanceData record, bool settled)
 	{
-		mMirror[slot] = record;
-		mSettled[slot] = settled;
+		mMirror[(int)slot] = record;
+		mSettled[(int)slot] = settled;
 	}
 }

@@ -255,7 +255,7 @@ class SsgiPass
 	public void InvalidateHistory(uint32 slot)
 	{
 		if (slot < (uint32)mViews.Count)
-			mViews[slot].Valid = false;
+			mViews[(int)slot].Valid = false;
 	}
 
 	/// Bind groups built so far: a frame whose inputs all came back builds none, so a count
@@ -271,7 +271,8 @@ class SsgiPass
 	{
 		if ((width == 0) || (height == 0))
 			return hdr;
-		while (mViews.Count <= (int)viewIndex)
+		let view = (int)viewIndex;
+		while (mViews.Count <= view)
 			mViews.Add(default); // one per history slot, however many
 
 		let shaderVersion = ShaderVersion();
@@ -432,30 +433,30 @@ class SsgiPass
 		DeclareBlur("ssgi.blur", bounce, filtered, 1.0f);
 
 		// The resolve: reproject, clip against the neighbourhood, accumulate, then composite.
-		if (!EnsureHistory(ref mViews[viewIndex], width, height))
+		if (!EnsureHistory(ref mViews[view], width, height))
 			return hdr;
 
-		let currentSlot = mViews[viewIndex].Current;
+		let currentSlot = mViews[view].Current;
 		let previousSlot = currentSlot ^ 1;
 
 		let composited = graph.CreateTransient("ssgi.scene", .(cHdrFormat, width, height));
 
 		let historyPrevious = graph.ImportTarget("ssgi.histPrev",
-			mViews[viewIndex].Textures[previousSlot], mViews[viewIndex].Views[previousSlot],
-			ResourceState.ShaderRead, mViews[viewIndex].States[previousSlot]);
-		mViews[viewIndex].States[previousSlot] = .ShaderRead;
+			mViews[view].Textures[previousSlot], mViews[view].Views[previousSlot],
+			ResourceState.ShaderRead, mViews[view].States[previousSlot]);
+		mViews[view].States[previousSlot] = .ShaderRead;
 
 		let historyCurrent = graph.ImportTarget("ssgi.histCur",
-			mViews[viewIndex].Textures[currentSlot], mViews[viewIndex].Views[currentSlot],
-			ResourceState.RenderTarget, mViews[viewIndex].States[currentSlot]);
-		mViews[viewIndex].States[currentSlot] = .RenderTarget;
+			mViews[view].Textures[currentSlot], mViews[view].Views[currentSlot],
+			ResourceState.RenderTarget, mViews[view].States[currentSlot]);
+		mViews[view].States[currentSlot] = .RenderTarget;
 
 		var resolvePush = SsgiResolvePush();
 		resolvePush.VpMin = vpMin;
 		resolvePush.VpSize = vpSize;
 		resolvePush.TexelSize = texelSize;
 		resolvePush.BlendFactor = parameters.HistoryBlend;
-		resolvePush.HistoryValid = mViews[viewIndex].Valid ? 1.0f : 0.0f;
+		resolvePush.HistoryValid = mViews[view].Valid ? 1.0f : 0.0f;
 		resolvePush.VarianceGamma = parameters.VarianceGamma;
 		resolvePush.MotionScale = parameters.MotionScale;
 		resolvePush.TemporalOn = parameters.Temporal ? 1 : 0;
@@ -476,7 +477,7 @@ class SsgiPass
 		let shGeneration = shSky ? sky.Generation : 0;
 		let shHandle = shSky ? sky.ShHandle : RGHandle.Invalid;
 
-		let previousView = mViews[viewIndex].Views[previousSlot];
+		let previousView = mViews[view].Views[previousSlot];
 
 		// The accumulate writes the history and, when the denoise runs, the accumulated bounce
 		// itself (rgb and the hit share) rather than the composite: the a-trous passes smooth
@@ -543,7 +544,7 @@ class SsgiPass
 			compositePush.TemporalOn = 0;
 			compositePush.OutputAccum = 0;
 			let scratch = graph.CreateTransient("ssgi.compositeScratch", .(cHdrFormat, width, height));
-			let currentView = mViews[viewIndex].Views[currentSlot];
+			let currentView = mViews[view].Views[currentSlot];
 			let smoothed = source;
 			graph.AddRenderPass("ssgi.composite", scope (builder) =>
 				{
@@ -582,8 +583,8 @@ class SsgiPass
 				});
 		}
 
-		mViews[viewIndex].Current = previousSlot;
-		mViews[viewIndex].Valid = true;
+		mViews[view].Current = previousSlot;
+		mViews[view].Valid = true;
 		return composited;
 	}
 

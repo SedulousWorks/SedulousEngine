@@ -47,7 +47,7 @@ class MaterialTable
 			let first = free.PopBack();
 			for (var row = first; row < first + count; row++)
 			{
-				mRows[row] = .();
+				mRows[(int)row] = .();
 				MarkChanged(row);
 			}
 			return first;
@@ -87,9 +87,9 @@ class MaterialTable
 			let at = (int)i * (int)cRowBytes;
 			var row = Float4();
 			Internal.MemCpy(&row, constants.Ptr + at, Math.Min((int)cRowBytes, constants.Length - at));
-			if (Internal.MemCmp(&row, &mRows[first + i], (int)cRowBytes) != 0)
+			if (Internal.MemCmp(&row, &mRows[(int)first + (int)i], (int)cRowBytes) != 0)
 			{
-				mRows[first + i] = row;
+				mRows[(int)first + (int)i] = row;
 				MarkChanged(first + i);
 			}
 		}
@@ -104,7 +104,7 @@ class MaterialTable
 			return;
 		mGpu.Upload(encoder, frameIndex, .(mRows.Ptr, mRows.Count), .(mChanged.Ptr, mChanged.Count), ref mStats);
 		for (let row in mChanged)
-			mIsChanged[row] = 0;
+			mIsChanged[(int)row] = 0;
 		mChanged.Clear();
 	}
 
@@ -112,14 +112,14 @@ class MaterialTable
 	/// Moves when the buffer is made again, and with it every bind group over it.
 	public uint32 Generation => mGpu.Generation;
 	public uint32 RowCount => (uint32)mRows.Count;
-	public Float4 Row(uint32 row) => mRows[row];
+	public Float4 Row(uint32 row) => mRows[(int)row];
 	public InstanceTableFrameStats FrameStats => mStats;
 
 	private void MarkChanged(uint32 row)
 	{
-		if (mIsChanged[row] == 0)
+		if (mIsChanged[(int)row] == 0)
 		{
-			mIsChanged[row] = 1;
+			mIsChanged[(int)row] = 1;
 			mChanged.Add(row);
 		}
 	}

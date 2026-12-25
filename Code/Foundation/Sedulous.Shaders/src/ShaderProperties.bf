@@ -549,7 +549,7 @@ static class ShaderProperties
 			if (property.Size == 0)
 				continue;
 			let row = firstRow + (int32)(property.Offset / 16);
-			let lanes = StringView("xyzw").Substring((property.Offset % 16) / 4, RowOf(property.Type).Components);
+			let lanes = StringView("xyzw").Substring((int)((property.Offset % 16) / 4), (int)RowOf(property.Type).Components);
 			let isInt = property.Type == .Int;
 			outHlsl.AppendF("    {}{} = {}MaterialRows[_materialRow {} {}u].{}{};\n", prefix, property.Name, isInt ? "asint(" : "",
 				(row < 0) ? "-" : "+", Math.Abs(row), lanes, isInt ? ")" : "");

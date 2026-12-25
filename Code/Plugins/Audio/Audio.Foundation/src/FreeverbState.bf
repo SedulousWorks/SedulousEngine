@@ -89,7 +89,7 @@ class FreeverbState
 
 			for (int i < cCombCount)
 			{
-				let length = Max(4, (int)((float)(sCombTunings[i] + spread) * scale));
+				let length = System.Math.Max(4, (int)((float)(sCombTunings[i] + spread) * scale));
 				mCombs[channel][i].Buffer.Clear();
 				mCombs[channel][i].Buffer.Resize(length);
 				for (int s < length)
@@ -100,7 +100,7 @@ class FreeverbState
 
 			for (int i < cAllpassCount)
 			{
-				let length = Max(2, (int)((float)(sAllpassTunings[i] + spread) * scale));
+				let length = System.Math.Max(2, (int)((float)(sAllpassTunings[i] + spread) * scale));
 				mAllpasses[channel][i].Buffer.Clear();
 				mAllpasses[channel][i].Buffer.Resize(length);
 				for (int s < length)

@@ -113,7 +113,7 @@ class TaaPass
 	public void InvalidateHistory(uint32 slot)
 	{
 		if (slot < (uint32)mViews.Count)
-			mViews[slot].Valid = false;
+			mViews[(int)slot].Valid = false;
 	}
 
 	/// Resolves one view: reads this frame's jittered image, the previous history, the motion
@@ -127,7 +127,8 @@ class TaaPass
 	{
 		if ((width == 0) || (height == 0))
 			return current;
-		while (mViews.Count <= (int)viewIndex)
+		let view = (int)viewIndex;
+		while (mViews.Count <= view)
 			mViews.Add(default); // one per history slot, however many
 
 		let shaderVersion = mShaders.Version("taa");
@@ -143,28 +144,28 @@ class TaaPass
 		if (!mPipeline.IsValid)
 			return current;
 
-		if (!EnsureHistory(ref mViews[viewIndex], width, height))
+		if (!EnsureHistory(ref mViews[view], width, height))
 			return current;
 
-		let currentSlot = mViews[viewIndex].Current;
+		let currentSlot = mViews[view].Current;
 		let previousSlot = currentSlot ^ 1;
 
 		let resolved = graph.CreateTransient("taa.resolved", .(HistoryFormat, width, height));
 
 		let historyPrevious = graph.ImportTarget("taa.histPrev",
-			mViews[viewIndex].Textures[previousSlot], mViews[viewIndex].Views[previousSlot],
-			ResourceState.ShaderRead, mViews[viewIndex].States[previousSlot]);
-		mViews[viewIndex].States[previousSlot] = .ShaderRead;
+			mViews[view].Textures[previousSlot], mViews[view].Views[previousSlot],
+			ResourceState.ShaderRead, mViews[view].States[previousSlot]);
+		mViews[view].States[previousSlot] = .ShaderRead;
 
 		let historyCurrent = graph.ImportTarget("taa.histCur",
-			mViews[viewIndex].Textures[currentSlot], mViews[viewIndex].Views[currentSlot],
-			ResourceState.RenderTarget, mViews[viewIndex].States[currentSlot]);
-		mViews[viewIndex].States[currentSlot] = .RenderTarget;
+			mViews[view].Textures[currentSlot], mViews[view].Views[currentSlot],
+			ResourceState.RenderTarget, mViews[view].States[currentSlot]);
+		mViews[view].States[currentSlot] = .RenderTarget;
 
 		var push = TaaPush();
 		push.TexelSize = .(1.0f / (float)width, 1.0f / (float)height);
 		push.BlendFactor = blendFactor;
-		push.HistoryValid = mViews[viewIndex].Valid ? 1.0f : 0.0f;
+		push.HistoryValid = mViews[view].Valid ? 1.0f : 0.0f;
 		push.VarianceGamma = varianceGamma;
 		push.MotionScale = motionScale;
 		push.NearPlane = nearPlane;
@@ -174,7 +175,7 @@ class TaaPass
 		push.VpSize = .((float)((viewportWidth == 0) ? width : viewportWidth) / (float)width,
 			(float)((viewportHeight == 0) ? height : viewportHeight) / (float)height);
 
-		let previousView = mViews[viewIndex].Views[previousSlot];
+		let previousView = mViews[view].Views[previousSlot];
 
 		graph.AddRenderPass("taa", scope (builder) =>
 			{
@@ -208,8 +209,8 @@ class TaaPass
 			});
 
 		// What was written this frame is what the next one reads.
-		mViews[viewIndex].Current = previousSlot;
-		mViews[viewIndex].Valid = true;
+		mViews[view].Current = previousSlot;
+		mViews[view].Valid = true;
 		return resolved;
 	}
 

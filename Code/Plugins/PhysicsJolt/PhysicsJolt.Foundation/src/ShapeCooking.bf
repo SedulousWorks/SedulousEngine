@@ -57,8 +57,8 @@ static class ShapeCooking
 			for (uint32 v = 1; v + 1 < count; v++)
 			{
 				geometry.Indices.Add(face[0]);
-				geometry.Indices.Add(face[v]);
-				geometry.Indices.Add(face[v + 1]);
+				geometry.Indices.Add(face[(int)v]);
+				geometry.Indices.Add(face[(int)v + 1]);
 			}
 		}
 		outShape.CacheBackend.Set(JoltPhysics.BackendId);
@@ -99,7 +99,7 @@ static class ShapeCooking
 				outShape.Clear();
 				return false;
 			}
-			let normal = Cross(positions[b] - positions[a], positions[c] - positions[a]);
+			let normal = Cross(positions[(int)b] - positions[(int)a], positions[(int)c] - positions[(int)a]);
 			if ((a == b) || (b == c) || (a == c) || (Dot(normal, normal) <= 1.0e-20f))
 				continue;
 			geometry.Indices.Add(a);

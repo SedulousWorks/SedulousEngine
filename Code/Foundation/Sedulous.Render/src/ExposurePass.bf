@@ -110,7 +110,7 @@ class ExposurePass
 
 	/// Whether `viewIndex`'s last declared pass took the measured value outright (its first
 	/// frame, or the first of another scene) instead of easing from the last frame.
-	public bool Snapped(uint32 viewIndex) => (viewIndex < (uint32)mViews.Count) && mViews[viewIndex].Snapped;
+	public bool Snapped(uint32 viewIndex) => (viewIndex < (uint32)mViews.Count) && mViews[(int)viewIndex].Snapped;
 
 	/// Forgets history slot `slot`'s accumulated state, the frame having handed the slot to
 	/// another view (RenderFrame.HistorySlotFor): its next frame starts fresh rather than
@@ -118,7 +118,7 @@ class ExposurePass
 	public void InvalidateHistory(uint32 slot)
 	{
 		if (slot < (uint32)mViews.Count)
-			mViews[slot].Valid = false;
+			mViews[(int)slot].Valid = false;
 	}
 
 	/// Measures and adapts for one view. Answers the ADAPTED single pixel, left in ShaderRead
@@ -135,8 +135,8 @@ class ExposurePass
 		if (!pipeline.IsValid)
 			return result;
 
-		let view = viewIndex;
-		while (mViews.Count <= (int)view)
+		let view = (int)viewIndex;
+		while (mViews.Count <= view)
 			mViews.Add(default); // one per history slot, however many
 		if (!EnsureState(ref mViews[view]))
 			return result;
@@ -186,7 +186,7 @@ class ExposurePass
 
 				builder.SetExecute(new (encoder) =>
 					{
-						let bindGroup = EnsureBindGroup(view, frameIndex, graph.GetTextureView(hdr),
+						let bindGroup = EnsureBindGroup(viewIndex, frameIndex, graph.GetTextureView(hdr),
 							previousView, graph.GetTextureGeneration(hdr));
 						if (!bindGroup.IsValid)
 							return;

@@ -342,7 +342,7 @@ class Program
 
 	private static void Destroy(ref FrameSet set)
 	{
-		if (set.Group != null)
+		if (set.Group.IsValid)
 			sDevice.DestroyBindGroup(ref set.Group);
 		sDevice.DestroyBuffer(ref set.Tint);
 		sDevice.DestroySampler(ref set.Sampler);

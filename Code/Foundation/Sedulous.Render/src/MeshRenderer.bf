@@ -1411,7 +1411,7 @@ class MeshRenderer : Renderer
 		batches.Chunks.Clear();
 		for (uint32 r < (uint32)batches.Runs.Count)
 		{
-			let members = (uint32)scene.BatchMembers(batches.Runs[r].Batch).Length;
+			let members = (uint32)scene.BatchMembers(batches.Runs[(int)r].Batch).Length;
 			for (uint32 first = 0; first < members; first += cGroupChunkMembers)
 				batches.Chunks.Add(.(r, first, Math.Min((uint32)cGroupChunkMembers, (uint32)(members - first))));
 		}
@@ -1481,9 +1481,9 @@ class MeshRenderer : Renderer
 					uint32 rememberedCount = 0;
 					for (uint32 k = chunk.First; k < chunk.First + chunk.Members; k++)
 					{
-						let objectIndex = members[k];
+						let objectIndex = members[(int)k];
 						let description = scene.Description(objectIndex);
-						let sphere = spheres[objectIndex];
+						let sphere = spheres[(int)objectIndex];
 						let center = Float3(sphere.X, sphere.Y, sphere.Z);
 						// A directional cascade draws the casters chosen for it (RenderRecordContext.CascadeBit).
 						let cascadeSkips = castersOnly && !context.MeshSceneCascades.IsEmpty
@@ -1660,7 +1660,7 @@ class MeshRenderer : Renderer
 				{
 					let k = DrawItemSorter.MemberKeyIndex(keys[first]);
 					mSceneSlots.Add(batch.FirstSlot + k);
-					mSceneObjects.Add(members[k]);
+					mSceneObjects.Add(members[(int)k]);
 					first++;
 				}
 				uint16[2] drawn = .(RenderCategories.Opaque, RenderCategories.Masked);
@@ -1935,10 +1935,10 @@ class MeshRenderer : Renderer
 		BeginKindDraws();
 		GroupMeshScene(context, scene, false, scope [&] (draw) =>
 			{
-				let count = (uint32)draw.Slots.Length;
+				let count = draw.Slots.Length;
 				mRunRecords.Clear();
 				// Each member's own fade and bones, as an item's.
-				for (uint32 k < count)
+				for (int k < count)
 				{
 					let bones = draw.Skinned ? SceneBones(retained, draw.Objects[k]) : null;
 					mRunRecords.Add(.(draw.Slots[k], (bones != null) ? bones.Base : 0, (bones != null) ? bones.PrevBase : 0,
@@ -2026,9 +2026,9 @@ class MeshRenderer : Renderer
 			{
 				if ((pass == .Prepass) && (draw.Category != RenderCategories.Opaque))
 					return; // the prepass draws opaque meshes only, as for items
-				let count = (uint32)draw.Slots.Length;
-				mDepthRecords.Count = (int)count;
-				for (uint32 k < count)
+				let count = draw.Slots.Length;
+				mDepthRecords.Count = count;
+				for (int k < count)
 				{
 					let bones = draw.Skinned ? SceneBones(retained, draw.Objects[k]) : null;
 					if (pick)
@@ -2233,7 +2233,7 @@ class MeshRenderer : Renderer
 			let instance = InstanceFor(md, slot, material);
 			PrepareTableMaterial(instance);
 			depth = depth || ((extra > 0) && InDepth(instance));
-			mSlotInstances[slot] = instance;
+			mSlotInstances[(int)slot] = instance;
 		}
 		uint32 depthExtra = depth ? extra : 0;
 		return (extra, depthExtra);
@@ -2251,7 +2251,7 @@ class MeshRenderer : Renderer
 		let material = instance.Material;
 		let shader = material.ShaderName;
 		let constants = MaterialSystem.EncodeConstants(instance, mConstants);
-		let rows = MaterialTable.RowsFor((uint32)mConstants.Count);
+		let rows = MaterialTable.RowsFor(mConstants.Count);
 		if ((rows == 0) || !mShaders.DeclaredVariants(shader, .Vertex).HasFlag(.MaterialTable)
 			|| !mShaders.DeclaredVariants(shader, .Fragment).HasFlag(.MaterialTable))
 		{
@@ -2353,7 +2353,7 @@ class MeshRenderer : Renderer
 		for (let scene in scenes)
 		for (let index in scene.SkinnedMeshItems)
 		{
-			let data = scene.Items[index];
+			let data = scene.Items[(int)index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -2399,7 +2399,7 @@ class MeshRenderer : Renderer
 		for (let scene in scenes)
 		for (let index in scene.MultiMeshItems)
 		{
-			let data = scene.Items[index];
+			let data = scene.Items[(int)index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -2485,7 +2485,7 @@ class MeshRenderer : Renderer
 		for (let scene in scenes)
 		for (let index in scene.SkinnedMeshItems)
 		{
-			let md = (MeshRenderData)scene.Items[index];
+			let md = (MeshRenderData)scene.Items[(int)index];
 			if (mBoneStart.TryGetValue((int)(void*)md.BoneMatrices, let slot))
 			{
 				md.BoneBase = slot.Base;
@@ -2534,7 +2534,7 @@ class MeshRenderer : Renderer
 		for (let scene in scenes)
 		for (let index in scene.MultiMeshItems)
 		{
-			let data = scene.Items[index];
+			let data = scene.Items[(int)index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -2555,7 +2555,7 @@ class MeshRenderer : Renderer
 		for (let scene in scenes)
 		for (let index in scene.MultiMeshItems)
 		{
-			let data = scene.Items[index];
+			let data = scene.Items[(int)index];
 			if ((data == null) || (data.RendererId != RendererId))
 				continue;
 
@@ -2820,7 +2820,7 @@ class MeshRenderer : Renderer
 				let material = SetBlockMaterial(multiMesh, b);
 				let instance = (material != null) ? InstanceFor(material) : null;
 				block.MaterialRow = ((instance != null) && DrawsFromTable(instance)) ? instance.Table.ConstantsRow + 1 : 0;
-				set.Rows[b] = block.MaterialRow;
+				set.Rows[(int)b] = block.MaterialRow;
 				*(MeshInstanceSetData*)(setMapped + ((int)region * (int)blocks + (int)b) * (int)cViewSlot) = block;
 			}
 			mDevice.Unmap(set.SetBuffer);
@@ -3425,7 +3425,7 @@ class MeshRenderer : Renderer
 			let fromTable = joins && DrawsFromTable(instance);
 			// A set's block went up with the row, or without it.
 			let setFromTable = (set != null) && DrawsFromTable(instance) && ((int)block < set.Rows.Count)
-				&& (set.Rows[block] == instance.Table.ConstantsRow + 1);
+				&& (set.Rows[(int)block] == instance.Table.ConstantsRow + 1);
 			if (fromTable || setFromTable)
 				own.ShaderFlags |= .MaterialTable;
 			let pipeline = mPsoCache.GetPipeline(own, layout, context.ColorFormat);
@@ -3565,12 +3565,12 @@ class MeshRenderer : Renderer
 			if (pick)
 			{
 				var record = PickRecordOf(items, first, k, skinned);
-				Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
+				Internal.MemCpy(&mDepthRecords[(int)k], &record, sizeof(MergedInstance));
 			}
 			else
 			{
 				var record = DepthRecordOf(items, first, k, skinned);
-				Internal.MemCpy(&mDepthRecords[k], &record, sizeof(MergedInstance));
+				Internal.MemCpy(&mDepthRecords[(int)k], &record, sizeof(MergedInstance));
 			}
 		}
 		MergeDepthRun();

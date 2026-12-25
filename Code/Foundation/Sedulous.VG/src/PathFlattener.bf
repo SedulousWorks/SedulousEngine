@@ -92,7 +92,7 @@ static class PathFlattener
 	/// predecessor also catches a curve that folds back on itself.
 	private static void DeduplicateFrom(List<Float2> points, int startIndex)
 	{
-		var index = Max(startIndex, 1);
+		var index = System.Math.Max(startIndex, 1);
 		while (index < points.Count)
 		{
 			if (PointsEqual(points[index], points[index - 1]))

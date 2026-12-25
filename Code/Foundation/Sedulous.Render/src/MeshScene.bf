@@ -221,7 +221,7 @@ class MeshScene
 			mBoxes.Add(AABB.Empty());
 			mCasters.Add(0);
 		}
-		var state = ref mObjects[index];
+		var state = ref mObjects[(int)index];
 		state.Alive = true;
 		state.Visible = true;
 		state.World = world;
@@ -231,7 +231,7 @@ class MeshScene
 		mLiveObjects++;
 		Join(index, FindOrMakeBatch(description, index));
 		UpdateSphere(index);
-		return .(index, mObjects[index].Generation);
+		return .(index, mObjects[(int)index].Generation);
 	}
 
 	/// Moves an object: its culling data and its record. The record's previous world is the world
@@ -240,7 +240,7 @@ class MeshScene
 	{
 		if (!Live(handle))
 			return;
-		var state = ref mObjects[handle.Index];
+		var state = ref mObjects[(int)handle.Index];
 		let previous = state.World;
 		state.World = world;
 		state.LocalBounds = localBounds;
@@ -273,7 +273,7 @@ class MeshScene
 				continue;
 			if (!placed.WasMarked)
 				mChanged.Add(placed.Slot);
-			NoteCasterChange(placed.Caster, placed.Before, mSpheres[placed.Index]);
+			NoteCasterChange(placed.Caster, placed.Before, mSpheres[(int)placed.Index]);
 			mMovedThisFrame.Add(placed.Index);
 		}
 	}
@@ -284,8 +284,8 @@ class MeshScene
 	{
 		if (!Live(handle) || (description.Mesh == null) || description.Materials.IsEmpty)
 			return;
-		var state = ref mObjects[handle.Index];
-		let current = mBatches[state.Batch];
+		var state = ref mObjects[(int)handle.Index];
+		let current = mBatches[(int)state.Batch];
 		// An object with overrides stays in its own batch while it keeps them; one without stays in
 		// its shared one.
 		let alone = !description.Overrides.IsEmpty;
@@ -302,16 +302,16 @@ class MeshScene
 		}
 		else if (!sameRecord)
 		{
-			WriteRecord(handle.Index, mRecords[current.FirstSlot + state.Member].PrevWorld);
+			WriteRecord(handle.Index, mRecords[(int)current.FirstSlot + (int)state.Member].PrevWorld);
 		}
 		// A caster no longer (a material gone to glass, shadows turned off), or newly one: its
 		// shadow leaves or comes.
 		let isCaster = CastsFromBatches(handle.Index);
-		mCasters[handle.Index] = (uint8)(isCaster ? 1 : 0);
+		mCasters[(int)handle.Index] = (uint8)(isCaster ? 1 : 0);
 		if (wasCaster != isCaster)
 		{
 			let none = Float4(0.0f, 0.0f, 0.0f, -1.0f);
-			NoteCasterChange(true, wasCaster ? mSpheres[handle.Index] : none, isCaster ? mSpheres[handle.Index] : none);
+			NoteCasterChange(true, wasCaster ? mSpheres[(int)handle.Index] : none, isCaster ? mSpheres[(int)handle.Index] : none);
 		}
 	}
 
@@ -319,9 +319,9 @@ class MeshScene
 	/// culled always.
 	public void SetVisible(MeshObjectHandle handle, bool visible)
 	{
-		if (!Live(handle) || (mObjects[handle.Index].Visible == visible))
+		if (!Live(handle) || (mObjects[(int)handle.Index].Visible == visible))
 			return;
-		mObjects[handle.Index].Visible = visible;
+		mObjects[(int)handle.Index].Visible = visible;
 		UpdateSphere(handle.Index);
 	}
 
@@ -331,7 +331,7 @@ class MeshScene
 	{
 		if (!Live(handle))
 			return;
-		var kept = ref mPoses[handle.Index];
+		var kept = ref mPoses[(int)handle.Index];
 		let was = kept.Current != null;
 		let posed = (pose.Current != null) && (pose.BoneCount > 0);
 		kept = posed ? pose : .();
@@ -352,19 +352,19 @@ class MeshScene
 		if (!Live(handle))
 			return;
 		let caster = CastsFromBatches(handle.Index);
-		let before = mSpheres[handle.Index];
+		let before = mSpheres[(int)handle.Index];
 		Leave(handle.Index);
 		SetPose(handle, .()); // off the posed list, while the handle still names it
-		var state = ref mObjects[handle.Index];
+		var state = ref mObjects[(int)handle.Index];
 		state.Alive = false;
 		state.Generation++;
 		state.Description = .();
 		if (mOverrides.GetAndRemove(handle.Index) case .Ok(let pair))
 			FreeOverrides(pair.value);
-		mSpheres[handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
-		mBoxes[handle.Index] = AABB.Empty();
-		mCasters[handle.Index] = 0;
-		NoteCasterChange(caster, before, mSpheres[handle.Index]); // its shadow leaves
+		mSpheres[(int)handle.Index] = .(0.0f, 0.0f, 0.0f, -1.0f);
+		mBoxes[(int)handle.Index] = AABB.Empty();
+		mCasters[(int)handle.Index] = 0;
+		NoteCasterChange(caster, before, mSpheres[(int)handle.Index]); // its shadow leaves
 		mFreeObjects.Add(handle.Index);
 		mLiveObjects--;
 	}
@@ -376,8 +376,8 @@ class MeshScene
 		mCasterChanges.Clear(); // last frame's, read by last frame's shadows
 		for (let slot in mChanged)
 		{
-			if (slot < mSlotChanged.Count)
-				mSlotChanged[slot] = false;
+			if ((int)slot < mSlotChanged.Count)
+				mSlotChanged[(int)slot] = false;
 		}
 		mChanged.Clear();
 		let emptied = mMovedLastFrame;
@@ -388,8 +388,8 @@ class MeshScene
 		// vector is nought again once the object rests.
 		for (let index in mMovedLastFrame)
 		{
-			if ((index < mObjects.Count) && mObjects[index].Alive)
-				WriteRecord(index, mObjects[index].World);
+			if (((int)index < mObjects.Count) && mObjects[(int)index].Alive)
+				WriteRecord(index, mObjects[(int)index].World);
 		}
 	}
 
@@ -416,36 +416,36 @@ class MeshScene
 	/// sphere before and after, whichever it had. Cached shadows redraw what these touch.
 	public Span<Float4> CasterChanges => .(mCasterChanges.Ptr, mCasterChanges.Count);
 
-	public uint32 BatchOf(MeshObjectHandle handle) => Live(handle) ? mObjects[handle.Index].Batch : cNoBatch;
+	public uint32 BatchOf(MeshObjectHandle handle) => Live(handle) ? mObjects[(int)handle.Index].Batch : cNoBatch;
 
 	public uint32 SlotOf(MeshObjectHandle handle)
 	{
 		if (!Live(handle))
 			return InstanceTable.cNoSlot;
-		let state = mObjects[handle.Index];
-		return mBatches[state.Batch].FirstSlot + state.Member;
+		let state = mObjects[(int)handle.Index];
+		return mBatches[(int)state.Batch].FirstSlot + state.Member;
 	}
 
-	public bool IsBatch(uint32 batch) => (batch < mBatches.Count) && mBatches[batch].Alive;
+	public bool IsBatch(uint32 batch) => ((int)batch < mBatches.Count) && mBatches[(int)batch].Alive;
 
 	/// One past the highest batch index (some below it may be free: IsBatch).
 	public uint32 BatchIndexEnd => (uint32)mBatches.Count;
 
 	/// An object's pose this frame (SetPose): empty when it has none.
-	public MeshPose Pose(uint32 objectIndex) => mPoses[objectIndex];
+	public MeshPose Pose(uint32 objectIndex) => mPoses[(int)objectIndex];
 
 	/// The objects with a pose, whose bones the frame uploads.
 	public Span<uint32> Posed => .(mPosed.Ptr, mPosed.Count);
 
 	/// What an object was described with (its materials span is not kept: see the batch; its
 	/// overrides span reads the scene's own copy, valid until the object is next set or removed).
-	public MeshObjectDescription Description(uint32 objectIndex) => mObjects[objectIndex].Description;
+	public MeshObjectDescription Description(uint32 objectIndex) => mObjects[(int)objectIndex].Description;
 
 	public MeshBatchView Batch(uint32 batch)
 	{
 		if (!IsBatch(batch))
 			return .();
-		let state = mBatches[batch];
+		let state = mBatches[(int)batch];
 		return .(state.Mesh, .(state.Materials.Ptr, state.Materials.Count), state.Category, state.Skinned,
 			state.Faded, state.Alone != MeshObjectHandle.cNone, state.FirstSlot, (uint32)state.Members.Count, state.Capacity);
 	}
@@ -455,7 +455,7 @@ class MeshScene
 	{
 		if (!IsBatch(batch))
 			return .();
-		let members = mBatches[batch].Members;
+		let members = mBatches[(int)batch].Members;
 		return .(members.Ptr, members.Count);
 	}
 
@@ -491,19 +491,19 @@ class MeshScene
 		let order = scope List<uint32>();
 		for (uint32 b < (uint32)mBatches.Count)
 		{
-			if (mBatches[b].Alive)
+			if (mBatches[(int)b].Alive)
 				order.Add(b);
 		}
-		order.Sort(scope (lhs, rhs) => mBatches[lhs].FirstSlot <=> mBatches[rhs].FirstSlot);
+		order.Sort(scope (lhs, rhs) => mBatches[(int)lhs].FirstSlot <=> mBatches[(int)rhs].FirstSlot);
 		uint32 cursor = 0;
 		for (let b in order)
 		{
-			let batch = mBatches[b];
+			let batch = mBatches[(int)b];
 			if (batch.FirstSlot != cursor)
 			{
 				for (uint32 k < (uint32)batch.Members.Count)
 				{
-					mRecords[cursor + k] = mRecords[batch.FirstSlot + k];
+					mRecords[(int)cursor + (int)k] = mRecords[(int)batch.FirstSlot + (int)k];
 					MarkSlot(cursor + k);
 				}
 				batch.FirstSlot = cursor;
@@ -512,8 +512,8 @@ class MeshScene
 		}
 		mFreeRanges.Clear();
 		mSpan = cursor;
-		mRecords.Count = mSpan;
-		mSlotChanged.Count = mSpan;
+		mRecords.Count = (int)mSpan;
+		mSlotChanged.Count = (int)mSpan;
 		// A slot listed as changed past the new span names nothing now.
 		int kept = 0;
 		for (int i < mChanged.Count)
@@ -528,8 +528,8 @@ class MeshScene
 	// ---- inside ----
 
 	private bool Live(MeshObjectHandle handle) =>
-		(handle.Index < mObjects.Count) && mObjects[handle.Index].Alive &&
-		(mObjects[handle.Index].Generation == handle.Generation);
+		((int)handle.Index < mObjects.Count) && mObjects[(int)handle.Index].Alive &&
+		(mObjects[(int)handle.Index].Generation == handle.Generation);
 
 	/// Whether `description` draws in `batch`: the same mesh, the same material in every slot, the
 	/// same category and the same skinned and faded flags, compared exactly.
@@ -573,7 +573,7 @@ class MeshScene
 			{
 				for (let candidate in candidates)
 				{
-					if (SameKey(mBatches[candidate], description))
+					if (SameKey(mBatches[(int)candidate], description))
 						return candidate;
 				}
 			}
@@ -583,7 +583,7 @@ class MeshScene
 		if (!mFreeBatches.IsEmpty)
 		{
 			b = mFreeBatches.PopBack();
-			batch = mBatches[b];
+			batch = mBatches[(int)b];
 		}
 		else
 		{
@@ -625,7 +625,7 @@ class MeshScene
 	/// can move, and frees its names).
 	private void KeepDescription(uint32 objectIndex, MeshObjectDescription description)
 	{
-		var state = ref mObjects[objectIndex];
+		var state = ref mObjects[(int)objectIndex];
 		state.Description = description;
 		state.Description.Materials = .();
 		state.Description.Overrides = .();
@@ -659,10 +659,10 @@ class MeshScene
 
 	private void Join(uint32 objectIndex, uint32 b)
 	{
-		let batch = mBatches[b];
-		if (batch.Members.Count == batch.Capacity)
+		let batch = mBatches[(int)b];
+		if (batch.Members.Count == (int)batch.Capacity)
 			Resize(b, Math.Max(cMinRange, batch.Capacity * 2));
-		var state = ref mObjects[objectIndex];
+		var state = ref mObjects[(int)objectIndex];
 		state.Batch = b;
 		state.Member = (uint32)batch.Members.Count;
 		batch.Members.Add(objectIndex);
@@ -671,20 +671,20 @@ class MeshScene
 
 	private void Leave(uint32 objectIndex)
 	{
-		var state = ref mObjects[objectIndex];
+		var state = ref mObjects[(int)objectIndex];
 		let b = state.Batch;
 		if (b == cNoBatch)
 			return;
-		let batch = mBatches[b];
+		let batch = mBatches[(int)b];
 		let member = state.Member;
-		let last = (uint32)batch.Members.Count - 1;
+		let last = (uint32)(batch.Members.Count - 1);
 		if (member != last)
 		{
 			// The last member fills the hole, its record with it: the members stay packed.
-			let moved = batch.Members[last];
-			batch.Members[member] = moved;
-			mObjects[moved].Member = member;
-			mRecords[batch.FirstSlot + member] = mRecords[batch.FirstSlot + last];
+			let moved = batch.Members[(int)last];
+			batch.Members[(int)member] = moved;
+			mObjects[(int)moved].Member = member;
+			mRecords[(int)batch.FirstSlot + (int)member] = mRecords[(int)batch.FirstSlot + (int)last];
 			MarkSlot(batch.FirstSlot + member);
 		}
 		batch.Members.PopBack();
@@ -709,17 +709,17 @@ class MeshScene
 			mLiveBatches--;
 			return;
 		}
-		if ((batch.Capacity > cMinRange) && (batch.Members.Count < (batch.Capacity / 4)))
+		if ((batch.Capacity > cMinRange) && (batch.Members.Count < (int)(batch.Capacity / 4)))
 			Resize(b, Math.Max(cMinRange, batch.Capacity / 2));
 	}
 
 	private void Resize(uint32 b, uint32 capacity)
 	{
 		let first = TakeRange(capacity); // before the old range is given back: they never overlap
-		let batch = mBatches[b];
+		let batch = mBatches[(int)b];
 		for (uint32 k < (uint32)batch.Members.Count)
 		{
-			mRecords[first + k] = mRecords[batch.FirstSlot + k];
+			mRecords[(int)first + (int)k] = mRecords[(int)batch.FirstSlot + (int)k];
 			MarkSlot(first + k);
 		}
 		if (batch.Capacity > 0)
@@ -745,8 +745,8 @@ class MeshScene
 		}
 		let first = mSpan;
 		mSpan += count;
-		mRecords.Resize(mSpan, .());
-		mSlotChanged.Resize(mSpan, false);
+		mRecords.Resize((int)mSpan, .());
+		mSlotChanged.Resize((int)mSpan, false);
 		return first;
 	}
 
@@ -773,9 +773,9 @@ class MeshScene
 
 	private void WriteRecord(uint32 objectIndex, Float4x4 previousWorld)
 	{
-		let state = mObjects[objectIndex];
-		let slot = mBatches[state.Batch].FirstSlot + state.Member;
-		mRecords[slot] = .(state.World, previousWorld, state.Tint);
+		let state = mObjects[(int)objectIndex];
+		let slot = mBatches[(int)state.Batch].FirstSlot + state.Member;
+		mRecords[(int)slot] = .(state.World, previousWorld, state.Tint);
 		MarkSlot(slot);
 	}
 
@@ -787,24 +787,24 @@ class MeshScene
 		if (!placed.Live)
 			return;
 		let index = placement.Object.Index;
-		var state = ref mObjects[index];
+		var state = ref mObjects[(int)index];
 		let previous = state.World;
 		state.World = placement.World;
 		state.LocalBounds = placement.LocalBounds;
 		placed.Index = index;
-		placed.Before = mSpheres[index];
+		placed.Before = mSpheres[(int)index];
 		placed.Caster = ComputeBounds(index);
-		placed.Slot = mBatches[state.Batch].FirstSlot + state.Member;
-		mRecords[placed.Slot] = .(state.World, previous, state.Tint);
-		placed.WasMarked = mSlotChanged[placed.Slot];
-		mSlotChanged[placed.Slot] = true;
+		placed.Slot = mBatches[(int)state.Batch].FirstSlot + state.Member;
+		mRecords[(int)placed.Slot] = .(state.World, previous, state.Tint);
+		placed.WasMarked = mSlotChanged[(int)placed.Slot];
+		mSlotChanged[(int)placed.Slot] = true;
 	}
 
 	private void MarkSlot(uint32 slot)
 	{
-		if (!mSlotChanged[slot])
+		if (!mSlotChanged[(int)slot])
 		{
-			mSlotChanged[slot] = true;
+			mSlotChanged[(int)slot] = true;
 			mChanged.Add(slot);
 		}
 	}
@@ -821,29 +821,29 @@ class MeshScene
 
 	private void UpdateSphere(uint32 objectIndex)
 	{
-		let before = mSpheres[objectIndex];
+		let before = mSpheres[(int)objectIndex];
 		let caster = ComputeBounds(objectIndex);
-		NoteCasterChange(caster, before, mSpheres[objectIndex]);
+		NoteCasterChange(caster, before, mSpheres[(int)objectIndex]);
 	}
 
 	/// An object's sphere, box and caster flag from its world and bounds; whether it casts. It
 	/// writes the object's own entries alone, so objects apart may be computed at once.
 	private bool ComputeBounds(uint32 objectIndex)
 	{
-		let state = mObjects[objectIndex];
+		let state = mObjects[(int)objectIndex];
 		if (!state.Alive || !state.Visible)
 		{
-			mSpheres[objectIndex] = .(0.0f, 0.0f, 0.0f, -1.0f);
-			mBoxes[objectIndex] = AABB.Empty();
+			mSpheres[(int)objectIndex] = .(0.0f, 0.0f, 0.0f, -1.0f);
+			mBoxes[(int)objectIndex] = AABB.Empty();
 		}
 		else
 		{
 			let center = TransformPoint(state.LocalBounds.Center(), state.World);
-			mSpheres[objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
-			mBoxes[objectIndex] = TransformAABB(state.LocalBounds, state.World);
+			mSpheres[(int)objectIndex] = .(center, SphereRadius(state.LocalBounds, state.World));
+			mBoxes[(int)objectIndex] = TransformAABB(state.LocalBounds, state.World);
 		}
 		let caster = CastsFromBatches(objectIndex);
-		mCasters[objectIndex] = (uint8)(caster ? 1 : 0);
+		mCasters[(int)objectIndex] = (uint8)(caster ? 1 : 0);
 		return caster;
 	}
 
@@ -851,7 +851,7 @@ class MeshScene
 	/// and described as a caster.
 	private bool CastsFromBatches(uint32 objectIndex)
 	{
-		let state = mObjects[objectIndex];
+		let state = mObjects[(int)objectIndex];
 		return state.Alive && (state.Batch != cNoBatch) && state.Description.CastShadows &&
 			BatchPathDraws(Batch(state.Batch));
 	}

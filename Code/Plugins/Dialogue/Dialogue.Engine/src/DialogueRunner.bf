@@ -634,7 +634,7 @@ class DialogueRunner : IRunService
 				let notice = new DialogueChoiceNotice();
 				notice.Dialogue = mDialogue;
 				notice.Conversation.Set(mConversation);
-				for (int a = 1; (a <= step.Count) && (mStep + a < steps.Count); a++)
+				for (int a = 1; (a <= (int)step.Count) && (mStep + a < steps.Count); a++)
 				{
 					let answer = steps[mStep + a];
 					let text = new String();

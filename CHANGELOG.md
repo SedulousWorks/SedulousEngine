@@ -582,6 +582,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Web: a game builds for the browser again. The web player had stopped compiling, and a Web
+  export failed.
 - Editor: a script left open reopens with its project, as an asset's page does, and the active
   one comes back active; a file deleted since is passed by.
 - Editor: a file under Code/ that is no asset (a project's .csproj) opens with its text filling the

@@ -155,7 +155,7 @@ class SsrPass
 	public void InvalidateHistory(uint32 slot)
 	{
 		if (slot < (uint32)mViews.Count)
-			mViews[slot].Valid = false;
+			mViews[(int)slot].Valid = false;
 	}
 
 	/// Reflects the scene into a fresh transient, and answers it. The scene comes back
@@ -167,7 +167,8 @@ class SsrPass
 	{
 		if ((width == 0) || (height == 0))
 			return hdr;
-		while (mViews.Count <= (int)viewIndex)
+		let view = (int)viewIndex;
+		while (mViews.Count <= view)
 			mViews.Add(default); // one per history slot, however many
 
 		let shaderVersion = ShaderVersion();
@@ -246,37 +247,37 @@ class SsrPass
 					});
 			});
 
-		if (!EnsureHistory(ref mViews[viewIndex], width, height))
+		if (!EnsureHistory(ref mViews[view], width, height))
 			return hdr;
 
-		let currentSlot = mViews[viewIndex].Current;
+		let currentSlot = mViews[view].Current;
 		let previousSlot = currentSlot ^ 1;
 
 		let composited = graph.CreateTransient("ssr.scene", .(cHdrFormat, width, height));
 
 		let historyPrevious = graph.ImportTarget("ssr.histPrev",
-			mViews[viewIndex].Textures[previousSlot], mViews[viewIndex].Views[previousSlot],
-			ResourceState.ShaderRead, mViews[viewIndex].States[previousSlot]);
-		mViews[viewIndex].States[previousSlot] = .ShaderRead;
+			mViews[view].Textures[previousSlot], mViews[view].Views[previousSlot],
+			ResourceState.ShaderRead, mViews[view].States[previousSlot]);
+		mViews[view].States[previousSlot] = .ShaderRead;
 
 		let historyCurrent = graph.ImportTarget("ssr.histCur",
-			mViews[viewIndex].Textures[currentSlot], mViews[viewIndex].Views[currentSlot],
-			ResourceState.RenderTarget, mViews[viewIndex].States[currentSlot]);
-		mViews[viewIndex].States[currentSlot] = .RenderTarget;
+			mViews[view].Textures[currentSlot], mViews[view].Views[currentSlot],
+			ResourceState.RenderTarget, mViews[view].States[currentSlot]);
+		mViews[view].States[currentSlot] = .RenderTarget;
 
 		var resolvePush = SsrResolvePush();
 		resolvePush.VpMin = vpMin;
 		resolvePush.VpSize = vpSize;
 		resolvePush.TexelSize = .(1.0f / fullWidth, 1.0f / fullHeight);
 		resolvePush.BlendFactor = parameters.HistoryBlend;
-		resolvePush.HistoryValid = mViews[viewIndex].Valid ? 1.0f : 0.0f;
+		resolvePush.HistoryValid = mViews[view].Valid ? 1.0f : 0.0f;
 		resolvePush.VarianceGamma = parameters.VarianceGamma;
 		resolvePush.MotionScale = parameters.MotionScale;
 		resolvePush.TemporalOn = parameters.Temporal ? 1 : 0;
 		resolvePush.Debug = parameters.Debug;
 		resolvePush.GhostReject = parameters.GhostReject;
 
-		let previousView = mViews[viewIndex].Views[previousSlot];
+		let previousView = mViews[view].Views[previousSlot];
 
 		graph.AddRenderPass("ssr.resolve", scope (builder) =>
 			{
@@ -307,8 +308,8 @@ class SsrPass
 					});
 			});
 
-		mViews[viewIndex].Current = previousSlot;
-		mViews[viewIndex].Valid = true;
+		mViews[view].Current = previousSlot;
+		mViews[view].Valid = true;
 		return composited;
 	}
 

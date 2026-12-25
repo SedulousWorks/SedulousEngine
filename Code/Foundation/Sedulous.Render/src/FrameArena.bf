@@ -66,7 +66,7 @@ class FrameArena : ITypedAllocator
 		if (size <= 0)
 			return null;
 
-		let align = Max(alignment, 1);
+		let align = (alignment > 1) ? alignment : 1;
 
 		if (!mChunks.IsEmpty)
 		{

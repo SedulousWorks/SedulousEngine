@@ -114,7 +114,7 @@ static class PhysicsTriangles
 					let index = geometry.Indices[i + v];
 					if (index >= (uint32)geometry.Points.Length)
 						return false;
-					outTriangles.Add(geometry.Points[index]);
+					outTriangles.Add(geometry.Points[(int)index]);
 				}
 			}
 			return true;
