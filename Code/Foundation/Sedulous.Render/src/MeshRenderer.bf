@@ -475,8 +475,12 @@ class MeshRenderer : Renderer
 		public ShaderFlags Effects = .None;
 		public BindGroupHandle Textures = .Invalid;
 		public bool Depth = false;
+		/// DepthKindOf a material of this kind.
+		public uint32 DepthKind = cNoKind;
 		public uint32 NextOfHash = cNoKind;
 	}
+	/// The depth kinds below it bind no material (DepthKindOf).
+	private const uint32 cPlainDepthKinds = 256;
 	/// Material kinds past which they are found anew.
 	private const int cMaxMaterialKinds = 4096;
 	/// A frame's batch kind (BatchKindOf): the mesh, how it is drawn, and each slot's material
@@ -540,6 +544,8 @@ class MeshRenderer : Renderer
 	private List<BatchKind> mBatchKinds = new .() ~ delete _;
 	private List<uint64> mBatchKindSlots = new .() ~ delete _;
 	private Dictionary<uint64, uint32> mBatchKindByHash = new .() ~ delete _;
+	/// The last forward and depth kinds found: batches made together are mostly alike.
+	private uint32[2] mLastBatchKind = .(cNoKind, cNoKind);
 	/// PrepareMeshMaterials' last mesh's instances, by slot (BORROWED).
 	private List<MaterialInstance> mSlotInstances = new .() ~ delete _;
 	/// FindRunKinds' scratch.
@@ -1762,6 +1768,7 @@ class MeshRenderer : Renderer
 		added.Depth = slot.Depth;
 		added.NextOfHash = head;
 		let id = (uint32)mMaterialKinds.Count;
+		added.DepthKind = DepthKindOf(material, id, slot.Depth);
 		mMaterialKinds.Add(added);
 		mMaterialKindByHash[hash] = id;
 		instance.Table.Kind = id;
@@ -1769,9 +1776,9 @@ class MeshRenderer : Renderer
 	}
 
 	/// A material's kind in a depth or shadow pass, where a plain opaque material binds nothing.
-	private uint32 DepthKindOf(Material material, uint32 materialKind)
+	/// `depthProgramReads`: the program its depth draws run reads the material table.
+	private static uint32 DepthKindOf(Material material, uint32 materialKind, bool depthProgramReads)
 	{
-		const uint32 cPlainKinds = 256;
 		let plain = (material.Pipeline.BlendMode != .Masked) && material.DepthShaderName.IsEmpty
 			&& (MaterialEffectFlags(material) == .None);
 		if (plain)
@@ -1781,17 +1788,20 @@ class MeshRenderer : Renderer
 			// draw.
 			return (uint32)material.Pipeline.CullMode | ((uint32)material.Pipeline.BlendMode << 4);
 		}
-		return ((materialKind != cNoKind) && mMaterialKinds[(int)materialKind].Depth) ? cPlainKinds + materialKind : cNoKind;
+		return ((materialKind != cNoKind) && depthProgramReads) ? cPlainDepthKinds + materialKind : cNoKind;
 	}
 
-	/// This frame's kind of a batch of `mesh` drawn by `flags`, its slots' kinds as given.
-	private uint32 BatchKindOf(StaticMesh mesh, uint32 flags, Span<uint64> slots)
+	/// This frame's kind of a batch of `mesh` drawn by `flags`, its slots' kinds as given. `last`
+	/// is the kind found before, compared first, and becomes this one.
+	private uint32 BatchKindOf(StaticMesh mesh, uint32 flags, Span<uint64> slots, ref uint32 last)
 	{
 		bool Same(BatchKind kind)
 		{
 			return (kind.Mesh === mesh) && (kind.Flags == flags) && (kind.SlotCount == (uint32)slots.Length)
 				&& (Internal.MemCmp(&mBatchKindSlots[(int)kind.FirstSlot], slots.Ptr, slots.Length * sizeof(uint64)) == 0);
 		}
+		if ((last != cNoKind) && Same(mBatchKinds[(int)last]))
+			return last;
 		uint64[3] identity = .((uint64)(int)Internal.UnsafeCastToPtr(mesh), flags,
 			HashBytes(slots.Ptr, slots.Length * sizeof(uint64)));
 		let hash = HashBytes(&identity[0], sizeof(uint64[3]));
@@ -1801,7 +1811,10 @@ class MeshRenderer : Renderer
 		for (var k = head; k != cNoKind; k = mBatchKinds[(int)k].NextOfHash)
 		{
 			if (Same(mBatchKinds[(int)k]))
+			{
+				last = k;
 				return k;
+			}
 		}
 		var added = BatchKind();
 		added.Mesh = mesh;
@@ -1813,6 +1826,7 @@ class MeshRenderer : Renderer
 		let id = (uint32)mBatchKinds.Count;
 		mBatchKinds.Add(added);
 		mBatchKindByHash[hash] = id;
+		last = id;
 		return id;
 	}
 
@@ -1844,7 +1858,9 @@ class MeshRenderer : Renderer
 				let material = instance.Material;
 				kind = MaterialKindOf(instance);
 				// A depth pass draws with the shared material, whatever this object overrides.
-				depthKind = DepthKindOf(material, batch.Alone ? cNoKind : kind);
+				depthKind = (kind != cNoKind) ? mMaterialKinds[(int)kind].DepthKind : DepthKindOf(material, cNoKind, false);
+				if (batch.Alone && (depthKind >= cPlainDepthKinds))
+					depthKind = cNoKind;
 				value = .(instance.Table.ConstantsRow, instance.Table.Cutoff);
 				for (uint32 k < firstSame)
 				{
@@ -1860,9 +1876,9 @@ class MeshRenderer : Renderer
 			batches.SlotValues.Add(value);
 		}
 		if (forward)
-			found.Forward = BatchKindOf(batch.Mesh, flags, .(mKindSlots.Ptr, count));
+			found.Forward = BatchKindOf(batch.Mesh, flags, .(mKindSlots.Ptr, count), ref mLastBatchKind[0]);
 		if (depth)
-			found.Depth = BatchKindOf(batch.Mesh, flags | cDepthFlag, .(mKindSlots.Ptr + count, count));
+			found.Depth = BatchKindOf(batch.Mesh, flags | cDepthFlag, .(mKindSlots.Ptr + count, count), ref mLastBatchKind[1]);
 	}
 
 	/// Opens a mesh scene's pass: nothing of a kind is resolved yet.
@@ -2147,6 +2163,7 @@ class MeshRenderer : Renderer
 		mBatchKinds.Clear();
 		mBatchKindSlots.Clear();
 		mBatchKindByHash.Clear();
+		mLastBatchKind = .(cNoKind, cNoKind);
 		if (mMaterialKinds.Count > cMaxMaterialKinds)
 		{
 			ClearAndDeleteItems!(mMaterialKinds);
@@ -2194,7 +2211,13 @@ class MeshRenderer : Renderer
 		let first = (md.Material != null) ? md.Material : mDefaultMaterial;
 		let own = InstanceFor(md, 0, first);
 		PrepareTableMaterial(own);
-		var depth = InDepth(own);
+		// A level of a detail chain draws its submeshes one by one too.
+		uint32 submeshes = 1;
+		if ((md.Mesh != null) && ((md.SubmeshMaterialCount > 0) || (md.Mesh.LodCount > 1)))
+			submeshes = Math.Max((uint32)md.Mesh.SubMeshes.Count, 1);
+		let extra = (uint32)(submeshes - 1);
+		// Asked only of a mesh with submeshes to count.
+		var depth = (extra > 0) && InDepth(own);
 		mSlotInstances.Clear();
 		mSlotInstances.Resize(Math.Max((int)md.SubmeshMaterialCount, 1));
 		mSlotInstances[0] = own;
@@ -2205,14 +2228,9 @@ class MeshRenderer : Renderer
 				continue;
 			let instance = InstanceFor(md, slot, material);
 			PrepareTableMaterial(instance);
-			depth = depth || InDepth(instance);
+			depth = depth || ((extra > 0) && InDepth(instance));
 			mSlotInstances[slot] = instance;
 		}
-		// A level of a detail chain draws its submeshes one by one too.
-		uint32 submeshes = 1;
-		if ((md.Mesh != null) && ((md.SubmeshMaterialCount > 0) || (md.Mesh.LodCount > 1)))
-			submeshes = Math.Max((uint32)md.Mesh.SubMeshes.Count, 1);
-		let extra = (uint32)(submeshes - 1);
 		uint32 depthExtra = depth ? extra : 0;
 		return (extra, depthExtra);
 	}
