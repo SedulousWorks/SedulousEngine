@@ -3,8 +3,8 @@ using System.Collections;
 
 namespace Sedulous.Render;
 
-/// A run's per instance record in a depth like pass's layout: sixteen bytes in every one (the draw
-/// offsets, or the pick's with the entity).
+/// A run's per instance record in the pass's layout: sixteen bytes in every pass (the draw
+/// offsets, the forward's with the material's row, or the pick's with the entity).
 struct MergedInstance
 {
 	public uint32[4] Words = .();
@@ -17,7 +17,8 @@ struct MergedInstance
 /// for a plain opaque mesh, so objects each with a material of their own resolve to draws that
 /// differ only in which instances they read, and are one draw here. What a run resolved to is
 /// compared rather than its materials, so anything a material does change (its faces, a cut-out, a
-/// depth program of its own) keeps its runs apart.
+/// depth program of its own) keeps its runs apart. The forward's runs join the same way where the
+/// material's constants come from the material table: only its textures are bound.
 ///
 /// Used from one thread, a pass at a time, and kept for its capacity: Clear, then for each run
 /// Open, resolve its draws into the list Open answers (no instances yet), Join, and Add its
@@ -104,6 +105,14 @@ class InstancedDrawMerger
 		AddRecord(group, &copy, sizeof(MeshDrawOffsets));
 	}
 
+	/// Adds an instance to a group, after those already in it: the forward's record with its
+	/// material's row.
+	public void Add(int32 group, MeshTableDrawOffsets record)
+	{
+		var copy = record;
+		AddRecord(group, &copy, sizeof(MeshTableDrawOffsets));
+	}
+
 	/// Adds an instance to a group, after those already in it: the pick's record.
 	public void Add(int32 group, MeshPickDrawOffsets record)
 	{
@@ -152,7 +161,7 @@ class InstancedDrawMerger
 
 	private void AddRecord(int32 group, void* record, int size)
 	{
-		Runtime.Assert(size == sizeof(MergedInstance), "a depth like pass's instance record is sixteen bytes");
+		Runtime.Assert(size == sizeof(MergedInstance), "a pass's instance record is sixteen bytes");
 		var entry = Entry();
 		entry.Group = group;
 		Internal.MemCpy(&entry.Instance, record, size);

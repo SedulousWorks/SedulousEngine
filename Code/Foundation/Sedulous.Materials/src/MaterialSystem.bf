@@ -43,6 +43,24 @@ class MaterialSystem : IMaterialInstanceSink
 	private const uint32 cFirstEffectBinding = 1;
 	private Dictionary<MaterialInstance, BindGroupHandle> mBindGroups = new .() ~ delete _;
 
+	/// A texture group (PrepareTextureGroup): its bind group, what it was made of and how many
+	/// instances use it.
+	private class TextureGroup
+	{
+		public BindGroupHandle Group = .Invalid;
+		/// The layout's, textures' and samplers' handles.
+		public List<uint64> Identity = new .() ~ delete _;
+		public uint32 Users = 0;
+	}
+	/// The most constant bytes a texture group's layout may hold in one buffer: its constant
+	/// buffers' places are filled by one buffer of this size that nothing reads.
+	private const uint32 cUnreadUniformBytes = 16384;
+	/// The texture groups, by their textures and samplers.
+	private Dictionary<uint64, TextureGroup> mTextureGroups = new .() ~ DeleteDictionaryAndValues!(_);
+	/// Each instance's texture group.
+	private Dictionary<MaterialInstance, uint64> mTextureGroupOf = new .() ~ delete _;
+	private BufferHandle mUnreadUniforms = .Invalid;
+
 	public ~this()
 	{
 		Shutdown();
@@ -199,6 +217,70 @@ class MaterialSystem : IMaterialInstanceSink
 		return .Invalid;
 	}
 
+	/// A bind group over the instance's textures and samplers alone, one for every instance with
+	/// the same ones: for a shader that reads its constants elsewhere (ShaderFlags.MaterialTable),
+	/// so materials that differ only by them bind the same group. It has the material's own layout,
+	/// its constant buffers' places filled by one buffer nothing reads. Kept until the last instance
+	/// that uses it changes its textures or goes. Invalid when it could not be made.
+	public BindGroupHandle PrepareTextureGroup(MaterialInstance instance)
+	{
+		let material = instance.Material;
+		if (material == null)
+			return .Invalid;
+		let layout = GetOrCreateLayout(material);
+		if (!layout.IsValid || (material.UniformDataSize > cUnreadUniformBytes) || !EnsureUnreadUniforms())
+			return .Invalid;
+		instance.SetSink(this);
+		let entries = scope List<BindGroupEntry>();
+		let identity = scope List<uint64>();
+		identity.Add(layout.Key);
+		if (!GatherEntries(instance, true, entries, identity))
+			return .Invalid;
+		let key = HashBytes(identity.Ptr, identity.Count * sizeof(uint64));
+		if (mTextureGroupOf.TryGetValue(instance, let held))
+		{
+			if (held == key)
+				return mTextureGroups.TryGetValue(key, let kept) ? kept.Group : .Invalid;
+			ReleaseTextureGroup(instance);
+		}
+		mTextureGroups.TryGetValue(key, var group);
+		if ((group != null) && ((group.Identity.Count != identity.Count)
+			|| (Internal.MemCmp(group.Identity.Ptr, identity.Ptr, identity.Count * sizeof(uint64)) != 0)))
+			return .Invalid; // other textures hashed here: the instance draws with its own group
+		if (group == null)
+		{
+			var desc = BindGroupDesc();
+			desc.Layout = layout;
+			desc.Entries = entries;
+			if (!(mDevice.CreateBindGroup(desc) case .Ok(let made)))
+				return .Invalid;
+			group = new .();
+			group.Group = made;
+			group.Identity.AddRange(identity);
+			mTextureGroups[key] = group;
+		}
+		group.Users++;
+		mTextureGroupOf[instance] = key;
+		return group.Group;
+	}
+
+	/// The instance's constants as its buffer would hold them (colours linear), in whole rows,
+	/// into `outBytes`.
+	public static void EncodeConstants(MaterialInstance instance, List<uint8> outBytes)
+	{
+		let material = instance.Material;
+		outBytes.Clear();
+		let size = ((int)material.UniformDataSize + 15) & ~15;
+		for (int i < size)
+			outBytes.Add(0);
+		let data = instance.UniformData;
+		if (data.Length > 0)
+			MaterialUniforms.EncodeForGpu(material, data, outBytes.Ptr);
+	}
+
+	/// How many texture groups are kept (tests, measurements).
+	public int TextureGroupCount => mTextureGroups.Count;
+
 	public BindGroupHandle GetBindGroup(MaterialInstance instance)
 	{
 		if (mBindGroups.TryGetValue(instance, let group))
@@ -219,6 +301,7 @@ class MaterialSystem : IMaterialInstanceSink
 		if (instance == null)
 			return;
 
+		ReleaseTextureGroup(instance);
 		if (mBindGroups.TryGetValue(instance, var group))
 		{
 			mDevice.DestroyBindGroup(ref group);
@@ -487,12 +570,18 @@ class MaterialSystem : IMaterialInstanceSink
 		return true;
 	}
 
-	private bool UpdateBindGroup(MaterialInstance instance, BindGroupLayoutHandle layout)
+	/// The instance's bind group entries, in its layout's order. For a texture group the constant
+	/// buffers are the unread one, and `identity` takes every texture's and sampler's handle.
+	private bool GatherEntries(MaterialInstance instance, bool textureGroup, List<BindGroupEntry> entries,
+		List<uint64> identity)
 	{
 		let material = instance.Material;
-		let entries = scope List<BindGroupEntry>();
-
-		if (mUniformBuffers.TryGetValue(instance, let buffer))
+		if (textureGroup)
+		{
+			if (material.UniformDataSize > 0)
+				entries.Add(BindGroupEntry.BufferEntry(mUnreadUniforms, 0, material.UniformDataSize));
+		}
+		else if (mUniformBuffers.TryGetValue(instance, let buffer))
 			entries.Add(BindGroupEntry.BufferEntry(buffer, 0, material.UniformDataSize));
 		// The effect groups' buffers, in the layout's order (GetOrCreateLayout).
 		if (material.EffectGroupCount > 0)
@@ -503,6 +592,13 @@ class MaterialSystem : IMaterialInstanceSink
 				let group = material.GetEffectGroup(g);
 				if (group.UniformSize == 0)
 					continue;
+				if (textureGroup)
+				{
+					if (group.UniformSize > cUnreadUniformBytes)
+						return false;
+					entries.Add(BindGroupEntry.BufferEntry(mUnreadUniforms, 0, group.UniformSize));
+					continue;
+				}
 				if ((buffers == null) || (g >= buffers.Count) || (!buffers[g].IsValid))
 					return false; // never written: the layout's entry would go unfilled
 				entries.Add(BindGroupEntry.BufferEntry(buffers[g], 0, group.UniformSize));
@@ -519,7 +615,10 @@ class MaterialSystem : IMaterialInstanceSink
 				if (!view.IsValid)
 					view = (property.Type == .TextureCube) ? mWhiteCubeView : NeutralTextureFor(property.Name);
 				if (view.IsValid)
+				{
 					entries.Add(BindGroupEntry.TextureEntry(view));
+					identity?.Add(view.Key);
+				}
 			}
 			else if (property.IsSampler)
 			{
@@ -529,11 +628,53 @@ class MaterialSystem : IMaterialInstanceSink
 				if (!sampler.IsValid)
 					sampler = mDefaultSampler;
 				if (sampler.IsValid)
+				{
 					entries.Add(BindGroupEntry.SamplerEntry(sampler));
+					identity?.Add(sampler.Key);
+				}
 			}
 		}
+		return !entries.IsEmpty;
+	}
 
-		if (entries.IsEmpty)
+	/// One buffer bound where a texture group's layout has a constant buffer no shader reads.
+	private bool EnsureUnreadUniforms()
+	{
+		if (mUnreadUniforms.IsValid)
+			return true;
+		var desc = BufferDesc();
+		desc.Size = cUnreadUniformBytes;
+		desc.Usage = .Uniform;
+		desc.Memory = .CpuToGpu;
+		desc.Label = "material.unread";
+		if (!(mDevice.CreateBuffer(desc) case .Ok(let created)))
+			return false;
+		mUnreadUniforms = created;
+		return true;
+	}
+
+	/// Lets go of the instance's texture group, destroyed with its last user.
+	private void ReleaseTextureGroup(MaterialInstance instance)
+	{
+		if (!mTextureGroupOf.TryGetValue(instance, let key))
+			return;
+		mTextureGroupOf.Remove(instance);
+		if (mTextureGroups.TryGetValue(key, let group))
+		{
+			group.Users--;
+			if (group.Users == 0)
+			{
+				mDevice.DestroyBindGroup(ref group.Group); // the device keeps it for frames in flight
+				mTextureGroups.Remove(key);
+				delete group;
+			}
+		}
+	}
+
+	private bool UpdateBindGroup(MaterialInstance instance, BindGroupLayoutHandle layout)
+	{
+		let entries = scope List<BindGroupEntry>();
+		if (!GatherEntries(instance, false, entries, null))
 			return false;
 
 		if (mBindGroups.TryGetValue(instance, let old))
@@ -626,6 +767,16 @@ class MaterialSystem : IMaterialInstanceSink
 			var sampler = entry.value;
 			mDevice.DestroySampler(ref sampler);
 		}
+
+		for (let entry in mTextureGroups)
+		{
+			mDevice.DestroyBindGroup(ref entry.value.Group);
+			delete entry.value;
+		}
+		mTextureGroups.Clear();
+		mTextureGroupOf.Clear();
+		if (mUnreadUniforms.IsValid)
+			mDevice.DestroyBuffer(ref mUnreadUniforms);
 
 		mBindGroups.Clear();
 		mUniformBuffers.Clear();

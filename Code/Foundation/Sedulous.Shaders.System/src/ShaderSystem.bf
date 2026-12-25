@@ -39,6 +39,8 @@ class ShaderSystem
 	/// canonicalization contract. An explicitly registered source has no entry and compiles
 	/// the raw flags.
 	private Dictionary<uint64, ShaderFlags> mDeclaredMasks = new .() ~ delete _;
+	/// What Changes answers.
+	private uint64 mChanges = 0;
 	/// Keys already complained about, so a per frame retry does not drown the log.
 	private HashSet<uint64> mLoggedFailures = new HashSet<uint64>() ~ delete _;
 	/// Variants that compiled and failed (see GetVariant); forgotten when the source changes.
@@ -100,6 +102,7 @@ class ShaderSystem
 		ShaderFlags? declaredMask = null)
 	{
 		let key = SourceKey(name, stage);
+		mChanges++;
 		if (mSources.TryGetValue(key, let existing))
 			delete existing;
 		let source = new Source();
@@ -257,6 +260,7 @@ class ShaderSystem
 	/// Drops the cached source text for every stage of a shader.
 	public void RemoveSource(StringView name)
 	{
+		mChanges++;
 		ShaderStage[3] stages = .(.Vertex, .Fragment, .Compute);
 		for (let stage in stages)
 		{
@@ -354,6 +358,10 @@ class ShaderSystem
 			return version;
 		return 0;
 	}
+
+	/// Moves when any shader is registered or reloaded: what was kept of their declared variants is
+	/// to be asked again.
+	public uint64 Changes => mChanges;
 
 	/// The blob format this device consumes.
 	private CookedShaderFormat FormatForDevice()
@@ -575,6 +583,7 @@ class ShaderSystem
 
 	private void BumpVersion(uint64 nameHash)
 	{
+		mChanges++;
 		if (mVersions.TryGetValue(nameHash, let version))
 			mVersions[nameHash] = version + 1;
 		else

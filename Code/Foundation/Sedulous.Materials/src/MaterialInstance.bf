@@ -51,6 +51,27 @@ class MaterialInstance
 	// which is exactly what dirty means.
 	private bool mUniformDirty = true;
 	private bool mBindGroupDirty = true;
+	private uint32 mRevision = 1;
+
+	/// Its constants' rows in the material table of the renderer that draws with it, and its
+	/// textures' shared group.
+	public struct TableSlot
+	{
+		public uint32 Row = 0xFFFFFFFF;
+		public uint32 RowCount = 0;
+		/// The Revision the rows and the group were made from.
+		public uint32 Revision = 0;
+		/// And the shader system's Changes.
+		public uint64 ShaderChanges = 0;
+		/// Both were made, and the shader reads them.
+		public bool Ready = false;
+		public BindGroupHandle Textures = .Invalid;
+
+		public this() {}
+	}
+
+	/// Wiring used only by the renderer that draws with the instance.
+	public TableSlot Table = .();
 
 	public this(Material material)
 	{
@@ -213,6 +234,10 @@ class MaterialInstance
 	public void MarkUniformDirty() => SetUniformDirty();
 	public void MarkBindGroupDirty() => SetBindGroupDirty();
 
+	/// Moves with every change of a value, texture or sampler: what was made from the instance is
+	/// out of date when its revision is not this one.
+	public uint32 Revision => mRevision;
+
 	// ---- wiring, used only by the material system ----
 
 	public void SetSink(IMaterialInstanceSink sink) => mSink = sink;
@@ -254,6 +279,7 @@ class MaterialInstance
 	/// Dirty until a draw prepares it again (MaterialSystem.PrepareInstance).
 	private void SetUniformDirty()
 	{
+		mRevision++;
 		if (mUniformDirty)
 			return;
 		mUniformDirty = true;
@@ -261,6 +287,7 @@ class MaterialInstance
 
 	private void SetBindGroupDirty()
 	{
+		mRevision++;
 		if (mBindGroupDirty)
 			return;
 		mBindGroupDirty = true;

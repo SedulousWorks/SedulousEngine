@@ -1313,7 +1313,10 @@ class RenderFrame
 		for (int k < sceneCount)
 			sceneLights += (uint32)mSceneShadowPool[k].Scene.Lights.Length;
 		for (let renderer in mRegistry.Unique)
+		{
 			renderer.SetSceneLights(sceneLights);
+			renderer.SetViewCount((uint32)mViews.ActiveCount);
+		}
 		// Each view draws its own cascades from its scene's caster list, so the shadow passes'
 		// draws are every view's scene's casters together.
 		uint32 casterDraws = 0;

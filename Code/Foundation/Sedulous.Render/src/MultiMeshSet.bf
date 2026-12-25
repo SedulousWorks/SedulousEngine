@@ -57,5 +57,7 @@ class MultiMeshSet
 	/// The offsets buffer and window the bind groups bind (the set's own offsets when skinned,
 	/// the shared ramp when not): the groups are made again when either changes.
 	public BufferHandle GroupsOffsets = .Invalid;
+	/// The material table they bind, likewise.
+	public BufferHandle GroupsMaterials = .Invalid;
 	public uint64 GroupsWindow = 0;
 }

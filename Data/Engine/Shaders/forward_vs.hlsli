@@ -32,6 +32,7 @@ StructuredBuffer<InstanceData> Instances : register(t0, space1);
 // every draw on every backend, indexes it.
 StructuredBuffer<uint4> DrawOffsets : register(t2, space1);
 #include "instance_fade.hlsli"
+#include "material_table.hlsli"
 #else
 #include "object_block.hlsli"
 #endif
@@ -65,6 +66,9 @@ struct VSOutput {
     float4 prevClip  : TEXCOORD6;   // unjittered previous clip pos (motion vectors)
 #endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (forward.ps DITHER)
+#ifdef MATERIAL_TABLE
+    nointerpolation uint materialRow : TEXCOORD8; // the material's first row in MaterialRows
+#endif
 };
 // The vertex function's name: `main` for the engine's own file per stage; a one file shader that
 // includes this library beside its own pixel function names it (#define FORWARD_VS_ENTRY VSMain).
@@ -154,10 +158,16 @@ VSOutput FORWARD_VS_ENTRY(VSInput input) {
     o.curClip   = o.clip;                                        // (jitter is baked into ViewProj; PS unjitters)
     o.prevClip  = mul(prevWorldPos, PrevViewProj);
 #endif
-#ifdef INSTANCED
+#if defined(INSTANCED) && defined(MATERIAL_TABLE)
+    o.fade        = MaterialFadeOf(drawOffsets.w);               // the instance's fade
+    o.materialRow = MaterialRowOf(drawOffsets.w);                // and its material
+#elif defined(INSTANCED)
     o.fade      = asfloat(drawOffsets.w);                        // the instance's fade
 #else
     o.fade      = Fade;                                          // the object's fade
+  #ifdef MATERIAL_TABLE
+    o.materialRow = 0u;                                          // an object alone has no table
+  #endif
 #endif
     return o;
 }

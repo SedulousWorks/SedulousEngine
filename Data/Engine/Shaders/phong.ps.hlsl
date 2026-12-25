@@ -9,12 +9,31 @@
 // brighter overall than a broad one. The ambient is the scene's diffuse ambient alone (the sky's
 // irradiance where there is one, plus its flat ambient): Phong has no reflection of its
 // surroundings. The emission is added on top.
-// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION
+// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION MATERIAL_TABLE
 // preserve-interface
 // (Keeps every input of forward_vs.hlsli's VSOutput in the interface, read or not: a variant that
 // does not read one (the fade without DITHER) would otherwise leave a vertex output unmatched.)
 #include "lighting.hlsli"
 #include "forward_ps.hlsli"
+#ifdef MATERIAL_TABLE
+#include "material_table.hlsli"
+// The block below from the material's rows, read at the start of main.
+static float4 BaseColor;
+static float4 SpecularColor;
+static float4 EmissiveColor;
+static float  Shininess;
+static float  NormalScale;
+static float  AlphaCutoff;
+void LoadMaterial(uint row) {
+    const float4 scalars = MaterialRows[row + 3u];
+    BaseColor     = MaterialRows[row];
+    SpecularColor = MaterialRows[row + 1u];
+    EmissiveColor = MaterialRows[row + 2u];
+    Shininess     = scalars.x;
+    NormalScale   = scalars.y;
+    AlphaCutoff   = scalars.z;
+}
+#else
 cbuffer Material : register(b0, space2) {    // as CreatePhong lays it out (MaterialPresets.bf)
     float4 BaseColor;          // the diffuse colour (PBR's and Unlit's name, so a switch keeps it)
     float4 SpecularColor;      // black: no highlight (a Lambert material)
@@ -23,6 +42,7 @@ cbuffer Material : register(b0, space2) {    // as CreatePhong lays it out (Mate
     float  NormalScale;        // scales the tangent-space XY perturbation
     float  AlphaCutoff;        // ALPHA_TEST threshold
 };
+#endif
 // Unset maps bind a neutral default (white for the albedo, specular and emissive, a flat normal), so
 // a material's colours alone are what it shows.
 Texture2D    AlbedoMap   : register(t0, space2);   // the diffuse map
@@ -42,6 +62,9 @@ struct PSInput {
     float4 prevClip  : TEXCOORD6;
 #endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (read under DITHER)
+#ifdef MATERIAL_TABLE
+    nointerpolation uint materialRow : TEXCOORD8;   // the material's first row
+#endif
 };
 
 // One light's Blinn-Phong: diffuse by N.L over pi as the PBR path's Lambert is, and a normalised
@@ -61,6 +84,9 @@ float3 PhongLight(GpuLight light, float3 worldPos, float3 N, float3 V, float3 di
 GBufferOutput main(PSInput input) {
 #else
 float4 main(PSInput input) : SV_Target0 {
+#endif
+#ifdef MATERIAL_TABLE
+    LoadMaterial(input.materialRow);
 #endif
 #ifdef DITHER
     ScreenDoorFade(input.clip.xy, input.fade);

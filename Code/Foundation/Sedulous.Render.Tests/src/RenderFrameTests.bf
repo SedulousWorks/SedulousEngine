@@ -871,11 +871,32 @@ class RenderFrameTests
 		Test.Assert(mixed > alike, "the blue slotted cubes draw in a run of their own");
 	}
 
-	/// A shadow joins casters whose materials differ but draw alike in depth. Eight cubes of one
-	/// mesh, each with a material of its own: the forward draws them apart, and so does the
-	/// camera's prepass, whose ranges the forward reuses. A shadow cascade binds no material for a
-	/// plain opaque mesh, so it draws them as one, as it does eight of one material: what distinct
-	/// materials cost over a shared one is the same with the sun's shadow as without.
+	/// The forward shader with its material's constants in a buffer of the material's own: its
+	/// stages' declared variants leave out MATERIAL_TABLE, as a shader that declares its own block
+	/// does.
+	private const String cBufferShader = "forward_own_buffer";
+
+	private static void RegisterBufferShader(RenderFrameFixture fixture)
+	{
+		Sedulous.Shaders.ShaderStage[2] stages = .(.Vertex, .Fragment);
+		for (let stage in stages)
+		{
+			let hlsl = scope String();
+			let entry = scope String();
+			Test.Assert(fixture.Provider.FetchSource("forward", stage, hlsl, entry));
+			let declared = fixture.Shaders.DeclaredVariants("forward", stage);
+			let own = (Sedulous.Shaders.ShaderFlags)((uint32)declared & ~(uint32)Sedulous.Shaders.ShaderFlags.MaterialTable);
+			Test.Assert(own != declared);
+			fixture.Shaders.RegisterSource(cBufferShader, stage, hlsl, entry, own);
+		}
+	}
+
+	/// Eight cubes of one mesh, each with a material of its own that differs by its constants
+	/// alone. Every pass draws them as it does eight of one material: the prepass and a shadow
+	/// cascade bind no material for a plain opaque mesh, and the forward reads each one's
+	/// constants from the material table. Drawn by a shader that does not (its material's buffer
+	/// is its own), the forward draws them apart, and so does the prepass, whose ranges it reuses;
+	/// the cascades still join them.
 	[Test]
 	public static void AShadowJoinsCastersWhoseMaterialsDifferButDrawAlikeInDepth()
 	{
@@ -894,13 +915,19 @@ class RenderFrameTests
 
 		let cube = Primitives.Cube(1.0f);
 		defer delete cube;
+		RegisterBufferShader(fixture);
 		Material[8] own = .();
+		Material[8] bound = .();
 		for (int n < 8)
-			own[n] = MakeLitMaterial();
-		defer { for (let material in own) delete material; }
+		{
+			let color = Float4((float)n / 8.0f, 0.5f, 0.5f, 1.0f);
+			own[n] = MaterialPresets.CreatePbr("own", color);
+			bound[n] = MaterialPresets.CreatePbr("bound", color, 0.0f, 0.5f, cBufferShader);
+		}
+		defer { for (int n < 8) { delete own[n]; delete bound[n]; } }
 
 		uint32 frameIndex = 0;
-		uint64 DrawsOf(bool distinct, bool sun)
+		uint64 DrawsOf(Material[8] from, bool distinct, bool sun)
 		{
 			let scene = scope ExtractedScene();
 			for (int32 n < 8)
@@ -910,7 +937,7 @@ class RenderFrameTests
 				data.WorldCenter = .((float)n - 4.0f, 0, 0);
 				data.WorldRadius = 1.0f;
 				data.Mesh = cube;
-				data.Material = distinct ? own[n] : own[0];
+				data.Material = from[distinct ? n : 0];
 				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
 					null, 0);
 				data.Category = RenderCategories.Opaque;
@@ -924,17 +951,23 @@ class RenderFrameTests
 			frame.End();
 			return fixture.Device.Counters().Draws - before;
 		}
-		let extraWithout = DrawsOf(true, false) - DrawsOf(false, false);
-		let extraWith = DrawsOf(true, true) - DrawsOf(false, true);
+		let shared = DrawsOf(own, false, false);
+		Test.Assert(DrawsOf(own, true, false) == shared, "the forward reads each material's constants from the table");
+		Test.Assert(DrawsOf(own, true, true) == DrawsOf(own, false, true));
+		Test.Assert(DrawsOf(own, false, true) > shared, "the sun's cascades do draw");
+
+		Test.Assert(DrawsOf(bound, false, false) == shared);
+		let extraWithout = DrawsOf(bound, true, false) - DrawsOf(bound, false, false);
+		let extraWith = DrawsOf(bound, true, true) - DrawsOf(bound, false, true);
 		Test.Assert(extraWithout > 0, "the forward and its prepass draw each material apart");
-		Test.Assert(DrawsOf(false, true) > DrawsOf(false, false), "the sun's cascades do draw");
 		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
 	}
 
-	/// As for items, from a retained mesh scene: eight cubes each with a material of its own draw
-	/// apart in the forward, and as one in the prepass and the shadow, which bind no material for
-	/// a plain opaque mesh. The extra a material each costs is the same with the sun's shadow as
-	/// without, and less than a draw a cube for each pass.
+	/// As for items, from a retained mesh scene: one draw a pass where the shader reads the
+	/// material table. Where it binds its material's buffer the cubes draw apart in the forward,
+	/// and as one in the prepass and the shadow: the extra a material each costs is the same with
+	/// the sun's shadow as without, and less than a draw a cube for each pass. An object's
+	/// overrides are constants too: each object with its own still draws with the rest.
 	[Test]
 	public static void AMeshScenesDepthLikePassesJoinObjectsWhoseMaterialsDifferButDrawAlike()
 	{
@@ -953,23 +986,40 @@ class RenderFrameTests
 
 		let cube = Primitives.Cube(1.0f);
 		defer delete cube;
+		RegisterBufferShader(fixture);
 		Material[8] own = .();
+		Material[8] bound = .();
+		MaterialPropertyOverride[8] overrides = .();
+		let roughnessName = scope String("Roughness");
 		for (int n < 8)
-			own[n] = MakeLitMaterial();
-		defer { for (let material in own) delete material; }
+		{
+			let color = Float4((float)n / 8.0f, 0.5f, 0.5f, 1.0f);
+			own[n] = MaterialPresets.CreatePbr("own", color);
+			bound[n] = MaterialPresets.CreatePbr("bound", color, 0.0f, 0.5f, cBufferShader);
+			overrides[n] = MaterialPropertyOverride();
+			overrides[n].Name = roughnessName;
+			overrides[n].Value.X = 0.125f * (float)n;
+		}
+		defer { for (int n < 8) { delete own[n]; delete bound[n]; } }
 
 		uint32 frameIndex = 0;
-		uint64 DrawsOf(bool distinct, bool sun)
+		uint64 DrawsOf(Material[8] from, bool distinct, bool sun, bool overridden = false)
 		{
 			let meshes = scope MeshScene();
 			defer meshRenderer.ForgetMeshScene(meshes);
 			Material[8] slots = .();
 			for (int n < 8)
 			{
-				slots[n] = distinct ? own[n] : own[0];
+				slots[n] = from[distinct ? n : 0];
 				var description = MeshObjectDescription();
 				description.Mesh = cube;
 				description.Materials = .(&slots[n], 1);
+				description.EntityId = (uint64)n + 1;
+				if (overridden)
+				{
+					description.Overrides = .(&overrides[n], 1);
+					description.OverrideVersion = 1;
+				}
 				meshes.Add(description, Float4x4.Translation(.((float)n - 4.0f, 0, 0)), cube.Bounds);
 			}
 			let scene = scope ExtractedScene();
@@ -990,14 +1040,117 @@ class RenderFrameTests
 			}
 			return draws;
 		}
-		let shared = DrawsOf(false, false);
-		let extraWithout = DrawsOf(true, false) - shared;
-		let extraWith = DrawsOf(true, true) - DrawsOf(false, true);
+		let shared = DrawsOf(own, false, false);
 		Test.Assert(shared > 0);
+		Test.Assert(DrawsOf(own, true, false) == shared, "the forward reads each material's constants from the table");
+		Test.Assert(DrawsOf(own, true, true) == DrawsOf(own, false, true));
+		Test.Assert(DrawsOf(own, false, true) > shared, "the sun's cascades do draw");
+		Test.Assert(DrawsOf(own, false, false, true) == shared, "each object's own overrides draw with the rest");
+
+		Test.Assert(DrawsOf(bound, false, false) == shared);
+		let extraWithout = DrawsOf(bound, true, false) - shared;
+		let extraWith = DrawsOf(bound, true, true) - DrawsOf(bound, false, true);
 		Test.Assert(extraWithout > 0, "the forward draws each material apart");
 		Test.Assert(extraWithout < 2 * 7, scope $"the prepass joins them: a forward's extra alone, not {extraWithout}");
-		Test.Assert(DrawsOf(false, true) > shared, "the sun's cascades do draw");
 		Test.Assert(extraWith == extraWithout, scope $"the cascades join them: {extraWith} extra with the sun, {extraWithout} without");
+	}
+
+	/// A drawn material's constants are in the material table, uploaded once, and its rows go to
+	/// the next material drawn once it is let go.
+	[Test]
+	public static void ADrawnMaterialsConstantsAreInTheMaterialTableAndGoWithTheMaterial()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let frame = scope RenderFrame(fixture.Device, registry, 2);
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+
+		uint32 frameIndex = 0;
+		void Draw(Span<Material> drawn)
+		{
+			let scene = scope ExtractedScene();
+			for (let material in drawn)
+			{
+				let data = scene.Add<MeshRenderData>();
+				data.Mesh = cube;
+				data.Material = material;
+				data.WorldRadius = 1.0f;
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
+					null, 0);
+				data.Category = RenderCategories.Opaque;
+			}
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+				.BGRA8Unorm, 256, 256);
+			frame.End();
+		}
+		let table = meshRenderer.Materials;
+		// Roughness is the second scalar after the colour (forward.ps.hlsl): the second row's Y.
+		bool Holds(float roughness)
+		{
+			for (uint32 row < table.RowCount)
+			{
+				if (table.Row(row).Y == roughness)
+					return true;
+			}
+			return false;
+		}
+		let first = MaterialPresets.CreatePbr("first", .(1, 1, 1, 1), 0.0f, 0.25f);
+		defer delete first;
+		var second = MaterialPresets.CreatePbr("second", .(1, 1, 1, 1), 0.0f, 0.75f);
+		Material[2] both = .(first, second);
+		Draw(both);
+		Test.Assert(Holds(0.25f));
+		Test.Assert(Holds(0.75f));
+		let rows = table.RowCount;
+		Test.Assert(rows == 2 * MaterialTable.RowsFor(first.UniformDataSize));
+		Test.Assert(fixture.Materials.TextureGroupCount == 1, "neither has textures of its own");
+
+		Draw(both);
+		Test.Assert(table.FrameStats.Written == 0, "nothing changed, so nothing goes up again");
+
+		// A material let go gives its rows to the next one drawn: undrawn past the window, its
+		// instance is aged out, and then the material may go.
+		Material[1] kept = .(first);
+		Draw(kept);
+		for (uint32 f <= MeshRenderer.cInstanceEvictFrames)
+		{
+			meshRenderer.PrepareFrame(2, f % 2);
+			meshRenderer.FinishFrame();
+		}
+		delete second;
+		second = null;
+		let third = MaterialPresets.CreatePbr("third", .(1, 1, 1, 1), 0.0f, 0.5f);
+		defer delete third;
+		Material[2] next = .(first, third);
+		Draw(next);
+		Test.Assert(Holds(0.25f));
+		Test.Assert(Holds(0.5f));
+		Test.Assert(!Holds(0.75f));
+		Test.Assert(table.RowCount == rows);
+	}
+
+	/// A material's row and the fade share a lane without touching.
+	[Test]
+	public static void AMaterialsRowAndTheFadeShareALaneWithoutTouching()
+	{
+		let rowMask = MeshTableDrawOffsets.cMaxRows - 1;
+		Test.Assert(MeshTableDrawOffsets.Pack(5, 0.0f) == 5, "solid stays exactly nought");
+		let last = MeshTableDrawOffsets.Pack(rowMask, 1.0f);
+		Test.Assert((last & rowMask) == rowMask);
+		Test.Assert((last >> MeshTableDrawOffsets.cRowBits) == MeshTableDrawOffsets.cFadeSteps);
+		let half = MeshTableDrawOffsets.Pack(7, 0.5f);
+		Test.Assert((half & rowMask) == 7);
+		Test.Assert(Math.Abs((float)(half >> MeshTableDrawOffsets.cRowBits) / (float)MeshTableDrawOffsets.cFadeSteps - 0.5f) < 0.001f);
+		Test.Assert(sizeof(MeshTableDrawOffsets) == sizeof(MeshDrawOffsets), "both forms share one ring stride");
 	}
 
 	/// Skinned and unskinned instances of one mesh draw in runs of their own: a run took its

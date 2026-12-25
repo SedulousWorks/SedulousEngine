@@ -1,12 +1,34 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026-Present Robert Campbell
 
-// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION
+// variants: ALPHA_TEST GBUFFER DITHER NO_MOTION MATERIAL_TABLE
 // preserve-interface
 // (Keeps every input of forward_vs.hlsli's VSOutput in the interface, read or not: a variant that
 // does not read one (the fade without DITHER) would otherwise leave a vertex output unmatched.)
 #include "lighting.hlsli"
 #include "forward_ps.hlsli"
+#ifdef MATERIAL_TABLE
+#include "material_table.hlsli"
+// The block below from the material's rows, read at the start of main.
+static float4 BaseColor;
+static float  Metallic;
+static float  Roughness;
+static float4 EmissiveColor;
+static float  OcclusionStrength;
+static float  NormalScale;
+static float  AlphaCutoff;
+void LoadMaterial(uint row) {
+    const float4 surface = MaterialRows[row + 1u];
+    const float4 maps    = MaterialRows[row + 3u];
+    BaseColor         = MaterialRows[row];
+    Metallic          = surface.x;
+    Roughness         = surface.y;
+    EmissiveColor     = MaterialRows[row + 2u];
+    OcclusionStrength = maps.x;
+    NormalScale       = maps.y;
+    AlphaCutoff       = maps.z;
+}
+#else
 cbuffer Material : register(b0, space2) {    // data-driven PBR material (inferred from properties)
     float4 BaseColor;
     float  Metallic;
@@ -20,6 +42,7 @@ cbuffer Material : register(b0, space2) {    // data-driven PBR material (inferr
     float  _materialPad2;      // padding (offset 60): the block stays 64 bytes
     // (pre-straggler materials upgrade at load: emissive black, strength/scale 1, cutoff 0.5)
 };
+#endif
 // Standard PBR material maps (the fixed forward set-2 contract, Sedulous-aligned). Unset maps bind a
 // neutral default (flat normal for NormalMap, white for the rest, EmissiveMap too: its factor
 // EmissiveColor is black unless the material glows) so untextured materials are unaffected. All
@@ -43,6 +66,9 @@ struct PSInput {
     float4 prevClip  : TEXCOORD6;
 #endif
     nointerpolation float fade : TEXCOORD7;   // screen-door fade, 0 = solid (read under DITHER)
+#ifdef MATERIAL_TABLE
+    nointerpolation uint materialRow : TEXCOORD8;   // the material's first row
+#endif
 };
 
 
@@ -53,6 +79,9 @@ struct PSInput {
 GBufferOutput main(PSInput input) {
 #else
 float4 main(PSInput input) : SV_Target0 {
+#endif
+#ifdef MATERIAL_TABLE
+    LoadMaterial(input.materialRow);
 #endif
 #ifdef DITHER
     ScreenDoorFade(input.clip.xy, input.fade);

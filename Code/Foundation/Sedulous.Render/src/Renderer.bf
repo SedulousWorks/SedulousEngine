@@ -77,6 +77,9 @@ abstract class Renderer
 	/// sizes its ring by it. Called before PrepareFrame.
 	public virtual void SetSceneLights(uint32 lights) {}
 
+	/// How many views this frame draws (before PrepareFrame): each draws its scene's meshes again.
+	public virtual void SetViewCount(uint32 views) {}
+
 	/// This frame's probes: the prefiltered cube array, the metadata, and how many are active.
 	public virtual void SetProbes(TextureViewHandle cubeArray, BufferHandle probeBuffer, uint32 count) {}
 
