@@ -1258,6 +1258,176 @@ class RenderFrameTests
 		}
 	}
 
+	/// Cut-outs join in a shadow skinned, and slot by slot on a mesh of two materials, each slot
+	/// material with a threshold of its own over the same textures.
+	[Test]
+	public static void CutOutsJoinInAShadowSkinnedAndSlotBySlotOnAMeshOfTwoMaterials()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let shadows = scope ShadowSystem(fixture.Device, 2);
+		Test.Assert(shadows.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, null, shadows);
+
+		const int cCount = 6;
+		// A mesh of two submeshes, a slot each, and a skinned triangle.
+		let pair = Primitives.Cube(1.0f);
+		defer delete pair;
+		Test.Assert(pair.SubMeshes.Count == 1);
+		let half = pair.SubMeshes[0].IndexCount / 2;
+		var second = pair.SubMeshes[0];
+		pair.SubMeshes[0].IndexCount = half;
+		second.StartIndex += half;
+		second.IndexCount = half;
+		second.MaterialIndex = 1;
+		pair.SubMeshes.Add(second);
+		let skinned = new SkinnedMesh();
+		defer delete skinned;
+		for (uint32 i < 3)
+		{
+			skinned.Vertices.Add(StaticMeshVertex(.((float)i, 0.0f, 0.0f), .(0.0f, 1.0f, 0.0f),
+				.(0.0f, 0.0f), 0xFFFFFFFF, Float3(1.0f, 0.0f, 0.0f)));
+			var skin = VertexSkinning();
+			skin.Weights = .(1.0f, 0.0f, 0.0f, 0.0f);
+			skinned.Skinning.Add(skin);
+		}
+		skinned.Indices.Resize(3);
+		skinned.Indices.AddTriangle(0, 1, 2);
+		Float4x4[cCount] poses = .(Float4x4.Identity(), Float4x4.Identity(), Float4x4.Identity(),
+			Float4x4.Identity(), Float4x4.Identity(), Float4x4.Identity());
+
+		// Slot materials of each object's own: thresholds that differ, over the same textures.
+		Material[cCount][2] slots = .();
+		for (int n < cCount)
+		{
+			for (int slot < 2)
+			{
+				let made = MaterialPresets.CreatePbr("cut", .(1, 1, 1, 1));
+				made.Pipeline.BlendMode = .Masked;
+				made.SetDefaultFloat("AlphaCutoff", 0.1f * (float)(n + 1) + 0.05f * (float)slot);
+				slots[n][slot] = made;
+			}
+		}
+		defer { for (int n < cCount) { delete slots[n][0]; delete slots[n][1]; } }
+
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(bool posed, bool distinct, bool sun)
+		{
+			let scene = scope ExtractedScene();
+			for (int n < cCount)
+			{
+				let own = &slots[distinct ? n : 0][0];
+				let data = scene.Add<MeshRenderData>();
+				data.World = Float4x4.Translation(.((float)n - 3.0f, 0, 0));
+				data.WorldCenter = .((float)n - 3.0f, 0, 0);
+				data.WorldRadius = 1.0f;
+				data.Mesh = posed ? skinned : pair;
+				data.Material = own[0];
+				if (posed)
+				{
+					data.BoneMatrices = &poses[n];
+					data.BoneCount = 1;
+				}
+				else
+				{
+					data.SubmeshMaterials = own;
+					data.SubmeshMaterialCount = 2;
+				}
+				data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(data.Mesh), Internal.UnsafeCastToPtr(data.Material),
+					data.SubmeshMaterials, data.SubmeshMaterialCount);
+				data.Category = RenderCategories.Masked;
+			}
+			if (sun)
+				scene.SetDirectionalShadow(.() { Direction = Normalized(Float3(0.3f, -1.0f, 0.2f)), Valid = true });
+			let before = fixture.Device.Counters().Draws;
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+				.BGRA8Unorm, 256, 256);
+			frame.End();
+			return fixture.Device.Counters().Draws - before;
+		}
+		for (let posed in bool[2](false, true))
+		{
+			let alike = DrawsOf(posed, false, true);
+			Test.Assert(alike > DrawsOf(posed, false, false), scope $"posed {posed}: the cascades draw them");
+			let apart = DrawsOf(posed, true, true);
+			Test.Assert(apart == alike, scope $"posed {posed}: {apart} draws for distinct cut-outs against {alike}");
+		}
+	}
+
+	/// Every submesh of a detail chain under one material draws. Each submesh of a level is a draw
+	/// with records of its own in the forward, each set of them on the storage alignment: the
+	/// frame's records must hold them all, or the draws past the end are dropped. One instance, as
+	/// a larger batch fits in the room its alignment leaves.
+	[Test]
+	public static void EverySubmeshOfADetailChainUnderOneMaterialDraws()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let frame = scope RenderFrame(fixture.Device, registry, 2);
+		const uint32 cSubmeshes = 40;
+		StaticMesh Chain(uint32 submeshes)
+		{
+			let mesh = Primitives.Cube(1.0f);
+			mesh.SubMeshes.Clear();
+			for (uint32 i < submeshes)
+			{
+				// A range no other has, or their draws would join.
+				mesh.SubMeshes.Add(.((int32)(3 * (i % 6)), (int32)(3 * (1 + i / 6)), 0, .Triangles));
+			}
+			mesh.LodCount = 2;
+			mesh.LodCoverage.Add(1.0f);
+			mesh.LodCoverage.Add(0.0f); // never: level nought draws
+			for (let sub in mesh.SubMeshes)
+				mesh.LodSubMeshes.Add(sub);
+			return mesh;
+		}
+		let one = Chain(1);
+		defer delete one;
+		let many = Chain(cSubmeshes);
+		defer delete many;
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1));
+		defer delete material;
+		var camera = ViewCamera();
+		camera.View = Float4x4.LookAtRH(.(0, 0, 20), .(0, 0, 0), .(0, 1, 0));
+		camera.Projection = Float4x4.PerspectiveFovRH(1.0472f, 1.0f, 0.1f, 100.0f);
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(StaticMesh mesh)
+		{
+			let scene = scope ExtractedScene();
+			let data = scene.Add<MeshRenderData>();
+			data.World = Float4x4.Identity();
+			data.WorldRadius = 1.0f;
+			data.Mesh = mesh;
+			data.Material = material;
+			data.SortBatchKey = SortKeys.BatchKey(Internal.UnsafeCastToPtr(mesh), Internal.UnsafeCastToPtr(material));
+			data.Category = RenderCategories.Opaque;
+			let before = fixture.Device.Counters().Draws;
+			frame.Begin(fixture.Encoder, frameIndex++ % 2);
+			frame.AddView(scene, camera, .(), fixture.ColorView, .BGRA8Unorm, 256, 256);
+			frame.End();
+			return fixture.Device.Counters().Draws - before;
+		}
+		let single = DrawsOf(one);
+		// The prepass and the forward each draw every submesh.
+		let drawn = DrawsOf(many);
+		Test.Assert(drawn == single + 2 * (cSubmeshes - 1), scope $"{drawn} draws against {single} for one submesh");
+	}
+
 	/// A material's row and the fade share a lane without touching.
 	[Test]
 	public static void AMaterialsRowAndTheFadeShareALaneWithoutTouching()
