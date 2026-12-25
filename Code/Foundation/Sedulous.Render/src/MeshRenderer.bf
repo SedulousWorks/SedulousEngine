@@ -1475,8 +1475,6 @@ class MeshRenderer : Renderer
 					let members = scene.BatchMembers(run.Batch);
 					let keys = grouping.Keys.Ptr + (int)(run.Base + chunk.First);
 					let remembered = grouping.Remembered.Ptr + (int)(run.Base + chunk.First);
-					// The level's stand in is this job's own: chunks choose on many threads at once.
-					let lodItem = scope MeshRenderData();
 					// Counted locally and stored once: chunks sit side by side, and a count bumped
 					// in place per member would bounce their shared cache lines between the threads.
 					uint32 count = 0;
@@ -1495,13 +1493,8 @@ class MeshRenderer : Renderer
 							|| (castersOnly && !description.CastShadows)
 							|| !Intersects(frustum, BoundingSphere(center, sphere.W)))
 							continue;
-						lodItem.Mesh = batch.Mesh;
-						lodItem.WorldCenter = center;
-						lodItem.WorldRadius = sphere.W;
-						lodItem.LodBias = description.LodBias;
-						lodItem.ForceLod = description.ForceLod;
-						lodItem.EntityId = description.EntityId;
-						let choice = ChooseLod(context, lodItem);
+						let choice = ChooseLod(context, LodSubject(batch.Mesh, center, sphere.W, description.LodBias,
+							description.ForceLod, description.EntityId));
 						if (choice.Remember)
 							remembered[(int)rememberedCount++] = .(choice.Key, choice.Level);
 						keys[(int)count++] = DrawItemSorter.MemberKey(Math.Min(choice.Level, cMaxSceneLods - 1), k,
@@ -4935,7 +4928,8 @@ class MeshRenderer : Renderer
 	/// item, so a view's prepass and forward always agree within a frame.
 	private uint32 SelectLod(RenderRecordContext context, MeshRenderData md)
 	{
-		let choice = ChooseLod(context, md);
+		let choice = ChooseLod(context, LodSubject(md.Mesh, md.WorldCenter, md.WorldRadius, md.LodBias, md.ForceLod,
+			md.EntityId));
 		if (choice.Remember)
 			RememberLod(choice.Key, choice.Level);
 		return choice.Level;
@@ -4956,17 +4950,39 @@ class MeshRenderer : Renderer
 		}
 	}
 
+	/// What choosing a level reads of an item, so a mesh scene's member asks without filling a
+	/// whole MeshRenderData.
+	private struct LodSubject
+	{
+		public StaticMesh Mesh;
+		public Float3 WorldCenter;
+		public float WorldRadius;
+		public float LodBias;
+		public int32 ForceLod;
+		public uint64 EntityId;
+
+		public this(StaticMesh mesh, Float3 worldCenter, float worldRadius, float lodBias, int32 forceLod, uint64 entityId)
+		{
+			Mesh = mesh;
+			WorldCenter = worldCenter;
+			WorldRadius = worldRadius;
+			LodBias = lodBias;
+			ForceLod = forceLod;
+			EntityId = entityId;
+		}
+	}
+
 	/// SelectLod's first half, so many threads can choose while one remembers (RememberLod): it
 	/// only READS the hysteresis memory, and touches nothing else of the renderer's.
-	private LodChoice ChooseLod(RenderRecordContext context, MeshRenderData md)
+	private LodChoice ChooseLod(RenderRecordContext context, LodSubject subject)
 	{
-		let mesh = md.Mesh;
+		let mesh = subject.Mesh;
 		if ((mesh == null) || (mesh.LodCount <= 1))
 			return .(0);
 
 		let maxLod = (uint32)(mesh.LodCount - 1);
-		if (md.ForceLod >= 0)
-			return .(((uint32)md.ForceLod < maxLod) ? (uint32)md.ForceLod : maxLod);
+		if (subject.ForceLod >= 0)
+			return .(((uint32)subject.ForceLod < maxLod) ? (uint32)subject.ForceLod : maxLod);
 
 		if (context.View == null)
 		{
@@ -4976,13 +4992,13 @@ class MeshRenderer : Renderer
 			return .(maxLod);
 		}
 
-		let coverage = MeshLod.LodCoverageFor(context.View.Camera, md.WorldCenter, md.WorldRadius,
-			md.LodBias);
+		let coverage = MeshLod.LodCoverageFor(context.View.Camera, subject.WorldCenter, subject.WorldRadius,
+			subject.LodBias);
 		var selection = MeshLod.PickLodLevel(mesh, coverage);
 
 		// Keyed per view and item: the entity where there is one, else the mesh's own identity,
 		// which covers a preview with no entity behind it.
-		let itemId = (md.EntityId != 0) ? md.EntityId : mesh.Uid;
+		let itemId = (subject.EntityId != 0) ? subject.EntityId : mesh.Uid;
 		var key = FnvOffsetBasis;
 		key = (key ^ (uint64)(int)(void*)Internal.UnsafeCastToPtr(context.View)) &* FnvPrime;
 		key = (key ^ itemId) &* FnvPrime;

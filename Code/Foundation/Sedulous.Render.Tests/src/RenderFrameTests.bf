@@ -1362,6 +1362,72 @@ class RenderFrameTests
 		}
 	}
 
+	/// A mesh scene's member draws at the level of detail it forces. Level nought's submeshes each
+	/// cover a range no other does, so each is a draw; level one's all cover one range, so they
+	/// join into one. Unforced, the member draws level nought, its coverage never reaching level
+	/// one's threshold.
+	[Test]
+	public static void AMeshScenesMemberDrawsAtTheLevelItForces()
+	{
+		let fixture = scope RenderFrameFixture(256, 256);
+		if (!fixture.Ready)
+			return;
+
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		let frame = scope RenderFrame(fixture.Device, registry, 2);
+		const uint32 cSubmeshes = 6;
+		let chain = Primitives.Cube(1.0f);
+		defer delete chain;
+		chain.SubMeshes.Clear();
+		for (uint32 i < cSubmeshes)
+		{
+			chain.SubMeshes.Add(.((int32)(3 * i), 3, 0, .Triangles));
+			chain.LodSubMeshes.Add(.(0, 3, 0, .Triangles));
+		}
+		chain.LodCount = 2;
+		chain.LodCoverage.Add(1.0f);
+		chain.LodCoverage.Add(0.0f); // taken below it, which no coverage is: level one only when forced
+		let material = MaterialPresets.CreatePbr("lit", .(1, 1, 1, 1));
+		defer delete material;
+		uint32 frameIndex = 0;
+		uint64 DrawsOf(int32 forceLod)
+		{
+			let meshes = scope MeshScene();
+			defer meshRenderer.ForgetMeshScene(meshes);
+			var slots = Material[1](material);
+			var description = MeshObjectDescription();
+			description.Mesh = chain;
+			description.Materials = .(&slots[0], 1);
+			description.ForceLod = forceLod;
+			description.EntityId = 1;
+			meshes.Add(description, Float4x4.Identity(), chain.Bounds);
+			let scene = scope ExtractedScene();
+			uint64 draws = 0;
+			for (uint32 f < 2) // the first frame uploads the scene; the second is measured
+			{
+				meshes.BeginFrame();
+				let before = fixture.Device.Counters().Draws;
+				frame.Begin(fixture.Encoder, frameIndex++ % 2);
+				let view = frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(12.0f), .(), fixture.ColorView,
+					.BGRA8Unorm, 256, 256);
+				Test.Assert(view != null);
+				view.SetMeshScene(meshes);
+				frame.End();
+				draws = fixture.Device.Counters().Draws - before;
+			}
+			return draws;
+		}
+		let none = DrawsOf(-1);
+		let fine = DrawsOf(0);
+		let coarse = DrawsOf(1);
+		Test.Assert(none == fine, scope $"unforced it draws level nought: {none} draws against {fine}");
+		Test.Assert(coarse < fine, scope $"forced to level one it draws {coarse} times, level nought {fine}");
+	}
+
 	/// Transparent meshes that are neighbours in depth draw together, and no others. Blended draws
 	/// are seen in their order, farthest first. Two whose materials differ only by values are one
 	/// draw when nothing is sorted between them, and draw apart when something is.
