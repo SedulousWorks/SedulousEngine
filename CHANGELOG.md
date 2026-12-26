@@ -582,6 +582,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: a game in a Game tab sees each mouse move once. It read the pointer before the editor
+  routed it, so every move arrived again at the last frame's place and hover flickered at edges.
 - Web: a game builds for the browser again. The web player had stopped compiling, and a Web
   export failed.
 - Editor: a script left open reopens with its project, as an asset's page does, and the active

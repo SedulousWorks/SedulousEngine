@@ -779,6 +779,13 @@ class GuiHost
 		mBakesRecorded = false;
 	}
 
+	/// Gives the hosted contents this frame's pointer, over the places they were given last.
+	/// Update and LayOutChanges route again after they place the contents; an application whose
+	/// hosted content reads its input before them (the editor's runs, ticked before its GUI) calls
+	/// this first, or that content reads the pointer a frame late while the frame's steps are
+	/// current.
+	public void RouteContentInput() => mContentRouter.Update();
+
 	/// Styles and lays out again what changed since Update, and places the hosted contents, so
 	/// what an application changes between Update and the draw (a page showing a badge, a label
 	/// shown as a run starts) draws where it is laid out, not first where it was. Each pass visits

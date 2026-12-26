@@ -455,6 +455,14 @@ class EditorWindow
 		mHost.Update(deltaTime);
 	}
 
+	/// This frame's pointer to the hosted contents (the Game tabs, the viewports), before the runs
+	/// read it (see GuiHost.RouteContentInput).
+	public void RouteContentInput()
+	{
+		if (mHost != null)
+			mHost.RouteContentInput();
+	}
+
 	/// Lays out what the pages changed after Update, before the draw (see GuiHost.LayOutChanges).
 	public void LayOutChanges()
 	{
