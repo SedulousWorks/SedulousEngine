@@ -19,4 +19,14 @@ static class GuidNameTests
 		Test.Assert(text[14] == '8', "version 8");
 		Test.Assert((text[19] >= '8') && (text[19] <= 'b'), "the RFC's variant");
 	}
+
+	[Test]
+	public static void AGuidNamedByAGuidHashesItsSixteenBytesHighWordFirst()
+	{
+		// A fixed vector: it pins the order the name's bytes are hashed in.
+		let space = Guid.Parse("6ba7b811-9dad-11d1-80b4-00c04fd430c8").Value;
+		let name = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e").Value;
+		Test.Assert(Guid.FromName(space, name) == Guid.Parse("55dfefbc-6978-8810-af45-652a7475ab36").Value);
+		Test.Assert(Guid.FromName(name, space) != Guid.FromName(space, name));
+	}
 }

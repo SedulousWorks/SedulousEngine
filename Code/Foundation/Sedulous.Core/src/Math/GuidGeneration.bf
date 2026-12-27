@@ -34,13 +34,25 @@ extension Guid
 	/// so a thing named by text (a behavior's key) has an id without anyone storing one.
 	public static Guid FromName(Guid space, StringView name)
 	{
-		uint8[16] prefix = .(
-			(uint8)(space.mA >> 24), (uint8)(space.mA >> 16), (uint8)(space.mA >> 8), (uint8)space.mA,
-			(uint8)(space.mB >> 8), (uint8)space.mB, (uint8)(space.mC >> 8), (uint8)space.mC,
-			space.mD, space.mE, space.mF, space.mG, space.mH, space.mI, space.mJ, space.mK);
+		return FromName(space, Span<uint8>((uint8*)name.Ptr, name.Length));
+	}
+
+	/// A Guid named by another Guid within `space`: the name is its sixteen bytes, high word
+	/// first, so an id derived from two ids (a prefab member's from its instance's and its
+	/// source's) is the same on every load.
+	public static Guid FromName(Guid space, Guid name)
+	{
+		var bytes = BigEndianBytes(name);
+		return FromName(space, Span<uint8>(&bytes, 16));
+	}
+
+	/// FromName over raw bytes as the name.
+	public static Guid FromName(Guid space, Span<uint8> name)
+	{
+		var prefix = BigEndianBytes(space);
 		let hash = scope Sedulous.Core.Sha256();
 		hash.Update(.(&prefix, 16));
-		hash.Update(.((uint8*)name.Ptr, name.Length));
+		hash.Update(name);
 		let digest = hash.Finish();
 		uint64 high = 0;
 		uint64 low = 0;
@@ -52,6 +64,15 @@ extension Guid
 		high = (high & 0xFFFFFFFFFFFF0FFFUL) | 0x0000000000008000UL;
 		low = (low & 0x3FFFFFFFFFFFFFFFUL) | 0x8000000000000000UL;
 		return Split(high, low);
+	}
+
+	/// The sixteen bytes of `id`, high word first: the RFC's byte order, as the text reads.
+	private static uint8[16] BigEndianBytes(Guid id)
+	{
+		return .(
+			(uint8)(id.mA >> 24), (uint8)(id.mA >> 16), (uint8)(id.mA >> 8), (uint8)id.mA,
+			(uint8)(id.mB >> 8), (uint8)id.mB, (uint8)(id.mC >> 8), (uint8)id.mC,
+			id.mD, id.mE, id.mF, id.mG, id.mH, id.mI, id.mJ, id.mK);
 	}
 
 	/// The version (4) and variant (RFC 4122, 10xx) bits over 128 random bits.
