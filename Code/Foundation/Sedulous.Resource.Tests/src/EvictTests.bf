@@ -241,4 +241,33 @@ class EvictTests
 		fixture.Manager.RemoveFactory(typeof(TestProduct));
 		Test.Assert(fixture.Manager.FactoryCount == 0);
 	}
+
+	/// A game names content by the path the project shows: the path finds the product its factory
+	/// makes, the same handle a bind by id gets, and a path that names nothing, or content of
+	/// another kind, finds an empty proxy rather than a fault. (Beside the evictions for this
+	/// file's fixture.)
+	[Test]
+	public static void APathFindsWhatItsContentMakes()
+	{
+		let fixture = scope ResourceFixture("scratch_resource_find_by_path");
+		let factory = scope TestProductFactory();
+		fixture.Manager.AddFactory(factory);
+		let id = fixture.Author("plate", 4, 5);
+
+		Test.Assert(fixture.Manager.IdAt("plate") == id);
+		Test.Assert(fixture.Manager.IdAt("missing") == Guid.Empty);
+		Test.Assert(fixture.Manager.Makes<TestProduct>("plate"));
+		let found = fixture.Manager.Find<TestProduct>("plate");
+		Test.Assert(found.Get != null);
+		Test.Assert(found.Get.Area == 20);
+		Test.Assert(found.Handle === fixture.Manager.Bind<TestProduct>(id).Handle);
+
+		// Nothing there.
+		Test.Assert(!fixture.Manager.Makes<TestProduct>("missing"));
+		Test.Assert(fixture.Manager.Find<TestProduct>("missing").Get == null);
+
+		// Something else is made there.
+		Test.Assert(!fixture.Manager.Makes<CompositeProduct>("plate"));
+		Test.Assert(fixture.Manager.Find<CompositeProduct>("plate").Get == null);
+	}
 }

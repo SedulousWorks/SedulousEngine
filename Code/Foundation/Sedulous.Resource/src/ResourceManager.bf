@@ -31,6 +31,7 @@ class ResourceManager
 	private int mMainThreadId;
 	private Dictionary<Guid, ResourceHandle> mHandles = new .() ~ delete _;
 	private Dictionary<uint64, IResourceFactory> mFactories = new .() ~ delete _;
+	private HashSet<String> mWarnedPaths = new .() ~ DeleteContainerAndItems!(_); // the content paths a Find warned about, each once
 
 	/// Which resources a build consumed, and the reverse. The reverse is what a reload
 	/// walks: rebuilding a child has to rebuild whatever was built from it.
@@ -279,6 +280,60 @@ class ResourceManager
 			return 0;
 		let factory = FactoryReading(instance.TypeName);
 		return (factory != null) ? factory.ProductTypeId : 0;
+	}
+
+	// ---- by content path: the asset as the project names it ("Audio/Jump") ----
+	// The cook keeps the paths, so a path resolves in a player as in the editor. What a game names
+	// only by path is seen by no scene, so an export that keeps only what scenes reach drops it
+	// unless it is flagged Always Export.
+
+	/// The identity of the content at `path`; nil when there is nothing there.
+	public Guid IdAt(StringView path)
+	{
+		let instance = mDatabase.GetInstanceByPath(path);
+		return (instance != null) ? instance.Id : .Empty;
+	}
+
+	/// Whether the content at `path` makes a T, its cooked form read by a factory of T's; false
+	/// when there is nothing there. Says nothing and builds nothing.
+	public bool Makes<T>(StringView path) where T : class
+	{
+		let id = IdAt(path);
+		return (id != .Empty) && (ProductTypeIdFor(id) == ProductTypeIdOf<T>());
+	}
+
+	/// Binds the content at `path` as a T, as Bind does by id. An empty proxy when there is nothing
+	/// there, it makes something else, or it would not build, each said once per path: a caller
+	/// never faults over content.
+	public Proxy<T> Find<T>(StringView path) where T : class
+	{
+		let id = IdAt(path);
+		if (id == .Empty)
+		{
+			WarnPathOnce(path, "there is no content at this path", null);
+			return .(null);
+		}
+		if (ProductTypeIdFor(id) != ProductTypeIdOf<T>())
+		{
+			WarnPathOnce(path, "it is not a", typeof(T));
+			return .(null);
+		}
+		let proxy = Bind<T>(id);
+		if (proxy.Get == null)
+			WarnPathOnce(path, "it would not load, so it may be uncooked, as a", typeof(T));
+		return proxy;
+	}
+
+	// A Find that found nothing, said once per path. `type`, when given, ends the reason.
+	private void WarnPathOnce(StringView path, StringView reason, Type type)
+	{
+		if (mWarnedPaths.ContainsAlt(path))
+			return;
+		mWarnedPaths.Add(new String(path));
+		if (type != null)
+			GlobalLog(.Warning, "Resource: nothing found at '{}': {} {}", path, reason, type.GetName(.. scope String()));
+		else
+			GlobalLog(.Warning, "Resource: nothing found at '{}': {}", path, reason);
 	}
 
 	/// Whether the factory registered to read records stored as `storedTypeName` declares them
