@@ -121,4 +121,67 @@ class SequenceScriptTests
 		Test.Assert(done.AsBool, "the end reached the director, naming its play");
 		Test.Assert(Math.Abs(level.GetLocalTransform(actor).Position.X - 10.0f) < 1e-3f, "the play moved the actor");
 	}
+
+	/// The same named by its content path, as the project shows it: a path that names no sequence
+	/// gives an ended play, numbered 0.
+	[Test]
+	public static void ABehaviourPlaysASequenceNamedByItsPath()
+	{
+		SequenceResources.RegisterAll();
+		// Outlives the run, whose manager borrows it.
+		let factory = scope SequenceFactory();
+		let run = scope GameRun("scratch_game_sequence_paths");
+		run.Resources.AddFactory(factory);
+		run.MoreSystems = new (scene) => SequenceDomain.AddSequenceSceneSystems(scene);
+		AuthorWalk(run);
+
+		let director = run.Class("Director", """
+			class Director
+			{
+				Entity self;
+				Scene@ scene;
+				SequencePlay play;
+				int missing = 1;
+				string heard;
+				bool done = false;
+				void onStart()
+				{
+					missing = scene.Sequences.PlayPath("nowhere").Id();
+					play = scene.Sequences.MakePath("walk");
+					play.Bind("Actor", self);
+					play.Start();
+				}
+				void onSequenceEvent(SequenceNotice notice)
+				{
+					if (notice.Play == play.Id()) { heard = notice.Name + " " + notice.Value; }
+				}
+				void onSequenceFinished(SequenceNotice notice)
+				{
+					if (notice.Play == play.Id() && missing == 0) { done = true; }
+				}
+			}
+			""", .Entity);
+		Test.Assert(run.Instance.StartRunBehavior(run.Class("Game", cGame)));
+
+		let level = run.Instance.CreateScene("level");
+		SceneResolve.ResolveSceneResources(level, run.Resources);
+		let actor = level.CreateEntity("actor");
+		let behavior = new AttachedBehavior();
+		behavior.BehaviorClass.SetDirect(director);
+		level.GetSystem<BehaviorComponentManager>().Add(actor).Behaviors.Add(behavior);
+		level.Start();
+		level.SetSimulationEnabled(true);
+		run.Step(6, 0.25f);
+
+		let instance = level.GetSystem<BehaviorComponentManager>().Get(actor).Behaviors[0].Instance;
+		Test.Assert(instance != null, "the director runs");
+		let runtime = run.Instance.RunHost.Scripts.Runtime;
+		var heard = ScriptValue.Nil;
+		runtime.GetProperty(instance, "heard", ref heard);
+		Test.Assert(heard.AsString == "cue gate", scope $"heard '{heard.AsString}'");
+		var done = ScriptValue.Nil;
+		runtime.GetProperty(instance, "done", ref done);
+		Test.Assert(done.AsBool, "the path that names nothing gave play 0, and the walk ended");
+		Test.Assert(Math.Abs(level.GetLocalTransform(actor).Position.X - 10.0f) < 1e-3f, "the play moved the actor");
+	}
 }

@@ -119,6 +119,10 @@ plays them:
   `Make(sequence, finish)`) returns its play, not started; `Bind(name, entity)` fills each part;
   `Start()` starts it at time 0 with them filled. `Play()` is `Make` and `Start` at once, for a
   sequence with no parts, since a part bound after the start misses time 0 (and is warned of).
+- `scene.Sequences.PlayPath(path)` and `MakePath(path)` (each with `finish` too) do the same for
+  the sequence at its content path (`"Cutscenes/Intro"`), as the project names it. A path that
+  names no sequence gives an ended play and is warned of once. An export that keeps only what
+  scenes reach ships a sequence named only by its path when it is flagged Always Export.
 - On the play: `Bind(name, entity)` fills a name, during the play too (an actor spawned for the
   scene); `Start()` (again from the start, on a play under way); `Pause()`, `Resume()` (also what lets a hold go), `Seek(time)`, `SetSpeed(speed)`,
   `Stop()`, `Time()`, `Duration()`, `IsPlaying()`, `IsHeld()`, and `Id()`. A play that has ended,

@@ -3,6 +3,7 @@ using Sedulous.Core;
 using Sedulous.Scene;
 using Sedulous.Script;
 using Sedulous.Engine.Sequence;
+using Sedulous.Sequence.Resource;
 
 namespace Sedulous.Engine.Script.Facades;
 
@@ -44,6 +45,36 @@ class SequencesFacade : SceneFacade
 		if (system == null)
 			return .();
 		return .(Scene, system.Make(sequence, SequenceSystem.ParseFinish(finish)));
+	}
+
+	/// Play and Make of the sequence at content path `path` ("Cutscenes/Intro"), as the project
+	/// names it; an ended play when the path names no sequence, which is said once. It ends as
+	/// "release".
+	[Scriptable]
+	public SequencePlay PlayPath(StringView path) => PlayPath(path, "release");
+
+	/// The same, ending as `finish` ("release", "hold" or "restore").
+	[Scriptable]
+	public SequencePlay PlayPath(StringView path, StringView finish)
+	{
+		let play = MakePath(path, finish);
+		play.Start();
+		return play;
+	}
+
+	/// Make of the sequence at content path `path`, waiting for its parts; it ends as "release".
+	[Scriptable]
+	public SequencePlay MakePath(StringView path) => MakePath(path, "release");
+
+	/// The same, ending as `finish` ("release", "hold" or "restore").
+	[Scriptable]
+	public SequencePlay MakePath(StringView path, StringView finish)
+	{
+		let system = System;
+		let resources = (system != null) ? system.Resources : null;
+		if ((resources == null) || (resources.Find<SequenceResource>(path).Get == null))
+			return .();
+		return Make(resources.IdAt(path), finish);
 	}
 
 	/// The play `entity`'s Sequence component is running, or an ended one when it runs none.

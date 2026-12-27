@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Scripting: `scene.Sequences.PlayPath(path)` and `MakePath(path)` play a sequence named by its
+  content path, as the project shows it.
 - A script placed under the project's Code folder cooks on its own, with no asset to import first; removing the file removes its cooked class.
 - Editor: the Assets panel browses the project's code as it is on disk, as it browses Content: a
   Code node first and a Plugins node for the project's own plugin packages, their folders in the
