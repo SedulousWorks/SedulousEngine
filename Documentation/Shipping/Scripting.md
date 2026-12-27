@@ -92,6 +92,10 @@ particles plugin enabled), `scene.Splines`, `scene.Prefabs.Spawn(...)`, `scene.S
 `Saves`, `Gui`, `Run`, `Random`, `Http`, `RenderQuality`, `Display`; and the globals `Print`, `PrintWarning`, `PrintError` with the math
 free functions. `script_api` lists exactly what each one binds.
 
+`scene.Particles` plays, stops and swaps effects, and fires one where it happens:
+`PlayAt(effect, position[, rotation])` or `PlayAtPath(path, position)` plays an effect once on an
+entity the scene keeps in a pool and uses again once the effect has played out.
+
 ## Numbers from text
 
 A number carried as text (a sequence event's value, a line of a data file) is read with the global

@@ -592,4 +592,53 @@ class ParticleEffectRefTests
 			Test.Assert(Math.Abs(length - expected) < 1e-4f, scope $"row {r}: {length}");
 		}
 	}
+
+	/// A game fires the same burst many times: PlayAt plays it on an entity of the manager's pool,
+	/// which goes back, inactive, once the burst has played out, and is used again for the next.
+	[Test]
+	public static void PlayAtPlaysAnEffectOnAPooledEntityUsedAgainOnceItHasPlayedOut()
+	{
+		let fixture = scope ParticleResourceFixture("scratch_engine_pfx_play_at");
+		Guid sparkId;
+		{
+			let spark = scope ParticleEffectResource();
+			let system = spark.Effect.AddSystem(16);
+			system.Emitter.Mode = .Burst;
+			system.Emitter.BurstCount = 8;
+			system.Emitter.Duration = 0.5f;
+			system.Emitter.Looping = false;
+			system.AddInitializer<LifetimeInitializer>().Lifetime = .(0.5f, 0.5f);
+			let instance = fixture.Database.RootGroup.CreateInstance("spark", "Particles.ParticleEffectResource");
+			Test.Assert(instance.WriteObject(spark) case .Ok);
+			sparkId = instance.Id;
+		}
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let first = manager.PlayAt(fixture.Manager, "spark", .(1.0f, 2.0f, 3.0f));
+		Test.Assert(first != .Invalid);
+		let second = manager.PlayAt(fixture.Manager, sparkId, .(0.0f, 0.0f, 0.0f));
+		Test.Assert(second != .Invalid);
+		Test.Assert(second != first);
+		scene.Update(0.1f);
+		Test.Assert(Near(scene.GetWorldPosition(first).Y, 2.0f));
+		Test.Assert(manager.IsPlaying(first));
+		Test.Assert(manager.PooledIdleCount(sparkId) == 0);
+
+		for (int i < 8)
+			scene.Update(0.25f);
+		Test.Assert(manager.PooledIdleCount(sparkId) == 2);
+		Test.Assert(!scene.IsActive(first));
+
+		let third = manager.PlayAt(fixture.Manager, sparkId, .(0.0f, 5.0f, 0.0f));
+		Test.Assert((third == first) || (third == second));
+		Test.Assert(scene.IsActive(third));
+		Test.Assert(manager.PooledIdleCount(sparkId) == 1);
+		scene.Update(0.1f);
+		Test.Assert(Near(scene.GetWorldPosition(third).Y, 5.0f));
+		Test.Assert(manager.IsPlaying(third));
+
+		Test.Assert(manager.PlayAt(fixture.Manager, "missing", .()) == .Invalid);
+	}
 }

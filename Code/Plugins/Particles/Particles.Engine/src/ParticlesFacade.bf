@@ -35,4 +35,31 @@ class ParticlesFacade : SceneFacade
 	public void SetPaused(EntityHandle entity, bool paused) => Effects?.SetPaused(entity, paused);
 	[Scriptable]
 	public bool IsPlaying(EntityHandle entity) => Effects?.IsPlaying(entity) ?? false;
+
+	/// Plays the effect `effect` once at `position` on an entity the scene's particles keep in a
+	/// pool and use again once it has played out: move it while it plays, never keep it. An
+	/// invalid entity when there is no effect to play.
+	[Scriptable]
+	public EntityHandle PlayAt(Guid effect, Float3 position) => PlayAt(effect, position, .Identity);
+
+	/// The same, turned by `rotation`.
+	[Scriptable]
+	public EntityHandle PlayAt(Guid effect, Float3 position, Quaternion rotation)
+	{
+		let manager = Effects;
+		if ((manager == null) || (manager.Resources == null))
+			return .Invalid;
+		return manager.PlayAt(manager.Resources, effect, position, rotation);
+	}
+
+	/// The same for the effect at content path `path` ("Effects/Spark"), as the project names it;
+	/// a path that names no effect is warned of once.
+	[Scriptable]
+	public EntityHandle PlayAtPath(StringView path, Float3 position)
+	{
+		let manager = Effects;
+		if ((manager == null) || (manager.Resources == null))
+			return .Invalid;
+		return manager.PlayAt(manager.Resources, path, position);
+	}
 }

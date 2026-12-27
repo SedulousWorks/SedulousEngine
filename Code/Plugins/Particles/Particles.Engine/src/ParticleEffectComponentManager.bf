@@ -70,6 +70,11 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	/// Bumped per mesh batch, so the instanced mesh path re uploads what changed this frame.
 	private uint32 mMeshVersion = 0;
 
+	/// PlayAt's entities still playing, with the effect each plays.
+	private List<(EntityHandle Entity, Guid Effect)> mPooledPlaying = new .() ~ delete _;
+	/// Per effect, PlayAt's entities that played it out, inactive, waiting to play it again.
+	private Dictionary<Guid, List<EntityHandle>> mPooledIdle = new .() ~ DeleteDictionaryAndValues!(_);
+
 	public override void OnSceneCreate(Scene scene)
 	{
 		mScene = scene;
@@ -99,6 +104,93 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		if ((component.Effect != null) || (component.EffectAsset.Get != null))
 			return true;
 		return (component.EffectAsset.Id != Guid.Empty) && (component.EffectAsset.State != .Failed);
+	}
+
+	/// Plays the effect asset `effect` once at `position`, turned by `rotation`, on an entity of a
+	/// pool this manager keeps: one that played the effect out is used again, so a game firing the
+	/// same burst many times makes its entities once. The entity goes back to the pool when the
+	/// effect has played out, so a looping one plays until it is stopped. That entity is the
+	/// pool's: move it while it plays, but do not keep it or destroy it. Invalid outside a scene.
+	public EntityHandle PlayAt(ResourceManager resources, Guid effect, Float3 position, Quaternion rotation = .Identity)
+	{
+		if ((mScene == null) || (effect == Guid.Empty))
+			return .Invalid;
+		EntityHandle entity = .Invalid;
+		if (mPooledIdle.TryGetValue(effect, let idle))
+		{
+			while (!idle.IsEmpty && (entity == .Invalid))
+			{
+				let candidate = idle.PopBack();
+				if (mScene.IsValid(candidate) && (Get(candidate) != null))
+					entity = candidate;
+			}
+		}
+		let reused = entity != .Invalid;
+		if (!reused)
+		{
+			entity = mScene.CreateEntity("Particle Effect");
+			let component = Add(entity);
+			component.EffectAsset.SetId(effect);
+			if (resources != null)
+				component.EffectAsset.Bind(resources);
+		}
+		mScene.SetLocalTransform(entity, .(position, rotation, .One));
+		if (reused)
+		{
+			mScene.SetActive(entity, true);
+			let component = Edit(entity);
+			component.PlayRequest = .Play;
+			if (component.Instance != null)
+			{
+				component.Instance.Reset();
+				component.Instance.Play();
+			}
+		}
+		mPooledPlaying.Add((entity, effect));
+		return entity;
+	}
+
+	/// PlayAt the effect at content path `path` ("Effects/Spark"). Invalid when the path names no
+	/// particle effect, which the resource manager says once.
+	public EntityHandle PlayAt(ResourceManager resources, StringView path, Float3 position, Quaternion rotation = .Identity)
+	{
+		if ((resources == null) || (resources.Find<ParticleEffectResource>(path).Get == null))
+			return .Invalid;
+		return PlayAt(resources, resources.IdAt(path), position, rotation);
+	}
+
+	/// How many entities PlayAt keeps waiting to play `effect` again.
+	public int PooledIdleCount(Guid effect)
+	{
+		if (mPooledIdle.TryGetValue(effect, let idle))
+			return idle.Count;
+		return 0;
+	}
+
+	// PlayAt's entities whose effect has played out go back to the pool, inactive; one destroyed
+	// from outside is forgotten. One still loading its effect has not played yet (PlaysOrWillPlay).
+	private void ReturnPlayedOut()
+	{
+		for (int i = mPooledPlaying.Count - 1; i >= 0; i--)
+		{
+			let pooled = mPooledPlaying[i];
+			if (!mScene.IsValid(pooled.Entity) || (Get(pooled.Entity) == null))
+			{
+				mPooledPlaying.RemoveAtFast(i);
+				continue;
+			}
+			if (PlaysOrWillPlay(pooled.Entity))
+				continue;
+			mScene.SetActive(pooled.Entity, false);
+			List<EntityHandle> idle;
+			if (!mPooledIdle.TryGetValue(pooled.Effect, out idle))
+			{
+				idle = new .();
+				mPooledIdle[pooled.Effect] = idle;
+			}
+			idle.Add(pooled.Entity);
+			mPooledPlaying.RemoveAtFast(i);
+		}
 	}
 
 	public void SetBillboardRendererId(uint16 id)
@@ -271,6 +363,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 				{
 					Simulate(component, owner, deltaTime);
 				});
+			ReturnPlayedOut();
 		}
 	}
 

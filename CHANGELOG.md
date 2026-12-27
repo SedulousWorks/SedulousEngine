@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Scripting: `scene.Particles.PlayAt(effect, position)` and `PlayAtPath(path, position)` fire an
+  effect once where it happens, on an entity the scene keeps in a pool and uses again once the
+  effect has played out.
 - Scripting: `scene.Sequences.PlayPath(path)` and `MakePath(path)` play a sequence named by its
   content path, as the project shows it.
 - A script placed under the project's Code folder cooks on its own, with no asset to import first; removing the file removes its cooked class.
