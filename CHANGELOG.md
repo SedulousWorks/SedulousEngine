@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Sequencer: Show/Hide, Look At and Shake tracks. Show/Hide keys a part's active state, Look At
+  turns a part to face another part during its sections, and Shake trembles a part on top of
+  whatever else moves it, leaving nothing behind.
 - MCP: `sequence_edit`'s `key` takes a rotation, as `value` [x, y, z, w] or `degrees`
   {yaw, pitch, roll}, and a key's own `fields` (an event's name and value) in the same edit;
   `sequence_read` shows both.

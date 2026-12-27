@@ -246,12 +246,16 @@ static class SequenceTracks
 		GlobalSerializableRegistry.Unregister(TypeIdOf(type.GetFullName(.. scope .())));
 	}
 
-	/// The kinds here: property and event tracks, and the kept track's reader (read back from its
-	/// own form; not a kind the editor offers). Idempotent; call before reading a sequence.
+	/// The kinds here: property and event tracks, the motion kinds (show/hide, look at, shake), and
+	/// the kept track's reader (read back from its own form; not a kind the editor offers).
+	/// Idempotent; call before reading a sequence.
 	public static void RegisterTypes()
 	{
 		Register<PropertySequenceTrack>();
 		Register<EventSequenceTrack>();
+		Register<ShowHideSequenceTrack>();
+		Register<LookAtSequenceTrack>();
+		Register<ShakeSequenceTrack>();
 		GlobalSerializableRegistry.Register(KeptSequenceTrack.TypeId, () => new KeptSequenceTrack());
 	}
 
