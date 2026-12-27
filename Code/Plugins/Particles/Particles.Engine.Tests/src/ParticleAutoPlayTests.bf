@@ -4,6 +4,7 @@ using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
 using Sedulous.Scene;
 using Sedulous.Scene.Resource;
+using Sedulous.Sequence;
 
 namespace Particles.Tests;
 
@@ -164,5 +165,53 @@ class ParticleAutoPlayTests
 		quiet.AutoPlay = false;
 		quiet.EffectAsset.SetDirect(resource);
 		Test.Assert(!playback.IsPlaying(held));
+	}
+
+	/// A sequence's particle track restarts its part's effect as a section begins and stops it as
+	/// the section ends; what is alive then finishes out.
+	[Test]
+	public static void AParticleTrackStartsItsPartsEffectAsASectionBeginsAndStopsItAsItEnds()
+	{
+		ParticleResources.RegisterAll();
+		let scene = scope Scene();
+		defer Sedulous.Script.SceneFacades.Release(scene);
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+		let chimney = scene.CreateEntity("Chimney");
+		let component = manager.Add(chimney);
+		component.AutoPlay = false;
+		let smoke = SteadyEffect();
+		defer delete smoke;
+		component.EffectAsset.SetDirect(smoke);
+		scene.Update(0.1f);
+		Test.Assert(manager.Get(chimney).Instance != null);
+		Test.Assert(Alive(manager.Get(chimney)) == 0);
+
+		let sequence = scope Sequence();
+		sequence.Bindings.Add(new .("Chimney"));
+		let track = new ParticleSequenceTrack();
+		track.Binding = 0;
+		Test.Assert(track.AddSection(0.5f) == 0);
+		sequence.Tracks.Add(track);
+		sequence.Duration = 3.0f;
+
+		let play = scope SequencePlay(scene, sequence);
+		Test.Assert(play.Bind("Chimney", chimney));
+		play.Play();
+		play.Advance(0.25f);
+		scene.Update(0.1f);
+		Test.Assert(Alive(manager.Get(chimney)) == 0, "before the section");
+
+		play.Advance(0.5f);
+		scene.Update(0.1f);
+		Test.Assert(Alive(manager.Get(chimney)) > 0, "in the section");
+
+		// Past the section's end it stops emitting; what is alive finishes out.
+		play.Advance(1.0f);
+		scene.Update(0.1f);
+		let left = Alive(manager.Get(chimney));
+		scene.Update(0.1f);
+		scene.Update(0.1f);
+		Test.Assert(Alive(manager.Get(chimney)) == left, "no more emitted");
+		Test.Assert(left > 0, "what was alive lives on");
 	}
 }

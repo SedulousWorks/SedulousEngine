@@ -6,6 +6,7 @@ using Sedulous.Engine.Render;
 using Sedulous.Runtime;
 using Sedulous.Scene;
 using Sedulous.Script;
+using Sedulous.Sequence;
 
 namespace Particles;
 
@@ -36,6 +37,8 @@ class ParticlesEnginePart : PluginPart
 	public override void Load(PluginContext context)
 	{
 		ParticleResources.RegisterAll();
+		// The particle track joins the engine's track kinds, and leaves them on unload.
+		SequenceTracks.Register<ParticleSequenceTrack>();
 		if (let engine = context.Find<EnginePluginServices>())
 		{
 			var manager = SceneModuleContribution();
@@ -52,6 +55,7 @@ class ParticlesEnginePart : PluginPart
 
 	public override void Unload(PluginContext context)
 	{
+		SequenceTracks.Unregister<ParticleSequenceTrack>();
 		if (context.Subsystems != null)
 			context.Subsystems.RemoveSubsystem<ParticleSubsystem>();
 	}

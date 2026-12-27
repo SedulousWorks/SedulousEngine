@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Sequencer: a Particles track (with the particles plugin) plays its part's effect for each
+  section, started fresh as a section begins and stopped as it ends.
 - Sequencer: Show/Hide, Look At and Shake tracks. Show/Hide keys a part's active state, Look At
   turns a part to face another part during its sections, and Shake trembles a part on top of
   whatever else moves it, leaving nothing behind.

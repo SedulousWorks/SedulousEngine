@@ -138,13 +138,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		if (reused)
 		{
 			mScene.SetActive(entity, true);
-			let component = Edit(entity);
-			component.PlayRequest = .Play;
-			if (component.Instance != null)
-			{
-				component.Instance.Reset();
-				component.Instance.Play();
-			}
+			Restart(entity);
 		}
 		mPooledPlaying.Add((entity, effect));
 		return entity;
