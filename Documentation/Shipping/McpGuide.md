@@ -368,7 +368,9 @@ material slot such as `0` - `property` (for a material, a property as the materi
 `EmissiveColor`, an effect's `Wind.Strength`) and, for anything but the transform, `valueKind` Float, Float3, Color or Quat), `remove_track`, `key` (`track`, `channel` by
 name or index, `time`, a curve's `value`, and the key's `interpolation` - Constant, Linear or Cubic,
 the default - and `tangent` - Auto, the default, Smooth, Flat for an ease in and out, or Broken -
-which `sequence_read` shows on each key) and `remove_key`, `section` (`track`, `start`, `length`,
+which `sequence_read` shows on each key; on a rotation channel `value` as [x, y, z, w] or `degrees`
+as {yaw, pitch, roll}, both shown on the read; and `fields`, the key's own fields by name, an
+event's `Name` and `Value`) and `remove_key`, `section` (`track`, `start`, `length`,
 and `fields` set by name: a clip's `Clip` guid, `Speed`, `BlendIn`...) and `remove_section`,
 `marker` (`time`, `name`, `hold`) and `remove_marker`, and `set` (`track`, a `path` from the read's
 `fields` such as `Keys.0.Name` or `Sections.1.Clip`, or `part`, and its `value`). Each edit's

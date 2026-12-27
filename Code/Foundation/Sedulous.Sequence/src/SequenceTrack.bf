@@ -203,6 +203,19 @@ abstract class SequenceTrack : ISerializable
 	/// The channel's keys as a curve, when they are one (a property's part, a fade's amount): the
 	/// editor's curve view edits it. BORROWED; null otherwise.
 	public virtual Curve KeyCurve(int channel) => null;
+	/// The key `key` of `channel` as a reflected object whose fields describe it (an event's name and
+	/// value), for a tool or an inspector to read and set by name. BORROWED; null when a key is only
+	/// its time and its curve's value.
+	public virtual Object KeyFields(int channel, int key) => null;
+	/// The rotation a key holds, when its channel keys rotations a curve cannot (a property track's
+	/// Quaternion). False otherwise.
+	public virtual bool TryGetKeyRotation(int channel, int key, out Quaternion rotation)
+	{
+		rotation = .Identity;
+		return false;
+	}
+	/// Sets the rotation `key` holds; false when its channel keys no rotations.
+	public virtual bool SetKeyRotation(int channel, int key, Quaternion rotation) => false;
 
 	public virtual int SectionCount => 0;
 	/// The section's span, and what its bar says appended to `outLabel`.
@@ -406,6 +419,23 @@ class PropertySequenceTrack : SequenceTrack
 
 	public override Curve KeyCurve(int channel) => (!IsRotation && (channel < KeyChannelCount)) ? Property.Channels[channel] : null;
 
+	public override bool TryGetKeyRotation(int channel, int key, out Quaternion rotation)
+	{
+		rotation = .Identity;
+		if (!IsRotation || (channel != 0) || (key < 0) || (key >= Property.QuatKeys.Count))
+			return false;
+		rotation = Property.QuatKeys[key].Value;
+		return true;
+	}
+
+	public override bool SetKeyRotation(int channel, int key, Quaternion rotation)
+	{
+		if (!IsRotation || (channel != 0) || (key < 0) || (key >= Property.QuatKeys.Count))
+			return false;
+		Property.QuatKeys[key].Value = Normalized(rotation);
+		return true;
+	}
+
 	public override SequenceTrackRunner Begin(SequenceTrackContext context)
 	{
 		let target = new TrackTarget();
@@ -586,6 +616,8 @@ class EventSequenceTrack : SequenceTrack
 		Keys.Insert(index, new .(at, "event"));
 		return index;
 	}
+
+	public override Object KeyFields(int channel, int key) => ((channel == 0) && (key >= 0) && (key < Keys.Count)) ? Keys[key] : null;
 	public override bool NeedsBinding => false;
 
 	public override SequenceTrackRunner Begin(SequenceTrackContext context) => new EventRunner(this, context.Entity, context.Listener);

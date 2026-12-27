@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- MCP: `sequence_edit`'s `key` takes a rotation, as `value` [x, y, z, w] or `degrees`
+  {yaw, pitch, roll}, and a key's own `fields` (an event's name and value) in the same edit;
+  `sequence_read` shows both.
 - Scripting: `scene.Particles.PlayAt(effect, position)` and `PlayAtPath(path, position)` fire an
   effect once where it happens, on an entity the scene keeps in a pool and uses again once the
   effect has played out.

@@ -158,5 +158,35 @@ static class McpSequenceTests
 		let wobbly = Which(guid);
 		wobbly.Set("edits", Edits("[{\"op\":\"key\",\"track\":3,\"time\":1,\"tangent\":\"Wobbly\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", wobbly, .. scope .()).Contains("Auto, Smooth, Flat"));
+
+		// A rotation keyed by its value or by degrees, read back both ways; an event named and
+		// given its value with its key; a rotation on a channel of numbers is refused.
+		let turned = Which(guid);
+		turned.Set("edits", Edits("""
+			[{"op":"add_track","kind":"Property","part":"Hero","target":"Transform","property":"Rotation"},
+			{"op":"key","track":5,"time":0,"value":[0,0,0,1]},
+			{"op":"key","track":5,"time":1,"degrees":{"yaw":90,"pitch":0,"roll":0}},
+			{"op":"key","track":2,"time":0.5,"fields":{"Name":"door","Value":"open"}}]
+			"""));
+		let turn = CallOk(server, "sequence_edit", turned);
+		defer delete turn;
+		Test.Assert(turn.Get("results").At(0).Get("track").AsInt() == 5);
+		let rotations = turn.Get("tracks").At(5).Get("channels").At(0).Get("keys");
+		Test.Assert(rotations.Count == 2);
+		Test.Assert(Math.Abs(rotations.At(1).Get("degrees").Get("yaw").AsNumber() - 90.0) < 1e-3);
+		Test.Assert(Math.Abs(rotations.At(1).Get("value").At(1).AsNumber() - 0.70710678) < 1e-4);
+		let events = turn.Get("tracks").At(2).Get("channels").At(0).Get("keys");
+		JsonValue door = null;
+		for (int i < events.Count)
+		{
+			let fields = events.At(i).Get("fields");
+			if ((fields != null) && (fields.Get("Name").AsString() == "door"))
+				door = events.At(i);
+		}
+		Test.Assert(door != null);
+		Test.Assert(door.Get("fields").Get("Value").AsString() == "open");
+		let numbers = Which(guid);
+		numbers.Set("edits", Edits("[{\"op\":\"key\",\"track\":0,\"channel\":\"x\",\"time\":1,\"value\":[0,0,0,1]}]"));
+		Test.Assert(CallErr(server, "sequence_edit", numbers, .. scope .()).Contains("hold no rotation"));
 	}
 }
