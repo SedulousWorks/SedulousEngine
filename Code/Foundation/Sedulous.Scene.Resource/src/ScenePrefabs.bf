@@ -124,7 +124,7 @@ static class ScenePrefabs
 			? scene.FindEntity(descriptor.ParentEntityId) : EntityHandle.Invalid;
 
 		let root = PrefabSpawn.Spawn(scene, payload, descriptor.PrefabId, parent, preassigned,
-			resolver, sceneDeltas);
+			resolver, sceneDeltas, true, descriptor.RootLiveId);
 		if (!root.IsAssigned)
 			return .Invalid;
 

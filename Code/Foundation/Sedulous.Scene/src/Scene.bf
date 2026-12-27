@@ -179,13 +179,20 @@ class Scene : IScriptWeaklyHeld
 	[Scriptable]
 	public EntityHandle CreateEntity(StringView name = default)
 	{
+		return CreateEntityInternal(NewEntityId(), name);
+	}
+
+	/// A fresh entity id no entity of the scene has, from the scene's generator: for what will be
+	/// an entity when the scene next loads (a prefab instance's root a writer gave no id).
+	public Guid NewEntityId()
+	{
 		// LOADING does not advance the generator past the entities it loaded, so a fresh id
 		// can land on one already in the scene (a generator seeded alike, by SeedIds). Re-roll
 		// until it is free: two entities sharing an id corrupts a save.
 		var id = Guid.Generate(ref mRng);
 		while (FindEntity(id).IsAssigned)
 			id = Guid.Generate(ref mRng);
-		return CreateEntityInternal(id, name);
+		return id;
 	}
 
 	/// Makes the ids CreateEntity mints from here on repeat for a given seed: for a test that

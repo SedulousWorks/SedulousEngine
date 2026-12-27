@@ -57,6 +57,13 @@ static class SceneValidation
 		}
 		if (outSourceText != null)
 		{
+			// A prefab instance written without its root's id gets one, stored with it: the root
+			// and its members take ids from it at every load, so what names them holds.
+			scratch.ForEachPendingPrefabInstance(scope [&](pending) =>
+				{
+					if ((pending.RootLiveId == Guid.Empty) && (pending.OwnerRootEntityId == Guid.Empty))
+						pending.RootLiveId = scratch.NewEntityId();
+				});
 			if (SceneStorage.SourceText(scratch, includeSettings, outSourceText) case .Err(let serializeError))
 			{
 				outReport.Valid = false;

@@ -587,6 +587,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Scenes: a prefab instance's members keep their ids from load to load when the scene does not
+  name them (a scene a tool wrote, or a member the prefab gained since the save), so a sequence's
+  cast or anything else naming one of them still finds it. `scene_write` stores an id for an
+  instance written without one.
 - Editor and games: an idle job system no longer costs processor time. Its workers woke a thousand
   times a second each to look for work, so an idle editor held cores that a build of a game's code
   needed.

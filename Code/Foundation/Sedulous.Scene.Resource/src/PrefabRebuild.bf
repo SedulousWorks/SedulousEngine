@@ -78,7 +78,8 @@ static class PrefabRebuild
 		stream.Seek(0, .Begin);
 
 		let parent = (parentId != Guid()) ? scene.FindEntity(parentId) : EntityHandle.Invalid;
-		let spawned = PrefabSpawn.Spawn(scene, stream, prefabId, parent, preassigned, resolver, subs);
+		let spawned = PrefabSpawn.Spawn(scene, stream, prefabId, parent, preassigned, resolver, subs,
+			true, rootEntityId);
 		if (!spawned.IsAssigned)
 			return false;
 
@@ -197,7 +198,7 @@ static class PrefabRebuild
 				? scene.FindEntity(delta.ParentEntityId) : EntityHandle.Invalid;
 
 			let root = PrefabSpawn.Spawn(scene, stream, delta.PrefabId, parent, preassigned,
-				resolver, subsPerInstance[i]);
+				resolver, subsPerInstance[i], true, delta.RootLiveId);
 			if (!root.IsAssigned)
 				continue;
 

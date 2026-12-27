@@ -256,6 +256,22 @@ static class SceneFlowTests
 		let written = CallOk(server, "scene_write", With(With(Obj(), "xml", levelXml), "name", "authored"));
 		defer delete written;
 		Test.Assert(written.Get("warnings").Count == 1, "the write reports it too");
+
+		// Written without their roots' ids, the instances are stored with ones, so the entities
+		// they spawn have the same ids at every load.
+		{
+			let authored = session.Project.SourceDb.GetInstance(Guid.Parse(written.Get("guid").AsString()));
+			Test.Assert(authored != null);
+			let stored = scope Scene("stored");
+			EngineSceneComposition.AddAllSceneManagers(stored);
+			Test.Assert(SceneStorage.LoadScene(authored, stored) case .Ok);
+			let roots = scope System.Collections.List<Guid>();
+			stored.ForEachPendingPrefabInstance(scope [&](pending) => { roots.Add(pending.RootLiveId); });
+			Test.Assert(roots.Count == 2);
+			Test.Assert(roots[0] != Guid.Empty);
+			Test.Assert(roots[1] != Guid.Empty);
+			Test.Assert(roots[0] != roots[1]);
+		}
 	}
 
 	[Test]

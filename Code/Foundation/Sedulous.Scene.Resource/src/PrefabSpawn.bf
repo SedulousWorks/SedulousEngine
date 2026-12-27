@@ -10,8 +10,9 @@ namespace Sedulous.Scene.Resource;
 
 /// Instantiating a prefab payload into a scene.
 ///
-/// The members get FRESH guids, or preassigned ones when a load is restoring an instance
-/// that already existed, and the instance records the map from the template's source ids
+/// The members get FRESH guids, preassigned ones when a load is restoring an instance that
+/// already existed, or ones derived from the instance's id when a record names the instance but
+/// not them, and the instance records the map from the template's source ids
 /// to them, plus a baseline of everything as it stood at spawn. That baseline is what
 /// makes an override derivable later, so it has to be captured here and nowhere else.
 static class PrefabSpawn
@@ -29,10 +30,17 @@ static class PrefabSpawn
 	/// `sceneDeltas` are the scene's own records for those nested instances, layered over
 	/// the owner's customisation of them. `spawnNested` false stops the walk at this level,
 	/// which is how a nested spawn avoids recursing into itself.
+	///
+	/// `instanceId` is the instance's own id (a scene record's root id). A member without a
+	/// preassigned id then takes one derived from it and the member's source id, so an instance
+	/// saved without its members' ids gives them the same ids on every load; the root takes the
+	/// instance id itself. The instance id is the preassigned root's when there is one. Empty,
+	/// and no preassigned root, mints fresh ids.
 	public static EntityHandle Spawn(Scene scene, IStream payload, Guid prefabId,
 		EntityHandle parent = .Invalid, Dictionary<Guid, Guid> preassigned = null,
 		ScenePrefabs.PayloadResolver resolver = null,
-		List<PendingPrefabInstance> sceneDeltas = null, bool spawnNested = true)
+		List<PendingPrefabInstance> sceneDeltas = null, bool spawnNested = true,
+		Guid instanceId = default)
 	{
 		let reader = scope SceneStreamReader();
 		if (!(reader.Open(payload) case .Ok(let ar)))
@@ -51,7 +59,8 @@ static class PrefabSpawn
 		let liveBySource = scope Dictionary<Guid, Guid>();
 		let sourceParents = scope List<Guid>();
 
-		let firstRoot = ReadEntities(ar, scene, state, liveBySource, sourceParents, preassigned);
+		let firstRoot = ReadEntities(ar, scene, state, liveBySource, sourceParents, preassigned,
+			instanceId);
 		if (!ar.IsPayloadOk || !firstRoot.IsAssigned)
 		{
 			delete state;
@@ -198,8 +207,10 @@ static class PrefabSpawn
 
 		// Not nested itself: this walk goes one level at a time, through the records, so a
 		// prefab that names itself cannot spin.
+		// Its instance id is named within its owner's, so its members' ids hold from load to load
+		// as the owner's do.
 		let child = PrefabSpawn.Spawn(scene, childPayload, record.PrefabId, recordParent,
-			childPreassigned, null, null, false);
+			childPreassigned, null, null, false, Guid.FromName(rootGuid, record.RootLiveId));
 		if (!child.IsAssigned)
 			return .Invalid;
 
@@ -241,52 +252,88 @@ static class PrefabSpawn
 		return child;
 	}
 
+	/// One entity of the payload, as read.
+	private struct EntityRecord
+	{
+		public Guid SourceId;
+		public String Name;
+		public uint8 Active;
+		public Guid SourceParent;
+		public Transform Transform;
+	}
+
 	private static EntityHandle ReadEntities(ISerializer ar, Scene scene, PrefabInstanceState state,
 		Dictionary<Guid, Guid> liveBySource, List<Guid> sourceParents,
-		Dictionary<Guid, Guid> preassigned)
+		Dictionary<Guid, Guid> preassigned, Guid instanceId)
 	{
+		// The entity records first: the instance's id is its root's, which a member's id derives
+		// from.
 		uint32 entityCount = 0;
 		ar.Key("entities");
 		ar.BeginArray(ref entityCount);
-
-		var firstRoot = EntityHandle.Invalid;
+		let records = scope List<EntityRecord>();
+		defer { for (let record in records) delete record.Name; }
 		for (uint32 i < entityCount)
 		{
-			Guid sourceId = .();
-			let entityName = scope:: String();
-			uint8 active = 0;
-			Guid sourceParent = .();
-			Transform transform = .();
+			var record = EntityRecord();
+			record.Name = new String();
+			SerializeValue(ar, "id", ref record.SourceId);
+			Sedulous.Core.Serialization.Serialize(ar, "name", record.Name);
+			SerializeValue(ar, "active", ref record.Active);
+			SerializeValue(ar, "parent", ref record.SourceParent);
+			SceneStreamFormat.SerializeTransform(ar, ref record.Transform);
+			records.Add(record);
+		}
+		ar.EndArray();
 
-			SerializeValue(ar, "id", ref sourceId);
-			Sedulous.Core.Serialization.Serialize(ar, "name", entityName);
-			SerializeValue(ar, "active", ref active);
-			SerializeValue(ar, "parent", ref sourceParent);
-			SceneStreamFormat.SerializeTransform(ar, ref transform);
+		// The instance's own id: the root's saved one, else the one the caller names. With
+		// neither, the spawn is a new instance and every id is fresh.
+		var instance = instanceId;
+		for (let record in records)
+		{
+			if (record.SourceParent == Guid())
+			{
+				if ((preassigned != null) && preassigned.TryGetValue(record.SourceId, let saved))
+					instance = saved;
+				break;
+			}
+		}
+
+		var firstRoot = EntityHandle.Invalid;
+		for (let record in records)
+		{
+			// Its saved id, else the instance's for the root and one derived from the instance's
+			// for a member, else a fresh one; a fresh one too when the wanted id is taken.
+			var wanted = Guid();
+			if ((preassigned != null) && preassigned.TryGetValue(record.SourceId, let saved))
+				wanted = saved;
+			if ((wanted == Guid()) && (instance != Guid()))
+			{
+				wanted = ((record.SourceParent == Guid()) && !firstRoot.IsAssigned)
+					? instance : Guid.FromName(instance, record.SourceId);
+			}
 
 			EntityHandle live;
-			if ((preassigned != null) && preassigned.TryGetValue(sourceId, let wanted)
-				&& !scene.FindEntity(wanted).IsAssigned)
-				live = scene.CreateEntity(wanted, entityName);
+			if ((wanted != Guid()) && !scene.FindEntity(wanted).IsAssigned)
+				live = scene.CreateEntity(wanted, record.Name);
 			else
 				// A fresh id: the template's own guid belongs to the template, and two
 				// instances sharing it would be one entity as far as every map is concerned.
-				live = scene.CreateEntity(entityName);
+				live = scene.CreateEntity(record.Name);
 
-			scene.SetActive(live, active != 0);
-			scene.SetLocalTransform(live, transform);
+			scene.SetActive(live, record.Active != 0);
+			scene.SetLocalTransform(live, record.Transform);
 
 			let liveId = scene.GetEntityId(live);
-			liveBySource[sourceId] = liveId;
-			state.SourceIds.Add(sourceId);
+			liveBySource[record.SourceId] = liveId;
+			state.SourceIds.Add(record.SourceId);
 			state.LiveIds.Add(liveId);
-			state.BaselineTransforms.Add(transform);
-			sourceParents.Add(sourceParent);
+			state.BaselineTransforms.Add(record.Transform);
+			sourceParents.Add(record.SourceParent);
 
-			if ((sourceParent == Guid()) && !firstRoot.IsAssigned)
+			if ((record.SourceParent == Guid()) && !firstRoot.IsAssigned)
 				firstRoot = live;
 		}
-		ar.EndArray();
 		return firstRoot;
 	}
 

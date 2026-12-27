@@ -112,6 +112,72 @@ class PrefabPersistenceTests
 		Test.Assert(transcoded.GetEntityId(parent) == barrelId, "under the barrel");
 	}
 
+	/// A record that names its instance but not its members (a scene a tool wrote, or a member
+	/// the prefab gained after the save) takes each member's id from the instance's, so what
+	/// names a member holds without the scene being saved first.
+	[Test]
+	public static void AnInstanceSavedWithoutItsMembersGivesThemTheSameIdsOnEveryLoad()
+	{
+		let payload = scope MemoryStream();
+		Guid barrelSource;
+		{
+			let template = scope Scene();
+			template.AddSystem<HealthManager>();
+			let root = template.CreateEntity("Cart");
+			let barrel = template.CreateEntity("Barrel");
+			template.SetParent(barrel, root);
+			Test.Assert(PrefabCapture.Capture(template, root, payload) case .Ok);
+			payload.Seek(0, .Begin);
+			barrelSource = template.GetEntityId(barrel);
+		}
+
+		let level = scope Scene();
+		level.AddSystem<HealthManager>();
+		let instance = PrefabSpawn.Spawn(level, payload, PrefabId);
+		Test.Assert(instance.IsAssigned);
+		let instanceId = level.GetEntityId(instance);
+
+		// Saved, then its member map dropped from the parked record.
+		let parked = scope Scene();
+		parked.AddSystem<HealthManager>();
+		RoundTrip(level, parked);
+		{
+			let pending = scope List<PendingPrefabInstance>();
+			parked.TakePendingPrefabInstances(pending);
+			Test.Assert(pending.Count == 1);
+			for (let record in pending)
+			{
+				record.SourceIds.Clear();
+				record.LiveIds.Clear();
+				parked.AddPendingPrefabInstance(record);
+			}
+		}
+
+		Guid LoadBarrel()
+		{
+			let loaded = scope Scene();
+			loaded.AddSystem<HealthManager>();
+			RoundTrip(parked, loaded);
+			ScenePrefabs.PayloadResolver resolver = scope [&](prefabId) =>
+			{
+				if (prefabId != PrefabId)
+					return null;
+				let copy = new MemoryStream();
+				copy.Write(payload.Bytes);
+				copy.Seek(0, .Begin);
+				return (IStream)copy;
+			};
+			ScenePrefabs.ResolveScenePrefabs(loaded, resolver);
+			let loadedRoot = loaded.FindEntity(instanceId);
+			Test.Assert(loadedRoot.IsAssigned, "the root takes the instance's id");
+			return loaded.GetEntityId(loaded.GetFirstChild(loadedRoot));
+		}
+
+		let first = LoadBarrel();
+		Test.Assert(LoadBarrel() == first);
+		Test.Assert(first == Guid.FromName(instanceId, barrelSource));
+	}
+
 	/// Resolving respawns it, with its identity and its place intact.
 	[Test]
 	public static void ResolvingRespawnsTheInstanceWithItsIdentity()
