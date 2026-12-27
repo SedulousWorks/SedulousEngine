@@ -4,16 +4,22 @@ using Sedulous.Core;
 using Sedulous.Core.Serialization;
 using Sedulous.RHI;
 using Sedulous.Resource;
+using Sedulous.Sprites.Resource;
 using Sedulous.Texture.Resource;
 
 namespace Sedulous.Engine.Render;
 
-/// A textured billboard drawn at the entity's world position, sized in world units.
-[SerializableComponent("sprite")]
+/// A textured billboard drawn at the entity: a whole texture sized in world units, or a named
+/// frame of a sprite atlas, sized by the atlas's pixels per unit. The pivot is the point of the
+/// picture that sits on the entity.
+///
+/// Data version 2 adds the atlas, the frame and the pivot; a version 1 record reads as the
+/// centred texture it was.
+[SerializableComponent("sprite", 2, 1)]
 [DisplayName("Sprite")]
 [Category("Rendering")]
 [Scriptable]
-[Description("Draws a textured billboard at the entity, facing the camera or fixed in the world.")]
+[Description("Draws a textured billboard at the entity, facing the camera or fixed in the world: a whole texture, or a frame of a sprite atlas.")]
 struct SpriteComponent : ISerializable, IComponentResources
 {
 	/// A runtime override for a sample or procedural art, which WINS over the asset.
@@ -25,10 +31,23 @@ struct SpriteComponent : ISerializable, IComponentResources
 	/// serializes.
 	[Scriptable]
 	public Ref<Texture> TextureAsset = .(Guid());
-	/// Width and height in world units.
+	/// A sprite atlas: with a frame named, the frame is drawn instead of the texture.
+	[Scriptable]
+	public Ref<SpriteAtlas> Atlas = .(Guid());
+	/// The atlas frame drawn, which a sprite animator sets as its clip plays. OWNED, created
+	/// and freed by the manager.
+	[Scriptable]
+	public String Frame = null;
+	/// Width and height in world units; for an atlas frame, a scale on its own size.
 	[Scriptable]
 	public Float2 Size = .(1.0f, 1.0f);
-	/// The atlas sub rect, as u, v, w, h. The whole texture by default.
+	/// The point of the picture on the entity, from (0, 0) its bottom left to (1, 1) its top
+	/// right: (0.5, 0) stands a character on its feet. For an atlas frame, a point of the frame
+	/// before trimming, so every frame of a clip keeps it in place.
+	[Scriptable]
+	public Float2 Pivot = .(0.5f, 0.5f);
+	/// The texture's sub rect, as u, v, w, h. The whole texture by default; an atlas frame sets
+	/// its own.
 	[Scriptable]
 	public Float4 UvRect = .(0.0f, 0.0f, 1.0f, 1.0f);
 	[Scriptable]
@@ -50,6 +69,7 @@ struct SpriteComponent : ISerializable, IComponentResources
 	public void ResolveResources(ResourceManager manager) mut
 	{
 		TextureAsset.Bind(manager);
+		Atlas.Bind(manager);
 	}
 
 	public void Serialize(ISerializer ar) mut
@@ -68,5 +88,11 @@ struct SpriteComponent : ISerializable, IComponentResources
 
 		SerializeValue(ar, "additive", ref Additive);
 		SerializeValue(ar, "visible", ref Visible);
+		if ((ar.Mode == .Write) || (ar.Version >= 2))
+		{
+			SerializeValue(ar, "atlas", ref Atlas.Id);
+			Sedulous.Core.Serialization.Serialize(ar, "frame", Frame);
+			SerializeValue(ar, "pivot", ref Pivot);
+		}
 	}
 }

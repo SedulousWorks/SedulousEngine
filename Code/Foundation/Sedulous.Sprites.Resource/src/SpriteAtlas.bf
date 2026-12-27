@@ -59,6 +59,9 @@ class SpriteAtlas
 	/// Binds the sheet's texture through the manager.
 	public void Bind(ResourceManager manager) => mTexture.Bind(manager);
 
+	/// Points the sheet at a texture made in code, which wins over the binding.
+	public void SetTexture(Sedulous.Texture.Resource.Texture texture) => mTexture.SetDirect(texture);
+
 	/// Null until the sheet's texture has loaded.
 	public Sedulous.Texture.Resource.Texture Texture => mTexture.Get;
 	public Guid TextureId => mTexture.Id;

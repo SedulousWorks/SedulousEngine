@@ -12,8 +12,12 @@ class SpriteRenderData : RenderData
 {
 	/// In world units.
 	public Float2 Size = .(1.0f, 1.0f);
+	/// The quad's centre from the world centre, along its right and up.
+	public Float2 Offset = .(0.0f, 0.0f);
 	/// The sub rectangle of an atlas, as an origin and an extent.
 	public Float4 UvRect = .(0.0f, 0.0f, 1.0f, 1.0f);
+	/// The sheet holds the picture turned a quarter clockwise.
+	public bool UvRotated = false;
 	public Color Tint = .(1.0f, 1.0f, 1.0f, 1.0f);
 
 	/// Nought faces the camera, one turns about the world's up axis, two lies in the world's

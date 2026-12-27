@@ -122,19 +122,21 @@ class MeshGpuLayoutTests
 		Test.Assert(sizeof(DecalUniforms) == 240);
 	}
 
-	/// A sprite's instance record is six vectors of four, which the vertex layout's six
+	/// A sprite's instance record is seven vectors of four, which the vertex layout's seven
 	/// attributes step over, each field at the offset sprite.vs.hlsl reads it from.
 	[Test]
-	public static void TheSpriteInstanceIsSixVectors()
+	public static void TheSpriteInstanceIsSevenVectors()
 	{
-		Test.Assert(sizeof(SpriteInstance) == 96);
+		Test.Assert(sizeof(SpriteInstance) == 112);
 		Test.Assert(offsetof(SpriteInstance, Position) == 0);
 		Test.Assert(offsetof(SpriteInstance, Width) == 12);
 		Test.Assert(offsetof(SpriteInstance, Height) == 16);
 		Test.Assert(offsetof(SpriteInstance, Orientation) == 20);
+		Test.Assert(offsetof(SpriteInstance, Offset) == 24);
 		Test.Assert(offsetof(SpriteInstance, Tint) == 32);
 		Test.Assert(offsetof(SpriteInstance, UvRect) == 48);
 		Test.Assert(offsetof(SpriteInstance, AxisRight) == 64);
 		Test.Assert(offsetof(SpriteInstance, AxisUp) == 80);
+		Test.Assert(offsetof(SpriteInstance, UvRotated) == 96);
 	}
 }

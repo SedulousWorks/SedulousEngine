@@ -30,6 +30,9 @@ class TextureRefTests
 			sprite.TextureAsset.SetId(spriteTexture);
 			sprite.Size = .(2.0f, 3.0f);
 			sprite.Additive = true;
+			sprite.Atlas.SetId(decalTexture);
+			sprite.Frame.Set("walk_3.png");
+			sprite.Pivot = .(0.5f, 0.0f);
 
 			let decal = decals.Add(entity);
 			decal.TextureAsset.SetId(decalTexture);
@@ -59,6 +62,9 @@ class TextureRefTests
 		Test.Assert(sprite.TextureAsset.Id == spriteTexture);
 		Test.Assert(Near(sprite.Size.X, 2.0f));
 		Test.Assert(sprite.Additive);
+		Test.Assert(sprite.Atlas.Id == decalTexture);
+		Test.Assert(sprite.Frame == "walk_3.png");
+		Test.Assert(Near(sprite.Pivot.Y, 0.0f));
 		// The raw view override is runtime only.
 		Test.Assert(!sprite.Texture.IsValid);
 

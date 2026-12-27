@@ -6,6 +6,7 @@ using Sedulous.Materials.Resource;
 using Sedulous.Model.Resource;
 using Sedulous.Resource;
 using Sedulous.Shaders.Resource;
+using Sedulous.Sprites.Resource;
 using Sedulous.Texture.Resource;
 
 namespace Sedulous.Engine.Render;
@@ -22,6 +23,7 @@ static class RenderDomain
 			TextureResources.Module,
 			ImageResources.Module,
 			ShaderResources.Module,
+			SpriteResources.Module,
 			RenderProfileResources.Module,
 			RenderSequenceTracks.Module,
 			RenderPropertyTargets.Module)));

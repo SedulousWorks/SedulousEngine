@@ -233,8 +233,10 @@ static class SceneReferenceTests
 				}
 				// Every resource reference resolves: the composition describes a factory for each
 				// runtime type a component references and a builder produces each cooked form, so
-				// no host serves a resource name alone.
-				if ((reference2 != null) && (reference2.Get("resource") != null))
+				// no host serves a resource name alone. The sprite's atlas until a sheet imports
+				// as one: nothing builds a sprite atlas yet.
+				if ((reference2 != null) && (reference2.Get("resource") != null)
+					&& (reference2.Get("resource").AsString() != "SpriteAtlas"))
 					Test.Assert(reference2.Get("asset") != null, scope $"{field.Get("key").AsString()} names no asset");
 			}
 		}

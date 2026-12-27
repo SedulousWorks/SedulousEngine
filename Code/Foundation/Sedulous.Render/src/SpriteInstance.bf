@@ -15,8 +15,8 @@ struct SpriteInstance
 	public float Height = 1.0f;
 	/// The orientation mode's ordinal, as a float (the shader rounds it).
 	public float Orientation = 0.0f;
-	public float Pad0 = 0.0f;
-	public float Pad1 = 0.0f;
+	/// The quad's centre from Position, along its right and up, in world units.
+	public Float2 Offset = .(0, 0);
 	public Float4 Tint = .(1, 1, 1, 1);
 	/// The atlas sub rectangle, as an origin and an extent.
 	public Float4 UvRect = .(0, 0, 1, 1);
@@ -25,6 +25,11 @@ struct SpriteInstance
 	public float Pad2 = 0.0f;
 	public Float3 AxisUp = .(0, 1, 0);
 	public float Pad3 = 0.0f;
+	/// One when the sheet holds the frame turned a quarter clockwise, else nought.
+	public float UvRotated = 0.0f;
+	public float Pad4 = 0.0f;
+	public float Pad5 = 0.0f;
+	public float Pad6 = 0.0f;
 
 	public this() {}
 }

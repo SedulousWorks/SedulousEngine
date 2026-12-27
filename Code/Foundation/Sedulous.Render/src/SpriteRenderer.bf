@@ -183,10 +183,12 @@ class SpriteRenderer : Renderer
 					instance.Width = sprite.Size.X;
 					instance.Height = sprite.Size.Y;
 					instance.Orientation = (float)sprite.Orientation;
+					instance.Offset = sprite.Offset;
 					instance.Tint = .(sprite.Tint.R, sprite.Tint.G, sprite.Tint.B, sprite.Tint.A);
 					instance.UvRect = sprite.UvRect;
 					instance.AxisRight = sprite.AxisRight;
 					instance.AxisUp = sprite.AxisUp;
+					instance.UvRotated = sprite.UvRotated ? 1.0f : 0.0f;
 					instances[k - i] = instance;
 				}
 
@@ -316,19 +318,20 @@ class SpriteRenderer : Renderer
 		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return .Invalid;
 
-		// Six float4s, each carrying SpriteInstance's named fields at its tested offsets.
-		var attributes = VertexAttribute[6](
+		// Seven float4s, each carrying SpriteInstance's named fields at its tested offsets.
+		var attributes = VertexAttribute[7](
 			.(.Float32x4, 0, 0),
 			.(.Float32x4, 16, 1),
 			.(.Float32x4, 32, 2),
 			.(.Float32x4, 48, 3),
 			.(.Float32x4, 64, 4),
-			.(.Float32x4, 80, 5));
+			.(.Float32x4, 80, 5),
+			.(.Float32x4, 96, 6));
 
 		var bufferLayout = VertexBufferLayout();
 		bufferLayout.Stride = sizeof(SpriteInstance);
 		bufferLayout.StepMode = .Instance;
-		bufferLayout.Attributes = .(&attributes[0], 6);
+		bufferLayout.Attributes = .(&attributes[0], 7);
 
 		var target = ColorTargetState();
 		target.Format = colorFormat;

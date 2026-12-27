@@ -8,6 +8,7 @@ using Sedulous.RHI;
 using Sedulous.Render;
 using Sedulous.Resource;
 using Sedulous.Scene;
+using Sedulous.Sprites;
 using Sedulous.Texture.Resource;
 
 namespace Sedulous.Engine.Render;
@@ -526,7 +527,27 @@ static class RenderExtract
 				if (!scene.IsEffectivelyActive(entity) || !component.Visible)
 					return;
 
-				let view = ResolveView(component.Texture, component.TextureAsset);
+				// An atlas frame when one is named; else the runtime view override, else the
+				// cooked texture behind the reference.
+				var quad = SpriteFrameQuad();
+				quad.Size = component.Size;
+				quad.Offset = SpriteFrameQuad.PivotOffset(component.Size, component.Pivot);
+				quad.UvRect = component.UvRect;
+				var view = TextureViewHandle.Invalid;
+				let atlas = String.IsNullOrEmpty(component.Frame) ? null : component.Atlas.Get;
+				let frame = (atlas != null) ? atlas.FindFrame(component.Frame) : null;
+				if (frame != null)
+				{
+					let texture = atlas.Texture;
+					if (texture != null)
+						view = texture.View;
+					quad = SpriteFrameQuad.Of(frame, atlas.SheetWidth, atlas.SheetHeight,
+						atlas.PixelsPerUnit, component.Pivot, component.Size);
+				}
+				else
+				{
+					view = ResolveView(component.Texture, component.TextureAsset);
+				}
 				if (!view.IsValid)
 					return;
 
@@ -539,12 +560,14 @@ static class RenderExtract
 					? RenderCategories.WorldUI : RenderCategories.Transparent;
 				data.RendererId = spriteRendererId;
 				data.WorldCenter = TransformPoint(Float3(0, 0, 0), scene.GetWorldMatrix(entity));
-				// Half the billboard's diagonal, for frustum culling. The size is already in
-				// world units, since the sprite renderer sizes the quad directly, so the
-				// entity's scale is deliberately not folded in.
-				data.WorldRadius = 0.5f * Length(component.Size);
-				data.Size = component.Size;
-				data.UvRect = component.UvRect;
+				// Half the billboard's diagonal and its offset from the entity, for frustum
+				// culling. The size is already in world units, since the sprite renderer sizes
+				// the quad directly, so the entity's scale is deliberately not folded in.
+				data.WorldRadius = 0.5f * Length(quad.Size) + Length(quad.Offset);
+				data.Size = quad.Size;
+				data.Offset = quad.Offset;
+				data.UvRect = quad.UvRect;
+				data.UvRotated = quad.Rotated;
 				data.Tint = ToLinear(component.Tint);
 				data.Orientation = (uint32)component.Orientation;
 				data.Additive = component.Additive;

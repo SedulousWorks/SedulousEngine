@@ -6,15 +6,16 @@ cbuffer SpriteView : register(b0, space0) {
     float4x4 ViewProj;
     float4x4 View;
 };
-// The instance (SpriteInstance) arrives as six float4 attributes, each named for the fields it
+// The instance (SpriteInstance) arrives as seven float4 attributes, each named for the fields it
 // carries (padding lanes are never read).
 struct VSIn {
     float4 PositionWidth      : TEXCOORD0;   // xyz = world centre, w = width
-    float4 HeightOrientation  : TEXCOORD1;   // x = height, y = orientation mode, zw = padding
+    float4 HeightOrientation  : TEXCOORD1;   // x = height, y = orientation mode, zw = quad offset
     float4 Tint               : TEXCOORD2;
     float4 UVRect             : TEXCOORD3;   // xy = uv min, zw = uv size
     float4 AxisRight          : TEXCOORD4;   // xyz entity right (mode 3), w = padding
     float4 AxisUp             : TEXCOORD5;   // xyz entity up (mode 3), w = padding
+    float4 Frame              : TEXCOORD6;   // x = 1 when the sheet holds it turned, yzw = padding
     uint   VertexID           : SV_VertexID;
 };
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float4 col : COLOR0; };
@@ -22,10 +23,6 @@ struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float4 col : COL
 static const float2 CORNERS[6] = {
     float2(-0.5, -0.5), float2(0.5, -0.5), float2(-0.5, 0.5),
     float2(-0.5,  0.5), float2(0.5, -0.5), float2( 0.5, 0.5)
-};
-static const float2 UVS[6] = {
-    float2(0, 1), float2(1, 1), float2(0, 0),
-    float2(0, 0), float2(1, 1), float2(1, 0)
 };
 
 VSOut main(VSIn i) {
@@ -51,10 +48,17 @@ VSOut main(VSIn i) {
         up    = float3(View._m01, View._m11, View._m21);
     }
 
-    float2 local = CORNERS[i.VertexID];
-    float3 cornerWS = worldPos + right * (local.x * size.x) + up * (local.y * size.y);
+    float2 local  = CORNERS[i.VertexID];
+    float2 offset = i.HeightOrientation.zw;
+    float3 cornerWS = worldPos + right * (local.x * size.x + offset.x)
+                    + up * (local.y * size.y + offset.y);
     o.pos = mul(float4(cornerWS, 1.0), ViewProj);
-    o.uv  = i.UVRect.xy + UVS[i.VertexID] * i.UVRect.zw;
+
+    // The corner across and up the quad, nought to one. The sheet runs v down; a frame stored
+    // turned a quarter clockwise has the quad's up along the sheet's u and its across along v.
+    float2 q = local + 0.5;
+    float2 sheet = (i.Frame.x > 0.5) ? float2(q.y, q.x) : float2(q.x, 1.0 - q.y);
+    o.uv  = i.UVRect.xy + sheet * i.UVRect.zw;
     o.col = i.Tint;
     return o;
 }
