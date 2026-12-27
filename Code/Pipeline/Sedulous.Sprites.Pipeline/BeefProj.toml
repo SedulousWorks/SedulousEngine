@@ -1,0 +1,19 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Sprites.Pipeline"
+TargetType = "BeefLib"
+StartupObject = "Sedulous.Sprites.Pipeline.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Sprites" = "*"
+"Sedulous.Sprites.Resource" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Texture.Pipeline" = "*"

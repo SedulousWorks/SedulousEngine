@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Import: a cocos2d sprite sheet (`.plist`, formats 0 to 3) imports as a Sprite Atlas with its
+  texture, set up for sprites (nearest filtering, clamped, no mipmaps). The cook reads the frames
+  from the sheet; a re-import keeps the atlas's clips and scale.
 - Sprites: a Sprite Animator component plays a clip of its sprite's atlas while the scene runs,
   setting the sprite's frame as the clip goes; the clip's events reach the entity as
   `spriteEvent` (the event's name and the clip's) and a clip played once ends with

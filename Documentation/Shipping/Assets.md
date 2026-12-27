@@ -33,6 +33,12 @@ Game GUI sources link like scripts: `.xml` documents, `.css` sheets and `.svg` v
 import as assets whose text stays in `Sources/`. A document or sheet names images, vector
 images, fonts, sheets and documents by asset guid (`{guid}`), each a dependency of its cook.
 
+A cocos2d sprite sheet's `.plist` imports as a Sprite Atlas, and the texture it names (beside it)
+as a texture set up for sprites, named for the texture with `_sheet` after. The cook reads the
+frames from the list; the atlas carries what is authored on it, its texture, its pixels per unit
+and its clips, so a re-imported sheet changes the frames and keeps the clips. A particle system's
+`.plist` is refused.
+
 ## Inspecting
 
 - `asset_list` and `asset_info`: what exists (guid, name, type, group), in either database.

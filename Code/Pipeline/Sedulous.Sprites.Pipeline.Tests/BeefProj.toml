@@ -1,0 +1,21 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Sprites.Pipeline.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Sprites.Pipeline.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Pipeline.Core" = "*"
+"Sedulous.Pipeline.Importer" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Sprites" = "*"
+"Sedulous.Sprites.Resource" = "*"
+"Sedulous.Sprites.Pipeline" = "*"
+"Sedulous.Texture" = "*"
+"Sedulous.Texture.Resource" = "*"
+"Sedulous.Texture.Pipeline" = "*"

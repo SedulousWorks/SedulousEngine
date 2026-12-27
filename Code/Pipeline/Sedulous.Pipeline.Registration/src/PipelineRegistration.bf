@@ -17,6 +17,7 @@ using Sedulous.Sequence.Resource;
 using Sedulous.Scene.Resource;
 using Sedulous.Script.Resource;
 using Sedulous.Shaders.Resource;
+using Sedulous.Sprites.Resource;
 using Sedulous.Texture.Resource;
 using Sedulous.GUI.Resources;
 using Sedulous.VG.Resource;
@@ -37,6 +38,7 @@ using Sedulous.Sequence.Pipeline;
 using Sedulous.Script.Pipeline;
 using Sedulous.Scene.Pipeline;
 using Sedulous.Shaders.Pipeline;
+using Sedulous.Sprites.Pipeline;
 using Sedulous.Texture.Pipeline;
 using Sedulous.GUI.Pipeline;
 using Sedulous.VG.Pipeline;
@@ -63,8 +65,8 @@ static class PipelineRegistration
 	/// Render Quality's builder added, and a script project's builder and importer; 32 with the
 	/// sequence's; 33 with the Native Behavior's; 28 and 11 with the particle effect's, the
 	/// terrain's three and their two importers, and the navigation zone's builders their plugins'.
-	public const int cBuilderCount = 23 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins; 23: audio's clip, cue and bus layout its plugin's
-	public const int cImporterCount = 8; // code is files, not imported; the sound file importer is the audio plugin's
+	public const int cBuilderCount = 24 + cGuiAssetKinds; // 26: particles, terrain, navigation and physics became plugins; 23: audio's clip, cue and bus layout its plugin's; 24: the sprite atlas
+	public const int cImporterCount = 9; // code is files, not imported; the sound file importer is the audio plugin's; the sprite sheet's
 	/// The creators every build has. Code is no asset: a script is made as a file.
 	public const int cCreatorCount = 23 + cGuiAssetKinds; // 31: the old UI's document and theme gone, a Render Quality added; 32: a Sequence; 33: a Native Behavior; 28: the particle effect, the terrain's three and the navigation zone their plugins'; 26: the collision shape and the physical material physics'; 24: the bus layout and the sound cue audio'; 23: a native behavior needs none
 
@@ -99,6 +101,7 @@ static class PipelineRegistration
 		SceneResources.RegisterAll();
 		ScriptResources.RegisterAll();
 		ShaderResources.RegisterAll();
+		SpriteResources.RegisterAll();
 		TextureResources.RegisterAll();
 		VGResources.RegisterAll();
 		GuiResources.RegisterAll();
@@ -117,6 +120,7 @@ static class PipelineRegistration
 		RenderPipeline.RegisterAll();
 		ScriptPipeline.RegisterAll();
 		ShadersPipeline.RegisterAll();
+		SpritesPipeline.RegisterAll();
 		TexturePipeline.RegisterAll();
 		VGPipeline.RegisterAll();
 		GuiPipeline.RegisterAll();
@@ -153,6 +157,7 @@ static class PipelineRegistration
 		registry.Register(new FontAssetBuilder());
 		registry.Register(new ImageAssetBuilder());
 		registry.Register(new HeightfieldAssetBuilder());
+		registry.Register(new SpriteAtlasAssetBuilder());
 		registry.Register(new StaticMeshAssetBuilder());
 		registry.Register(new SkinnedMeshAssetBuilder());
 		registry.Register(new SkeletonAssetBuilder());
@@ -220,5 +225,6 @@ static class PipelineRegistration
 		registry.Register(new FontAssetImporter());
 		registry.Register(new ImageFileImporter());
 		registry.Register(new HeightfieldFileImporter());
+		registry.Register(new SpriteAtlasFileImporter());
 	}
 }
