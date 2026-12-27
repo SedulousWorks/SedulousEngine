@@ -1,0 +1,16 @@
+FileVersion = 1
+
+[Project]
+Name = "Sedulous.Sprites.Resource.Tests"
+TargetType = "BeefTest"
+StartupObject = "Sedulous.Sprites.Resource.Tests.Program"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Sedulous.Content" = "*"
+"Sedulous.Resource" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Sprites" = "*"
+"Sedulous.Sprites.Resource" = "*"
+"Sedulous.Texture.Resource" = "*"
