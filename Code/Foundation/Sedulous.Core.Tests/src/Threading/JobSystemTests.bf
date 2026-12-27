@@ -460,7 +460,8 @@ class JobSystemTests
 	}
 
 	/// A caller whose remaining jobs run on the workers sleeps, and wakes when its counter reaches
-	/// zero.
+	/// zero. A waiter with nothing left to run that spun held a core the workers it waited on
+	/// needed.
 	[Test]
 	public static void AWaitWhoseJobsRunElsewhereReturnsWhenTheyEnd()
 	{
@@ -476,8 +477,12 @@ class JobSystemTests
 			}, done);
 		Test.Assert(started.WaitFor(5000));
 
+		let before = jobs.WaitSleepCount;
 		jobs.Wait(done);
 		Test.Assert(ran == 1);
+		let sleeps = jobs.WaitSleepCount - before;
+		Test.Assert(sleeps >= 1, "the waiter slept");
+		Test.Assert(sleeps <= 8, scope $"{sleeps} sleeps: woken by the job's end, not on a timer");
 	}
 
 	/// A wait on one pool for a counter that another pool's jobs bring to zero returns: the

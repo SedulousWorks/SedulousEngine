@@ -60,6 +60,7 @@ class JobSystem
 	private int32 mGeneration;
 	private int32 mSleepers;
 	private int64 mWakes;
+	private int64 mWaitSleeps;
 	private volatile int32 mPending;
 	private volatile int32 mNextExternal;
 	private volatile bool mStop;
@@ -136,6 +137,10 @@ class JobSystem
 
 	/// How many times a sleeping thread of this pool has woken. Nothing wakes an idle pool.
 	internal int64 WakeCount => Interlocked.Load(ref mWakes);
+
+	/// How many times a thread waiting on this pool (Wait, WaitForAll, ParallelFor) went to sleep
+	/// because the rest of its work was running elsewhere.
+	internal int64 WaitSleepCount => Interlocked.Load(ref mWaitSleeps);
 
 	/// The calling thread's slot: its worker index, or WorkerCount for any non-worker.
 	/// Stable for the duration of a job, so it can index per-worker scratch without
@@ -241,6 +246,7 @@ class JobSystem
 				if (!counter.[Friend]mWaiters.Contains(this))
 					counter.[Friend]mWaiters.Add(this);
 			}
+			Interlocked.Increment(ref mWaitSleeps);
 			Sleep(generation);
 		}
 
@@ -261,6 +267,7 @@ class JobSystem
 				continue;
 			if (mPending == 0)
 				return;
+			Interlocked.Increment(ref mWaitSleeps);
 			Sleep(generation);
 		}
 	}
