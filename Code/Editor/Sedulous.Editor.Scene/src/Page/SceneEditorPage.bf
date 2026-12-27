@@ -505,7 +505,7 @@ class SceneEditorPage : UIEditorPage, ISceneEditorPage
 					mServices.Refs.Pick(types, mSequence.Document.SequenceId, new [=this] (picked) =>
 						{
 							if (picked != .Empty)
-								mSequence.RequestEditSequence(picked, default);
+								mSequence.RequestEditSequence(picked, CastFor(picked, .Empty, .. scope .()));
 						});
 				};
 		}
@@ -517,7 +517,7 @@ class SceneEditorPage : UIEditorPage, ISceneEditorPage
 				if (!AssetTypeNames.Matches(instance.TypeName, "SequenceAsset") || !IsOnScreen)
 					return false;
 				SetSequencePanelShown(true);
-				mSequence.RequestEditSequence(instance.Id, default);
+				mSequence.RequestEditSequence(instance.Id, CastFor(instance.Id, .Empty, .. scope .()));
 				return true;
 			});
 		mSequencePane = pane;
@@ -608,17 +608,33 @@ class SceneEditorPage : UIEditorPage, ISceneEditorPage
 		SetSequencePanelShown(true);
 		if (sequence == .Empty)
 			return;
-		// The owner's sequence component gives the cast: each part's entity, or the owner itself.
-		let cast = scope List<SequencePanelCast>();
+		mSequence.RequestEditSequence(sequence, CastFor(sequence, owner, .. scope .()));
+	}
+
+	/// The cast a sequence component gives `sequence`, into `outCast`: each part's entity, or the
+	/// component's own entity. The component on `owner` when one is named, otherwise the first in
+	/// the scene that plays `sequence`, so the panel shows the scene's cast however the sequence
+	/// opened. The names are the component's, borrowed.
+	private void CastFor(Guid sequence, Guid owner, List<SequencePanelCast> outCast)
+	{
 		let components = (mScene != null) ? mScene.GetSystem<SequenceComponentManager>() : null;
-		let handle = ((owner == .Empty) || (mScene == null)) ? EntityHandle.Invalid : mScene.FindEntity(owner);
-		let component = ((components != null) && handle.IsAssigned) ? components.Get(handle) : null;
-		if ((component != null) && (component.Cast != null))
+		if (components == null)
+			return;
+		var handle = (owner == .Empty) ? EntityHandle.Invalid : mScene.FindEntity(owner);
+		if (!handle.IsAssigned)
 		{
-			for (let entry in component.Cast)
-				cast.Add(.(entry.Name, entry.Self ? owner : entry.Entity.Id));
+			components.ForEach(scope [&](candidate, entity) =>
+				{
+					if (!handle.IsAssigned && (candidate.Sequence.Id == sequence))
+						handle = entity;
+				});
 		}
-		mSequence.RequestEditSequence(sequence, cast);
+		let component = handle.IsAssigned ? components.Get(handle) : null;
+		if ((component == null) || (component.Cast == null))
+			return;
+		let self = mScene.GetEntityId(handle);
+		for (let entry in component.Cast)
+			outCast.Add(.(entry.Name, entry.Self ? self : entry.Entity.Id));
 	}
 
 	public bool PreviewSequence(Guid sequence, Span<String> parts, Span<Guid> entities, float time, String outError)

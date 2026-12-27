@@ -103,6 +103,7 @@ class SequencePanel
 	private Sedulous.GUI.Label mName = null;
 	private Sedulous.GUI.Label mTrackName = null;
 	private Node mDirty = null;
+	private Sedulous.GUI.Label mUnfilled = null;
 	private NumberField mLength = null;
 	private Node mEmpty = null;
 	private Node mBody = null;
@@ -184,6 +185,7 @@ class SequencePanel
 		mName = Find<Sedulous.GUI.Label>("seq-name");
 		mTrackName = Find<Sedulous.GUI.Label>("seq-track-name");
 		mDirty = Find<Node>("seq-dirty");
+		mUnfilled = Find<Sedulous.GUI.Label>("seq-unfilled");
 		mEmpty = Find<Node>("seq-empty");
 		mBody = Find<Node>("seq-body");
 		mLength = Find<NumberField>("seq-length");
@@ -265,6 +267,7 @@ class SequencePanel
 		if (!mDocument.Load(sequenceId))
 			return false;
 		mPreview.ClearCast();
+		FillUnfilledByName();
 		mTransport.Stop();
 		MovePlayhead(0.0f);
 		if (mSheet != null)
@@ -293,7 +296,9 @@ class SequencePanel
 					LoadSequence(sequenceId);
 				for (int i < names.Count)
 					mPreview.Bind(names[i], entities[i]);
+				FillUnfilledByName();
 				Pose();
+				ShowBar();
 			} ~ { DeleteContainerAndItems!(names); delete entities; };
 		if ((GuardUnsaved != null) && mDocument.IsDirty && (sequenceId != mDocument.SequenceId))
 			GuardUnsaved(open);
@@ -372,6 +377,45 @@ class SequencePanel
 	}
 
 	public Guid CastEntity(StringView name) => mPreview.BoundEntity(name);
+
+	/// The sequence's parts no entity of the scene fills, in the sequence's order.
+	public void UnfilledParts(List<String> outParts)
+	{
+		ClearAndDeleteItems!(outParts);
+		if (!mDocument.HasSequence)
+			return;
+		for (let binding in mDocument.Sequence.Bindings)
+		{
+			let entity = mPreview.BoundEntity(binding.Name);
+			if ((entity == .Empty) || !mScene.FindEntity(entity).IsAssigned)
+				outParts.Add(new .(binding.Name));
+		}
+	}
+
+	// A part nothing filled takes the scene's one entity of its name, which is how a game that
+	// binds by name casts it. Two of that name fill nothing: which one is meant is the user's to
+	// say.
+	private void FillUnfilledByName()
+	{
+		let unfilled = scope List<String>();
+		defer { ClearAndDeleteItems!(unfilled); }
+		UnfilledParts(unfilled);
+		for (let name in unfilled)
+		{
+			var only = Guid.Empty;
+			int found = 0;
+			mScene.ForEachEntity(scope [&](entity) =>
+				{
+					if (mScene.GetEntityName(entity) == name)
+					{
+						only = mScene.GetEntityId(entity);
+						found++;
+					}
+				});
+			if (found == 1)
+				mPreview.Bind(name, only);
+		}
+	}
 
 	// === The tracks ===
 
@@ -766,6 +810,22 @@ class SequencePanel
 			mName.Text = open ? mDocument.Name : "No sequence";
 		if (mDirty != null)
 			mDirty.Displayed = mDocument.IsDirty;
+		if (mUnfilled != null)
+		{
+			let unfilled = scope List<String>();
+			defer { ClearAndDeleteItems!(unfilled); }
+			UnfilledParts(unfilled);
+			mUnfilled.Displayed = !unfilled.IsEmpty;
+			let text = scope String();
+			for (let name in unfilled)
+			{
+				if (text.IsEmpty)
+					text.AppendF("No entity: {}", name);
+				else
+					text.AppendF(", {}", name);
+			}
+			mUnfilled.Text = text;
+		}
 		if (mEmpty != null)
 			mEmpty.Displayed = !open;
 		if (mBody != null)

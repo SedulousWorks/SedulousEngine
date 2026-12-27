@@ -39,6 +39,7 @@
         <Image class="seq-icon" src="Editor/Icons/sequence.svg"/>
         <Label id="seq-name" class="seq-name" text="No sequence"/>
         <Label id="seq-dirty" class="badge seq-dirty" text="Unsaved"/>
+        <Label id="seq-unfilled" class="badge warning" text="" tooltip="These parts have no entity, so their tracks move nothing: Cast fills one with the selection"/>
         <ToolButton id="seq-close" icon="Editor/Icons/close.svg" tooltip="Close the panel (Scene > Sequence Panel opens it again)"/>
     </ToolBar>
     <Panel id="seq-empty" class="state-box seq-empty">

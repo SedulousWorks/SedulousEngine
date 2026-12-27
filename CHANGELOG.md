@@ -587,6 +587,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor: the Sequence panel takes its cast from the scene's sequence component that plays the
+  sequence however the sequence was opened, fills a part still empty with the scene's one entity
+  of that name, and names on its bar the parts left with no entity.
 - Scenes: a prefab instance's members keep their ids from load to load when the scene does not
   name them (a scene a tool wrote, or a member the prefab gained since the save), so a sequence's
   cast or anything else naming one of them still finds it. `scene_write` stores an id for an

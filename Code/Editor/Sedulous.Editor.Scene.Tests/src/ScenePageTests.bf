@@ -1864,6 +1864,14 @@ class ScenePageTests
 		Test.Assert(panel.Document.SequenceId == asset.Id);
 		Test.Assert(panel.CastEntity("Hero") == bed.Crate);
 
+		// Opened another way (the picker, the browser, sequence_preview without a cast), the
+		// sequence takes the cast of the scene's component that plays it.
+		page.ScenePtr.GetSystem<SequenceComponentManager>().Edit(page.ScenePtr.FindEntity(bed.Crate)).Sequence.SetId(asset.Id);
+		Test.Assert(panel.LoadSequence(asset.Id));
+		Test.Assert(panel.CastEntity("Hero") == Guid.Empty);
+		page.EditSequence(asset.Id, Guid.Empty);
+		Test.Assert(panel.CastEntity("Hero") == bed.Crate);
+
 		// A part and a track posing the crate at x 5: the sequence unsaved, never the scene.
 		Guid[1] crateId = .(bed.Crate);
 		page.EditContext.EntitySelection.Set(crateId);

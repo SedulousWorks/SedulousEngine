@@ -184,6 +184,45 @@ class PanelTests
 	}
 
 	[Test]
+	public static void AnUnfilledPartTakesTheOneEntityOfItsNameTheBarNamesThoseLeft()
+	{
+		let bed = scope Bed();
+		Test.Assert(bed.View.LoadSequence(bed.SequenceId));
+		let unfilled = bed.Find<Sedulous.GUI.Label>("seq-unfilled");
+		Test.Assert(unfilled != null);
+		Test.Assert(!unfilled.Displayed);
+
+		let twin = bed.Level.CreateEntity("Twin");
+		bed.Level.CreateEntity("Twin");
+		bed.View.Document.Edit("parts", scope (s) =>
+			{
+				s.Bindings.Add(new .("Hero"));
+				s.Bindings.Add(new .("Mentor"));
+				s.Bindings.Add(new .("Twin"));
+			});
+
+		bed.View.RequestEditSequence(bed.SequenceId, default);
+		Test.Assert(bed.View.CastEntity("Hero") == bed.Level.GetEntityId(bed.Hero));
+		let parts = scope List<String>();
+		defer { ClearAndDeleteItems!(parts); }
+		bed.View.UnfilledParts(parts);
+		Test.Assert(parts.Count == 2);
+		Test.Assert(parts[0] == "Mentor");
+		Test.Assert(parts[1] == "Twin");
+		Test.Assert(unfilled.Displayed);
+		Test.Assert(unfilled.Text == "No entity: Mentor, Twin");
+
+		let twinId = bed.Level.GetEntityId(twin);
+		delete bed.View.SelectedEntity;
+		bed.View.SelectedEntity = new [=twinId] () => twinId;
+		bed.View.CastSelected("Twin");
+		bed.View.UnfilledParts(parts);
+		Test.Assert(parts.Count == 1);
+		Test.Assert(parts[0] == "Mentor");
+		Test.Assert(unfilled.Text == "No entity: Mentor");
+	}
+
+	[Test]
 	public static void ThePreviewPosesTheSceneAtThePlayheadAndPutsItBackItStandsDownWhileSimulating()
 	{
 		let bed = scope Bed();
