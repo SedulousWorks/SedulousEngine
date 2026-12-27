@@ -372,4 +372,22 @@ class ParserTests
 		let whole = scope XmlDocument();
 		Test.Assert(whole.Parse("<root><a/><b/><payload><never") != .Ok);
 	}
+
+	/// A document type declaration is stepped over: a property list opens with one.
+	[Test]
+	public static void ADocumentTypeDeclarationIsSteppedOver()
+	{
+		let doc = scope XmlDocument();
+		Test.Assert(doc.Parse("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict/></plist>") == .Ok);
+		Test.Assert(doc.RootElement.TagName == "plist");
+
+		// An internal subset may hold a '>' that does not end the declaration, as may quoted text.
+		let subset = scope XmlDocument();
+		Test.Assert(subset.Parse("<!-- before --><!DOCTYPE note [<!ELEMENT note (#PCDATA)><!ENTITY a \"x>y\">]><note>hi</note>") == .Ok);
+		let text = subset.RootElement.GetTextContent(.. scope .());
+		Test.Assert(text == "hi");
+
+		let cut = scope XmlDocument();
+		Test.Assert(cut.Parse("<!DOCTYPE note [<!ELEMENT") == .UnexpectedEndOfFile);
+	}
 }

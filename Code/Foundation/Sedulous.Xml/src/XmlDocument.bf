@@ -279,10 +279,20 @@ class XmlDocument : XmlNode
 			SkipWhitespace(ref text);
 		}
 
-		// Comments and instructions before the root.
-		let before = ParseMisc(ref text);
+		// Comments and instructions before the root, and a document type declaration among them.
+		var before = ParseMisc(ref text);
 		if (before != .Ok)
 			return before;
+		if (text.StartsWith("<!DOCTYPE"))
+		{
+			let doctype = SkipDocumentType(ref text);
+			if (doctype != .Ok)
+				return doctype;
+			SkipWhitespace(ref text);
+			before = ParseMisc(ref text);
+			if (before != .Ok)
+				return before;
+		}
 
 		if (text.IsEmpty || !text.StartsWith("<"))
 			return .NoRootElement;
@@ -314,6 +324,43 @@ class XmlDocument : XmlNode
 			}
 		}
 		return .Ok;
+	}
+
+	/// Steps over a document type declaration, its internal subset included: a property list and
+	/// an XHTML page open with one. Nothing in it is kept or applied, since no document read here
+	/// declares entities or defaults its content depends on, so a write leaves it out. Quoted text
+	/// and the bracketed subset may hold a '>' that does not end it.
+	private static XmlResult SkipDocumentType(ref StringView text)
+	{
+		char8 quote = 0;
+		int depth = 0;
+		for (int i = "<!DOCTYPE".Length; i < text.Length; i++)
+		{
+			let c = text[i];
+			if (quote != 0)
+			{
+				if (c == quote)
+					quote = 0;
+			}
+			else if ((c == '"') || (c == '\''))
+			{
+				quote = c;
+			}
+			else if (c == '[')
+			{
+				depth++;
+			}
+			else if (c == ']')
+			{
+				depth--;
+			}
+			else if ((c == '>') && (depth <= 0))
+			{
+				Advance(ref text, i + 1);
+				return .Ok;
+			}
+		}
+		return .UnexpectedEndOfFile;
 	}
 
 	/// Consumes comments and instructions until something else, which is not an error:
