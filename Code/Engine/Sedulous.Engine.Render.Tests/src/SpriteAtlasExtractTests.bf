@@ -23,8 +23,9 @@ class SpriteAtlasExtractTests
 		// The sheet's texture with no device: extraction only passes its view along. The sheet's
 		// size is left to the texture; a 32 by 48 picture trimmed to 20 by 30, stored turned.
 		let sheetView = TextureViewHandle(7, (1 << 24) | 1);
+		let sheetSampler = SamplerHandle(9, (1 << 24) | 1);
 		let sheet = scope Texture();
-		sheet.Adopt(null, .Invalid, sheetView, .Invalid, 128, 64, .RGBA8Unorm);
+		sheet.Adopt(null, .Invalid, sheetView, sheetSampler, 128, 64, .RGBA8Unorm);
 		let source = scope SpriteAtlasSource();
 		source.PixelsPerUnit = 16.0f;
 		source.Frames.Add(new .("idle_0.png", 36, 2, 20, 30, .(1.0f, -4.0f), 32, 48, true));
@@ -47,6 +48,7 @@ class SpriteAtlasExtractTests
 			Test.Assert(snapshot.Size == 1);
 			let data = (SpriteRenderData)snapshot.Items[0];
 			Test.Assert(data.Texture == sheetView);
+			Test.Assert(data.Sampler == sheetSampler, "the sheet's own sampling");
 			Test.Assert(Near(data.Size.X, 20.0f / 16.0f) && Near(data.Size.Y, 30.0f / 16.0f));
 			Test.Assert(Near(data.Offset.X, 1.0f / 16.0f) && Near(data.Offset.Y, 20.0f / 16.0f));
 			Test.Assert(Near(data.UvRect.X, 36.0f / 128.0f) && Near(data.UvRect.Y, 2.0f / 64.0f));
@@ -80,6 +82,7 @@ class SpriteAtlasExtractTests
 		Test.Assert(Near(data.Size.X, 2.0f) && Near(data.Size.Y, 4.0f));
 		Test.Assert(Near(data.Offset.X, 1.0f) && Near(data.Offset.Y, 2.0f));
 		Test.Assert(!data.UvRotated);
+		Test.Assert(!data.Sampler.IsValid, "a raw view has no asset to say how it samples");
 	}
 
 	/// A version 1 sprite record has no atlas, frame or pivot: it loads through the manager and
@@ -132,5 +135,59 @@ class SpriteAtlasExtractTests
 		Test.Assert(sprite.Frame.IsEmpty);
 		Test.Assert(Near(sprite.Pivot.X, 0.5f) && Near(sprite.Pivot.Y, 0.5f));
 		Test.Assert(trailing == 77, "nothing past the version 1 fields was consumed");
+		Test.Assert(!sprite.PostTonemap);
+	}
+
+	/// A version 2 sprite record has no PostTonemap: it reads as drawn before the tone map,
+	/// consuming nothing past its fields.
+	[Test]
+	public static void AVersionTwoSpriteRecordReadsAsDrawnBeforeTheToneMap()
+	{
+		let stream = scope MemoryStream();
+		{
+			let writer = scope BinarySerializer(stream, .Write);
+			BeginVersionedPayload(writer, TypeIdOf("sprite"), 2);
+			var texture = Guid();
+			var size = Float2(2.0f, 3.0f);
+			var uvRect = Float4(0.0f, 0.0f, 1.0f, 1.0f);
+			var tint = Color(1.0f, 1.0f, 1.0f, 1.0f);
+			uint32 orientation = 0;
+			bool additive = false;
+			bool visible = true;
+			var atlas = Guid();
+			let frame = scope String("idle_1.png");
+			var pivot = Float2(0.5f, 0.0f);
+			SerializeValue(writer, "texture", ref texture);
+			writer.Key("size");
+			Sedulous.Core.Serialization.Serialize(writer, ref size);
+			writer.Key("uvRect");
+			Sedulous.Core.Serialization.Serialize(writer, ref uvRect);
+			writer.Key("tint");
+			Sedulous.Core.Serialization.Serialize(writer, ref tint);
+			SerializeValue(writer, "orientation", ref orientation);
+			SerializeValue(writer, "additive", ref additive);
+			SerializeValue(writer, "visible", ref visible);
+			SerializeValue(writer, "atlas", ref atlas);
+			Sedulous.Core.Serialization.Serialize(writer, "frame", frame);
+			SerializeValue(writer, "pivot", ref pivot);
+			EndVersionedPayload(writer);
+			uint32 trailing = 77;
+			SerializeValue(writer, "trailing", ref trailing);
+			Test.Assert(writer.IsOk);
+		}
+
+		let scene = scope Scene();
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Sign");
+		stream.Seek(0, .Begin);
+		let reader = scope BinarySerializer(stream, .Read);
+		sprites.ReadComponent(reader, entity);
+		uint32 trailing = 0;
+		SerializeValue(reader, "trailing", ref trailing);
+		Test.Assert(reader.IsOk, "a version 2 record loads");
+		let sprite = sprites.Get(entity);
+		Test.Assert(sprite.Frame == "idle_1.png");
+		Test.Assert(!sprite.PostTonemap);
+		Test.Assert(trailing == 77, "nothing past the version 2 fields was consumed");
 	}
 }

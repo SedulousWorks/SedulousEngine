@@ -14,8 +14,8 @@ namespace Sedulous.Engine.Render;
 /// picture that sits on the entity.
 ///
 /// Data version 2 adds the atlas, the frame and the pivot; a version 1 record reads as the
-/// centred texture it was.
-[SerializableComponent("sprite", 2, 1)]
+/// centred texture it was. Version 3 saves PostTonemap; an older record draws before tone mapping.
+[SerializableComponent("sprite", 3, 1)]
 [DisplayName("Sprite")]
 [Category("Rendering")]
 [Scriptable]
@@ -57,8 +57,9 @@ struct SpriteComponent : ISerializable, IComponentResources
 	/// False is alpha over, true is additive, which is what a glow wants.
 	[Scriptable]
 	public bool Additive = false;
-	/// Drawn AFTER tonemap, so world UI keeps the colours it was authored in.
-	[Hidden]
+	/// Drawn after tonemap, in its authored colours (world UI, pixel art). Still hidden behind the
+	/// scene, but sorted only among the other sprites drawn after it.
+	[Scriptable, DisplayName("Post Tonemap"), Description("Draws the sprite after tone mapping, in its authored colours. It is still hidden behind the scene, but sorted only with other Post Tonemap sprites.")]
 	public bool PostTonemap = false;
 	[Scriptable]
 	public bool Visible = true;
@@ -94,5 +95,7 @@ struct SpriteComponent : ISerializable, IComponentResources
 			Sedulous.Core.Serialization.Serialize(ar, "frame", Frame);
 			SerializeValue(ar, "pivot", ref Pivot);
 		}
+		if ((ar.Mode == .Write) || (ar.Version >= 3)) // older records draw before tonemap
+			SerializeValue(ar, "postTonemap", ref PostTonemap);
 	}
 }

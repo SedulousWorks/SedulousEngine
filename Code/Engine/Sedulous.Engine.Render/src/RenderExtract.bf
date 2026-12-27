@@ -534,19 +534,28 @@ static class RenderExtract
 				quad.Offset = SpriteFrameQuad.PivotOffset(component.Size, component.Pivot);
 				quad.UvRect = component.UvRect;
 				var view = TextureViewHandle.Invalid;
+				var sampler = SamplerHandle.Invalid;
 				let atlas = String.IsNullOrEmpty(component.Frame) ? null : component.Atlas.Get;
 				let frame = (atlas != null) ? atlas.FindFrame(component.Frame) : null;
 				if (frame != null)
 				{
 					let texture = atlas.Texture;
 					if (texture != null)
+					{
 						view = texture.View;
+						sampler = texture.Sampler;
+					}
 					quad = SpriteFrameQuad.Of(frame, atlas.SheetWidth, atlas.SheetHeight,
 						atlas.PixelsPerUnit, component.Pivot, component.Size);
 				}
-				else
+				else if (component.Texture.IsValid)
 				{
-					view = ResolveView(component.Texture, component.TextureAsset);
+					view = component.Texture; // a raw view has no asset to say how it samples
+				}
+				else if (let texture = component.TextureAsset.Get)
+				{
+					view = texture.View;
+					sampler = texture.Sampler;
 				}
 				if (!view.IsValid)
 					return;
@@ -584,6 +593,7 @@ static class RenderExtract
 				}
 
 				data.Texture = view;
+				data.Sampler = sampler;
 			});
 	}
 

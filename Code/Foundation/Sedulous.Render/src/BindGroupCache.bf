@@ -73,10 +73,16 @@ static class BindGroups
 	/// entries. A group binds its view for good, so once the view goes, nothing can ask for the
 	/// group again.
 	public static void DropGroupsOfDestroyedViews(IDevice device, Dictionary<TextureViewHandle, BindGroupHandle> groups)
+		=> DropGroupsOfDestroyedViews(device, groups, (view) => view);
+
+	/// As above, for groups keyed by more than their view (a view and a sampler): `viewOf` names
+	/// the view a key binds.
+	public static void DropGroupsOfDestroyedViews<TKey>(IDevice device, Dictionary<TKey, BindGroupHandle> groups,
+		function TextureViewHandle(TKey key) viewOf) where TKey : IHashable
 	{
 		for (let entry in groups)
 		{
-			if (device.IsLive(entry.key))
+			if (device.IsLive(viewOf(entry.key)))
 				continue;
 			var group = entry.value;
 			if (group.IsValid)

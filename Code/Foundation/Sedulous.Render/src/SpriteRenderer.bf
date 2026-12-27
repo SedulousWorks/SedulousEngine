@@ -6,6 +6,23 @@ using Sedulous.Shaders;
 
 namespace Sedulous.Render;
 
+/// What a sprite's texture bind group binds: the view, and the sampler it is read through.
+struct SpriteTextureKey : IHashable, IEquatable<SpriteTextureKey>
+{
+	public TextureViewHandle View;
+	public SamplerHandle Sampler;
+
+	public this(TextureViewHandle view, SamplerHandle sampler)
+	{
+		View = view;
+		Sampler = sampler;
+	}
+
+	public int GetHashCode() => View.GetHashCode() * 31 + Sampler.GetHashCode();
+	public bool Equals(SpriteTextureKey other) => (View == other.View) && (Sampler == other.Sampler);
+	public static bool operator==(SpriteTextureKey a, SpriteTextureKey b) => a.Equals(b);
+}
+
 /// Draws textured billboard quads.
 ///
 /// The quad's six vertices are generated in the vertex shader from the vertex index and
@@ -42,9 +59,10 @@ class SpriteRenderer : Renderer
 
 	private List<SpritePipelineEntry> mPipelines = new .() ~ delete _;
 	private TextureFormat mDepthFormat = .Depth32Float;
-	/// Keyed by the view's handle, which never names another view once its own is destroyed. A
-	/// destroyed view's group goes when the next group is made (DropGroupsOfDestroyedViews).
-	private Dictionary<TextureViewHandle, BindGroupHandle> mTexBindGroups = new .() ~ delete _;
+	/// Keyed by the view's handle and the sampler's: a view's handle never names another view once
+	/// its own is destroyed. A texture destroys its view and its sampler together, so a destroyed
+	/// view's group goes when the next group is made (DropGroupsOfDestroyedViews).
+	private Dictionary<SpriteTextureKey, BindGroupHandle> mTexBindGroups = new .() ~ delete _;
 
 	public this(IDevice device, ShaderSystem shaders, uint32 framesInFlight)
 	{
@@ -165,7 +183,7 @@ class SpriteRenderer : Renderer
 			while (j < items.Length)
 			{
 				let next = (SpriteRenderData)items[j].Data;
-				if ((next.Texture != head.Texture) || (next.Additive != head.Additive))
+				if ((next.Texture != head.Texture) || (next.Sampler != head.Sampler) || (next.Additive != head.Additive))
 					break;
 				j++;
 			}
@@ -193,7 +211,7 @@ class SpriteRenderer : Renderer
 				}
 
 				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive);
-				let texBindGroup = EnsureTextureBindGroup(head.Texture);
+				let texBindGroup = EnsureTextureBindGroup(head.Texture, head.Sampler);
 				if ((pipeline.IsValid) && (texBindGroup.IsValid))
 				{
 					var draw = ResolvedDraw();
@@ -255,17 +273,18 @@ class SpriteRenderer : Renderer
 		return mViewBindGroup;
 	}
 
-	private BindGroupHandle EnsureTextureBindGroup(TextureViewHandle texture)
+	private BindGroupHandle EnsureTextureBindGroup(TextureViewHandle texture, SamplerHandle sampler)
 	{
 		if (!texture.IsValid)
 			return .Invalid;
 
-		if (mTexBindGroups.TryGetValue(texture, let existing))
+		let key = SpriteTextureKey(texture, sampler);
+		if (mTexBindGroups.TryGetValue(key, let existing))
 			return existing;
 
 		var entries = BindGroupEntry[2](
 			BindGroupEntry.TextureEntry(texture),
-			BindGroupEntry.SamplerEntry(mSampler));
+			BindGroupEntry.SamplerEntry(sampler.IsValid ? sampler : mSampler));
 
 		var desc = BindGroupDesc();
 		desc.Layout = mTexLayout;
@@ -274,8 +293,8 @@ class SpriteRenderer : Renderer
 		if (!(mDevice.CreateBindGroup(desc) case .Ok(let bindGroup)))
 			return .Invalid;
 
-		BindGroups.DropGroupsOfDestroyedViews(mDevice, mTexBindGroups);
-		mTexBindGroups[texture] = bindGroup;
+		BindGroups.DropGroupsOfDestroyedViews(mDevice, mTexBindGroups, (k) => k.View);
+		mTexBindGroups[key] = bindGroup;
 		return bindGroup;
 	}
 
