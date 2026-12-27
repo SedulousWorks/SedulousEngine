@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Render: a Mesh and an Instanced Mesh have a Cast Shadows switch. Off, the mesh still draws and
+  is lit but darkens nothing: a ghost, a glow card, a prop under a cutaway floor. Scenes saved
+  before it read with the switch on.
 - Render: a sprite samples as its texture is set up, so a sheet imported for sprites (nearest)
   draws pixel art sharp; and a sprite's Post Tonemap switch, which draws it after the tone map in
   its authored colours, is shown in the inspector and saved with the scene.

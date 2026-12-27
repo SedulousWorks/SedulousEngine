@@ -12,9 +12,9 @@ namespace Sedulous.Engine.Render.Tests;
 /// The mesh scene's feeder against extraction: a scene is changed every way its meshes change (a
 /// move, a parent's move, a write, a reflected write, a component added or removed, an entity
 /// destroyed, an ancestor hidden, a reparent under a hidden parent, a mesh shown and hidden, a
-/// mesh resolved late, a property of its own set and cleared, a fade), and after each the mesh scene is compared with a fresh extraction
+/// mesh resolved late, a property of its own set and cleared, a fade, a shadow turned off), and after each the mesh scene is compared with a fresh extraction
 /// of the same scene: every drawn mesh's object, at the same sphere and world, with the same mesh,
-/// material, category and colour, and nothing more visible.
+/// material, category, colour and shadow casting, and nothing more visible.
 class MeshSceneFeederTests
 {
 	private static bool Near(float a, float b) => Math.Abs(a - b) < 1e-4f;
@@ -126,6 +126,7 @@ class MeshSceneFeederTests
 				Expect(Near(record.World.M[3][1], item.World.M[3][1]), step, "world y");
 				Expect(Near(record.Tint.R, item.Color.R), step, "tint red");
 				Expect(Near(record.Tint.G, item.Color.G), step, "tint green");
+				Expect((Retained.Casters[(int)handle.Index] != 0) == item.CastShadows, step, "shadow casting");
 			}
 			// Nothing more visible than extraction draws.
 			uint32 visible = 0;
@@ -176,6 +177,10 @@ class MeshSceneFeederTests
 		Test.Assert(!w.Retained.Batch(w.Retained.BatchOf(w.Feeder.ObjectOf(child))).Alone);
 		w.Meshes.Edit(parent).Fade = 0.5f;
 		w.Check("a fade puts it in the masked category");
+		w.Meshes.Edit(loose).CastShadows = false;
+		w.Check("a shadow turned off takes it out of the casters");
+		w.Meshes.Edit(loose).CastShadows = true;
+		w.Check("and back on");
 		Test.Assert(w.Retained.Batch(w.Retained.BatchOf(w.Feeder.ObjectOf(parent))).Category == RenderCategories.Masked);
 
 		w.Stage.SetActive(parent, false);

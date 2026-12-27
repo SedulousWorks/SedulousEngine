@@ -22,8 +22,9 @@ namespace Sedulous.Engine.Render;
 ///
 /// The lists are BORROWED from the manager, which creates and frees them: a component is a
 /// struct in a packed pool and cannot own heap data.
-/// Data version 5 adds the fade; a version 4 record reads as solid.
-[SerializableComponent("mesh", 5, 4)]
+/// Data version 5 adds the fade; a version 4 record reads as solid. Version 6 adds the shadow
+/// switch; an older record's mesh casts, as every mesh did.
+[SerializableComponent("mesh", 6, 4)]
 [DisplayName("Mesh")]
 [Category("Rendering")]
 [Scriptable]
@@ -54,6 +55,10 @@ struct MeshComponent : ISerializable, IComponentResources
 	[Range(0.0f, 1.0f, 0.01f)]
 	[Description("Fades the mesh out with a dither, 0 = solid, 1 = gone (a cutaway). Its shadow stays whole.")]
 	public float Fade = 0.0f;
+	/// Whether it casts a shadow (the sun's cascades and the local lights'). Off for what should
+	/// light up but darken nothing: a ghost, a glow card, a mesh under the floor of a cutaway.
+	[Scriptable, DisplayName("Cast Shadows"), Description("Whether the mesh casts a shadow.")]
+	public bool CastShadows = true;
 
 	/// Material properties set for this mesh alone (runtime, not saved): its material in a slot
 	/// draws with an instance of its own carrying them (a glow, a tint, a flash), the shared
@@ -209,5 +214,7 @@ struct MeshComponent : ISerializable, IComponentResources
 			SerializeValue(ar, "fade", ref Fade);
 		SerializeValue(ar, "lodBias", ref LodBias);
 		SerializeValue(ar, "forceLod", ref ForceLod);
+		if ((ar.Mode == .Write) || (ar.Version >= 6))
+			SerializeValue(ar, "castShadows", ref CastShadows);
 	}
 }

@@ -286,6 +286,10 @@ class MeshSceneFeeder
 			{
 				Differ(entity, "colour or fade differs");
 			}
+			else if (description.CastShadows != item.CastShadows)
+			{
+				Differ(entity, "shadow casting differs");
+			}
 		}
 		// Nothing drawn that extraction does not draw.
 		uint32 visible = 0;
@@ -373,6 +377,7 @@ class MeshSceneFeeder
 		description.Mesh = mesh;
 		description.Materials = .(mSlots.Ptr, mSlots.Count);
 		description.Fade = Math.Clamp(component.Fade, 0.0f, 1.0f);
+		description.CastShadows = component.CastShadows;
 		// A faded opaque mesh leaves the depth prepass, as extraction sorts it.
 		description.Category = RenderCategories.MeshSlotCategory(mSlots[0], description.Fade);
 		description.Skinned = skinned;

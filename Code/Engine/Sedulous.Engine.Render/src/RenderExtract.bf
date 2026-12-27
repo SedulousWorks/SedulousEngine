@@ -135,6 +135,7 @@ static class RenderExtract
 		data.EntityId = PackEntity(entity);
 		data.Scene = scene.Serial;
 		data.Fade = Math.Clamp(component.Fade, 0.0f, 1.0f);
+		data.CastShadows = component.CastShadows;
 		// A faded opaque mesh leaves the depth prepass, whose depth would hide what the dither
 		// lets through.
 		data.Category = RenderCategories.MeshSlotCategory(primary, data.Fade);
@@ -463,6 +464,7 @@ static class RenderExtract
 				data.EntityId = PackEntity(entity);
 				data.Scene = scene.Serial;
 				data.Category = RenderCategories.CategoryForMaterial(primary);
+				data.CastShadows = component.CastShadows;
 				data.SortBatchKey = SortKeys.BatchKey(
 					Internal.UnsafeCastToPtr(component.Mesh.Get),
 					Internal.UnsafeCastToPtr(primary));
