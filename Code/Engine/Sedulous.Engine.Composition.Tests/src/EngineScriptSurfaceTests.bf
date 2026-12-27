@@ -61,7 +61,8 @@ static class EngineScriptSurfaceTests
 		// `scene.Audio` (AudioFacade, AudioSceneFacade), the audio components and the values they
 		// speak, the audio plugin's. 147 = + SurfaceHit, what scene.Render.Pick finds. 149 = +
 		// AnimationEffectsComponent and the AnimationEffect rows it lists, the effects clip events play.
-		Test.Assert(EngineScriptSurface.TypeCount == 149, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// 150 = + SpriteAnimatorComponent, which plays a sprite's atlas clips.
+		Test.Assert(EngineScriptSurface.TypeCount == 150, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]

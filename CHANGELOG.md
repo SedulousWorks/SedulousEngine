@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Sprites: a Sprite Animator component plays a clip of its sprite's atlas while the scene runs,
+  setting the sprite's frame as the clip goes; the clip's events reach the entity as
+  `spriteEvent` (the event's name and the clip's) and a clip played once ends with
+  `spriteFinished`. Its manager plays a clip by name, stops, and says whether it is playing or
+  has ended.
 - Sprites: a sprite can draw a named frame of a sprite atlas (a sheet's texture with its frames
   and clips), sized by the atlas's pixels per unit with its trim and its quarter turn undone, and
   stands on a pivot: (0.5, 0) puts a character's feet on the entity. A sprite saved before keeps

@@ -15,10 +15,10 @@ static class PipelineScriptSurfaceTests
 		let s = scope ScriptSurface();
 		PipelineScriptSurface.Populate(s);
 		Test.Assert(s.Types.Count == PipelineScriptSurface.TypeCount);
-		// Bump deliberately when a type is marked or unmarked: the runtime's 149 and the two
+		// Bump deliberately when a type is marked or unmarked: the runtime's 150 and the two
 		// Pipeline domain enums (FontBakeMode, RenderTextureFormat); CollisionCookKind is the
 		// physics plugin's.
-		Test.Assert(PipelineScriptSurface.TypeCount == 151, scope $"the pipeline surface has {PipelineScriptSurface.TypeCount} types");
+		Test.Assert(PipelineScriptSurface.TypeCount == 152, scope $"the pipeline surface has {PipelineScriptSurface.TypeCount} types");
 	}
 
 	[Test]
