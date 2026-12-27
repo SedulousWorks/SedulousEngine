@@ -18,6 +18,8 @@ class Counter
 	private volatile int32 mCount;
 	private Monitor mLock = new .() ~ delete _;
 	private List<JobItem> mContinuations = new .() ~ delete _;
+	/// The pools with a thread asleep in a Wait on this counter, woken when it reaches zero.
+	private List<JobSystem> mWaiters = new .() ~ delete _;
 
 	public this(int32 initial = 0)
 	{

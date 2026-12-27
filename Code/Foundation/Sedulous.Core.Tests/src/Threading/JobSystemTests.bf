@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading;
 using Sedulous.Core;
+using internal Sedulous.Core;
 
 namespace Sedulous.Core.Tests;
 
@@ -429,5 +430,87 @@ class JobSystemTests
 			delete jobs; // destroyed at once: no Wait
 			Test.Assert(ran == 4, scope $"round {round}: {ran} of 4 ran");
 		}
+	}
+
+	/// An idle pool sleeps until there is work: none of its threads wakes on a timer. A pool that
+	/// polled woke every worker a thousand times a second, and two idle editor pools held two and
+	/// a half cores.
+	[Test]
+	public static void AnIdlePoolDoesNotWake()
+	{
+		let jobs = scope JobSystem(4);
+		let warm = scope Counter(1);
+		jobs.Submit(new () => {}, warm);
+		jobs.Wait(warm);
+		Thread.Sleep(100); // every worker asleep
+
+		let before = jobs.WakeCount;
+		Thread.Sleep(300);
+		Test.Assert(jobs.WakeCount == before, scope $"{jobs.WakeCount - before} wakes while idle");
+
+		let done = scope Counter(1);
+		jobs.Submit(new () => {}, done);
+		jobs.Wait(done);
+
+		// The caller may have run the job itself; the workers still wake to look, a moment later.
+		let watch = scope System.Diagnostics.Stopwatch(true);
+		while ((jobs.WakeCount == before) && (watch.ElapsedMilliseconds < 5000))
+			Thread.Sleep(1);
+		Test.Assert(jobs.WakeCount > before);
+	}
+
+	/// A caller whose remaining jobs run on the workers sleeps, and wakes when its counter reaches
+	/// zero.
+	[Test]
+	public static void AWaitWhoseJobsRunElsewhereReturnsWhenTheyEnd()
+	{
+		let jobs = scope JobSystem(2);
+		let started = scope WaitEvent();
+		let done = scope Counter(1);
+		int32 ran = 0;
+		jobs.Submit(new [&started, &ran] () =>
+			{
+				started.Set(true);
+				Thread.Sleep(200);
+				Interlocked.Increment(ref ran);
+			}, done);
+		Test.Assert(started.WaitFor(5000));
+
+		jobs.Wait(done);
+		Test.Assert(ran == 1);
+	}
+
+	/// A wait on one pool for a counter that another pool's jobs bring to zero returns: the
+	/// counter wakes the pool that waits on it, not only the pool that ran its last job.
+	[Test]
+	public static void AWaitReturnsWhenAnotherPoolEndsItsCounter()
+	{
+		let runner = scope JobSystem(1);
+		let waiter = scope JobSystem(1);
+		let done = scope Counter(1);
+		runner.Submit(new () => { Thread.Sleep(200); }, done);
+
+		let watch = scope System.Diagnostics.Stopwatch(true);
+		waiter.Wait(done);
+		Test.Assert(done.Value == 0);
+		Test.Assert(watch.ElapsedMilliseconds < 5000);
+	}
+
+	/// WaitForAll sleeps while the last jobs run on the workers, and returns when they end.
+	[Test]
+	public static void WaitForAllReturnsWhenTheLastJobEnds()
+	{
+		let jobs = scope JobSystem(2);
+		int32 ran = 0;
+		for (int i < 4)
+		{
+			jobs.Submit(new [&ran] () =>
+				{
+					Thread.Sleep(50);
+					Interlocked.Increment(ref ran);
+				});
+		}
+		jobs.WaitForAll();
+		Test.Assert(ran == 4);
 	}
 }

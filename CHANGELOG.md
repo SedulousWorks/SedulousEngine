@@ -587,6 +587,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Editor and games: an idle job system no longer costs processor time. Its workers woke a thousand
+  times a second each to look for work, so an idle editor held cores that a build of a game's code
+  needed.
 - Editor: a game in a Game tab sees each mouse move once. It read the pointer before the editor
   routed it, so every move arrived again at the last frame's place and hover flickered at edges.
 - Web: a game builds for the browser again. The web player had stopped compiling, and a Web

@@ -19,9 +19,13 @@ namespace Sedulous.Core;
 /// process-wide instance also exists, in GlobalJobSystem, for the call sites that
 /// threading a pool through would cost more than it buys.
 ///
-/// The sleep and wake path uses a WaitEvent rather than a condition variable, because
-/// Beef's Monitor has no wait. The event LATCHES: a Set that arrives between a worker's
-/// last check and its wait is not lost, so no idle mutex is needed to close that window.
+/// A thread with nothing to run sleeps until something it could act on happens: a job is
+/// scheduled, the counter it waits on reaches zero, every job is done, or the pool stops.
+/// Nothing wakes on a timer, so an idle pool costs no processor time; a pool that polled woke
+/// each worker a thousand times a second, and two idle pools of nineteen held two and a half
+/// cores. A wake is a generation number: a thread reads it before it looks for work and sleeps
+/// only while it is unchanged, so a wake that lands between the look and the sleep is not lost.
+/// Beef's Monitor has no wait, so a sleeper waits on a WaitEvent of its own, which a wake sets.
 class JobSystem
 {
 	private class Deque
@@ -48,7 +52,14 @@ class JobSystem
 	private Monitor mExternalLock = new .() ~ delete _;
 	private List<JobItem> mExternal = new .() ~ delete _;
 	private List<Thread> mWorkers = new .() ~ delete _;
-	private WaitEvent mJobAvailable = new .() ~ delete _;
+	/// Each worker's own event to sleep on, by slot.
+	private List<WaitEvent> mWorkerEvents = new .() ~ DeleteContainerAndItems!(_);
+	/// Guards mSleeping: the events of the threads asleep now, set by the next wake.
+	private Monitor mSleepLock = new .() ~ delete _;
+	private List<WaitEvent> mSleeping = new .() ~ delete _;
+	private int32 mGeneration;
+	private int32 mSleepers;
+	private int64 mWakes;
 	private volatile int32 mPending;
 	private volatile int32 mNextExternal;
 	private volatile bool mStop;
@@ -74,7 +85,10 @@ class JobSystem
 		mWorkerCount = count;
 
 		for (int32 i < count)
+		{
 			mDeques.Add(new Deque());
+			mWorkerEvents.Add(new WaitEvent());
+		}
 
 		for (int32 i < count)
 		{
@@ -88,8 +102,8 @@ class JobSystem
 	public ~this()
 	{
 		mStop = true;
-		// Manual reset, so every worker sees the stop rather than one consuming it.
-		mJobAvailable.Set(true);
+		// One wake reaches every worker: one that has seen the stop never sleeps again.
+		Wake();
 		for (let worker in mWorkers)
 		{
 			worker.Join();
@@ -119,6 +133,9 @@ class JobSystem
 	/// The number of distinct slots a body may run on: one per worker plus one for any
 	/// non-worker thread. Size per-worker scratch by this and index it with CurrentSlot.
 	public int32 SlotCount => mWorkerCount + 1;
+
+	/// How many times a sleeping thread of this pool has woken. Nothing wakes an idle pool.
+	internal int64 WakeCount => Interlocked.Load(ref mWakes);
 
 	/// The calling thread's slot: its worker index, or WorkerCount for any non-worker.
 	/// Stable for the duration of a job, so it can index per-worker scratch without
@@ -211,8 +228,20 @@ class JobSystem
 	{
 		while (counter.Value != 0)
 		{
-			if (!RunOneJob())
-				Thread.Yield();
+			let generation = Interlocked.Load(ref mGeneration);
+			if (RunOneJob())
+				continue;
+
+			// Nothing to run: the rest is running elsewhere. The counter wakes this pool when it
+			// reaches zero, whichever pool ran its last job.
+			using (counter.[Friend]mLock.Enter())
+			{
+				if (counter.Value == 0)
+					break;
+				if (!counter.[Friend]mWaiters.Contains(this))
+					counter.[Friend]mWaiters.Add(this);
+			}
+			Sleep(generation);
 		}
 
 		// Lifetime fence. The thread that drove the count to zero did so while holding
@@ -227,8 +256,12 @@ class JobSystem
 	{
 		while (mPending != 0)
 		{
-			if (!RunOneJob())
-				Thread.Yield();
+			let generation = Interlocked.Load(ref mGeneration);
+			if (RunOneJob())
+				continue;
+			if (mPending == 0)
+				return;
+			Sleep(generation);
 		}
 	}
 
@@ -243,6 +276,7 @@ class JobSystem
 			// No workers: park on the external list, which a waiting caller drains.
 			using (mExternalLock.Enter())
 				mExternal.Add(job);
+			Wake();
 			return;
 		}
 
@@ -256,7 +290,49 @@ class JobSystem
 		using (mDeques[target].Lock.Enter())
 			mDeques[target].Items.Add(job);
 
-		mJobAvailable.Set();
+		Wake();
+	}
+
+	/// Wakes every thread of this pool that sleeps, to look again.
+	///
+	/// The generation is raised before the sleepers are read, and a sleeper is counted before it
+	/// reads the generation, both with full fences: either this sees the sleeper and sets its
+	/// event, or the sleeper sees the new generation and does not sleep. A sleeper counted but
+	/// not yet listed reads the generation under the lock this takes, so it sees the new one.
+	private void Wake()
+	{
+		Interlocked.Increment(ref mGeneration);
+		if (Interlocked.Load(ref mSleepers) == 0)
+			return;
+		using (mSleepLock.Enter())
+		{
+			for (let sleeping in mSleeping)
+				sleeping.Set();
+			mSleeping.Clear();
+		}
+	}
+
+	/// Sleeps until the generation moves on from `generation`, read before the caller last
+	/// looked for work.
+	private void Sleep(int32 generation)
+	{
+		let self = SelfSlot();
+		let own = (self >= 0) ? null : scope WaitEvent();
+		let sleeping = (self >= 0) ? mWorkerEvents[self] : own;
+		using (mSleepLock.Enter())
+		{
+			Interlocked.Increment(ref mSleepers);
+			if (Interlocked.Load(ref mGeneration) != generation)
+			{
+				Interlocked.Decrement(ref mSleepers);
+				return;
+			}
+			mSleeping.Add(sleeping);
+		}
+		// Auto reset: the one set a wake gives is the one this wait takes, even when it came first.
+		sleeping.WaitFor();
+		Interlocked.Decrement(ref mSleepers);
+		Interlocked.Increment(ref mWakes);
 	}
 
 	/// Runs one job if there is one: own deque last-in-first-out, else steal oldest-first
@@ -349,6 +425,11 @@ class JobSystem
 					for (let cont in job.Signal.[Friend]mContinuations)
 						ready.Add(cont);
 					job.Signal.[Friend]mContinuations.Clear();
+					// Woken inside the lock: a waiting pool's Wait takes this lock before it
+					// returns, so its pool cannot be freed under the wake.
+					for (let waiter in job.Signal.[Friend]mWaiters)
+						waiter.Wake();
+					job.Signal.[Friend]mWaiters.Clear();
 				}
 			}
 
@@ -359,7 +440,8 @@ class JobSystem
 			}
 		}
 
-		Interlocked.Decrement(ref mPending);
+		if (Interlocked.Decrement(ref mPending) == 0)
+			Wake(); // a WaitForAll
 	}
 
 	private void WorkerLoop(int32 index)
@@ -370,21 +452,20 @@ class JobSystem
 
 		for (;;)
 		{
+			let generation = Interlocked.Load(ref mGeneration);
 			if (RunOneJob())
 				continue;
 
-			// Stopping, and nothing left: a job submitted between the failed run above and the
-			// stop is still run (returning on the stop alone left it unrun, its delegate freed).
-			if (mStop && !HasAnyWork())
-				return;
-
-			// The event latches, so a Set between the failed run above and this wait is
-			// not lost. A timeout keeps a worker from sleeping through a stop that was
-			// consumed by another waiter.
-			mJobAvailable.WaitFor(1);
-
-			if (mStop && !HasAnyWork())
-				return;
+			// Stopping: a job submitted before the stop is still run (returning on the stop alone
+			// left it unrun, its delegate freed), and a worker that has seen the stop never sleeps
+			// again, so the stop's one wake reaches every worker.
+			if (mStop)
+			{
+				if (!HasAnyWork())
+					return;
+				continue;
+			}
+			Sleep(generation);
 		}
 	}
 
