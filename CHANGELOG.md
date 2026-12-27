@@ -9,6 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- MCP: `sprite_atlas_read` gives a sprite atlas's texture, scale, frames and clips;
+  `sprite_atlas_edit` adds, replaces and removes clips (by frame names, or by a frame prefix
+  ordered by the number each name ends in, with events at a frame) and sets the scale. A clip
+  naming a frame the sheet does not have refuses the call and nothing is written.
 - Import: a cocos2d sprite sheet (`.plist`, formats 0 to 3) imports as a Sprite Atlas with its
   texture, set up for sprites (nearest filtering, clamped, no mipmaps). The cook reads the frames
   from the sheet; a re-import keeps the atlas's clips and scale.
