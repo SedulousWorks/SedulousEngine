@@ -5,12 +5,12 @@ namespace Sedulous.Core;
 
 /// Names what this thread is doing while the scope lives, so a crash report prints it beside the
 /// backtrace ("In: Orb.onUpdate on 'orb'"), and restores what was named before as it goes, so
-/// scopes nest. The text is copied (cut to fit) into the scope itself, which the crash writer
-/// reads as it is: made with `scope`, it allocates nothing on the heap.
+/// scopes nest. The text is copied (cut to fit) into the scope itself, which the crash info
+/// function reads as it is: made with `scope`, it allocates nothing on the heap.
 ///
-/// The note is this thread's own pointer; the runtime prints it through a crash writer
-/// (Runtime.AddCrashWriter), added the first time a scope is made, which reads it on the crashing
-/// thread with no allocation.
+/// The note is this thread's own pointer; the runtime prints it through a crash info function
+/// (Runtime.AddCrashInfoFunc), added the first time a scope is made, which reads it on the
+/// crashing thread with no allocation.
 class CrashNoteScope
 {
 	/// The longest note kept, its terminator not counted; a longer one is cut.
@@ -18,7 +18,7 @@ class CrashNoteScope
 
 	[ThreadStatic]
 	private static char8* sCurrent;
-	private static int32 sWriterAdded = 0;
+	private static int32 sInfoFuncAdded = 0;
 
 	private char8[cCapacity + 1] mText;
 	private char8* mPrevious;
@@ -27,7 +27,7 @@ class CrashNoteScope
 	/// keeps, and the call's own name).
 	public this(StringView first, StringView second = default, StringView third = default, StringView fourth = default)
 	{
-		AddWriterOnce();
+		AddInfoFuncOnce();
 		mPrevious = sCurrent;
 		int length = 0;
 		Append(first, ref length);
@@ -46,17 +46,16 @@ class CrashNoteScope
 	/// What a crash on this thread would print now; null for nothing.
 	public static char8* Current => sCurrent;
 
-	/// The crash writer, once for the process.
-	private static void AddWriterOnce()
+	/// The crash info function, once for the process.
+	private static void AddInfoFuncOnce()
 	{
-		if (Interlocked.CompareExchange(ref sWriterAdded, 0, 1) == 0)
-			Runtime.AddCrashWriter(=> WriteNote);
+		if (Interlocked.CompareExchange(ref sInfoFuncAdded, 0, 1) == 0)
+			Runtime.AddCrashInfoFunc(=> WriteNote);
 	}
 
-	/// Runs on the crashing thread while its report is written: its note, if it has one. Allocates
-	/// nothing, as a crash writer must.
-	[CallingConvention(.Stdcall)]
-	private static void WriteNote(Platform.BfpCrashWriteFunc write, void* userData)
+	/// Runs on the crashing thread while its report is written: its note, if it has one. It may
+	/// run in a signal handler, so it allocates nothing and takes no lock.
+	internal static void WriteNote(Platform.BfpCrashWriteFunc write, void* userData)
 	{
 		let note = sCurrent;
 		if ((note == null) || (note[0] == '\0'))
