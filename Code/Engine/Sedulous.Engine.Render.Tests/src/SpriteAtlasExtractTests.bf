@@ -11,8 +11,9 @@ using Sedulous.Texture.Resource;
 
 namespace Sedulous.Engine.Render.Tests;
 
-/// A sprite drawing a frame of an atlas, the pivot a sprite stands on, and a sprite saved before
-/// the atlas reading as the centred texture it was.
+/// A sprite drawing a frame of an atlas, the pivot a sprite stands on, a sprite saved before
+/// the atlas reading as the centred texture it was, and the roll that turns a sprite about its
+/// facing.
 class SpriteAtlasExtractTests
 {
 	private static bool Near(float a, float b) => Math.Abs(a - b) < 1e-5f;
@@ -189,5 +190,118 @@ class SpriteAtlasExtractTests
 		Test.Assert(sprite.Frame == "idle_1.png");
 		Test.Assert(!sprite.PostTonemap);
 		Test.Assert(trailing == 77, "nothing past the version 2 fields was consumed");
+	}
+
+	/// A roll reaches the draw beside the sprite's orientation, and leaves its culling radius as
+	/// it was: a turn about the quad's centre stays inside the circle its diagonal draws.
+	[Test]
+	public static void ARollReachesTheDrawWithTheSpritesOrientation()
+	{
+		let scene = scope Scene("world");
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Spark");
+		let sprite = sprites.Add(entity);
+		sprite.Texture = TextureViewHandle(1, (1 << 24) | 1);
+		sprite.Size = .(2.0f, 1.0f);
+		scene.UpdateTransforms();
+
+		float unturnedRadius = 0.0f;
+		{
+			let snapshot = scope ExtractedScene();
+			RenderExtract.ExtractSpritesInto(scene, snapshot, 1);
+			Test.Assert(snapshot.Size == 1);
+			let data = (SpriteRenderData)snapshot.Items[0];
+			Test.Assert(data.Roll == 0.0f);
+			unturnedRadius = data.WorldRadius;
+		}
+
+		sprites.Edit(entity).Roll = 0.75f;
+		let snapshot = scope ExtractedScene();
+		RenderExtract.ExtractSpritesInto(scene, snapshot, 1);
+		Test.Assert(snapshot.Size == 1);
+		let data = (SpriteRenderData)snapshot.Items[0];
+		Test.Assert(Near(data.Roll, 0.75f));
+		Test.Assert(data.Orientation == (uint32)SpriteOrientation.CameraFacing);
+		Test.Assert(Near(data.WorldRadius, unturnedRadius));
+	}
+
+	/// A version 3 sprite record has no roll: it reads unturned, consuming nothing past its
+	/// fields.
+	[Test]
+	public static void AVersionThreeSpriteRecordReadsUnturned()
+	{
+		let stream = scope MemoryStream();
+		{
+			let writer = scope BinarySerializer(stream, .Write);
+			BeginVersionedPayload(writer, TypeIdOf("sprite"), 3);
+			var texture = Guid();
+			var size = Float2(2.0f, 3.0f);
+			var uvRect = Float4(0.0f, 0.0f, 1.0f, 1.0f);
+			var tint = Color(1.0f, 1.0f, 1.0f, 1.0f);
+			uint32 orientation = 0;
+			bool additive = false;
+			bool visible = true;
+			var atlas = Guid();
+			let frame = scope String("idle_1.png");
+			var pivot = Float2(0.5f, 0.0f);
+			bool postTonemap = true;
+			SerializeValue(writer, "texture", ref texture);
+			writer.Key("size");
+			Sedulous.Core.Serialization.Serialize(writer, ref size);
+			writer.Key("uvRect");
+			Sedulous.Core.Serialization.Serialize(writer, ref uvRect);
+			writer.Key("tint");
+			Sedulous.Core.Serialization.Serialize(writer, ref tint);
+			SerializeValue(writer, "orientation", ref orientation);
+			SerializeValue(writer, "additive", ref additive);
+			SerializeValue(writer, "visible", ref visible);
+			SerializeValue(writer, "atlas", ref atlas);
+			Sedulous.Core.Serialization.Serialize(writer, "frame", frame);
+			SerializeValue(writer, "pivot", ref pivot);
+			SerializeValue(writer, "postTonemap", ref postTonemap);
+			EndVersionedPayload(writer);
+			uint32 trailing = 77;
+			SerializeValue(writer, "trailing", ref trailing);
+			Test.Assert(writer.IsOk);
+		}
+
+		let scene = scope Scene();
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Sign");
+		stream.Seek(0, .Begin);
+		let reader = scope BinarySerializer(stream, .Read);
+		sprites.ReadComponent(reader, entity);
+		uint32 trailing = 0;
+		SerializeValue(reader, "trailing", ref trailing);
+		Test.Assert(reader.IsOk, "a version 3 record loads");
+		let sprite = sprites.Get(entity);
+		Test.Assert(sprite.PostTonemap);
+		Test.Assert(sprite.Roll == 0.0f);
+		Test.Assert(trailing == 77, "nothing past the version 3 fields was consumed");
+	}
+
+	/// The current version saves the roll and reads it back.
+	[Test]
+	public static void TheCurrentVersionKeepsTheRoll()
+	{
+		let stream = scope MemoryStream();
+		{
+			let scene = scope Scene();
+			let sprites = scene.AddSystem<SpriteComponentManager>();
+			let entity = scene.CreateEntity("Spark");
+			sprites.Add(entity).Roll = -0.5f;
+			let writer = scope BinarySerializer(stream, .Write);
+			sprites.WriteComponent(writer, entity);
+			Test.Assert(writer.IsOk);
+		}
+
+		let scene = scope Scene();
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Spark");
+		stream.Seek(0, .Begin);
+		let reader = scope BinarySerializer(stream, .Read);
+		sprites.ReadComponent(reader, entity);
+		Test.Assert(reader.IsOk);
+		Test.Assert(Near(sprites.Get(entity).Roll, -0.5f));
 	}
 }

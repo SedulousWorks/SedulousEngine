@@ -15,7 +15,8 @@ namespace Sedulous.Engine.Render;
 ///
 /// Data version 2 adds the atlas, the frame and the pivot; a version 1 record reads as the
 /// centred texture it was. Version 3 saves PostTonemap; an older record draws before tone mapping.
-[SerializableComponent("sprite", 3, 1)]
+/// Version 4 saves Roll; an older record reads unturned.
+[SerializableComponent("sprite", 4, 1)]
 [DisplayName("Sprite")]
 [Category("Rendering")]
 [Scriptable]
@@ -54,6 +55,11 @@ struct SpriteComponent : ISerializable, IComponentResources
 	public Color Tint = .(1.0f, 1.0f, 1.0f, 1.0f);
 	[Scriptable]
 	public SpriteOrientation Orientation = .CameraFacing;
+	/// A turn of the picture about the quad's normal, in radians, counter clockwise as seen from
+	/// the front. Every orientation takes it, so a camera facing sprite turns while it still faces
+	/// the camera.
+	[Scriptable, Range(-3.15f, 3.15f, 0.01f), Description("Turns the picture about its own facing, in radians, counter clockwise as seen from the front.")]
+	public float Roll = 0.0f;
 	/// False is alpha over, true is additive, which is what a glow wants.
 	[Scriptable]
 	public bool Additive = false;
@@ -97,5 +103,7 @@ struct SpriteComponent : ISerializable, IComponentResources
 		}
 		if ((ar.Mode == .Write) || (ar.Version >= 3)) // older records draw before tonemap
 			SerializeValue(ar, "postTonemap", ref PostTonemap);
+		if ((ar.Mode == .Write) || (ar.Version >= 4)) // older records are unturned
+			SerializeValue(ar, "roll", ref Roll);
 	}
 }

@@ -207,6 +207,7 @@ class SpriteRenderer : Renderer
 					instance.AxisRight = sprite.AxisRight;
 					instance.AxisUp = sprite.AxisUp;
 					instance.UvRotated = sprite.UvRotated ? 1.0f : 0.0f;
+					instance.Roll = sprite.Roll;
 					instances[k - i] = instance;
 				}
 

@@ -15,6 +15,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 - Render: a sprite samples as its texture is set up, so a sheet imported for sprites (nearest)
   draws pixel art sharp; and a sprite's Post Tonemap switch, which draws it after the tone map in
   its authored colours, is shown in the inspector and saved with the scene.
+- Render: a sprite has a Roll, a turn of the picture about its own facing, so a camera facing
+  spark or projectile turns while it still faces the camera. Scenes saved before it read
+  unturned.
 - MCP: `sprite_atlas_read` gives a sprite atlas's texture, scale, frames and clips;
   `sprite_atlas_edit` adds, replaces and removes clips (by frame names, or by a frame prefix
   ordered by the number each name ends in, with events at a frame) and sets the scale. A clip

@@ -3,8 +3,8 @@ using Sedulous.Core;
 
 namespace Sedulous.Render;
 
-/// One sprite's instance record (96 bytes). The vertex layout reads it as six float4s at
-/// locations nought to five; sprite.vs.hlsl names each attribute for the fields it carries, so
+/// One sprite's instance record (112 bytes). The vertex layout reads it as seven float4s at
+/// locations nought to six; sprite.vs.hlsl names each attribute for the fields it carries, so
 /// their offsets are the shader's contract.
 [CRepr]
 struct SpriteInstance
@@ -27,7 +27,8 @@ struct SpriteInstance
 	public float Pad3 = 0.0f;
 	/// One when the sheet holds the frame turned a quarter clockwise, else nought.
 	public float UvRotated = 0.0f;
-	public float Pad4 = 0.0f;
+	/// The quad's turn about its normal, in radians, counter clockwise as seen from the front.
+	public float Roll = 0.0f;
 	public float Pad5 = 0.0f;
 	public float Pad6 = 0.0f;
 

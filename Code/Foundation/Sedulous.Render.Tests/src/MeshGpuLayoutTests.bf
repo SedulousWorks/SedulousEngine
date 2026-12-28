@@ -138,5 +138,6 @@ class MeshGpuLayoutTests
 		Test.Assert(offsetof(SpriteInstance, AxisRight) == 64);
 		Test.Assert(offsetof(SpriteInstance, AxisUp) == 80);
 		Test.Assert(offsetof(SpriteInstance, UvRotated) == 96);
+		Test.Assert(offsetof(SpriteInstance, Roll) == 100);
 	}
 }

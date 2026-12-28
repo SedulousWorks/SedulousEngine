@@ -23,6 +23,9 @@ class SpriteRenderData : RenderData
 	/// Nought faces the camera, one turns about the world's up axis, two lies in the world's
 	/// horizontal plane, and three takes the axes below.
 	public uint32 Orientation = 0;
+	/// A turn about the quad's normal, in radians, counter clockwise as seen from the front,
+	/// applied after the orientation sets the quad's right and up.
+	public float Roll = 0.0f;
 	/// False composites over, true adds.
 	public bool Additive = false;
 	/// For the world space UI category: drawn after tone mapping, colours intact.
