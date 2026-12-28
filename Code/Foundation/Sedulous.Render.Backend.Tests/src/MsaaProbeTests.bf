@@ -182,6 +182,9 @@ class MsaaProbeTests
 		settings.Post.FxaaEnabled = config.Fxaa;
 		settings.Post.SsrEnabled = config.Ssr;
 		settings.Post.AoMode = config.AoMode;
+		// At full strength, so the occlusion the split side is compared by stands well clear of
+		// the rounding to bytes.
+		settings.Post.AoStrength = 1.0f;
 		// The temporal resolve and a temporal reflection both read motion vectors.
 		settings.Post.NeedsMotion = config.Taa || config.Ssr;
 		settings.Post.MsaaSamples = (uint8)config.Samples;
