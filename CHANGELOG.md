@@ -620,6 +620,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Render: the AgX tone map keeps a grey grey. Its two colour matrices were applied transposed,
+  which cast every pale colour pink. Scenes tuned under AgX come out slightly cooler, reds a
+  little weaker in the highlights.
 - Editor: the Sequence panel takes its cast from the scene's sequence component that plays the
   sequence however the sequence was opened, fills a part still empty with the scene's one entity
   of that name, and names on its bar the parts left with no entity.

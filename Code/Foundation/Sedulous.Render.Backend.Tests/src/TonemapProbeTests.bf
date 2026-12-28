@@ -144,4 +144,94 @@ class TonemapProbeTests
 
 		device.WaitIdle();
 	}
+
+	/// AgX keeps a grey grey: its two matrices each keep white white, so a neutral colour comes out
+	/// with its three channels equal, from dim to past white. Applied transposed, they tinted every
+	/// pale thing pink: a grey of 0.5 read (148, 139, 139).
+	[Test]
+	public static void AgxKeepsAGreyNeutralFromDimToPastWhite()
+	{
+		let fixture = scope BackendProbeFixture(.Vulkan);
+		if (!fixture.Ready)
+			return;
+		let device = fixture.Device;
+
+		let tonemap = scope TonemapPass(device, fixture.Shaders, 2);
+		Test.Assert(tonemap.Initialize() case .Ok);
+		let graph = scope RenderGraph(device);
+
+		let madeLdr = MakeTarget(device, .RGBA8Unorm, cSize, .RenderTarget | .CopySrc, var ldr, var ldrView);
+		defer { device.DestroyTextureView(ref ldrView); device.DestroyTexture(ref ldr); }
+		Test.Assert(madeLdr);
+
+		if (!(device.CreateCommandPool(.Graphics) case .Ok(var pool)))
+		{
+			Test.FatalError("no command pool");
+			return;
+		}
+		defer device.DestroyCommandPool(ref pool);
+		if (!(device.CreateFence(0) case .Ok(var fence)))
+		{
+			Test.FatalError("no fence");
+			return;
+		}
+		defer device.DestroyFence(ref fence);
+		let queue = device.GetQueue(.Graphics);
+		Test.Assert(queue != null);
+
+		uint64 submitted = 0;
+		int32 previous = -1;
+		for (let grey in float[5](0.18f, 0.5f, 1.0f, 2.0f, 4.0f))
+		{
+			if (!(pool.CreateEncoder() case .Ok(var encoder)))
+			{
+				Test.FatalError("no encoder");
+				return;
+			}
+			graph.SetOutputSize(cSize, cSize);
+			graph.BeginFrame(0);
+			let hdr = graph.CreateTransient("hdr", .(.RGBA16Float, cSize, cSize));
+			let bloom = graph.CreateTransient("bloom", .(.RGBA16Float, cSize, cSize));
+			let ao = graph.CreateTransient("ao", .(.RGBA8Unorm, cSize, cSize));
+			let output = graph.ImportTarget("ldr", ldr, ldrView, ResourceState.CopySrc);
+			void Fill(StringView name, RGHandle target, ClearColor colour)
+			{
+				graph.AddRenderPass(name, scope [&] (builder) =>
+					{
+						builder.SetColorTarget(0, target, .Clear, .Store, colour);
+						builder.NeverCull();
+						builder.SetExecute(new (pass) => {});
+					});
+			}
+			Fill("fill.hdr", hdr, .(grey, grey, grey, 1.0f));
+			Fill("fill.bloom", bloom, .Black);
+			Fill("fill.ao", ao, .White);
+			tonemap.DeclareTonemap(graph, hdr, bloom, ao, output, true, .Black, .RGBA8Unorm, 0, 0, cSize, cSize,
+				0, 0, 1.0f, 0.0f, .(1, 1), .(0, 0), 0.0f, false, true, false, .(), .(), false, .None, .(0, 0, 0, 0));
+			Test.Assert(graph.Execute(encoder) case .Ok);
+			graph.EndFrame();
+			let commandBuffer = encoder.Finish();
+			Test.Assert(commandBuffer != null);
+			var buffers = ICommandBuffer[1](commandBuffer);
+			submitted++;
+			queue.Submit(.(&buffers[0], 1), fence, submitted);
+			fence.Wait(submitted);
+			pool.DestroyEncoder(ref encoder);
+			let image = RhiTestSupport.Readback(device, ldr, cSize, cSize);
+			defer delete image;
+			Test.Assert(image.Valid);
+			let pixel = image.At(cSize / 2, cSize / 2);
+			let red = (int32)pixel[0];
+			let green = (int32)pixel[1];
+			let blue = (int32)pixel[2];
+			let spread = Math.Max(red, Math.Max(green, blue)) - Math.Min(red, Math.Min(green, blue));
+			Test.Assert(spread <= 2, scope $"grey {grey} reads ({red}, {green}, {blue})");
+			// Each step brighter and short of white, so the check sees the curve, not a clip.
+			Test.Assert(green > previous, scope $"grey {grey} reads {green}, the darker one {previous}");
+			Test.Assert(green < 250, scope $"grey {grey} reads {green}");
+			previous = green;
+		}
+
+		device.WaitIdle();
+	}
 }
