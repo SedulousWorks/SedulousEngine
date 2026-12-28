@@ -70,6 +70,30 @@ class RenderGraphResource
 		Lifetime = lifetime;
 	}
 
+	/// Makes this record a new resource, as the constructor would, keeping its name's capacity:
+	/// the graph keeps the records of the resources a reset lets go.
+	public void Begin(StringView name, RGResourceType type, RGResourceLifetime lifetime)
+	{
+		Name.Set(name);
+		ResourceType = type;
+		Lifetime = lifetime;
+		Handle = .Invalid;
+		ResetTracking();
+		TextureDesc = .();
+		Texture = .Invalid;
+		TextureView = .Invalid;
+		DepthOnlyView = .Invalid;
+		TextureGeneration = 0;
+		TextureMipCount = 1;
+		TextureLayerCount = 1;
+		BufferDesc = .();
+		Buffer = .Invalid;
+		LastKnownState = .Undefined;
+		FinalState = null;
+		ReadableAfterWrite = false;
+		DeleteAndNullify!(PersistentData);
+	}
+
 	/// Creates the GPU texture and its views.
 	///
 	/// ALL OR NOTHING: the fields are assigned only once every view exists. Leaving the

@@ -52,6 +52,40 @@ class RenderGraphPass
 		Type = type;
 	}
 
+	/// Makes this record a new pass, as the constructor would, keeping its name's and lists'
+	/// capacity: the graph keeps its pass records between frames.
+	public void Begin(StringView name, RGPassType type)
+	{
+		Name.Set(name);
+		Type = type;
+		QueueType = .Graphics;
+		Accesses.Clear();
+		ColorTargets.Clear();
+		DepthTarget = null;
+		Dependencies.Clear();
+		HasViewport = false;
+		ViewportX = 0;
+		ViewportY = 0;
+		ViewportWidth = 0;
+		ViewportHeight = 0;
+		IsCulled = false;
+		NeverCull = false;
+		HasSideEffects = false;
+		ExecutionOrder = -1;
+		Release();
+	}
+
+	/// Lets go of what the frame's pass held (its callbacks capture the frame's state) while the
+	/// record waits to be used again.
+	public void Release()
+	{
+		DeleteAndNullify!(Condition);
+		DeleteAndNullify!(ExecuteCallback);
+		DeleteAndNullify!(BundleCallback);
+		DeleteAndNullify!(ComputeCallback);
+		DeleteAndNullify!(CopyCallback);
+	}
+
 	/// What this pass READS: its declared reads, plus every attachment it loads.
 	///
 	/// An attachment that loads is a read whether the pass said so or not, and the compiler

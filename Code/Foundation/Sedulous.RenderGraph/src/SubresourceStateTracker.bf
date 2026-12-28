@@ -29,6 +29,15 @@ class SubresourceStateTracker
 		mUniformState = initialState;
 	}
 
+	/// Makes this tracker a new one, as the constructor would, keeping its storage's capacity.
+	public void Begin(uint32 mipCount, uint32 layerCount, ResourceState initialState)
+	{
+		mMipCount = Max(mipCount, (uint32)1);
+		mLayerCount = Max(layerCount, (uint32)1);
+		mUniformState = initialState;
+		mStates.Clear();
+	}
+
 	public uint32 MipCount => mMipCount;
 	public uint32 LayerCount => mLayerCount;
 	public bool IsUniform => mStates.IsEmpty;

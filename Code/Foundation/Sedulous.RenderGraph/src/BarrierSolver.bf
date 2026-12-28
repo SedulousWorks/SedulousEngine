@@ -23,6 +23,10 @@ class BarrierSolver
 	private Dictionary<TextureHandle, SubresourceStateTracker> mTextureStates = new .() ~ delete _;
 	private List<TextureBarrier> mTextureBarriers = new .() ~ delete _;
 	private List<BufferBarrier> mBufferBarriers = new .() ~ delete _;
+	/// The trackers a reset let go, for the next frame's textures.
+	private List<SubresourceStateTracker> mFreeTrackers = new .() ~ DeleteContainerAndItems!(_);
+	/// The trackers made, for as long as the solver lives.
+	internal int TrackersMade { get; private set; }
 
 	public ~this()
 	{
@@ -76,7 +80,7 @@ class BarrierSolver
 				continue;
 			}
 
-			let tracker = new SubresourceStateTracker(resource.TotalMipLevels, resource.TotalArrayLayers, initialState);
+			let tracker = NewTracker(resource.TotalMipLevels, resource.TotalArrayLayers, initialState);
 
 			// A persistent resource that ended the last frame with its subresources
 			// disagreeing resumes exactly that, rather than being flattened to one state it
@@ -285,7 +289,8 @@ class BarrierSolver
 		return .Undefined;
 	}
 
-	/// The tracker itself, for a caller that needs the whole subresource picture. BORROWED.
+	/// The tracker itself, for a caller that needs the whole subresource picture. BORROWED, and
+	/// only until the next Reset, which uses the tracker again for another texture.
 	public SubresourceStateTracker GetTextureTracker(TextureHandle texture)
 	{
 		if (!texture.IsValid)
@@ -373,10 +378,25 @@ class BarrierSolver
 	}
 
 
+	/// Keeps the trackers for the next frame's textures: one made anew per texture per frame was
+	/// allocated every frame.
 	private void ClearTrackers()
 	{
 		for (let tracker in mTextureStates.Values)
-			delete tracker;
+			mFreeTrackers.Add(tracker);
 		mTextureStates.Clear();
+	}
+
+	/// A tracker for a texture this frame: one the last frame let go, begun again, or a fresh one.
+	private SubresourceStateTracker NewTracker(uint32 mipCount, uint32 layerCount, ResourceState initialState)
+	{
+		if (mFreeTrackers.IsEmpty)
+		{
+			TrackersMade++;
+			return new SubresourceStateTracker(mipCount, layerCount, initialState);
+		}
+		let tracker = mFreeTrackers.PopBack();
+		tracker.Begin(mipCount, layerCount, initialState);
+		return tracker;
 	}
 }

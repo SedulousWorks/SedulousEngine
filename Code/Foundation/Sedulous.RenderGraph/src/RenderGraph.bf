@@ -3,6 +3,7 @@ using System.Collections;
 using Sedulous.Core;
 using Sedulous.Profiler;
 using Sedulous.RHI;
+using internal Sedulous.RenderGraph;
 
 namespace Sedulous.RenderGraph;
 
@@ -44,6 +45,20 @@ class RenderGraph
 
 	private BarrierSolver mBarrierSolver = new .() ~ delete _;
 	private TransientTexturePool mTexturePool = null ~ delete _;
+	private TransientBufferPool mBufferPool = null ~ delete _;
+	/// The records of the passes and resources a reset lets go, for the next frame's: a graph is
+	/// declared anew every frame, and records made anew each time were allocated every frame.
+	private List<RenderGraphPass> mFreePasses = new .() ~ DeleteContainerAndItems!(_);
+	private List<RenderGraphResource> mFreeResources = new .() ~ DeleteContainerAndItems!(_);
+	/// A bundle pass's bundles, while it records. The pass's owner keeps the bundles themselves.
+	private List<IRenderBundle> mBundles = new .() ~ delete _;
+	/// The pass and resource records made, for as long as the graph lives.
+	internal int PassRecordsMade { get; private set; }
+	internal int ResourceRecordsMade { get; private set; }
+	/// The barrier solver's state trackers made, for as long as the graph lives.
+	internal int TrackersMade => mBarrierSolver.TrackersMade;
+	/// The transient buffers kept for reuse, between frames.
+	internal int PooledBufferCount => (mBufferPool != null) ? mBufferPool.Count : 0;
 	/// One list per buffering slot: a deletion waits a whole cycle before it happens.
 	private List<List<DeferredDeletion>> mDeferredDeletions = new .() ~ DeleteContainerAndItems!(_);
 	/// The per subresource views made this frame, which live only as long as the pass that
@@ -73,7 +88,10 @@ class RenderGraph
 		mConfig = config;
 
 		if (device != null)
+		{
 			mTexturePool = new TransientTexturePool(device);
+			mBufferPool = new TransientBufferPool(device);
+		}
 
 		let slots = (config.FrameBufferCount > 0) ? config.FrameBufferCount : 1;
 		for (int32 i = 0; i < slots; i++)
@@ -259,6 +277,8 @@ class RenderGraph
 		mIsCompiled = false;
 		if (mTexturePool != null)
 			mTexturePool.EndFrame();
+		if (mBufferPool != null)
+			mBufferPool.EndFrame();
 	}
 
 	/// Clears the passes while KEEPING the persistent resources' state, which is what a
@@ -275,7 +295,7 @@ class RenderGraph
 
 	public RGHandle CreateTransient(StringView name, RGTextureDesc desc)
 	{
-		let resource = new RenderGraphResource(name, .Texture, .Transient);
+		let resource = NewResource(name, .Texture, .Transient);
 		var resolved = desc;
 		resolved.Resolve(mOutputWidth, mOutputHeight);
 		resource.TextureDesc = resolved;
@@ -284,7 +304,7 @@ class RenderGraph
 
 	public RGHandle CreateTransientBuffer(StringView name, RGBufferDesc desc)
 	{
-		let resource = new RenderGraphResource(name, .Buffer, .Transient);
+		let resource = NewResource(name, .Buffer, .Transient);
 		resource.BufferDesc = desc;
 		return AddResource(resource);
 	}
@@ -292,7 +312,7 @@ class RenderGraph
 	/// Registers a texture that survives frames. NOT OWNED: the caller made it and keeps it.
 	public RGHandle RegisterPersistent(StringView name, TextureHandle texture, TextureViewHandle view)
 	{
-		let resource = new RenderGraphResource(name, .Texture, .Persistent);
+		let resource = NewResource(name, .Texture, .Persistent);
 		resource.Texture = texture;
 		resource.TakeExtent(mDevice);
 		resource.TextureView = view;
@@ -304,7 +324,7 @@ class RenderGraph
 	public RGHandle RegisterPersistentPingPong(StringView name, TextureHandle first, TextureHandle second,
 		TextureViewHandle firstView, TextureViewHandle secondView)
 	{
-		let resource = new RenderGraphResource(name, .Texture, .Persistent);
+		let resource = NewResource(name, .Texture, .Persistent);
 		resource.Texture = first;
 		resource.TakeExtent(mDevice);
 		resource.TextureView = firstView;
@@ -320,7 +340,7 @@ class RenderGraph
 	public RGHandle ImportTarget(StringView name, TextureHandle texture, TextureViewHandle view,
 		ResourceState? finalState = null, ResourceState? currentState = null)
 	{
-		let resource = new RenderGraphResource(name, .Texture, .Imported);
+		let resource = NewResource(name, .Texture, .Imported);
 		resource.Texture = texture;
 		resource.TakeExtent(mDevice);
 		resource.TextureView = view;
@@ -342,7 +362,7 @@ class RenderGraph
 
 	public RGHandle ImportBuffer(StringView name, BufferHandle buffer)
 	{
-		let resource = new RenderGraphResource(name, .Buffer, .Imported);
+		let resource = NewResource(name, .Buffer, .Imported);
 		resource.Buffer = buffer;
 		return AddResource(resource);
 	}
@@ -573,10 +593,33 @@ class RenderGraph
 		return handle;
 	}
 
+	/// A record for a new resource: one a reset let go, begun again, or a fresh one.
+	private RenderGraphResource NewResource(StringView name, RGResourceType type, RGResourceLifetime lifetime)
+	{
+		if (mFreeResources.IsEmpty)
+		{
+			ResourceRecordsMade++;
+			return new RenderGraphResource(name, type, lifetime);
+		}
+		let resource = mFreeResources.PopBack();
+		resource.Begin(name, type, lifetime);
+		return resource;
+	}
+
 	private PassHandle AddPassOfType(StringView name, RGPassType type,
 		delegate void(PassBuilder) setup)
 	{
-		let pass = new RenderGraphPass(name, type);
+		RenderGraphPass pass;
+		if (mFreePasses.IsEmpty)
+		{
+			PassRecordsMade++;
+			pass = new RenderGraphPass(name, type);
+		}
+		else
+		{
+			pass = mFreePasses.PopBack();
+			pass.Begin(name, type);
+		}
 		let builder = scope PassBuilder(pass);
 		setup(builder);
 
@@ -585,9 +628,15 @@ class RenderGraph
 		return .(index);
 	}
 
+	/// Keeps the pass records for the next frame's passes, their callbacks let go.
 	private void ClearPasses()
 	{
-		ClearAndDeleteItems!(mPasses);
+		for (let pass in mPasses)
+		{
+			pass.Release();
+			mFreePasses.Add(pass);
+		}
+		mPasses.Clear();
 		mExecutionOrder.Clear();
 	}
 
@@ -603,7 +652,8 @@ class RenderGraph
 			if (resource.Lifetime != .Persistent)
 			{
 				mHandles.Free(resource.Handle);
-				delete resource;
+				DeleteAndNullify!(resource.PersistentData);
+				mFreeResources.Add(resource);
 				mResources[i] = null;
 				continue;
 			}
@@ -994,6 +1044,12 @@ class RenderGraph
 			}
 			else if (resource.ResourceType == .Buffer)
 			{
+				if ((mBufferPool != null) && mBufferPool.TryAcquire(resource.BufferDesc, let buffer))
+				{
+					resource.Buffer = buffer;
+					resource.LastKnownState = .Undefined;
+					continue;
+				}
 				resource.AllocateBuffer(mDevice).IgnoreError();
 			}
 		}
@@ -1067,9 +1123,16 @@ class RenderGraph
 			}
 			else if ((resource.ResourceType == .Buffer) && (resource.Buffer.IsValid))
 			{
-				var deletion = DeferredDeletion();
-				deletion.Buffer = resource.Buffer;
-				deletions.Add(deletion);
+				if (mBufferPool != null)
+				{
+					mBufferPool.ReturnToPool(resource.BufferDesc, resource.Buffer);
+				}
+				else
+				{
+					var deletion = DeferredDeletion();
+					deletion.Buffer = resource.Buffer;
+					deletions.Add(deletion);
+				}
 				resource.Buffer = .Invalid;
 			}
 		}
@@ -1173,7 +1236,8 @@ class RenderGraph
 
 		// A bundle pass records its bundles NOW, while the encoder is still recording and
 		// before the pass begins, because that is the only time a bundle can be made.
-		let bundles = scope List<IRenderBundle>();
+		let bundles = mBundles;
+		bundles.Clear();
 		if (hasBundles)
 			pass.BundleCallback(encoder, bundles);
 
@@ -1269,6 +1333,7 @@ class RenderGraph
 		{
 			if (!bundles.IsEmpty)
 				renderPass.ExecuteBundles(.(bundles.Ptr, bundles.Count));
+			bundles.Clear(); // the pass's owner keeps them, not this list
 		}
 		else
 		{
