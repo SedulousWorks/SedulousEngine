@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- MCP: `pie_run` types text into the focused text field: a timeline entry `{at, text}` sends it as
+  text input, as a keyboard types it, so an agent can fill in a name or a code in a playtest.
 - Samples: the Shader Gallery has a twelfth lesson, Cloak, a distortion surface on the knot, in a
   bay that shows the other ways to distort beside it: a heat haze sprite over a vent, a swirl
   sprite on a tiled panel and a shock ring particle effect across the floor.

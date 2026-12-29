@@ -114,7 +114,8 @@ static class PieRunTool
 		inputEntry.Str("axis", "a gamepad axis");
 		inputEntry.Number("value", "the axis value, -1 to 1");
 		inputEntry.Boolean("down", "pressed (default true) or released");
-		schema.ObjectArr("input", inputEntry, "the timeline: entries {at, key, down} | {at, mouseButton, down} | {at, mouseMove: [x, y]} | {at, wheel: [x, y]} | {at, gamepad, button, down} | {at, gamepad, axis, value}; `at` is run seconds since the run starts, `down` defaults to true, `gamepad` to 0; mouseMove is in the game's render resolution pixels (a scaled screenshot's divided by its scale)");
+		inputEntry.Str("text", "text typed into the focused text field");
+		schema.ObjectArr("input", inputEntry, "the timeline: entries {at, key, down} | {at, mouseButton, down} | {at, mouseMove: [x, y]} | {at, wheel: [x, y]} | {at, gamepad, button, down} | {at, gamepad, axis, value} | {at, text}; `at` is run seconds since the run starts, `down` defaults to true, `gamepad` to 0; `text` is typed into the focused text field (click it first), as a keyboard's text input types, its keys not pressed; mouseMove is in the game's render resolution pixels (a scaled screenshot's divided by its scale)");
 		let probe = scope SchemaBuilder();
 		probe.Str("entity", "the entity, by guid, name or slash path");
 		probe.Arr("fields", "string", "its field paths (default [\"worldPosition\"])");

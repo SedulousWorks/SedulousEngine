@@ -6,7 +6,7 @@ namespace Sedulous.Input;
 /// A scripted input timeline read from JSON, as the playtest tools take one (pie_run into a Game
 /// tab, viewport_run into a scene view): each entry `{at, key, down}`, `{at, mouseButton, down}`,
 /// `{at, mouseMove: [x, y]}`, `{at, wheel: [x, y]}`, `{at, gamepad, button, down}` or
-/// `{at, gamepad, axis, value}`, the names the enums' case names in any case. One reader, so the
+/// `{at, gamepad, axis, value}` or `{at, text}`, the names the enums' case names in any case. One reader, so the
 /// tools take the same timeline and say the same of a wrong one.
 static class ScriptedInputJson
 {
@@ -88,7 +88,18 @@ static class ScriptedInputJson
 			outInput.Value = (float)value.AsNumber();
 			return true;
 		}
-		outError.AppendF("input[{}]: name one of `key`, `mouseButton`, `mouseMove`, `wheel`, `button` or `axis`", i);
+		if (let text = entry.Get("text"))
+		{
+			if (!text.IsString || text.AsString().IsEmpty)
+			{
+				outError.AppendF("input[{}]: `text` takes the text to type", i);
+				return false;
+			}
+			outInput.Kind = .Text;
+			outInput.Text = text.AsString();
+			return true;
+		}
+		outError.AppendF("input[{}]: name one of `key`, `mouseButton`, `mouseMove`, `wheel`, `button`, `axis` or `text`", i);
 		return false;
 	}
 

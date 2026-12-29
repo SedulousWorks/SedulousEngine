@@ -19,7 +19,9 @@ enum ScriptedInputKind
 	/// A gamepad button goes down or up.
 	PadButton,
 	/// A gamepad axis takes Value.
-	PadAxis
+	PadAxis,
+	/// Text is typed into the focused text field, its keys not pressed.
+	Text
 }
 
 /// One entry of a scripted input timeline: at `At` seconds since the script started, a key,
@@ -38,6 +40,8 @@ struct ScriptedInput
 	public float X;
 	public float Y;
 	public float Value;
+	/// Text: what is typed. The source keeps its own copy when the entry is added.
+	public StringView Text;
 }
 
 /// An input source driven by a timeline instead of devices: a virtual keyboard, mouse and
@@ -60,6 +64,8 @@ class ScriptedInputSource : IInputSourceProvider
 	private ScriptedGamepad[cMaxGamepads] mPads;
 	private int32 mPadCount = 0;
 	private List<InputEvent> mEvents = new .() ~ delete _;
+	/// The Text entries' text, the timeline's views into it.
+	private List<String> mTexts = new .() ~ DeleteContainerAndItems!(_);
 	private Float2 mPointerArea = .Zero;
 
 	public this()
@@ -98,10 +104,19 @@ class ScriptedInputSource : IInputSourceProvider
 	{
 		if (((input.Kind == .PadButton) || (input.Kind == .PadAxis)) && ((input.Gamepad < 0) || (input.Gamepad >= cMaxGamepads)))
 			return false;
+		var entry = input;
+		if (entry.Kind == .Text)
+		{
+			// Null terminated, as an event's text is copied from.
+			let owned = new String(entry.Text);
+			owned.EnsureNullTerminator();
+			mTexts.Add(owned);
+			entry.Text = owned;
+		}
 		var index = mTimeline.Count;
-		while ((index > 0) && (mTimeline[index - 1].At > input.At))
+		while ((index > 0) && (mTimeline[index - 1].At > entry.At))
 			index--;
-		mTimeline.Insert(index, input);
+		mTimeline.Insert(index, entry);
 		if ((input.Kind == .PadButton) || (input.Kind == .PadAxis))
 			mPadCount = Math.Max(mPadCount, input.Gamepad + 1);
 		return true;
@@ -227,6 +242,24 @@ class ScriptedInputSource : IInputSourceProvider
 			event.Gamepad = input.Gamepad;
 			event.PadAxis = input.PadAxis;
 			event.Value = input.Value;
+		case .Text:
+			// As many text events as it takes: one holds a few dozen bytes, and a platform's text
+			// input splits a long composition between whole characters as well.
+			int start = 0;
+			while (start < input.Text.Length)
+			{
+				var typed = InputEvent();
+				typed.Kind = .TextInput;
+				InputEvent.CopyEventText(ref typed.Text, input.Text.Ptr + start);
+				int length = 0;
+				while (typed.Text[length] != 0)
+					length++;
+				if (length == 0)
+					return;
+				mEvents.Add(typed);
+				start += length;
+			}
+			return;
 		}
 		mEvents.Add(event);
 	}
