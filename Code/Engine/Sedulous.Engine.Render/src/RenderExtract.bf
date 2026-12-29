@@ -559,16 +559,21 @@ static class RenderExtract
 					view = texture.View;
 					sampler = texture.Sampler;
 				}
-				if (!view.IsValid)
+				// A ring or a swirl needs no picture: the renderer gives it white to sample.
+				let distorts = component.Blend == .Distortion;
+				let needsPicture = !distorts || (component.DistortionShape == .Texture);
+				if (!view.IsValid && needsPicture)
 					return;
 
 				let data = outScene.Add<SpriteRenderData>();
 				if (data == null)
 					return;
 
-				// Drawn after tonemap means world UI, which keeps the colours as authored.
-				data.Category = component.PostTonemap
-					? RenderCategories.WorldUI : RenderCategories.Transparent;
+				// A distortion draws offsets, not colour, in a category of its own. Otherwise drawn
+				// after tonemap means world UI, which keeps the colours as authored.
+				data.Category = distorts ? RenderCategories.Distortion
+					: component.PostTonemap ? RenderCategories.WorldUI
+					: RenderCategories.Transparent;
 				data.RendererId = spriteRendererId;
 				data.WorldCenter = TransformPoint(Float3(0, 0, 0), scene.GetWorldMatrix(entity));
 				// Half the billboard's diagonal and its offset from the entity, for frustum
@@ -582,7 +587,12 @@ static class RenderExtract
 				data.Tint = ToLinear(component.Tint);
 				data.Orientation = (uint32)component.Orientation;
 				data.Roll = component.Roll;
-				data.Additive = component.Additive;
+				data.Additive = component.Blend == .Additive;
+				data.Distortion.Shape = component.DistortionShape;
+				data.Distortion.Strength = component.DistortionStrength;
+				data.Distortion.Scroll = component.DistortionScroll;
+				data.Distortion.Radius = component.DistortionRadius;
+				data.Distortion.Width = component.DistortionWidth;
 				data.PostTonemap = component.PostTonemap;
 
 				if (component.Orientation == .EntityOriented)

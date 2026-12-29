@@ -843,7 +843,7 @@ class SandboxApp : DefaultApplication
 			sprite.Size = .(3.0f, 3.0f);
 			sprite.Tint = tints[i];
 			sprite.Orientation = orientations[i];
-			sprite.Additive = additive[i];
+			sprite.Blend = additive[i] ? .Additive : .Alpha;
 
 			// Above the grids, which top out at fourteen, and in front of them, so the row
 			// reads as a banner rather than tangling with the cubes.

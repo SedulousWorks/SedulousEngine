@@ -29,7 +29,7 @@ class TextureRefTests
 			let sprite = sprites.Add(entity);
 			sprite.TextureAsset.SetId(spriteTexture);
 			sprite.Size = .(2.0f, 3.0f);
-			sprite.Additive = true;
+			sprite.Blend = .Additive;
 			sprite.Atlas.SetId(decalTexture);
 			sprite.Frame.Set("walk_3.png");
 			sprite.Pivot = .(0.5f, 0.0f);
@@ -62,7 +62,7 @@ class TextureRefTests
 		Test.Assert(sprite != null);
 		Test.Assert(sprite.TextureAsset.Id == spriteTexture);
 		Test.Assert(Near(sprite.Size.X, 2.0f));
-		Test.Assert(sprite.Additive);
+		Test.Assert(sprite.Blend == .Additive);
 		Test.Assert(sprite.Atlas.Id == decalTexture);
 		Test.Assert(sprite.Frame == "walk_3.png");
 		Test.Assert(Near(sprite.Pivot.Y, 0.0f));

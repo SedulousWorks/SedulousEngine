@@ -9,6 +9,12 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Render: a sprite can distort what is behind it: heat haze, a shock wave, a vortex. Its
+  Additive switch becomes a Blend setting (Alpha, Additive or Distortion); a distorting sprite
+  draws no colour and moves the picture behind it, by its picture read as an offset map that can
+  scroll, a ring that pushes outward, or a swirl, with a strength in world units on the sprite.
+  Something in front of a distortion is not smeared into it. Scenes saved before it read their
+  Additive switch into the blend.
 - Render: a Mesh and an Instanced Mesh have a Cast Shadows switch. Off, the mesh still draws and
   is lit but darkens nothing: a ghost, a glow card, a prop under a cutaway floor. Scenes saved
   before it read with the switch on.

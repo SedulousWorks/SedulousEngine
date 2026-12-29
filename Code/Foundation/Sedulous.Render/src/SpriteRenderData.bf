@@ -1,4 +1,5 @@
 using Sedulous.Core;
+using Sedulous.Materials;
 using Sedulous.RHI;
 
 namespace Sedulous.Render;
@@ -28,6 +29,9 @@ class SpriteRenderData : RenderData
 	public float Roll = 0.0f;
 	/// False composites over, true adds.
 	public bool Additive = false;
+	/// How a sprite in the Distortion category moves the picture behind it; that category draws
+	/// offsets into the view's distortion image and no colour.
+	public Distortion Distortion = .();
 	/// For the world space UI category: drawn after tone mapping, colours intact.
 	public bool PostTonemap = false;
 

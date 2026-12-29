@@ -2,6 +2,7 @@ using System;
 using Sedulous.Scene;
 using Sedulous.Core;
 using Sedulous.Core.Serialization;
+using Sedulous.Materials;
 using Sedulous.RHI;
 using Sedulous.Resource;
 using Sedulous.Sprites.Resource;
@@ -15,8 +16,10 @@ namespace Sedulous.Engine.Render;
 ///
 /// Data version 2 adds the atlas, the frame and the pivot; a version 1 record reads as the
 /// centred texture it was. Version 3 saves PostTonemap; an older record draws before tone mapping.
-/// Version 4 saves Roll; an older record reads unturned.
-[SerializableComponent("sprite", 4, 1)]
+/// Version 4 saves Roll; an older record reads unturned. Version 5 turns the Additive switch into
+/// the Blend and saves the distortion settings; an older record reads its switch into the blend
+/// and gets the distortion defaults.
+[SerializableComponent("sprite", 5, 1)]
 [DisplayName("Sprite")]
 [Category("Rendering")]
 [Scriptable]
@@ -60,9 +63,27 @@ struct SpriteComponent : ISerializable, IComponentResources
 	/// the camera.
 	[Scriptable, Range(-3.15f, 3.15f, 0.01f), Description("Turns the picture about its own facing, in radians, counter clockwise as seen from the front.")]
 	public float Roll = 0.0f;
-	/// False is alpha over, true is additive, which is what a glow wants.
-	[Scriptable]
-	public bool Additive = false;
+	/// Over by alpha, added (a glow), or a distortion, which draws no colour and moves the
+	/// picture behind it.
+	[Scriptable, Description("Over by alpha, added as a glow, or a distortion, which draws no colour and moves the picture behind it.")]
+	public SpriteBlend Blend = .Alpha;
+	/// Where a distortion's offset comes from: the picture read as an offset map, a ring or a
+	/// swirl.
+	[Scriptable, VisibleWhen("Blend=2"), DisplayName("Distortion Shape")]
+	public DistortionShape DistortionShape = .Texture;
+	/// How far the picture behind appears to move, in world units on the sprite, at the shape's
+	/// strongest. Negative pulls the other way.
+	[Scriptable, VisibleWhen("Blend=2"), Range(-2.0f, 2.0f, 0.01f), DisplayName("Distortion Strength"), Description("How far the picture behind moves, in world units on the sprite. Negative pulls the other way.")]
+	public float DistortionStrength = 0.1f;
+	/// Texture coordinates per second the offset map slides by.
+	[Scriptable, VisibleWhen("Blend=2"), DisplayName("Distortion Scroll"), Description("How fast the offset map slides, in texture coordinates per second.")]
+	public Float2 DistortionScroll = .(0.0f, 0.0f);
+	/// A ring's centre line, from the sprite's centre (0) to its edge (1).
+	[Scriptable, VisibleWhen("Blend=2"), Range(0.0f, 1.0f, 0.01f), DisplayName("Ring Radius"), Description("Where the ring sits, from the centre (0) to the edge (1). Grow it to send a shock wave out.")]
+	public float DistortionRadius = 0.5f;
+	/// A ring's width either side of its centre line, in the same units.
+	[Scriptable, VisibleWhen("Blend=2"), Range(0.01f, 1.0f, 0.01f), DisplayName("Ring Width")]
+	public float DistortionWidth = 0.25f;
 	/// Drawn after tonemap, in its authored colours (world UI, pixel art). Still hidden behind the
 	/// scene, but sorted only among the other sprites drawn after it.
 	[Scriptable, DisplayName("Post Tonemap"), Description("Draws the sprite after tone mapping, in its authored colours. It is still hidden behind the scene, but sorted only with other Post Tonemap sprites.")]
@@ -93,7 +114,18 @@ struct SpriteComponent : ISerializable, IComponentResources
 		SerializeValue(ar, "orientation", ref orientation);
 		Orientation = (SpriteOrientation)orientation;
 
-		SerializeValue(ar, "additive", ref Additive);
+		if ((ar.Mode == .Read) && (ar.Version < 5)) // the blend was an additive switch here
+		{
+			bool additive = false;
+			SerializeValue(ar, "additive", ref additive);
+			Blend = additive ? .Additive : .Alpha;
+		}
+		else
+		{
+			var blend = (uint32)Blend;
+			SerializeValue(ar, "blend", ref blend);
+			Blend = (SpriteBlend)blend;
+		}
 		SerializeValue(ar, "visible", ref Visible);
 		if ((ar.Mode == .Write) || (ar.Version >= 2))
 		{
@@ -105,5 +137,15 @@ struct SpriteComponent : ISerializable, IComponentResources
 			SerializeValue(ar, "postTonemap", ref PostTonemap);
 		if ((ar.Mode == .Write) || (ar.Version >= 4)) // older records are unturned
 			SerializeValue(ar, "roll", ref Roll);
+		if ((ar.Mode == .Write) || (ar.Version >= 5)) // older records do not distort
+		{
+			var shape = (uint32)DistortionShape;
+			SerializeValue(ar, "distortionShape", ref shape);
+			DistortionShape = (Sedulous.Materials.DistortionShape)shape;
+			SerializeValue(ar, "distortionStrength", ref DistortionStrength);
+			SerializeValue(ar, "distortionScroll", ref DistortionScroll);
+			SerializeValue(ar, "distortionRadius", ref DistortionRadius);
+			SerializeValue(ar, "distortionWidth", ref DistortionWidth);
+		}
 	}
 }

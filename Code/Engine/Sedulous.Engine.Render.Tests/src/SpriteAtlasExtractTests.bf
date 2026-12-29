@@ -2,6 +2,7 @@ using System;
 using Sedulous.Core;
 using Sedulous.Core.IO;
 using Sedulous.Core.Serialization;
+using Sedulous.Materials;
 using Sedulous.Render;
 using Sedulous.RHI;
 using Sedulous.Scene;
@@ -12,8 +13,8 @@ using Sedulous.Texture.Resource;
 namespace Sedulous.Engine.Render.Tests;
 
 /// A sprite drawing a frame of an atlas, the pivot a sprite stands on, a sprite saved before
-/// the atlas reading as the centred texture it was, and the roll that turns a sprite about its
-/// facing.
+/// the atlas reading as the centred texture it was, the roll that turns a sprite about its
+/// facing, and the blend, a distortion among its settings.
 class SpriteAtlasExtractTests
 {
 	private static bool Near(float a, float b) => Math.Abs(a - b) < 1e-5f;
@@ -131,7 +132,7 @@ class SpriteAtlasExtractTests
 		let sprite = sprites.Get(entity);
 		Test.Assert(sprite.TextureAsset.Id == textureId);
 		Test.Assert(sprite.Orientation == .WorldAligned);
-		Test.Assert(sprite.Additive);
+		Test.Assert(sprite.Blend == .Additive, "the old switch reads into the blend");
 		Test.Assert(sprite.Atlas.Id == Guid());
 		Test.Assert(sprite.Frame.IsEmpty);
 		Test.Assert(Near(sprite.Pivot.X, 0.5f) && Near(sprite.Pivot.Y, 0.5f));
@@ -303,5 +304,155 @@ class SpriteAtlasExtractTests
 		sprites.ReadComponent(reader, entity);
 		Test.Assert(reader.IsOk);
 		Test.Assert(Near(sprites.Get(entity).Roll, -0.5f));
+	}
+
+	/// A version 4 sprite record has an additive switch rather than a blend: the switch reads into
+	/// the blend, the roll is kept, the distortion settings take their defaults, and nothing past
+	/// its fields is consumed.
+	[Test]
+	public static void AVersionFourSpritesAdditiveSwitchReadsIntoItsBlend()
+	{
+		let stream = scope MemoryStream();
+		{
+			let writer = scope BinarySerializer(stream, .Write);
+			BeginVersionedPayload(writer, TypeIdOf("sprite"), 4);
+			var texture = Guid();
+			var size = Float2(2.0f, 3.0f);
+			var uvRect = Float4(0.0f, 0.0f, 1.0f, 1.0f);
+			var tint = Color(1.0f, 1.0f, 1.0f, 1.0f);
+			uint32 orientation = 0;
+			bool additive = true;
+			bool visible = true;
+			var atlas = Guid();
+			let frame = scope String();
+			var pivot = Float2(0.5f, 0.5f);
+			bool postTonemap = false;
+			float roll = 0.5f;
+			SerializeValue(writer, "texture", ref texture);
+			writer.Key("size");
+			Sedulous.Core.Serialization.Serialize(writer, ref size);
+			writer.Key("uvRect");
+			Sedulous.Core.Serialization.Serialize(writer, ref uvRect);
+			writer.Key("tint");
+			Sedulous.Core.Serialization.Serialize(writer, ref tint);
+			SerializeValue(writer, "orientation", ref orientation);
+			SerializeValue(writer, "additive", ref additive);
+			SerializeValue(writer, "visible", ref visible);
+			SerializeValue(writer, "atlas", ref atlas);
+			Sedulous.Core.Serialization.Serialize(writer, "frame", frame);
+			SerializeValue(writer, "pivot", ref pivot);
+			SerializeValue(writer, "postTonemap", ref postTonemap);
+			SerializeValue(writer, "roll", ref roll);
+			EndVersionedPayload(writer);
+			uint32 trailing = 77;
+			SerializeValue(writer, "trailing", ref trailing);
+			Test.Assert(writer.IsOk);
+		}
+
+		let scene = scope Scene();
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Glow");
+		stream.Seek(0, .Begin);
+		let reader = scope BinarySerializer(stream, .Read);
+		sprites.ReadComponent(reader, entity);
+		uint32 trailing = 0;
+		SerializeValue(reader, "trailing", ref trailing);
+		Test.Assert(reader.IsOk, "a version 4 record loads");
+		let sprite = sprites.Get(entity);
+		Test.Assert(sprite.Blend == .Additive);
+		Test.Assert(Near(sprite.Roll, 0.5f));
+		Test.Assert(sprite.DistortionShape == .Texture);
+		Test.Assert(Near(sprite.DistortionStrength, 0.1f));
+		Test.Assert(trailing == 77, "nothing past the version 4 fields was consumed");
+	}
+
+	/// The current version saves the blend and every distortion setting and reads them back.
+	[Test]
+	public static void TheCurrentVersionKeepsTheDistortionSettings()
+	{
+		let stream = scope MemoryStream();
+		{
+			let scene = scope Scene();
+			let sprites = scene.AddSystem<SpriteComponentManager>();
+			let entity = scene.CreateEntity("Wave");
+			let wave = sprites.Add(entity);
+			wave.Blend = .Distortion;
+			wave.DistortionShape = .Swirl;
+			wave.DistortionStrength = -0.4f;
+			wave.DistortionScroll = .(0.1f, 0.2f);
+			wave.DistortionRadius = 0.7f;
+			wave.DistortionWidth = 0.05f;
+			let writer = scope BinarySerializer(stream, .Write);
+			sprites.WriteComponent(writer, entity);
+			Test.Assert(writer.IsOk);
+		}
+
+		let scene = scope Scene();
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let entity = scene.CreateEntity("Wave");
+		stream.Seek(0, .Begin);
+		let reader = scope BinarySerializer(stream, .Read);
+		sprites.ReadComponent(reader, entity);
+		Test.Assert(reader.IsOk);
+		let read = sprites.Get(entity);
+		Test.Assert(read.Blend == .Distortion);
+		Test.Assert(read.DistortionShape == .Swirl);
+		Test.Assert(Near(read.DistortionStrength, -0.4f));
+		Test.Assert(Near(read.DistortionScroll.X, 0.1f) && Near(read.DistortionScroll.Y, 0.2f));
+		Test.Assert(Near(read.DistortionRadius, 0.7f));
+		Test.Assert(Near(read.DistortionWidth, 0.05f));
+	}
+
+	/// A distorting sprite draws in the Distortion category with its settings, whatever its post
+	/// tone map switch says, since it draws no colour.
+	[Test]
+	public static void ADistortingSpriteDrawsInTheDistortionCategoryWithItsSettings()
+	{
+		let scene = scope Scene("world");
+		let sprite = scene.AddSystem<SpriteComponentManager>().Add(scene.CreateEntity("Haze"));
+		sprite.Texture = TextureViewHandle(1, (1 << 24) | 1);
+		sprite.PostTonemap = true;
+		sprite.Blend = .Distortion;
+		sprite.DistortionShape = .Ring;
+		sprite.DistortionStrength = 0.3f;
+		sprite.DistortionScroll = .(0.5f, -0.25f);
+		sprite.DistortionRadius = 0.6f;
+		sprite.DistortionWidth = 0.1f;
+		scene.UpdateTransforms();
+
+		let snapshot = scope ExtractedScene();
+		RenderExtract.ExtractSpritesInto(scene, snapshot, 1);
+		Test.Assert(snapshot.Size == 1);
+		let data = (SpriteRenderData)snapshot.Items[0];
+		Test.Assert(data.Category == RenderCategories.Distortion);
+		Test.Assert(!data.Additive);
+		Test.Assert(data.Distortion.Shape == .Ring);
+		Test.Assert(Near(data.Distortion.Strength, 0.3f));
+		Test.Assert(Near(data.Distortion.Scroll.X, 0.5f) && Near(data.Distortion.Scroll.Y, -0.25f));
+		Test.Assert(Near(data.Distortion.Radius, 0.6f));
+		Test.Assert(Near(data.Distortion.Width, 0.1f));
+	}
+
+	/// A ring or a swirl needs no picture and is drawn without one; an offset map with no picture
+	/// has nothing to read and is left out, as a coloured sprite without one is.
+	[Test]
+	public static void OnlyAnOffsetMapDistortionNeedsAPicture()
+	{
+		let scene = scope Scene("world");
+		let sprites = scene.AddSystem<SpriteComponentManager>();
+		let ring = sprites.Add(scene.CreateEntity("Ring"));
+		ring.Blend = .Distortion;
+		ring.DistortionShape = .Ring;
+		let map = sprites.Add(scene.CreateEntity("Map"));
+		map.Blend = .Distortion;
+		map.DistortionShape = .Texture;
+		scene.UpdateTransforms();
+
+		let snapshot = scope ExtractedScene();
+		RenderExtract.ExtractSpritesInto(scene, snapshot, 1);
+		Test.Assert(snapshot.Size == 1);
+		let data = (SpriteRenderData)snapshot.Items[0];
+		Test.Assert(data.Distortion.Shape == .Ring);
+		Test.Assert(!data.Texture.IsValid);
 	}
 }

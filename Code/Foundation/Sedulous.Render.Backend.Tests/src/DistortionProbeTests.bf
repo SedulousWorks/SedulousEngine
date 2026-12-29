@@ -17,8 +17,9 @@ namespace Sedulous.Render.Backend.Tests;
 ///
 /// The scene is a wall split red on the left and green on the right, seen straight on. A test
 /// renderer draws one distortion plane across the whole view, a unit in front of the wall,
-/// writing a rightward offset of a quarter of the image and its own depth. Only horizontal
-/// offsets are used, so the answer does not depend on which way a backend stores its rows.
+/// writing a rightward offset of a quarter of the image and its own depth; or sprites distort
+/// it, with their three shapes. Only horizontal offsets are used, so the answer does not depend
+/// on which way a backend stores its rows.
 class DistortionProbeTests
 {
 	private const uint32 cSize = 64;
@@ -128,19 +129,27 @@ class DistortionProbeTests
 		}
 	}
 
-	/// An sRGB 2 x 2 white texture. The caller destroys both.
-	private static void MakeWhiteTexture(IDevice device, out TextureHandle texture, out TextureViewHandle view)
+	/// A 2 x 2 texture of one colour: red and green as given, blue full with both full, else
+	/// nought, and alpha full. The caller destroys both.
+	private static void MakeTexture(IDevice device, TextureFormat format, uint8 red, uint8 green,
+		out TextureHandle texture, out TextureViewHandle view)
 	{
 		var desc = TextureDesc();
-		desc.Format = .RGBA8UnormSrgb;
+		desc.Format = format;
 		desc.Width = 2;
 		desc.Height = 2;
 		desc.Usage = .Sampled | .CopyDst;
 		desc.Label = "probe.white";
 		texture = device.CreateTexture(desc).Value;
+		let blue = ((red == 255) && (green == 255)) ? (uint8)255 : (uint8)0;
 		uint8[2 * 2 * 4] pixels = .();
-		for (int i < pixels.Count)
-			pixels[i] = 255;
+		for (int i < 4)
+		{
+			pixels[i * 4 + 0] = red;
+			pixels[i * 4 + 1] = green;
+			pixels[i * 4 + 2] = blue;
+			pixels[i * 4 + 3] = 255;
+		}
 		let queue = device.GetQueue(.Graphics);
 		var batch = queue.CreateTransferBatch().Value;
 		var layout = TextureDataLayout();
@@ -150,8 +159,17 @@ class DistortionProbeTests
 		Test.Assert(batch.Submit() case .Ok);
 		queue.DestroyTransferBatch(ref batch);
 		var viewDesc = TextureViewDesc();
-		viewDesc.Format = .RGBA8UnormSrgb;
+		viewDesc.Format = format;
 		view = device.CreateTextureView(texture, viewDesc).Value;
+	}
+
+	/// Sprites a unit in front of the wall, facing the camera.
+	private enum SpriteDraw
+	{
+		case None;
+		case OffsetMap;
+		case Ring;
+		case Swirl;
 	}
 
 	private struct Probe
@@ -162,6 +180,7 @@ class DistortionProbeTests
 		public bool NearQuad = false;
 		/// The green half half a unit nearer, still behind the plane.
 		public bool GreenNearer = false;
+		public SpriteDraw Sprite = .None;
 
 		public this() {}
 	}
@@ -189,9 +208,12 @@ class DistortionProbeTests
 		let clip = Float4(0.0f, 0.0f, 1.0f, 1.0f) * (view * projection);
 		let offsetRenderer = scope OffsetRenderer(device, shaders, clip.Z / clip.W);
 
+		let spriteRenderer = scope SpriteRenderer(device, shaders, 2);
+		Test.Assert(spriteRenderer.Initialize() case .Ok);
 		let registry = scope RendererRegistry();
 		registry.Register(meshRenderer);
 		registry.Register(offsetRenderer);
+		registry.Register(spriteRenderer);
 		let tonemap = scope TonemapPass(device, shaders, 2);
 		Test.Assert(tonemap.Initialize() case .Ok);
 		let distortion = scope DistortionPass(device, shaders, 2);
@@ -199,12 +221,16 @@ class DistortionProbeTests
 		let frame = scope RenderFrame(device, registry, 2, null, tonemap);
 		frame.SetDistortion(distortion);
 
-		MakeWhiteTexture(device, var white, var whiteView);
+		MakeTexture(device, .RGBA8UnormSrgb, 255, 255, var white, var whiteView);
+		// An offset map pointing right: red full, green at the half that means nothing.
+		MakeTexture(device, .RGBA8Unorm, 255, 128, var rightward, var rightwardView);
 		defer
 		{
 			device.WaitIdle();
 			device.DestroyTextureView(ref whiteView);
 			device.DestroyTexture(ref white);
+			device.DestroyTextureView(ref rightwardView);
+			device.DestroyTexture(ref rightward);
 		}
 		Material Unlit(StringView name, Float4 colour)
 		{
@@ -248,6 +274,36 @@ class DistortionProbeTests
 			plane.RendererId = offsetRenderer.RendererId;
 			plane.WorldCenter = .(0.0f, 0.0f, 1.0f);
 			plane.WorldRadius = 10.0f;
+		}
+
+		// The probe's point on the sprites' plane: at four units from the camera, the view's half
+		// width is 4 tan 30 degrees, and the probe is 0.22 of it left of the middle.
+		const float cProbeWorldX = -0.508f;
+		void AddSprite(Float3 at, float size, DistortionShape shape, TextureViewHandle picture)
+		{
+			let sprite = scene.Add<SpriteRenderData>();
+			sprite.WorldCenter = at;
+			sprite.WorldRadius = size;
+			sprite.Size = .(size, size);
+			sprite.Category = RenderCategories.Distortion;
+			sprite.RendererId = spriteRenderer.RendererId;
+			sprite.Texture = picture;
+			sprite.Distortion.Shape = shape;
+			sprite.Distortion.Strength = 1.15f;
+			sprite.Distortion.Radius = 0.5f;
+			sprite.Distortion.Width = 0.25f;
+		}
+		// 1.15 units at four units from the camera is a quarter of this view.
+		switch (probe.Sprite)
+		{
+		case .OffsetMap:
+			AddSprite(.(0.0f, 0.0f, 1.0f), 10.0f, .Texture, rightwardView);
+		case .Ring:
+			// Four units across, so the probe, one unit from the centre, sits halfway out.
+			AddSprite(.(cProbeWorldX - 1.0f, 0.0f, 1.0f), 4.0f, .Ring, .Invalid);
+		case .Swirl:
+			AddSprite(.(cProbeWorldX, 1.0f, 1.0f), 4.0f, .Swirl, .Invalid);
+		case .None:
 		}
 
 		var camera = ViewCamera();
@@ -353,5 +409,45 @@ class DistortionProbeTests
 		probe.GreenNearer = true;
 		let bent = Render(probe);
 		Test.Assert((bent[1] > 100) && (bent[0] < 50), scope $"distorted {bent[0]}, {bent[1]}"); // green
+	}
+
+	/// A camera facing sprite whose offset map points right moves the picture by its strength in
+	/// world units on the sprite, from the red half onto the green.
+	[Test]
+	public static void ASpriteReadingItsPictureAsAnOffsetMapMovesThePicture()
+	{
+		if (!HasVulkan())
+			return;
+		var probe = Probe();
+		probe.Sprite = .OffsetMap;
+		let bent = Render(probe);
+		Test.Assert((bent[1] > 100) && (bent[0] < 50), scope $"distorted {bent[0]}, {bent[1]}"); // green
+	}
+
+	/// A ring sprite whose centre is left of the probe, with the probe on its ring, pushes the
+	/// probe's picture outward, to the right, onto the green half.
+	[Test]
+	public static void ARingPushesThePictureAwayFromItsCentre()
+	{
+		if (!HasVulkan())
+			return;
+		var probe = Probe();
+		probe.Sprite = .Ring;
+		let bent = Render(probe);
+		Test.Assert((bent[1] > 100) && (bent[0] < 50), scope $"pushed out {bent[0]}, {bent[1]}"); // green
+	}
+
+	/// A swirl whose centre is straight above the probe turns the probe's picture counter
+	/// clockwise about it, which below the centre is to the right, onto the green half. Read with
+	/// up and down swapped, it would turn left and stay red.
+	[Test]
+	public static void ASwirlTurnsThePictureAboutItsCentre()
+	{
+		if (!HasVulkan())
+			return;
+		var probe = Probe();
+		probe.Sprite = .Swirl;
+		let bent = Render(probe);
+		Test.Assert((bent[1] > 100) && (bent[0] < 50), scope $"turned {bent[0]}, {bent[1]}"); // green
 	}
 }

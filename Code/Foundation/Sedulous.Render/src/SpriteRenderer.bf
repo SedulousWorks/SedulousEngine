@@ -29,7 +29,9 @@ struct SpriteTextureKey : IHashable, IEquatable<SpriteTextureKey>
 /// hardware instanced, the per sprite data arriving as instance stepped vertex attributes.
 /// Sprites register for the TRANSPARENT category and so interleave with transparent meshes by
 /// depth, sharing the blended forward pass: alpha or additive blending, depth tested against
-/// the scene but never written, and no culling.
+/// the scene but never written, and no culling. A sprite whose blend is a distortion registers
+/// for the Distortion category instead and draws, with its own shaders, how far to move the
+/// picture behind it into the view's offset image.
 ///
 /// Consecutive sprites that share a texture and a blend mode fuse into one instanced draw.
 /// A resolved draw is always indexed, so a static six index buffer drives the generated quad.
@@ -41,7 +43,7 @@ class SpriteRenderer : Renderer
 	private const uint64 cViewSlotSize = 256;
 
 
-	private static uint16[1] sCategories = .(RenderCategories.Transparent);
+	private static uint16[2] sCategories = .(RenderCategories.Transparent, RenderCategories.Distortion);
 
 	private IDevice mDevice;
 	private ShaderSystem mShaders;
@@ -58,6 +60,10 @@ class SpriteRenderer : Renderer
 	private uint32 mViewBindGroupGeneration = 0xFFFFFFFF;
 
 	private List<SpritePipelineEntry> mPipelines = new .() ~ delete _;
+	/// What a ring or a swirl with no picture of its own samples: white, so its alpha masks
+	/// nothing.
+	private TextureHandle mWhiteTexture = .Invalid;
+	private TextureViewHandle mWhiteView = .Invalid;
 	private TextureFormat mDepthFormat = .Depth32Float;
 	/// Keyed by the view's handle and the sampler's: a view's handle never names another view once
 	/// its own is destroyed. A texture destroys its view and its sampler together, so a destroyed
@@ -136,10 +142,45 @@ class SpriteRenderer : Renderer
 			mDevice.Unmap(mIndexBuffer);
 		}
 
-		return .Ok;
+		return CreateWhiteTexture() ? .Ok : .Err;
 	}
 
-	public override Span<uint16> SupportedCategories => .(&sCategories[0], 1);
+	private bool CreateWhiteTexture()
+	{
+		var textureDesc = TextureDesc();
+		textureDesc.Format = .RGBA8Unorm;
+		textureDesc.Width = 1;
+		textureDesc.Height = 1;
+		textureDesc.Usage = .Sampled | .CopyDst;
+		textureDesc.Label = "sprite.white";
+		if (!(mDevice.CreateTexture(textureDesc) case .Ok(let texture)))
+			return false;
+		mWhiteTexture = texture;
+
+		let queue = mDevice.GetQueue(.Graphics);
+		if (queue == null)
+			return false;
+		if (!(queue.CreateTransferBatch() case .Ok(var batch)))
+			return false;
+		var pixel = uint8[4](255, 255, 255, 255);
+		var layout = TextureDataLayout();
+		layout.BytesPerRow = 4;
+		layout.RowsPerImage = 1;
+		batch.WriteTexture(mWhiteTexture, .(&pixel[0], 4), layout, .(1, 1, 1));
+		let submitted = batch.Submit() case .Ok;
+		queue.DestroyTransferBatch(ref batch);
+
+		var viewDesc = TextureViewDesc();
+		viewDesc.Format = .RGBA8Unorm;
+		if (!submitted)
+			return false;
+		if (!(mDevice.CreateTextureView(mWhiteTexture, viewDesc) case .Ok(let view)))
+			return false;
+		mWhiteView = view;
+		return true;
+	}
+
+	public override Span<uint16> SupportedCategories => .(&sCategories[0], 2);
 
 	public override void PrepareFrame(uint32 maxDraws, uint32 frameIndex)
 	{
@@ -173,7 +214,9 @@ class SpriteRenderer : Renderer
 		if (!mViewRing.SlotFor(&viewUniforms, (uint32)sizeof(GpuSpriteView), out viewOffset))
 			return;
 
-		// Fuse consecutive sprites sharing a texture and a blend mode into one instanced draw.
+		// Fuse consecutive sprites sharing a texture and a blend mode into one instanced draw. A
+		// distorting sprite draws into the view's offset image and nothing else, so it never
+		// shares a run with a coloured one.
 		var i = 0;
 		while (i < items.Length)
 		{
@@ -183,7 +226,8 @@ class SpriteRenderer : Renderer
 			while (j < items.Length)
 			{
 				let next = (SpriteRenderData)items[j].Data;
-				if ((next.Texture != head.Texture) || (next.Sampler != head.Sampler) || (next.Additive != head.Additive))
+				if ((next.Texture != head.Texture) || (next.Sampler != head.Sampler) || (next.Additive != head.Additive)
+					|| (next.Category != head.Category))
 					break;
 				j++;
 			}
@@ -208,11 +252,18 @@ class SpriteRenderer : Renderer
 					instance.AxisUp = sprite.AxisUp;
 					instance.UvRotated = sprite.UvRotated ? 1.0f : 0.0f;
 					instance.Roll = sprite.Roll;
+					instance.DistortionShape = (float)sprite.Distortion.Shape;
+					instance.DistortionStrength = sprite.Distortion.Strength;
+					instance.DistortionScroll = sprite.Distortion.SlidAt(context.TimeSeconds);
+					instance.DistortionRadius = sprite.Distortion.Radius;
+					instance.DistortionWidth = sprite.Distortion.Width;
 					instances[k - i] = instance;
 				}
 
-				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive);
-				let texBindGroup = EnsureTextureBindGroup(head.Texture, head.Sampler);
+				let distorts = head.Category == RenderCategories.Distortion;
+				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive, distorts);
+				let texture = head.Texture.IsValid ? head.Texture : mWhiteView;
+				let texBindGroup = EnsureTextureBindGroup(texture, head.Sampler);
 				if ((pipeline.IsValid) && (texBindGroup.IsValid))
 				{
 					var draw = ResolvedDraw();
@@ -299,14 +350,18 @@ class SpriteRenderer : Renderer
 		return bindGroup;
 	}
 
-	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, bool additive)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, bool additive, bool distorts)
 	{
-		let shaderVersion = mShaders.Version("sprite");
+		// A distorting sprite has its own pixel shader, which writes an offset rather than a
+		// colour, and its own vertex stage, which hands that shader what it needs.
+		let shaderName = distorts ? "sprite_distortion" : "sprite";
+		let shaderVersion = mShaders.Version(shaderName);
 
 		var index = -1;
 		for (int i < mPipelines.Count)
 		{
-			if ((mPipelines[i].Format == colorFormat) && (mPipelines[i].Additive == additive))
+			if ((mPipelines[i].Format == colorFormat) && (mPipelines[i].Additive == additive)
+				&& (mPipelines[i].Distorts == distorts))
 			{
 				index = i;
 				break;
@@ -318,6 +373,7 @@ class SpriteRenderer : Renderer
 			var fresh = SpritePipelineEntry();
 			fresh.Format = colorFormat;
 			fresh.Additive = additive;
+			fresh.Distorts = distorts;
 			mPipelines.Add(fresh);
 			index = mPipelines.Count - 1;
 		}
@@ -333,33 +389,37 @@ class SpriteRenderer : Renderer
 			mPipelines[index].Pipeline = .Invalid;
 		}
 
-		let vertex = mShaders.GetVariant("sprite", .Vertex, .None);
-		let fragment = mShaders.GetVariant("sprite", .Fragment, .None);
+		let vertex = mShaders.GetVariant(shaderName, .Vertex, .None);
+		let fragment = mShaders.GetVariant(shaderName, .Fragment, .None);
 		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return .Invalid;
 
-		// Seven float4s, each carrying SpriteInstance's named fields at its tested offsets.
-		var attributes = VertexAttribute[7](
+		// Nine float4s, each carrying SpriteInstance's named fields at its tested offsets.
+		var attributes = VertexAttribute[9](
 			.(.Float32x4, 0, 0),
 			.(.Float32x4, 16, 1),
 			.(.Float32x4, 32, 2),
 			.(.Float32x4, 48, 3),
 			.(.Float32x4, 64, 4),
 			.(.Float32x4, 80, 5),
-			.(.Float32x4, 96, 6));
+			.(.Float32x4, 96, 6),
+			.(.Float32x4, 112, 7),
+			.(.Float32x4, 128, 8));
 
 		var bufferLayout = VertexBufferLayout();
 		bufferLayout.Stride = sizeof(SpriteInstance);
 		bufferLayout.StepMode = .Instance;
-		bufferLayout.Attributes = .(&attributes[0], 7);
+		bufferLayout.Attributes = .(&attributes[0], 9);
 
 		var target = ColorTargetState();
 		target.Format = colorFormat;
 		// An additive sprite blends ALPHA WEIGHTED, rather than through the plain accumulate:
 		// a texel the texture left transparent then adds nothing, instead of dumping its
 		// usually white colour into the scene. Only the opaque part glows.
-		target.Blend = additive
-			? BlendState(.(.SrcAlpha, .One, .Add), .(.One, .One, .Add))
+		// Distortion offsets ADD, so overlapping distortions sum in any order; the alpha keeps the
+		// nearest one's depth.
+		target.Blend = distorts ? BlendState.AdditiveMaxAlpha
+			: additive ? BlendState(.(.SrcAlpha, .One, .Add), .(.One, .One, .Add))
 			: BlendState.AlphaBlend;
 
 		var fragmentState = FragmentState();
@@ -380,7 +440,7 @@ class SpriteRenderer : Renderer
 		desc.DepthStencil = depthStencil;
 		desc.Primitive.Topology = .TriangleList;
 		desc.Primitive.CullMode = .None;
-		desc.Label = additive ? "sprite.additive" : "sprite.alpha";
+		desc.Label = distorts ? "sprite.distortion" : additive ? "sprite.additive" : "sprite.alpha";
 
 		if (!(mDevice.CreateRenderPipeline(desc) case .Ok(let pipeline)))
 			return .Invalid;
@@ -416,6 +476,10 @@ class SpriteRenderer : Renderer
 			mDevice.DestroyBuffer(ref mIndexBuffer);
 		if (mSampler.IsValid)
 			mDevice.DestroySampler(ref mSampler);
+		if (mWhiteView.IsValid)
+			mDevice.DestroyTextureView(ref mWhiteView);
+		if (mWhiteTexture.IsValid)
+			mDevice.DestroyTexture(ref mWhiteTexture);
 		if (mPipelineLayout.IsValid)
 			mDevice.DestroyPipelineLayout(ref mPipelineLayout);
 		if (mTexLayout.IsValid)
