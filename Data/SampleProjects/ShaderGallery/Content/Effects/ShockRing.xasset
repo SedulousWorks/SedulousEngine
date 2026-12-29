@@ -1,0 +1,180 @@
+<root>
+	<string name="guid">a6411870-fd60-a641-beec-681a2310c7ad</string>
+	<string name="typeName">Particles.ParticleEffectAsset</string>
+	<string name="source"/>
+	<array name="dataVersions" count="1">
+		<u64 name="type">11689897791643031583</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<array name="dataVersions" count="1">
+				<u64 name="type">11689897791643031583</u64>
+				<u32 name="version">10</u32>
+			</array>
+			<string name="fileName"/>
+			<string name="name">ShockRing</string>
+			<array name="systems" count="1">
+				<object>
+					<i32 name="maxParticles">4</i32>
+					<u64 name="seed">16591264881195261665</u64>
+					<string name="name">Ring</string>
+					<u8 name="desiredMode">0</u8>
+					<u8 name="simSpace">0</u8>
+					<u8 name="blend">4</u8>
+					<u8 name="render">2</u8>
+					<object name="offset">
+						<f32 name="x">0</f32>
+						<f32 name="y">0</f32>
+						<f32 name="z">0</f32>
+					</object>
+					<string name="textureRef">00000000-0000-0000-0000-000000000000</string>
+					<string name="meshRef">00000000-0000-0000-0000-000000000000</string>
+					<f32 name="meshScale">1</f32>
+					<array name="materialRefs" count="0"/>
+					<bool name="sort">false</bool>
+					<bool name="soft">false</bool>
+					<f32 name="softDistance">0.6</f32>
+					<f32 name="depthBias">0</f32>
+					<f32 name="stretch">0.1</f32>
+					<bool name="enabled">false</bool>
+					<i32 name="maxPoints">16</i32>
+					<f32 name="recordInterval">0.033</f32>
+					<f32 name="lifetime">1</f32>
+					<f32 name="widthStart">0.15</f32>
+					<f32 name="widthEnd">0</f32>
+					<f32 name="minVertexDistance">0.05</f32>
+					<bool name="useParticleColor">true</bool>
+					<object name="trailColor">
+						<f32 name="x">1</f32>
+						<f32 name="y">1</f32>
+						<f32 name="z">1</f32>
+						<f32 name="w">1</f32>
+					</object>
+					<u8 name="textureMode">0</u8>
+					<bool name="enabled">false</bool>
+					<i32 name="columns">1</i32>
+					<i32 name="rows">1</i32>
+					<f32 name="fps">0</f32>
+					<bool name="overLifetime">true</bool>
+					<i32 name="startFrame">0</i32>
+					<bool name="randomStart">false</bool>
+					<f32 name="prewarm">0</f32>
+					<f32 name="lodStart">0</f32>
+					<f32 name="lodCull">0</f32>
+					<f32 name="lodMinRate">0.1</f32>
+					<i32 name="distortionShape">1</i32>
+					<f32 name="distortionStrength">1</f32>
+					<object name="distortionScroll">
+						<f32 name="x">0</f32>
+						<f32 name="y">0</f32>
+					</object>
+					<f32 name="distortionRadius">0.8</f32>
+					<f32 name="distortionWidth">0.12</f32>
+					<object name="emitter">
+						<u8 name="mode">0</u8>
+						<f32 name="spawnRate">0.6666667</f32>
+						<i32 name="burstCount">0</i32>
+						<f32 name="burstInterval">0</f32>
+						<i32 name="burstCycles">0</i32>
+						<bool name="isEmitting">true</bool>
+						<f32 name="duration">0</f32>
+						<bool name="looping">true</bool>
+						<f32 name="startDelay">0</f32>
+					</object>
+					<array name="initializers" count="2">
+						<object>
+							<string name="type">Particles.PositionInitializer</string>
+							<object>
+								<u8 name="type">0</u8>
+								<f32 name="radius">0</f32>
+								<object name="extents">
+									<f32 name="x">0</f32>
+									<f32 name="y">0</f32>
+									<f32 name="z">0</f32>
+								</object>
+								<f32 name="angle">0.7853982</f32>
+								<f32 name="arc">1</f32>
+								<bool name="emitFromShell">false</bool>
+								<bool name="localSpace">false</bool>
+							</object>
+						</object>
+						<object>
+							<string name="type">Particles.LifetimeInitializer</string>
+							<object>
+								<f32 name="min">1.5</f32>
+								<f32 name="max">1.5</f32>
+							</object>
+						</object>
+					</array>
+					<array name="behaviors" count="2">
+						<object>
+							<string name="type">Particles.SizeOverLifetimeBehavior</string>
+							<object>
+								<object name="size">
+									<i32 name="keyCount">2</i32>
+									<object name="key">
+										<f32 name="time">0</f32>
+										<f32 name="value">0.4</f32>
+										<f32 name="tangentIn">0</f32>
+										<f32 name="tangentOut">0</f32>
+										<u8 name="interpolation">1</u8>
+										<u8 name="tangentMode">3</u8>
+									</object>
+									<object name="key">
+										<f32 name="time">1</f32>
+										<f32 name="value">3.4</f32>
+										<f32 name="tangentIn">0</f32>
+										<f32 name="tangentOut">0</f32>
+										<u8 name="interpolation">1</u8>
+										<u8 name="tangentMode">3</u8>
+									</object>
+								</object>
+								<bool name="separateAxes">false</bool>
+								<object name="sizeY">
+									<i32 name="keyCount">0</i32>
+								</object>
+							</object>
+						</object>
+						<object>
+							<string name="type">Particles.AlphaOverLifetimeBehavior</string>
+							<object>
+								<object name="curve">
+									<i32 name="keyCount">3</i32>
+									<object name="key">
+										<f32 name="time">0</f32>
+										<f32 name="value">1</f32>
+										<f32 name="tangentIn">0</f32>
+										<f32 name="tangentOut">0</f32>
+										<u8 name="interpolation">2</u8>
+										<u8 name="tangentMode">3</u8>
+									</object>
+									<object name="key">
+										<f32 name="time">0.6</f32>
+										<f32 name="value">0.8</f32>
+										<f32 name="tangentIn">0</f32>
+										<f32 name="tangentOut">0</f32>
+										<u8 name="interpolation">2</u8>
+										<u8 name="tangentMode">3</u8>
+									</object>
+									<object name="key">
+										<f32 name="time">1</f32>
+										<f32 name="value">0</f32>
+										<f32 name="tangentIn">0</f32>
+										<f32 name="tangentOut">0</f32>
+										<u8 name="interpolation">2</u8>
+										<u8 name="tangentMode">3</u8>
+									</object>
+								</object>
+							</object>
+						</object>
+					</array>
+					<array name="subEmitters" count="0"/>
+				</object>
+			</array>
+			<array name="texturePaths" count="1">
+				<string/>
+			</array>
+		</object>
+	</object>
+</root>

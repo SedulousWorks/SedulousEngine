@@ -64,6 +64,7 @@ class Gallery : EntityBehavior
 		Gui.Root().Find("lesson-9").On("click", EventHandler(this.onLesson9));
 		Gui.Root().Find("lesson-10").On("click", EventHandler(this.onLesson10));
 		Gui.Root().Find("lesson-11").On("click", EventHandler(this.onLesson11));
+		Gui.Root().Find("lesson-12").On("click", EventHandler(this.onLesson12));
 		place(self.GetWorldPosition());
 	}
 
@@ -171,4 +172,5 @@ class Gallery : EntityBehavior
 	private bool onLesson9(GuiEvent@ e) { showLesson(9, "Built-in PBR", "The engine's own material written as a surface: the reference to start from.", "Sources/Shaders/09_BuiltInPbr.hlsl"); return true; }
 	private bool onLesson10(GuiEvent@ e) { showLesson(10, "Toon", "Both stages written out: the light in bands, a shadow colour, a rim.", "Sources/Shaders/10_Toon.hlsl"); return true; }
 	private bool onLesson11(GuiEvent@ e) { showLesson(11, "Custom Lighting", "Walking the lights itself (LightsAt, LightAt, ShadowOf): half-Lambert and Blinn-Phong.", "Sources/Shaders/11_CustomLighting.hlsl"); return true; }
+	private bool onLesson12(GuiEvent@ e) { showLesson(12, "Cloak", "No colour, no light: it moves the picture behind it, most at its silhouette.", "Sources/Shaders/12_Cloak.hlsl"); return true; }
 }

@@ -4,6 +4,11 @@
   Tiles.png  a 512 px square of 4 x 4 warm stone tiles with grout and a little grain: lesson 2's
              texture (made here rather than downloaded, so the first lessons need nothing else).
   Noise.png  a 512 px tiling cloud noise (grey): what lesson 6 dissolves by.
+  HeatHaze_mask.png
+             a 256 px tiling offset map for the heat haze over the vent: red and green two
+             unrelated cloud noises about a half (which way to move the picture behind, half
+             centred), alpha a fade that is strongest low in the middle and gone at the edges and
+             the top. Named a mask so it imports as linear data, not a colour.
   Rock030_Color.jpg, Rock030_NormalGL.jpg
              ambientCG's Rock030 at 1K (CC0, Licenses/AmbientCG-Rock030-CC0.txt), downloaded once:
              lesson 5's triplanar rock and lesson 9's hammered metal.
@@ -33,17 +38,18 @@ def tiles(path, size=512, count=4, grout=6):
     img.save(path)
 
 
-def noise(path, size=512, octaves=5):
-    """Value noise on a lattice that wraps, summed over octaves, so the texture tiles."""
-    rng = random.Random(11)
+def cloud(size, octaves, seed):
+    """Value noise on a lattice that wraps, summed over octaves and stretched about a half, as
+    rows of floats from 0 to 1, so it tiles."""
+    rng = random.Random(seed)
     layers = []
     for o in range(octaves):
         cells = 4 << o
         layers.append((cells, [[rng.random() for _ in range(cells)] for _ in range(cells)], 0.5 ** o))
     total = sum(w for _, _, w in layers)
-    img = Image.new("L", (size, size))
-    px = img.load()
+    rows = []
     for y in range(size):
+        row = []
         for x in range(size):
             v = 0.0
             for cells, grid, w in layers:
@@ -55,8 +61,35 @@ def noise(path, size=512, octaves=5):
                 c, d = grid[(iy + 1) % cells][ix], grid[(iy + 1) % cells][(ix + 1) % cells]
                 v += w * ((a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty)
             # Stretch the middle out: summed octaves crowd round a half.
-            v = min(1.0, max(0.0, (v / total - 0.5) * 2.2 + 0.5))
-            px[x, y] = int(255 * v)
+            row.append(min(1.0, max(0.0, (v / total - 0.5) * 2.2 + 0.5)))
+        rows.append(row)
+    return rows
+
+
+def noise(path, size=512, octaves=5):
+    """The dissolve's grey cloud."""
+    rows = cloud(size, octaves, 11)
+    img = Image.new("L", (size, size))
+    px = img.load()
+    for y in range(size):
+        for x in range(size):
+            px[x, y] = int(255 * rows[y][x])
+    img.save(path)
+
+
+def heat_haze(path, size=256, octaves=3):
+    """Two clouds as the offset's two axes, and a fade in alpha. The alpha is read where the
+    sprite stands, not where its map has slid to, so the fade stays put while the shimmer rises."""
+    across, up = cloud(size, octaves, 23), cloud(size, octaves, 37)
+    img = Image.new("RGBA", (size, size))
+    px = img.load()
+    for y in range(size):
+        for x in range(size):
+            u, v = (x + 0.5) / size, (y + 0.5) / size  # v from the top
+            side = math.sin(math.pi * u)               # nought at the left and right edges
+            rise = (v ** 0.7)                          # nought at the top, full at the foot
+            px[x, y] = (int(255 * across[y][x]), int(255 * up[y][x]), 128,
+                        int(255 * side * rise))
     img.save(path)
 
 
@@ -81,5 +114,6 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     tiles(os.path.join(OUT, "Tiles.png"))
     noise(os.path.join(OUT, "Noise.png"))
+    heat_haze(os.path.join(OUT, "HeatHaze_mask.png"))
     rock()
     print("wrote", ", ".join(sorted(os.listdir(OUT))))

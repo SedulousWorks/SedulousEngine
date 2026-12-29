@@ -1,0 +1,30 @@
+<root>
+	<string name="guid">238cc5eb-71dc-9245-a238-05b8bac618f5</string>
+	<string name="typeName">Sedulous.Texture.Pipeline.TextureAsset</string>
+	<string name="source">Textures/HeatHaze_mask.png</string>
+	<array name="dataVersions" count="1">
+		<u64 name="type">11880789479782282721</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName">Textures/HeatHaze_mask.png</string>
+			<i32 name="colorSpace">1</i32>
+			<u32 name="embeddedWidth">0</u32>
+			<u32 name="embeddedHeight">0</u32>
+			<u8 name="shape">0</u8>
+			<u8 name="minFilter">3</u8>
+			<u8 name="magFilter">1</u8>
+			<u8 name="wrapU">0</u8>
+			<u8 name="wrapV">0</u8>
+			<u8 name="wrapW">0</u8>
+			<bool name="generateMipmaps">true</bool>
+			<f32 name="anisotropy">16</f32>
+			<u8 name="usage">2</u8>
+			<u8 name="compression">0</u8>
+			<string name="sourceHint"/>
+			<bool name="preserveAlphaCoverage">false</bool>
+			<f32 name="alphaCoverageReference">0.5</f32>
+		</object>
+	</object>
+</root>

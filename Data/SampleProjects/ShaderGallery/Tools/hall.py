@@ -9,8 +9,13 @@ two end walls in the hall's own dark materials; the sun through the open side, a
 each plinth, and a reflection probe over the hall. An exhibit may sit higher or lower, larger or
 smaller, on a wider plinth or hung from a flagpole (lessons.py's placement fields). The camera
 carries the Gallery behaviour.
-importmodels.py, shaders.py and importui.py run first (the meshes, the materials and the
-script it names).
+The distortion bay stands around the lesson marked `bay`: a tiled panel behind it and a tiled patch
+of floor in front (a distortion only shows over something with a pattern), a vent on the floor
+breathing heat haze (a sprite whose blend is Distortion, reading HeatHaze_mask as its offset map
+and sliding it up), a swirl on the panel (a sprite, the Swirl shape) and a ring growing across the
+floor patch (the ShockRing particle effect).
+importmodels.py, shaders.py, effects.py and importui.py run first (the meshes, the materials, the
+bay's texture and effect, and the script it names).
 """
 import math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,10 +70,44 @@ def exhibit_meshes():
     return found
 
 
+DISTORTION = 2                       # SpriteBlend.Distortion
+CAMERA_FACING_Y, WORLD_ALIGNED = 1, 2  # SpriteOrientation
+SWIRL = 2                            # DistortionShape.Swirl
+
+
+def distortion_bay(d, x, meshes, materials, textures, effects, grate):
+    """The bay around the plinth at `x`: what each distortion bends, and the three of them."""
+    tiles = ["<string>%s</string>" % materials["Textured"]]
+    e = d.entity("BayPanel", (x, 2.4, -2.3), scale=(3.8, 3.6, 0.05))
+    d.add(e, "mesh", mesh=meshes["Cube"], materials=tiles)
+    e = d.entity("BayFloor", (x, 0.005, 1.4), scale=(3.6, 1.0, 2.8))
+    d.add(e, "mesh", mesh=meshes["Plane"], materials=tiles)
+
+    # The vent, a dark grate on the floor, and the air shimmering up off it: a sprite turning about
+    # its upright to face the camera, its offset map sliding up.
+    e = d.entity("Vent", (x - 1.3, 0.03, -1.5), scale=(0.9, 0.06, 0.5))
+    d.add(e, "mesh", mesh=meshes["Cube"], materials=["<string>%s</string>" % grate])
+    e = d.entity("HeatHaze", (x - 1.3, 1.05, -1.5))
+    d.add(e, "sprite", texture=textures["HeatHaze_mask"], size={"x": 0.9, "y": 2.0},
+          orientation=CAMERA_FACING_Y, blend=DISTORTION, distortionStrength=0.15,
+          distortionScroll={"x": 0.0, "y": 0.35})
+
+    # The swirl, flat against the panel: no texture, the shape is the offset.
+    e = d.entity("Swirl", (x + 1.3, 2.4, -2.2))
+    d.add(e, "sprite", size={"x": 1.3, "y": 1.3}, orientation=WORLD_ALIGNED, blend=DISTORTION,
+          distortionShape=SWIRL, distortionStrength=0.12)
+
+    # The ring, on the floor patch in front of the plinth.
+    e = d.entity("ShockRing", (x, 0.02, 1.5))
+    d.add(e, "particle_effect", effect=effects["ShockRing"])
+
+
 def main():
     meshes = assets("StaticMeshAsset")
     meshes.update(exhibit_meshes())
     materials = assets("MaterialAsset")
+    textures = assets("TextureAsset")
+    effects = assets("ParticleEffectAsset")
     scenes = assets("SceneDocument")
     hall = hall_materials()
 
@@ -110,6 +149,8 @@ def main():
         e = d.entity("Light" + tag, (x, 3.6, 1.2))
         d.add(e, "light", type=1, color={"r": 1.0, "g": 0.94, "b": 0.86, "a": 1.0}, intensity=6.0,
               range=6.0, castsShadows=False)
+        if l.get("bay"):
+            distortion_bay(d, x, meshes, materials, textures, effects, hall["Plinth"])
 
     # The sun through the open side, and a probe over the hall for the shiny lessons.
     e = d.entity("Sun", rot=quat_mul(yaw(-35.0), pitch(-48.0)))

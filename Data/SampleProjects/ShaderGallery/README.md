@@ -30,10 +30,16 @@ exhibits and hall, its camera's script in this engine's AngelScript API.
 | 9 | Built-in PBR | lit surface | The engine's own material, written as a surface: the reference |
 | 10 | Toon | low-level | Lighting of its own: bands, a shadow colour, a rim |
 | 11 | Custom Lighting | low-level | Walking the lights itself (`LightsAt`, `LightAt`, `ShadowOf`): half-Lambert, Blinn-Phong |
+| 12 | Cloak | distortion surface | `// surface: distortion`: no colour, an offset of the picture behind; a material with the Distortion blend |
 
 ![Lesson 4, Hologram: a fresnel rim and scanlines on a blended material](../../../Documentation/Images/ShaderGallery-Hologram.png)
 ![Lesson 6, Dissolve: holes cut by alpha, with a burning edge](../../../Documentation/Images/ShaderGallery-Dissolve.png)
 ![Lesson 10, Toon: a low-level shader lighting the knot in bands](../../../Documentation/Images/ShaderGallery-Toon.png)
+
+Lesson 12 stands in the distortion bay, with the same effect where no shader of the game's own is
+needed: a vent breathing heat haze and a swirl, each a sprite whose Blend is Distortion (the haze
+reads its picture as an offset map and slides it up, the swirl is a shape), and a ring growing
+across the floor, a particle effect lying flat with the Ring shape.
 
 Read them in `Sources/` (the shader page opens them in the editor), in order. Each material is
 part of its lesson: open it on the material page and drag its sliders.

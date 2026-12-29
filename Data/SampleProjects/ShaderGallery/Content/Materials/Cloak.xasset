@@ -1,0 +1,140 @@
+<root>
+	<string name="guid">bcfd8cd7-1e2a-934a-8f3c-e6486fbfd938</string>
+	<string name="typeName">Sedulous.Materials.Pipeline.MaterialAsset</string>
+	<string name="source"/>
+	<array name="dataVersions" count="1">
+		<u64 name="type">6954260022368370024</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName"/>
+			<array name="dataVersions" count="1">
+				<u64 name="type">14214410887517557523</u64>
+				<u32 name="version">4</u32>
+			</array>
+			<object>
+				<string name="name">Cloak</string>
+				<string name="shaderId">77cb13ed-43ca-2e47-ba64-59d9cb0535af</string>
+				<string name="shaderName">12_Cloak</string>
+				<u32 name="shaderFlags">0</u32>
+				<u8 name="blendMode">6</u8>
+				<u8 name="depthMode">1</u8>
+				<u8 name="cullMode">1</u8>
+				<u8 name="vertexLayout">4</u8>
+				<array name="propertyNames" count="6">
+					<string>DistortionStrength</string>
+					<string>Speed</string>
+					<string>Tiling</string>
+					<string>RimPower</string>
+					<string>Pattern</string>
+					<string>MainSampler</string>
+				</array>
+				<array name="propertyTypes" count="6">
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>9</u8>
+					<u8>11</u8>
+				</array>
+				<array name="propertyBindings" count="6">
+					<u32>0</u32>
+					<u32>1</u32>
+					<u32>2</u32>
+					<u32>3</u32>
+					<u32>4</u32>
+					<u32>5</u32>
+				</array>
+				<array name="propertyOffsets" count="6">
+					<u32>0</u32>
+					<u32>4</u32>
+					<u32>8</u32>
+					<u32>12</u32>
+					<u32>0</u32>
+					<u32>0</u32>
+				</array>
+				<array name="propertySizes" count="6">
+					<u32>4</u32>
+					<u32>4</u32>
+					<u32>4</u32>
+					<u32>4</u32>
+					<u32>0</u32>
+					<u32>0</u32>
+				</array>
+				<array name="uniformDefaults" count="16">
+					<u8>143</u8>
+					<u8>194</u8>
+					<u8>245</u8>
+					<u8>61</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>128</u8>
+					<u8>62</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>64</u8>
+					<u8>0</u8>
+					<u8>0</u8>
+					<u8>192</u8>
+					<u8>63</u8>
+				</array>
+				<array name="textureSlots" count="1">
+					<string>Pattern</string>
+				</array>
+				<array name="textureIds" count="1">
+					<string>9963ae2b-b246-9c4b-be13-b7b68757b76b</string>
+				</array>
+				<u8 name="samplerU">0</u8>
+				<u8 name="samplerV">0</u8>
+				<array name="effects" count="1">
+					<object>
+						<string name="name">Wind</string>
+						<u32 name="flag">256</u32>
+						<u32 name="gateIndex">0</u32>
+						<u32 name="uniformSize">16</u32>
+						<array name="propertyNames" count="3">
+							<string>Strength</string>
+							<string>Speed</string>
+							<string>Height</string>
+						</array>
+						<array name="propertyTypes" count="3">
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+						</array>
+						<array name="propertyOffsets" count="3">
+							<u32>0</u32>
+							<u32>4</u32>
+							<u32>8</u32>
+						</array>
+						<array name="propertySizes" count="3">
+							<u32>4</u32>
+							<u32>4</u32>
+							<u32>4</u32>
+						</array>
+						<array name="values" count="16">
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>128</u8>
+							<u8>63</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>128</u8>
+							<u8>63</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+						</array>
+					</object>
+				</array>
+			</object>
+		</object>
+	</object>
+</root>

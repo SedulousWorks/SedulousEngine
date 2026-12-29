@@ -1,0 +1,17 @@
+<root>
+	<string name="guid">77cb13ed-43ca-2e47-ba64-59d9cb0535af</string>
+	<string name="typeName">Sedulous.Shaders.Pipeline.ShaderAsset</string>
+	<string name="source">Shaders/12_Cloak.hlsl</string>
+	<array name="dataVersions" count="1">
+		<u64 name="type">15491032727433757188</u64>
+		<u32 name="version">0</u32>
+	</array>
+	<object name="payload">
+		<object>
+			<string name="fileName">Shaders/12_Cloak.hlsl</string>
+			<string name="name">12_Cloak</string>
+			<string name="vertexEntryPoint">VSMain</string>
+			<string name="fragmentEntryPoint">PSMain</string>
+		</object>
+	</object>
+</root>

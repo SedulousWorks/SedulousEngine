@@ -8,7 +8,7 @@ the sky and the three primitives the hall uses; `mcp.py` reads the token the edi
 
 ## In order
 
-1. `textures.py`: the generated textures (the tiles, the dissolve's noise) and ambientCG's Rock030
+1. `textures.py`: the generated textures (the tiles, the dissolve's noise, the heat haze's offset map) and ambientCG's Rock030
    (downloaded once), into `generated/` (gitignored).
    `blender --background --factory-startup --python blender/exhibits.py -- generated/Exhibits`:
    the knot, the rock, the water and the flag; then `importmodels.py` imports them into Models.
@@ -21,8 +21,12 @@ the sky and the three primitives the hall uses; `mcp.py` reads the token the edi
 4. `shaders.py`: each lesson's shader (`shaders/NN_Name.hlsl`, checked with `shader_validate`,
    imported into Shaders) and its material (Materials/<Name>, put on the shader with
    `material_set_shader`, its parameters and textures set), then a cook.
-5. `hall.py`: the hall's materials (Materials/Hall) and the hall (scene Hall), a plinth, exhibit
-   and viewpoint per lesson (and a flagpole for the flag), made the project's default scene.
+5. `effects.py`: the distortion bay's own assets, the heat haze's offset map (imported into
+   Textures) and the ShockRing particle effect. The project needs the particles plugin: the first
+   run enables it and stops, for the project to be opened again.
+6. `hall.py`: the hall's materials (Materials/Hall) and the hall (scene Hall), a plinth, exhibit
+   and viewpoint per lesson (and a flagpole for the flag), and the distortion bay around lesson 12,
+   made the project's default scene.
 
 `lessons.py` is the table the others read: a lesson is a row there and its `.hlsl`. `scenegen.py`
 (the scene document writer), `materialvalues.py` (a material's values, textures and modes by

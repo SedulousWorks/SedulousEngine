@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Samples: the Shader Gallery has a twelfth lesson, Cloak, a distortion surface on the knot, in a
+  bay that shows the other ways to distort beside it: a heat haze sprite over a vent, a swirl
+  sprite on a tiled panel and a shock ring particle effect across the floor.
 - Shaders: a mesh can distort what is behind it, a cloaking shimmer or a heat column. A material
   has a Distortion blend, and a surface shader a third model, `// surface: distortion`, whose
   `Surface()` sets `surface.distortion`, how far to move the picture behind it in world units

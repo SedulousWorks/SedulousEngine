@@ -22,6 +22,7 @@
       <Button id="lesson-9" class="lesson" text="9. Built-in PBR   (lit surface)"/>
       <Button id="lesson-10" class="lesson" text="10. Toon   (low-level)"/>
       <Button id="lesson-11" class="lesson" text="11. Custom Lighting   (low-level)"/>
+      <Button id="lesson-12" class="lesson" text="12. Cloak   (distortion surface)"/>
     </Panel>
     <Label class="gallery-hint" text="WASD fly, Q/E down and up, Shift faster"/>
     <Label class="gallery-hint" text="Right mouse button: look. H: hide"/>

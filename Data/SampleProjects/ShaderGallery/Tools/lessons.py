@@ -13,17 +13,21 @@ white), so a lesson whose shader shares one of PBR's names sets it.
 
 Optional placement, for the exhibits that are not a ball on the plinth: `y` (the exhibit's height,
 else EXHIBIT_Y in hall.py), `scale` (else 1.1), `offset` (x from the plinth's centre), `plinth`
-(its size), and `pole` (a flagpole's height: the exhibit hangs from its top).
+(its size), and `pole` (a flagpole's height: the exhibit hangs from its top). `bay` stands the
+distortion bay around the lesson (hall.py): a vent breathing heat haze, a swirl and a ring that
+grows across the floor, the same effect from a sprite and a particle effect, no shader of the
+game's own.
 """
 
 # Generated textures (textures.py writes them into generated/; shaders.py imports them).
 TILES = "Tiles"
 NOISE = "Noise"
+HEAT_HAZE = "HeatHaze_mask"
 ROCK_COLOUR = "Rock030_Color"
 ROCK_NORMAL = "Rock030_NormalGL"
 
 # Material modes (the material page's Blend Mode and Cull Mode, as their stored numbers).
-MASKED, ALPHA_BLEND = 1, 2
+MASKED, ALPHA_BLEND, DISTORTION = 1, 2, 6
 CULL_NONE = 0
 
 LESSONS = [
@@ -60,6 +64,9 @@ LESSONS = [
     dict(n=11, name="CustomLighting", title="Custom Lighting", kind="low-level", mesh="Sphere",
          summary="Walking the lights itself (LightsAt, LightAt, ShadowOf): half-Lambert and Blinn-Phong.",
          params={"BaseColor": (0.35, 0.55, 0.9, 1.0)}),
+    dict(n=12, name="Cloak", title="Cloak", kind="distortion surface", mesh="Knot",
+         summary="No colour, no light: it moves the picture behind it, most at its silhouette.",
+         blend=DISTORTION, textures={"Pattern": NOISE}, bay=True),
 ]
 
 
