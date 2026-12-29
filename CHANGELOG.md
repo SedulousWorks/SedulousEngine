@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a system can distort what is behind it, with a Distortion blend mode and the same
+  settings a sprite has: heat over a fire, a shimmer behind an engine, a wake behind a bolt.
+  Billboards draw the shape they are given; each particle's alpha scales the strength, so a fade
+  over its life fades the distortion. A trail reads its texture as an offset map along the
+  ribbon. Effects saved before it read with the defaults.
 - Render: a sprite can distort what is behind it: heat haze, a shock wave, a vortex. Its
   Additive switch becomes a Blend setting (Alpha, Additive or Distortion); a distorting sprite
   draws no colour and moves the picture behind it, by its picture read as an offset map that can

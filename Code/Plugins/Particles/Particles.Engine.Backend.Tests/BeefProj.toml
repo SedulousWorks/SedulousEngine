@@ -1,0 +1,23 @@
+FileVersion = 1
+
+[Project]
+Name = "Particles.Engine.Backend.Tests"
+TargetType = "BeefTest"
+
+[Dependencies]
+corlib = "*"
+"Sedulous.Core" = "*"
+"Particles.Engine" = "*"
+"Particles.Foundation" = "*"
+"Sedulous.Render" = "*"
+"Sedulous.Render.Api" = "*"
+"Sedulous.RHI" = "*"
+"Sedulous.RHI.TestSupport" = "*"
+"Sedulous.RHI.Vulkan" = "*"
+"Sedulous.Runtime" = "*"
+"Sedulous.Shaders" = "*"
+"Sedulous.Shaders.System" = "*"
+"Sedulous.VFS" = "*"
+"Sedulous.Geometry" = "*"
+"Sedulous.Materials" = "*"
+"Sedulous.Materials.PipelineCache" = "*"

@@ -1,3 +1,4 @@
+using Sedulous.Materials;
 using Sedulous.RHI;
 
 namespace Particles;
@@ -10,6 +11,8 @@ class ParticleTrailRenderData : ParticleRenderDataBase
 	public uint32 VertexCount = 0;
 	public TextureViewHandle Texture = .Invalid;
 	public ParticleBlendMode Blend = .Alpha;
+	/// How a Distortion blend ribbon moves the picture behind it: its texture as an offset map.
+	public Distortion Distortion = .();
 
 	public this()
 	{

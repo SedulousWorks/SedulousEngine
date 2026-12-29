@@ -637,6 +637,11 @@ class ShaderBlockLayoutTests
 		Check("particletrail", .Vertex, .None, "type.ParticleView", sParticleView);
 		// Multiply's own pixel shader, the shading shared with the others through particle_ps.hlsli.
 		Check("particle_multiply", .Fragment, .None, "type.ParticleView", sParticleView);
+		// The distorting billboard and ribbon, which read the view through their own stages.
+		Check("particle_distortion", .Vertex, .None, "type.ParticleView", sParticleView);
+		Check("particle_distortion", .Fragment, .None, "type.ParticleView", sParticleView);
+		Check("particletrail_distortion", .Vertex, .None, "type.ParticleView", sParticleView);
+		Check("sprite_distortion", .Vertex, .None, "type.SpriteView", sSpriteView);
 		Check("terrain", .Fragment, .None, "type.TerrainView", sTerrainView);
 		Check("terrain", .Vertex, .None, "type.TerrainView", .(&sTerrainView[0], 4));
 		Check("terrain_depth", .Vertex, .None, "type.TerrainView", .(&sTerrainView[0], 2));
@@ -649,6 +654,8 @@ class ShaderBlockLayoutTests
 
 		// The multiply trail's pixel shader has no block to check; it cooks.
 		Test.Assert(pack.Find("particletrail_multiply", .Fragment, .None, .SpirV) case .Ok);
+		// Nor has the distorting trail's.
+		Test.Assert(pack.Find("particletrail_distortion", .Fragment, .None, .SpirV) case .Ok);
 	}
 
 	/// A built-in material's cbuffer Material has no Beef struct: MaterialBuilder lays its uniforms

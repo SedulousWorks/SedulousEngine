@@ -62,7 +62,14 @@ class ParticleEffectTests
 		cases = 0;
 		for (var (name, value) in Enum.GetEnumerator(typeof(ParticleBlendMode)))
 			cases++;
-		Test.Assert(cases == 4);
+		Test.Assert(cases == 5);
+		// The distortion settings show only for the Distortion blend.
+		for (let field in String[]("DistortionShape", "DistortionStrength", "DistortionScroll",
+			"DistortionRadius", "DistortionWidth"))
+		{
+			Test.Assert(FieldAttribute<VisibleWhenAttribute>(typeof(ParticleSystem), field) case .Ok(let shown), field);
+			Test.Assert(shown.Condition == "BlendMode=4", field);
+		}
 
 		// The references are typed: each names what it binds, and shows where its render mode uses it.
 		Test.Assert(typeof(ParticleSystem).GetField("TextureRef") case .Ok(let texture));

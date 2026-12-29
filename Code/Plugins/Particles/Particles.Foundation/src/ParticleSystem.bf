@@ -39,6 +39,23 @@ class ParticleSystem
 	[Description("Where it emits from, relative to its entity")]
 	public Float3 Offset = .(0, 0, 0);
 	public ParticleBlendMode BlendMode = .Alpha;
+	/// Where a distorting system's offset comes from. A trail reads its texture as an offset map
+	/// whatever this says: a ribbon has no centre for a ring or a swirl.
+	[Description("Where the offset comes from; a trail reads its texture"), VisibleWhen("BlendMode=4")]
+	public DistortionShape DistortionShape = .Texture;
+	/// How far the picture behind moves, in world units on the particle, at the shape's
+	/// strongest; each particle's alpha scales it.
+	[Range(-2.0f, 2.0f, 0.01f), Description("How far the picture behind moves, in world units on the particle"), VisibleWhen("BlendMode=4")]
+	public float DistortionStrength = 0.1f;
+	/// Texture coordinates per second the offset map slides by.
+	[Description("Texture coordinates per second the offset map slides by"), VisibleWhen("BlendMode=4")]
+	public Float2 DistortionScroll = .(0.0f, 0.0f);
+	/// The ring's centre line, from the particle's centre (0) to its edge (1).
+	[DisplayName("Ring Radius"), Range(0.0f, 1.0f, 0.01f), VisibleWhen("BlendMode=4")]
+	public float DistortionRadius = 0.5f;
+	/// The ring's width either side of its centre line.
+	[DisplayName("Ring Width"), Range(0.01f, 1.0f, 0.01f), VisibleWhen("BlendMode=4")]
+	public float DistortionWidth = 0.25f;
 	public ParticleRenderMode RenderMode = .Billboard;
 
 	/// The billboard sheet, bound where the effect loads (its factory, the editor's preview); the

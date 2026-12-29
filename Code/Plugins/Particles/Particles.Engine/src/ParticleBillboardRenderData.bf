@@ -1,3 +1,4 @@
+using Sedulous.Materials;
 using Sedulous.RHI;
 
 namespace Particles;
@@ -10,7 +11,7 @@ namespace Particles;
 /// one instanced draw from it.
 ///
 /// The instances are BORROWED and valid for the frame; the component manager's scratch owns
-/// them.
+/// them. It rides the Transparent category, or the Distortion one when it distorts.
 class ParticleBillboardRenderData : ParticleRenderDataBase
 {
 	public ParticleBillboardInstance* Instances = null;
@@ -18,4 +19,6 @@ class ParticleBillboardRenderData : ParticleRenderDataBase
 	public TextureViewHandle Texture = .Invalid;
 	/// Selects the renderer's blend pipeline.
 	public ParticleBlendMode Blend = .Alpha;
+	/// How a Distortion blend system moves the picture behind it.
+	public Distortion Distortion = .();
 }

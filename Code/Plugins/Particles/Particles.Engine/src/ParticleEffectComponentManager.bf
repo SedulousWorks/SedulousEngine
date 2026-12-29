@@ -460,12 +460,13 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			if (data == null)
 				continue;
 
-			data.Category = RenderCategories.Transparent;
+			data.Category = CategoryOf(system);
 			data.RendererId = mBillboardRendererId;
 			data.Instances = scratch.Ptr;
 			data.Count = (uint32)alive;
 			data.Texture = SystemTextureView(component, s);
 			data.Blend = system.BlendMode;
+			data.Distortion = DistortionOf(system);
 
 			let center = (boundsMin + boundsMax) * 0.5f;
 			data.WorldCenter = center;
@@ -542,7 +543,13 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			instance.Velocity = velocity;
 			instance.Stretch = stretch ? system.StretchScale : 0.0f;
 			instance.DepthBias = system.DepthBias;
-			instance.Pad0 = instance.Pad1 = instance.Pad2 = 0.0f;
+			// The renderer fills the distortion for a distorting system's draw.
+			instance.DistortionShape = 0.0f;
+			instance.DistortionScroll = .(0.0f, 0.0f);
+			instance.DistortionStrength = 0.0f;
+			instance.DistortionRadius = 0.0f;
+			instance.DistortionWidth = 0.0f;
+			instance.Pad0 = 0.0f;
 
 			boundsMin = .(Math.Min(boundsMin.X, position.X), Math.Min(boundsMin.Y, position.Y),
 				Math.Min(boundsMin.Z, position.Z));
@@ -586,6 +593,21 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 
 			return mSortOrder.Ptr;
 		}
+	}
+
+	/// A distorting system draws offsets, not colour, in a category of its own.
+	private static uint16 CategoryOf(ParticleSystem system) =>
+		(system.BlendMode == .Distortion) ? RenderCategories.Distortion : RenderCategories.Transparent;
+
+	private static Distortion DistortionOf(ParticleSystem system)
+	{
+		var distortion = Distortion();
+		distortion.Shape = system.DistortionShape;
+		distortion.Strength = system.DistortionStrength;
+		distortion.Scroll = system.DistortionScroll;
+		distortion.Radius = system.DistortionRadius;
+		distortion.Width = system.DistortionWidth;
+		return distortion;
 	}
 
 	/// The largest particle in the system, which pads the bounds so a big one near the edge is
@@ -881,13 +903,14 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		if (data == null)
 			return;
 
-		data.Category = RenderCategories.Transparent;
+		data.Category = CategoryOf(system);
 		// The ribbons ride the same renderer id as the billboards; the kind tells them apart.
 		data.RendererId = mBillboardRendererId;
 		data.Vertices = vertices.Ptr;
 		data.VertexCount = (uint32)vertices.Count;
 		data.Texture = SystemTextureView(component, systemIndex);
 		data.Blend = system.BlendMode;
+		data.Distortion = DistortionOf(system);
 
 		let center = (boundsMin + boundsMax) * 0.5f;
 		data.WorldCenter = center;

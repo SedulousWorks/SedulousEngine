@@ -256,6 +256,54 @@ class ParticleEffectRefTests
 		}
 	}
 
+	/// A distorting system's billboards and ribbons draw in the Distortion category, carrying its
+	/// distortion settings.
+	[Test]
+	public static void ADistortingSystemDrawsInTheDistortionCategoryWithItsSettings()
+	{
+		ParticleResources.RegisterAll();
+		for (let mode in ParticleRenderMode[2](.Billboard, .Trail))
+		{
+			let scene = scope Scene();
+			let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+			let resource = scope ParticleEffectResource();
+			let system = resource.Effect.AddSystem(4);
+			system.RenderMode = mode;
+			system.AddInitializer<LifetimeInitializer>().Lifetime = .(10.0f, 10.0f);
+			system.AddInitializer<VelocityInitializer>().BaseVelocity = .(4.0f, 0.0f, 0.0f);
+			system.Emitter.Mode = .Burst;
+			system.Emitter.BurstCount = 1;
+			system.Trail.Enabled = true;
+			system.BlendMode = .Distortion;
+			system.DistortionShape = .Swirl;
+			system.DistortionStrength = 0.4f;
+			system.DistortionScroll = .(0.5f, 0.0f);
+			system.DistortionRadius = 0.3f;
+			system.DistortionWidth = 0.2f;
+
+			let entity = scene.CreateEntity("Haze");
+			scene.SetLocalPosition(entity, .(0.0f, 0.0f, -10.0f));
+			manager.Add(entity).EffectAsset.SetDirect(resource);
+			for (int32 step < 8)
+				scene.Update(0.05f);
+
+			let snapshot = scope ExtractedScene();
+			manager.ExtractRenderData(snapshot);
+			Test.Assert(snapshot.Size == 1);
+			let data = (ParticleRenderDataBase)snapshot.Items[0];
+			Test.Assert(data.Category == RenderCategories.Distortion);
+			let distortion = (mode == .Trail)
+				? ((ParticleTrailRenderData)data).Distortion
+				: ((ParticleBillboardRenderData)data).Distortion;
+			Test.Assert(distortion.Shape == .Swirl);
+			Test.Assert(Near(distortion.Strength, 0.4f));
+			Test.Assert(Near(distortion.Scroll.X, 0.5f) && Near(distortion.Scroll.Y, 0.0f));
+			Test.Assert(Near(distortion.Radius, 0.3f));
+			Test.Assert(Near(distortion.Width, 0.2f));
+		}
+	}
+
 	/// The entity's rotation reaches its effect: a world space start velocity authored along Z
 	/// leaves along X from an entity turned a quarter about Y.
 	[Test]

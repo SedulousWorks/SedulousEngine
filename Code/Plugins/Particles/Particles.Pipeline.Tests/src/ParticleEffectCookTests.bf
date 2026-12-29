@@ -178,9 +178,9 @@ class ParticleEffectCookTests
 	[Test]
 	public static void TheBuildersVersionMovedWithTheProducts()
 	{
-		Test.Assert(scope ParticleEffectAssetBuilder().Version == 14);
-		Test.Assert(ParticleEffectResource.DataVersion == 10);
-		Test.Assert(ParticleEffectAsset.DataVersion == 9);
+		Test.Assert(scope ParticleEffectAssetBuilder().Version == 15);
+		Test.Assert(ParticleEffectResource.DataVersion == 11);
+		Test.Assert(ParticleEffectAsset.DataVersion == 10);
 	}
 
 	// A fixture beside this project's sources, found up from where the tests run.
@@ -377,6 +377,12 @@ class ParticleEffectCookTests
 		Test.Assert(versionAt > 0, outText);
 		outText.Remove(versionAt, current.Length);
 		outText.Insert(versionAt, scope String()..AppendF("<u32 name=\"version\">{}</u32>", version));
+		if (version < 10)
+		{
+			for (let field in StringView[]("distortionShape", "distortionStrength", "distortionScroll",
+				"distortionRadius", "distortionWidth"))
+				RemoveField(outText, field);
+		}
 		if (version < 9)
 			RemoveField(outText, "textureMode");
 		if (version < 8)
@@ -432,6 +438,60 @@ class ParticleEffectCookTests
 		Test.Assert(read.Effect.SystemCount == 1);
 		Test.Assert(read.Effect.GetSystem(0).Emitter.StartDelay == 0.0f);
 		Test.Assert(read.Effect.GetSystem(0).PrewarmTime == 2.5f, "what follows still reads");
+	}
+
+	/// A system's distortion settings persist through the asset's text; the same asset as version
+	/// 9 wrote it reads with the defaults, and nothing after them shifts.
+	[Test]
+	public static void ASystemsDistortionPersistsAndAVersionNineAssetHasTheDefaults()
+	{
+		Register();
+		let buffer = scope MemoryStream();
+		{
+			let context = scope XmlSerializerContext(buffer, .Write);
+			let asset = scope ParticleEffectAsset();
+			let haze = asset.Effect.AddSystem(16);
+			haze.BlendMode = .Distortion;
+			haze.DistortionShape = .Ring;
+			haze.DistortionStrength = -0.3f;
+			haze.DistortionScroll = .(0.25f, 0.5f);
+			haze.DistortionRadius = 0.6f;
+			haze.DistortionWidth = 0.15f;
+			haze.Emitter.SpawnRate = 7.0f;
+			asset.Serialize(context.Serializer);
+			context.Flush(buffer);
+		}
+		let text = scope String((char8*)buffer.Bytes.Ptr, buffer.Bytes.Length);
+		{
+			buffer.Seek(0, .Begin);
+			let context = scope XmlSerializerContext(buffer, .Read);
+			let read = scope ParticleEffectAsset();
+			read.Serialize(context.Serializer);
+			Test.Assert(context.Serializer.IsPayloadOk);
+			Test.Assert(read.Effect.SystemCount == 1);
+			let system = read.Effect.GetSystem(0);
+			Test.Assert(system.BlendMode == .Distortion);
+			Test.Assert(system.DistortionShape == .Ring);
+			Test.Assert(system.DistortionStrength == -0.3f);
+			Test.Assert((system.DistortionScroll.X == 0.25f) && (system.DistortionScroll.Y == 0.5f));
+			Test.Assert(system.DistortionRadius == 0.6f);
+			Test.Assert(system.DistortionWidth == 0.15f);
+		}
+
+		let old = AsVersion(text, 9, .. scope .());
+		Test.Assert(!old.Contains("distortionShape"), old);
+		let oldBuffer = scope MemoryStream();
+		oldBuffer.Write(.((uint8*)old.Ptr, old.Length));
+		oldBuffer.Seek(0, .Begin);
+		let context = scope XmlSerializerContext(oldBuffer, .Read);
+		let read = scope ParticleEffectAsset();
+		read.Serialize(context.Serializer);
+		Test.Assert(context.Serializer.IsPayloadOk, old);
+		Test.Assert(read.Effect.SystemCount == 1);
+		let system = read.Effect.GetSystem(0);
+		Test.Assert(system.DistortionShape == .Texture);
+		Test.Assert(system.DistortionStrength == 0.1f);
+		Test.Assert(system.Emitter.SpawnRate == 7.0f, "what follows still reads");
 	}
 
 	/// A system's offset, depth bias, flipbook random start, sub-emitter Every and trail texture

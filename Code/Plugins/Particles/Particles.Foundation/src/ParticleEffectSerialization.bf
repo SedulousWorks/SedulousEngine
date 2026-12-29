@@ -28,9 +28,9 @@ static class ParticleEffectSerialization
 	/// colour and alpha lifetime curves scale the start colour, where they replaced it (see
 	/// KeepOlderCurveColours). 7: a flipbook's random start (older ones start every particle
 	/// alike). 8: a sub-emitter's Every, for the interval and distance triggers. 9: a trail's
-	/// texture mode (older trails keep the column). A cooked product is always written and read in
-	/// this one.
-	public const uint32 cLayout = 9;
+	/// texture mode (older trails keep the column). 10: each system its distortion settings (older
+	/// ones have the defaults). A cooked product is always written and read in this one.
+	public const uint32 cLayout = 10;
 
 	/// The object behind an interface reference. Beef has no direct conversion between an
 	/// interface and an unrelated class, so a polymorphic read has to come back through the
@@ -235,6 +235,15 @@ static class ParticleEffectSerialization
 		SerializeValue(ar, "lodStart", ref system.LodStartDistance);
 		SerializeValue(ar, "lodCull", ref system.LodCullDistance);
 		SerializeValue(ar, "lodMinRate", ref system.LodMinRate);
+		if (layout >= 10)
+		{
+			ar.Key("distortionShape");
+			SerializeEnum(ar, ref system.DistortionShape);
+			SerializeValue(ar, "distortionStrength", ref system.DistortionStrength);
+			SerializeValue(ar, "distortionScroll", ref system.DistortionScroll);
+			SerializeValue(ar, "distortionRadius", ref system.DistortionRadius);
+			SerializeValue(ar, "distortionWidth", ref system.DistortionWidth);
+		}
 
 		ar.Key("emitter");
 		ar.BeginObject();

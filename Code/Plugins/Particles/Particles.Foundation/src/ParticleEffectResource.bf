@@ -24,8 +24,8 @@ class ParticleEffectResource : ISerializable
 	/// Three: each system its stretch scale. Four: each emitter its start delay. Five: each system
 	/// its offset. Six: each system its depth bias. Seven: the lifetime colour curves scale the
 	/// start colour. Eight: a flipbook's random start. Nine: a sub-emitter's Every. Ten: a trail's
-	/// texture mode.
-	public const uint32 DataVersion = 10;
+	/// texture mode. Eleven: each system its distortion settings.
+	public const uint32 DataVersion = 11;
 
 	public ParticleEffect Effect => mEffect;
 

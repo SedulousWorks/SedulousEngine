@@ -5,11 +5,11 @@ namespace Particles;
 
 /// ONE packed billboard, laid out to match the particle shader's instance inputs exactly.
 ///
-/// Ninety-six bytes. The layout is the contract with the vertex shader rather than anything the
-/// simulation cares about, which is why it is packed here and not in the sim: the vertex layout
-/// reads it as six float4s at locations nought to five (ParticleRenderer's billboard pipeline),
-/// and particle.vs.hlsl unpacks each into the fields named here, so their offsets are the
-/// shader's contract.
+/// A hundred and twelve bytes. The layout is the contract with the vertex shader rather than
+/// anything the simulation cares about, which is why it is packed here and not in the sim: the
+/// vertex layout reads it as seven float4s at locations nought to six (ParticleRenderer's
+/// billboard pipeline), and particle_common.hlsli unpacks each into the fields named here, so
+/// their offsets are the shader's contract.
 [CRepr]
 struct ParticleBillboardInstance
 {
@@ -34,9 +34,15 @@ struct ParticleBillboardInstance
 	public float Stretch = 0.0f;
 	/// How far toward the camera its depth is tested, in world units; nought is where it is.
 	public float DepthBias = 0.0f;
+	/// The distortion's shape's ordinal, as a float (the shader rounds it). The distortion fields
+	/// are the renderer's to fill, for a distorting system's draw alone.
+	public float DistortionShape = 0.0f;
+	/// How far the offset map has slid, kept within one repeat.
+	public Float2 DistortionScroll = .(0, 0);
+	public float DistortionStrength = 0.0f;
+	public float DistortionRadius = 0.0f;
+	public float DistortionWidth = 0.0f;
 	public float Pad0 = 0.0f;
-	public float Pad1 = 0.0f;
-	public float Pad2 = 0.0f;
 
 	public this() {}
 
