@@ -1,7 +1,6 @@
 using System;
-using Sedulous.PropertyAnimation;
 
-namespace Sedulous.Editor.PropertyAnimation;
+namespace Sedulous.PropertyAnimation;
 
 /// One animatable leaf property of a target (a component, a scene's settings): the track seed
 /// (source, target, dotted property path, value kind) that "add track from selection" turns into a

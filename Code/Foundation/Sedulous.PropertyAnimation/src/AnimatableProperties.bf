@@ -2,13 +2,13 @@ using System;
 using System.Collections;
 using System.Reflection;
 using Sedulous.Core;
-using Sedulous.PropertyAnimation;
 
-namespace Sedulous.Editor.PropertyAnimation;
+namespace Sedulous.PropertyAnimation;
 
 /// The reflected-type to track-kind mapping and the animatable-property walk over a component
 /// type: own fields, nested structs recursing with dotted paths, each seed validated against the
-/// runtime's binding resolver so every one is a path the animator can drive.
+/// binding resolver so every one is a path the animator can drive. It is reflection and the
+/// resolver alone, so a tool without the editor's GUI can ask it too.
 static class AnimatableProperties
 {
 	/// The kind a leaf value type animates as; null when it is not animatable: only float,

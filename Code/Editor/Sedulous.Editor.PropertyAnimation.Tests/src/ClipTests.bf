@@ -83,24 +83,8 @@ class ClipTests
 	}
 
 	[Test]
-	public static void TheSeedsTheFourAnimatableKindsNestedLeavesByTheirPathsNothingElse()
+	public static void AnEntitysSeedsItsTransformsThreeFirstThenItsComponents()
 	{
-		Test.Assert(AnimatableProperties.InferTrackKind(typeof(float)) == .Float);
-		Test.Assert(AnimatableProperties.InferTrackKind(typeof(Float3)) == .Float3);
-		Test.Assert(AnimatableProperties.InferTrackKind(typeof(Color)) == .Color);
-		Test.Assert(AnimatableProperties.InferTrackKind(typeof(Quaternion)) == .Quat);
-		Test.Assert(AnimatableProperties.InferTrackKind(typeof(int32)) == null);
-
-		let collected = scope List<AnimatablePropertyInfo>();
-		defer { ClearAndDeleteItems!(collected); }
-		AnimatableProperties.Collect(typeof(TestComp), collected);
-		Test.Assert(collected.Count == 4, "Position, Rotation, Intensity, Light.Tint: not Flags");
-		bool tint = false;
-		for (let seed in collected)
-			tint = tint || ((seed.PropertyPath == "Light.Tint") && (seed.Kind == .Color));
-		Test.Assert(tint);
-
-		// An entity's: its transform's three first, then its components'.
 		let scene = scope Scene("seeds");
 		let manager = scene.AddSystem<ComponentManager<PreviewComp>>();
 		let e = scene.CreateEntity("e");

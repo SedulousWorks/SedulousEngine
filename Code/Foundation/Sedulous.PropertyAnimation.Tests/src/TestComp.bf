@@ -1,7 +1,7 @@
 using System;
 using Sedulous.Core;
 
-namespace Sedulous.Editor.PropertyAnimation.Tests;
+namespace Sedulous.PropertyAnimation.Tests;
 
 /// A nested reflected struct, the Light.Tint path.
 [Reflect(.Type | .NonStaticFields)]
