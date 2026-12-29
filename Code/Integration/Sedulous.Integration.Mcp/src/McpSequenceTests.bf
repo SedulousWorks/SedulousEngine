@@ -136,9 +136,28 @@ static class McpSequenceTests
 		let nameless = Which(guid);
 		nameless.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"Lamp\",\"property\":\"Intensity\",\"valueKind\":\"Float\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", nameless, .. scope .()).Contains("no component 'Lamp'"));
+		// The type name is a component. Its field is looked up as playback finds it: one named in
+		// another case is corrected to the real name, which the result reports, its kind the field's
+		// own; an unknown one is refused with the target's animatable fields; a kind that is not the
+		// field's too.
 		let typeName = Which(guid);
-		typeName.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"LightComponent\",\"property\":\"Intensity\",\"valueKind\":\"Float\"}]"));
-		delete CallOk(server, "sequence_edit", typeName); // the type name is a component
+		typeName.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"LightComponent\",\"property\":\"intensity\"}]"));
+		let corrected = CallOk(server, "sequence_edit", typeName);
+		defer delete corrected;
+		let fixedUp = corrected.Get("results").At(0);
+		Test.Assert(fixedUp.Get("track").AsInt() == 4);
+		Test.Assert(fixedUp.Get("property").AsString() == "Intensity");
+		Test.Assert(fixedUp.Get("valueKind").AsString() == "Float");
+		Test.Assert(fixedUp.Get("corrected").AsString().Contains("'intensity' is the field 'Intensity'"));
+		Test.Assert(corrected.Get("tracks").At(4).Get("property").AsString() == "Intensity");
+		let misnamed = Which(guid);
+		misnamed.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"LightComponent\",\"property\":\"Brightness\",\"valueKind\":\"Float\"}]"));
+		let misnamedError = CallErr(server, "sequence_edit", misnamed, .. scope .());
+		Test.Assert(misnamedError.Contains("no animatable field 'Brightness'"));
+		Test.Assert(misnamedError.Contains("Intensity"));
+		let mistyped = Which(guid);
+		mistyped.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Property\",\"part\":\"Hero\",\"target\":\"LightComponent\",\"property\":\"Intensity\",\"valueKind\":\"Color\"}]"));
+		Test.Assert(CallErr(server, "sequence_edit", mistyped, .. scope .()).Contains("is a Float, not a Color"));
 		let unknown = Which(guid);
 		unknown.Set("edits", Edits("[{\"op\":\"add_track\",\"kind\":\"Juggle\"}]"));
 		Test.Assert(CallErr(server, "sequence_edit", unknown, .. scope .()).Contains("Camera Cut"));

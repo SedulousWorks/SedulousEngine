@@ -639,6 +639,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- MCP: `sequence_edit` add_track looks a property track's field up as playback does: a field named
+  in another case is corrected and reported, an unknown one is refused with the target's
+  animatable fields, and the track's kind is the field's own. Before, such a track was saved and
+  then skipped when the sequence played.
 - Render: the AgX tone map keeps a grey grey. Its two colour matrices were applied transposed,
   which cast every pale colour pink. Scenes tuned under AgX come out slightly cooler, reds a
   little weaker in the highlights.

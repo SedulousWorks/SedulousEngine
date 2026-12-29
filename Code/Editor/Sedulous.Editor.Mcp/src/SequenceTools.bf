@@ -49,7 +49,7 @@ static class SequenceTools
 		editSchema.Str("guid", "the sequence's guid", true);
 		editSchema.Arr("edits", "object", "the edits, in order", true);
 		server.RegisterTool("sequence_edit",
-			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's type name, as LightComponent, or Transform; a settings id such as environment), property (a field path), valueKind (Float, Float3, Color, Quat; Transform's are known)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's number, or a rotation channel's [x, y, z, w]), degrees? (a rotation as {yaw, pitch, roll}), fields? (the key's own fields by name: an event's Name and Value), interpolation? (Constant, Linear, Cubic), tangent? (Auto, Smooth, Flat, Broken)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
+			"Edit a sequence asset: `edits` is a list applied in order, then the sequence is written once; a refused edit refuses the call and nothing is written. Each edit is an object with `op`: length {seconds}; add_part {name}; remove_part {name}; add_track {kind (a kind's type or editor name), part (when the kind plays on one), name?, and for a property track source? (component, the default: a part's component; settings: the scene's settings, no part; or a plugin's), target (a component's type name, as LightComponent, or Transform; a settings id such as environment), property (a field path), valueKind? (Float, Float3, Color, Quat: the field's own when it is found; a field named in another case is corrected and the result says so, an unknown one refused with the target's animatable fields)}; remove_track {track}; key {track, channel (name or index; omit for one), time, value? (a curve's number, or a rotation channel's [x, y, z, w]), degrees? (a rotation as {yaw, pitch, roll}), fields? (the key's own fields by name: an event's Name and Value), interpolation? (Constant, Linear, Cubic), tangent? (Auto, Smooth, Flat, Broken)}; remove_key {track, channel, time}; section {track, start, length?, fields? (the section's fields by name: Clip, Offset, Speed...)}; remove_section {track, section}; marker {time, name?, hold?}; remove_marker {marker}; set {track, path (a field's path from sequence_read, or part), value}. Returns each edit's result (the index it made) and the sequence as sequence_read gives it. An open sequence panel shows the write when it holds no unsaved edits; asset_cook before a game plays it.",
 			editSchema.Build(), .Overwrites,
 			new (arguments, outResult, outError) =>
 			{
@@ -565,23 +565,26 @@ static class SequenceTools
 				delete track;
 				return false;
 			}
-			let transform = (property.Property.Source == PropertyTargetSources.cComponent)
-				&& (property.Property.Target == TrackTargets.cTransform);
-			switch (Text(edit, "valueKind"))
+			TrackValueKind? given = null;
+			let valueKind = Text(edit, "valueKind");
+			switch (valueKind)
 			{
-			case "Float": property.Property.Kind = .Float;
-			case "Float3": property.Property.Kind = .Float3;
-			case "Color": property.Property.Kind = .Color;
-			case "Quat": property.Property.Kind = .Quat;
+			case "Float": given = .Float;
+			case "Float3": given = .Float3;
+			case "Color": given = .Color;
+			case "Quat": given = .Quat;
 			default:
-				if (transform)
-					property.Property.Kind = (property.Property.PropertyPath == "Rotation") ? .Quat : .Float3;
-				else
+				if (!valueKind.IsEmpty)
 				{
 					delete track;
-					outError.Append("add_track: give `valueKind` (Float, Float3, Color or Quat) for the property");
+					outError.Append("add_track: `valueKind` is one of Float, Float3, Color or Quat");
 					return false;
 				}
+			}
+			if (!ResolveTrackField(property.Property, given, result, outError))
+			{
+				delete track;
+				return false;
 			}
 		}
 		// Whether it plays on a part is the kind's, and a property track's source's, so it is asked
@@ -792,6 +795,91 @@ static class SequenceTools
 	/// Whether a component source's `target` names a component (by its type name, as a scene finds
 	/// it) or the Transform. The reason otherwise, pointing a shown name ("Light") at its type name
 	/// ("LightComponent").
+	/// A track kind as `valueKind` names it.
+	private static StringView KindName(TrackValueKind kind)
+	{
+		switch (kind)
+		{
+		case .Float: return "Float";
+		case .Float3: return "Float3";
+		case .Color: return "Color";
+		case .Quat: return "Quat";
+		}
+	}
+
+	/// The property track's field as playback finds it (TrackTargets.Resolve), and its kind from the
+	/// field's type. A path that differs from a field's only in case is corrected to it, and the
+	/// result says so (`property`, `corrected`); any other unknown path is refused with the target's
+	/// animatable fields, as a track made of it would be skipped when the sequence plays. A target
+	/// with no type to walk (a material slot, whose properties its shader names) or one this scene
+	/// cannot reach (a plugin's source) is taken as given, its kind `valueKind`.
+	private static bool ResolveTrackField(PropertyTrack property, TrackValueKind? given, JsonValue result, String outError)
+	{
+		let every = scope Sedulous.Scene.Scene("targets");
+		EngineSceneComposition.AddAllSceneManagers(every);
+		let target = scope TrackTarget();
+		TrackTargets.Resolve(every, property.Source, property.Target, property.PropertyPath, target);
+		if (target.Type == null)
+		{
+			if (given == null)
+			{
+				outError.Append("add_track: give `valueKind` (Float, Float3, Color or Quat) for the property");
+				return false;
+			}
+			property.Kind = given.Value;
+			return true;
+		}
+		let fields = scope List<AnimatablePropertyInfo>();
+		defer { ClearAndDeleteItems!(fields); }
+		AnimatableProperties.Collect(property.Source, property.Target, target.Type, fields);
+		AnimatablePropertyInfo field = null;
+		for (let candidate in fields)
+		{
+			if (candidate.PropertyPath == property.PropertyPath)
+			{
+				field = candidate;
+				break;
+			}
+			// The same name in another case.
+			if ((field == null) && StringView(candidate.PropertyPath).Equals(property.PropertyPath, true))
+				field = candidate;
+		}
+		if (field == null)
+		{
+			if (fields.IsEmpty)
+			{
+				outError.AppendF("add_track: '{}' has no animatable field (float, Float3, Color or Quaternion)", property.Target);
+				return false;
+			}
+			let names = scope String();
+			for (let candidate in fields)
+			{
+				if (!names.IsEmpty)
+					names.Append(", ");
+				names.Append(candidate.PropertyPath);
+			}
+			outError.AppendF("add_track: '{}' has no animatable field '{}'; its animatable fields: {}", property.Target,
+				property.PropertyPath, names);
+			return false;
+		}
+		if ((given != null) && (given.Value != field.Kind))
+		{
+			outError.AppendF("add_track: '{}.{}' is a {}, not a {}", property.Target, field.PropertyPath, KindName(field.Kind),
+				KindName(given.Value));
+			return false;
+		}
+		if (field.PropertyPath != property.PropertyPath)
+		{
+			result.Set("corrected", JsonValue.MakeString(scope String()..AppendF("'{}' is the field '{}'", property.PropertyPath,
+				field.PropertyPath)));
+			property.PropertyPath.Set(field.PropertyPath);
+		}
+		property.Kind = field.Kind;
+		result.Set("property", JsonValue.MakeString(field.PropertyPath));
+		result.Set("valueKind", JsonValue.MakeString(KindName(field.Kind)));
+		return true;
+	}
+
 	private static bool CheckComponentTarget(StringView target, String outError)
 	{
 		if (target == TrackTargets.cTransform)

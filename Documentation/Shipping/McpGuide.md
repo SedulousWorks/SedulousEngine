@@ -364,8 +364,12 @@ one; a property track's `source` - `component` (the default: a component of the 
 `settings` (a scene's settings, played on no part), `material` (the part's mesh material) or one a
 plugin registers - its `target` - `Transform` or a component's type name (`LightComponent`, not its
 shown name `Light`; a name that is neither is refused), a settings id such as `environment`, or a
-material slot such as `0` - `property` (for a material, a property as the material editor names it:
-`EmissiveColor`, an effect's `Wind.Strength`) and, for anything but the transform, `valueKind` Float, Float3, Color or Quat), `remove_track`, `key` (`track`, `channel` by
+material slot such as `0` - and `property`, the field looked up as playback finds it: a name in
+another case is corrected (the result's `corrected` says so), an unknown one refused with the
+target's animatable fields, and the kind is the field's own. A material's property is named as the
+material editor names it (`EmissiveColor`, an effect's `Wind.Strength`); it and a plugin's target
+the tool cannot reach take `valueKind` Float, Float3, Color or Quat, which is otherwise refused
+when it is not the field's), `remove_track`, `key` (`track`, `channel` by
 name or index, `time`, a curve's `value`, and the key's `interpolation` - Constant, Linear or Cubic,
 the default - and `tangent` - Auto, the default, Smooth, Flat for an ease in and out, or Broken -
 which `sequence_read` shows on each key; on a rotation channel `value` as [x, y, z, w] or `degrees`
