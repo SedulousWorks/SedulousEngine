@@ -1,6 +1,7 @@
 <root>
 	<string name="guid">60645f08-3b3c-df48-beca-78ab62001901</string>
 	<string name="typeName">Sedulous.Materials.Pipeline.MaterialAsset</string>
+	<string name="source"/>
 	<array name="dataVersions" count="1">
 		<u64 name="type">6954260022368370024</u64>
 		<u32 name="version">0</u32>
@@ -10,7 +11,7 @@
 			<string name="fileName"/>
 			<array name="dataVersions" count="1">
 				<u64 name="type">14214410887517557523</u64>
-				<u32 name="version">3</u32>
+				<u32 name="version">4</u32>
 			</array>
 			<object>
 				<string name="name">Hologram</string>
@@ -94,6 +95,52 @@
 				<array name="textureIds" count="0"/>
 				<u8 name="samplerU">0</u8>
 				<u8 name="samplerV">0</u8>
+				<array name="effects" count="1">
+					<object>
+						<string name="name">Wind</string>
+						<u32 name="flag">256</u32>
+						<u32 name="gateIndex">0</u32>
+						<u32 name="uniformSize">16</u32>
+						<array name="propertyNames" count="3">
+							<string>Strength</string>
+							<string>Speed</string>
+							<string>Height</string>
+						</array>
+						<array name="propertyTypes" count="3">
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+						</array>
+						<array name="propertyOffsets" count="3">
+							<u32>0</u32>
+							<u32>4</u32>
+							<u32>8</u32>
+						</array>
+						<array name="propertySizes" count="3">
+							<u32>4</u32>
+							<u32>4</u32>
+							<u32>4</u32>
+						</array>
+						<array name="values" count="16">
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>128</u8>
+							<u8>63</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>128</u8>
+							<u8>63</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+							<u8>0</u8>
+						</array>
+					</object>
+				</array>
 			</object>
 		</object>
 	</object>

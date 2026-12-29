@@ -1,6 +1,7 @@
 <root>
 	<string name="guid">f6162ef2-da45-e349-b503-1f43016d282c</string>
 	<string name="typeName">Sedulous.Materials.Pipeline.MaterialAsset</string>
+	<string name="source"/>
 	<array name="dataVersions" count="1">
 		<u64 name="type">6954260022368370024</u64>
 		<u32 name="version">0</u32>

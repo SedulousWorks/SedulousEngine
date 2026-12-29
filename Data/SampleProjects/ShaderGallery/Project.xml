@@ -1,16 +1,16 @@
 <root>
 	<array name="dataVersions" count="1">
 		<u64 name="type">15697994609334965484</u64>
-		<u32 name="version">18</u32>
+		<u32 name="version">19</u32>
 	</array>
 	<object>
 		<string name="name">Shader Gallery</string>
 		<string name="engineVersion">0.1.0</string>
 		<string name="defaultSceneId">b48d6255-4379-9d4a-9127-c21f844eeb6c</string>
 		<string name="defaultScene">Hall</string>
-		<string name="runBehavior"/>
 		<string name="defaultInputMapId">f20a4054-7426-c543-8188-1814dc645589</string>
-		<string name="runBehaviorId">00000000-0000-0000-0000-000000000000</string>
+		<string name="runBehaviorClass"/>
+		<string name="runBehaviorLanguage"/>
 		<string name="defaultUiFontId">0d963434-f7f8-254c-bbf6-c75ee559a893</string>
 		<array name="uiFontIds" count="0"/>
 		<u32 name="renderWidth">0</u32>
@@ -20,6 +20,7 @@
 		<u32 name="windowHeight">720</u32>
 		<u8 name="windowMode">0</u8>
 		<bool name="windowResizable">true</bool>
+		<u8 name="presentMode">0</u8>
 		<u8 name="orientation">0</u8>
 		<array name="guiStyleSheetIds" count="1">
 			<string>f6591793-691e-ea47-bdda-853135f3ecba</string>
@@ -28,37 +29,37 @@
 		<array name="plugins" count="6">
 			<object>
 				<string name="id">particles</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">terrain</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">navigation</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">angelscript</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">physics_jolt</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
 			<object>
 				<string name="id">physics</string>
-				<string name="path"></string>
+				<string name="path"/>
 				<array name="platforms" count="0"/>
 				<object name="settings"/>
 			</object>
@@ -69,5 +70,7 @@
 			<string>42b75971-c6ee-d646-b910-cb401986fd23</string>
 		</array>
 		<string name="defaultQualityId">42b75971-c6ee-d646-b910-cb401986fd23</string>
+		<array name="mcpFolders" count="0"/>
+		<array name="disabledPlugins" count="0"/>
 	</object>
 </root>

@@ -23,6 +23,8 @@
 			<u8 name="usage">1</u8>
 			<u8 name="compression">0</u8>
 			<string name="sourceHint"/>
+			<bool name="preserveAlphaCoverage">false</bool>
+			<f32 name="alphaCoverageReference">0.5</f32>
 		</object>
 	</object>
 </root>
