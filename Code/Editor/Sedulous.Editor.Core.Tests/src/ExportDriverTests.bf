@@ -1114,6 +1114,74 @@ static class ExportDriverTests
 		Test.Assert(pack.Find("tonemap", .Fragment, .None, .SpirV) case .Err, "and nothing the browser cannot use");
 	}
 
+	/// A distortion surface ships to the browser: its forward program, the offset template, cooks
+	/// to WGSL, whose rules on where a texture is sampled are the strictest. It has no G-buffer
+	/// variant: it never draws there.
+	[Test]
+	public static void ADistortionSurfaceCooksToWgslForTheWeb()
+	{
+		{
+			let probe = scope Sedulous.Shaders.ShaderCompiler();
+			if (probe.Initialize() case .Err) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		}
+		let fx = scope ExportProjectFixture("scratch_export_distortion");
+		let dataRoot = ExportProjectFixture.DataRoot(.. scope .());
+		Sedulous.Shaders.Pipeline.ShadersPipeline.RegisterAll();
+		Sedulous.Shaders.Resource.ShaderResources.RegisterAll();
+		{
+			let sources = scope NativeFileSystem(fx.Project.SourcesRoot(.. scope .()));
+			let text = """
+				// surface: distortion
+				properties
+				{
+				    float   DistortionStrength = 0.2;
+				    Texture Noise;
+				    Sampler MainSampler;
+				}
+				void Surface(SurfaceInput input, inout SurfaceOutput surface) {
+				    surface.distortion = Noise.Sample(MainSampler, input.uv + Time() * 0.2).rg * 2.0 - 1.0;
+				}
+				""";
+			Test.Assert(sources.Save("shimmer.hlsl", .((uint8*)text.Ptr, text.Length)) case .Ok);
+			let asset = scope Sedulous.Shaders.Pipeline.ShaderAsset();
+			Sedulous.Shaders.Pipeline.ShaderImporter.Import("shimmer", "shimmer.hlsl", asset);
+			let instance = fx.Project.SourceDb.RootGroup.CreateInstance("shimmer", typeof(Sedulous.Shaders.Pipeline.ShaderAsset).GetFullName(.. scope .()));
+			Test.Assert((instance != null) && (instance.WriteObject(asset) case .Ok));
+		}
+		fx.Builders.Register(new Sedulous.Shaders.Pipeline.ShaderAssetBuilder(dataRoot));
+
+		// An installed Web template, as the web export test has.
+		let distSrc = PathJoin(fx.OutRoot, "webdist", .. scope .());
+		CreateDirectory(distSrc);
+		for (let name in scope String[](scope $"{BuildLayout.cWebPlayerBaseName}.html", scope $"{BuildLayout.cWebPlayerBaseName}.js", scope $"{BuildLayout.cWebPlayerBaseName}.wasm"))
+		{
+			let text = "web\n";
+			WriteFile(PathJoin(distSrc, name, .. scope .()), .((uint8*)text.Ptr, text.Length)).IgnoreError();
+		}
+		let templatesRoot = PathJoin(fx.OutRoot, "templates", .. scope .());
+		Test.Assert(ExportTemplates.Create(distSrc, templatesRoot, .Install) case .Ok);
+		fx.Templates.Refresh(templatesRoot, fx.ToolDir);
+
+		let preset = scope ExportPreset();
+		preset.Name.Set("Web Build");
+		preset.Platform.Set("Web");
+		preset.OutputSubdir.Set("web");
+		let result = scope ExportResult();
+		let exported = ExportDriver.ExportOne(fx.Project, preset, fx.Templates, fx.Builders, fx.OutRoot, dataRoot, false, result);
+		Test.Assert(exported case .Ok, scope $"the web export: {exported}; the WGSL cook needs naga and tint beside the test executable");
+		if (exported case .Err)
+			return; // nothing below exists to read
+		Test.Assert(result.Content.CookFailed == 0);
+
+		let packStream = scope NativeFileSystem(result.OutputDir).Open("Data/Engine/Shaders/shaders.dpak", .Read);
+		Test.Assert(packStream != null);
+		defer delete packStream;
+		let pack = scope Sedulous.Shaders.CookedShaderPack();
+		Test.Assert(pack.Read(packStream) case .Ok);
+		Test.Assert(pack.Find("shimmer", .Fragment, .NoMotion, .Wgsl) case .Ok, "the offset template in WGSL");
+		Test.Assert(pack.Find("shimmer", .Fragment, .GBuffer, .Wgsl) case .Err, "no G-buffer variant");
+	}
+
 	/// A surface shader is three programs: the dist's pack holds the depth and pick programs'
 	/// variants beside the forward one's, and the dist's product keeps none of their HLSL.
 	[Test]

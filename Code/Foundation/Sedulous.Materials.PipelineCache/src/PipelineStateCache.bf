@@ -253,6 +253,9 @@ class PipelineStateCache
 		case .Additive: return BlendState.AlphaAdditive; // fades with its alpha, as particles do
 		case .Multiply: return BlendState.Multiply;
 		case .PremultipliedAlpha: return BlendState.PremultipliedAlpha;
+		// Offsets add, so overlapping distortions sum in any order; the alpha keeps the nearest
+		// one's depth.
+		case .Distortion: return BlendState.AdditiveMaxAlpha;
 		}
 	}
 

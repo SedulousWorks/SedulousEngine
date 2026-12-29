@@ -89,8 +89,8 @@ class MeshRenderer : Renderer
 	/// so a stale group stops holding destroyed texture views alive.
 	public const uint32 cInstanceEvictFrames = 240;
 
-	private static uint16[3] sCategories = .(RenderCategories.Opaque, RenderCategories.Masked,
-		RenderCategories.Transparent);
+	private static uint16[4] sCategories = .(RenderCategories.Opaque, RenderCategories.Masked,
+		RenderCategories.Transparent, RenderCategories.Distortion);
 
 	/// Where one skinning palette landed in the shared pool, in MATRIX units.
 	private struct BoneSlot
@@ -819,7 +819,7 @@ class MeshRenderer : Renderer
 
 	// ==================== The frame contract ====================
 
-	public override Span<uint16> SupportedCategories => .(&sCategories[0], 3);
+	public override Span<uint16> SupportedCategories => .(&sCategories[0], 4);
 
 	/// This frame's directional shadow map, or null for the single pixel stand in.
 	public override void SetShadowMap(TextureViewHandle view, uint64 generation)

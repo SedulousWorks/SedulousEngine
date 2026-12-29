@@ -625,7 +625,8 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 	}
 
 	/// A mesh particle's material blend maps onto a category the same way a regular mesh's
-	/// does: opaque and masked keep their pass, and everything else is transparent.
+	/// does: opaque and masked keep their pass, a distortion material draws in the distortion
+	/// pass, and everything else is transparent.
 	private static uint16 MeshCategoryFor(Material material)
 	{
 		if (material == null)
@@ -635,6 +636,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		{
 		case .Opaque: return RenderCategories.Opaque;
 		case .Masked: return RenderCategories.Masked;
+		case .Distortion: return RenderCategories.Distortion;
 		default: return RenderCategories.Transparent;
 		}
 	}

@@ -57,6 +57,9 @@ enum SurfaceModel : uint8
 	case None;
 	case Lit;
 	case Unlit;
+	/// Draws no colour: its Surface() says how far to move the picture behind it, for a material
+	/// with the Distortion blend.
+	case Distortion;
 }
 
 /// One program a shader compiles to: what the shader system registers under the shader's name
@@ -83,6 +86,9 @@ class ShaderCheck
 	/// skips them, and materials that differ only by their constants draw together.
 	public const ShaderFlags cSurfaceForwardVertexMask = .Skinned | .Instanced | .Wind | .NoMotion | .MaterialTable;
 	public const ShaderFlags cSurfaceForwardFragmentMask = .AlphaTest | .GBuffer | .Dither | .NoMotion | .MaterialTable;
+	/// A distortion surface's forward pixel stage: it draws in the distortion pass alone, which has
+	/// no G-buffer, cuts nothing out and fades nothing, so those variants would never be asked for.
+	public const ShaderFlags cSurfaceDistortionFragmentMask = .NoMotion | .MaterialTable;
 	public const ShaderFlags cSurfaceDepthVertexMask = .Skinned | .Instanced | .AlphaTest | .Wind | .MaterialTable;
 	public const ShaderFlags cSurfaceDepthFragmentMask = .AlphaTest | .MaterialTable;
 	/// The pick's records hold the entity in the lanes the table's would take, so it binds each
@@ -124,7 +130,7 @@ class ShaderCheck
 		let directive = ParseSurfaceDirective(text, let directiveLine, let badWord);
 		if (!badWord.IsEmpty)
 		{
-			Fail(file, directiveLine, scope $"'{badWord}' is not a surface model (lit or unlit)");
+			Fail(file, directiveLine, scope $"'{badWord}' is not a surface model (lit, unlit or distortion)");
 			return;
 		}
 		Surface = directive;
@@ -173,17 +179,29 @@ class ShaderCheck
 			}
 			HasVertex = DefinesVertexFunction(text);
 			var hasAlphaCutoff = false;
+			var hasDistortionStrength = false;
 			for (let property in Block.Properties)
+			{
 				hasAlphaCutoff |= (property.Name == "AlphaCutoff") && (property.Type == .Float);
+				hasDistortionStrength |= (property.Name == "DistortionStrength") && (property.Type == .Float);
+			}
 			(StringView suffix, StringView pass, ShaderFlags vertexMask, ShaderFlags fragmentMask)[3] passes = .(
 				("", "forward.hlsli", cSurfaceForwardVertexMask, cSurfaceForwardFragmentMask),
 				(ShaderSource.cDepthProgramSuffix, "depth.hlsli", cSurfaceDepthVertexMask, cSurfaceDepthFragmentMask),
 				(ShaderSource.cPickProgramSuffix, "pick.hlsli", cSurfacePickVertexMask, cSurfacePickFragmentMask));
+			// A distortion surface's forward program writes an offset, in a pass of its own. Set
+			// after the array, whose initializer must stay constant.
+			if (Surface == .Distortion)
+			{
+				passes[0].pass = "forward_distortion.hlsli";
+				passes[0].fragmentMask = cSurfaceDistortionFragmentMask;
+			}
 			for (let pass in passes)
 			{
 				let program = new ShaderCheckProgram();
 				program.Suffix.Set(pass.suffix);
-				SurfaceProgramText(Expanded, file, Surface, HasVertex, hasAlphaCutoff, pass.pass, program.Text);
+				SurfaceProgramText(Expanded, file, Surface, HasVertex, hasAlphaCutoff, hasDistortionStrength,
+					pass.pass, program.Text);
 				program.VertexEntryPoint.Set("VSMain");
 				program.FragmentEntryPoint.Set("PSMain");
 				program.VertexMask = pass.vertexMask;
@@ -192,7 +210,7 @@ class ShaderCheck
 			}
 			Expanded.Set(Programs[0].Text);
 			VertexMask = cSurfaceForwardVertexMask;
-			FragmentMask = cSurfaceForwardFragmentMask;
+			FragmentMask = passes[0].fragmentMask;
 		}
 
 		let undeclared = scope List<StringView>();
@@ -321,7 +339,7 @@ class ShaderCheck
 		}
 	}
 
-	/// The `// surface: lit` (or `unlit`) line, where the file says it is a surface shader: its
+	/// The `// surface: lit` (or `unlit`, or `distortion`) line, where the file says it is a surface shader: its
 	/// model and 1 based line. A `// surface:` line with another word puts it in `outBad`.
 	public static SurfaceModel ParseSurfaceDirective(StringView text, out uint32 outLine, out StringView outBad)
 	{
@@ -342,6 +360,8 @@ class ShaderCheck
 				return .Lit;
 			if (word == "unlit")
 				return .Unlit;
+			if (word == "distortion")
+				return .Distortion;
 			outBad = word;
 			return .None;
 		}
@@ -393,15 +413,22 @@ class ShaderCheck
 	/// One of a surface shader's programs: the engine's API, the author's (expanded) text with its
 	/// own line numbers, the glue and the pass's template.
 	public static void SurfaceProgramText(StringView expanded, StringView file, SurfaceModel model, bool hasVertex,
-		bool hasAlphaCutoff, StringView passTemplate, String outText)
+		bool hasAlphaCutoff, bool hasDistortionStrength, StringView passTemplate, String outText)
 	{
 		outText.Append("// preserve-interface\n"); // a variant that does not read an input keeps it
 		outText.Append("#define SURFACE_PROGRAM 1\n");
-		outText.Append((model == .Lit) ? "#define SURFACE_LIT 1\n" : "#define SURFACE_UNLIT 1\n");
+		switch (model)
+		{
+		case .Lit: outText.Append("#define SURFACE_LIT 1\n");
+		case .Distortion: outText.Append("#define SURFACE_DISTORTION 1\n");
+		default: outText.Append("#define SURFACE_UNLIT 1\n");
+		}
 		if (hasVertex)
 			outText.Append("#define SURFACE_HAS_VERTEX 1\n");
 		if (hasAlphaCutoff)
 			outText.Append("#define SURFACE_HAS_ALPHA_CUTOFF 1\n");
+		if (hasDistortionStrength)
+			outText.Append("#define SURFACE_HAS_DISTORTION_STRENGTH 1\n");
 		outText.Append("#include \"surface/surface.hlsli\"\n");
 		outText.AppendF("#line 1 \"{}\"\n", file);
 		outText.Append(expanded);

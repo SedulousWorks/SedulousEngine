@@ -2,8 +2,9 @@
 // Copyright (c) 2026-Present Robert Campbell
 
 // After the author's text, before a pass template: the calls every pass makes into Surface() and
-// Vertex(). SURFACE_HAS_VERTEX (the cook defines it when the text has a Vertex()) and
-// SURFACE_HAS_ALPHA_CUTOFF (when its properties declare a float AlphaCutoff) say what is there.
+// Vertex(). SURFACE_HAS_VERTEX (the cook defines it when the text has a Vertex()),
+// SURFACE_HAS_ALPHA_CUTOFF (when its properties declare a float AlphaCutoff) and
+// SURFACE_HAS_DISTORTION_STRENGTH (a float DistortionStrength) say what is there.
 #ifndef SURFACE_GLUE_HLSLI
 #define SURFACE_GLUE_HLSLI
 
@@ -47,6 +48,16 @@ SurfaceOutput SurfaceEvaluate(float3 worldPos, float3 normal, float4 tangent, fl
     Surface(input, surface);
     surface.alpha = saturate(surface.alpha);
     return surface;
+}
+
+// What a distortion surface's offset is scaled by: the material's DistortionStrength when the
+// shader declares one, else one.
+float SurfaceDistortionStrength() {
+#ifdef SURFACE_HAS_DISTORTION_STRENGTH
+    return DistortionStrength;
+#else
+    return 1.0;
+#endif
 }
 
 // The cut-out a masked material's surface makes: the material's AlphaCutoff when the shader

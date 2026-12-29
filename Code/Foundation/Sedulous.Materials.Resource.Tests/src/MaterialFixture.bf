@@ -102,8 +102,8 @@ class MaterialFixture
 	}
 
 	/// `programs`: with its own depth and pick programs, used by every material on it when
-	/// `always`, else by a masked one only.
-	public Guid CookShader(StringView name, bool programs = false, bool always = false)
+	/// `always`, else by a masked one only. `distortion`: a distortion surface.
+	public Guid CookShader(StringView name, bool programs = false, bool always = false, bool distortion = false)
 	{
 		let instance = Database.RootGroup.CreateInstance(name, ShaderTypeName);
 		let record = scope ShaderSource();
@@ -118,6 +118,7 @@ class MaterialFixture
 			record.AddProgram(ShaderSource.cPickProgramSuffix, record.VertexSource, "main", .None, record.FragmentSource, "main", .None);
 			record.DepthProgramsAlways = always;
 		}
+		record.DistortionSurface = distortion;
 		instance.WriteObject(record).IgnoreError();
 		return instance.Id;
 	}

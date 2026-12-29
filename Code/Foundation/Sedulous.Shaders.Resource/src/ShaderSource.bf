@@ -11,8 +11,8 @@ namespace Sedulous.Shaders.Resource;
 /// in it, each stage's declared variant lattice, and the material property table the properties
 /// block declared (the layout every material on this shader is cooked with). A surface shader
 /// carries more programs beside its main one (its depth and pick), each registered under the
-/// shader's name plus its suffix.
-[Serializable(4)]
+/// shader's name plus its suffix. 5: whether it is a distortion surface.
+[Serializable(5)]
 class ShaderSource
 {
 	/// The suffixes of a shader's own depth like programs: the depth prepass and shadow maps, and
@@ -54,6 +54,9 @@ class ShaderSource
 	/// The depth like programs replace the built-ins for every material on the shader (it moves
 	/// its vertices), not only for a masked one (whose cut-out is its own).
 	public bool DepthProgramsAlways = false;
+	/// A distortion surface (`// surface: distortion`): its forward program writes how far to move
+	/// the picture behind it, which only a material with the Distortion blend draws with.
+	public bool DistortionSurface = false;
 
 	/// Adds a program beside the main one, registered as the shader's name plus `suffix`.
 	public void AddProgram(StringView suffix, StringView vertex, StringView vertexEntry, ShaderFlags vertexMask,

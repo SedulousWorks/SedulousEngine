@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Shaders: a mesh can distort what is behind it, a cloaking shimmer or a heat column. A material
+  has a Distortion blend, and a surface shader a third model, `// surface: distortion`, whose
+  `Surface()` sets `surface.distortion`, how far to move the picture behind it in world units
+  along the surface (times the material's `DistortionStrength` when the shader declares one).
+  A material whose blend and shader disagree is refused when it loads, naming both.
 - Particles: a system can distort what is behind it, with a Distortion blend mode and the same
   settings a sprite has: heat over a fire, a shimmer behind an engine, a wake behind a bolt.
   Billboards draw the shape they are given; each particle's alpha scales the strength, so a fade

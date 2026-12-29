@@ -49,6 +49,22 @@ class SurfaceShaderTests
 		}
 		""";
 
+	/// A heat shimmer: a distortion surface scrolling a noise map into its offset, its strength the
+	/// material's.
+	private const String cShimmer = """
+		// surface: distortion
+		properties
+		{
+		    float   DistortionStrength = 0.2 [0, 1];
+		    Texture Noise;
+		    Sampler MainSampler;
+		}
+		void Surface(SurfaceInput input, inout SurfaceOutput surface) {
+		    float2 n = Noise.Sample(MainSampler, input.uv + Time() * 0.2).rg;
+		    surface.distortion = n * 2.0 - 1.0;
+		}
+		""";
+
 	private static bool HaveCompiler()
 	{
 		let compiler = scope ShaderCompiler();
@@ -111,6 +127,27 @@ class SurfaceShaderTests
 		Test.Assert(!check.HasVertex);
 		Test.Assert(check.Programs[1].Text.Contains("#define SURFACE_HAS_ALPHA_CUTOFF 1"));
 		Test.Assert(!check.Programs[1].Text.Contains("SURFACE_HAS_VERTEX"));
+	}
+
+	/// A distortion surface's forward program writes an offset in the distortion pass alone, so it
+	/// cooks without the G-buffer, cut-out and fade variants, and reads the material's
+	/// DistortionStrength; its depth and pick programs are as any surface's. Every variant compiles.
+	[Test]
+	public static void ADistortionSurfaceWritesItsOffsetInItsOwnTemplate()
+	{
+		if (!HaveCompiler()) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		let check = scope ShaderCheck();
+		check.Run(cShimmer, "Shimmer.hlsl", LibraryOptions(scope .()));
+		Test.Assert(check.IsOk, Errors(check, .. scope .()));
+		Test.Assert(check.Surface == .Distortion);
+		Test.Assert(check.Programs.Count == 3);
+		Test.Assert(check.Programs[0].FragmentMask == ShaderCheck.cSurfaceDistortionFragmentMask);
+		Test.Assert(check.FragmentMask == ShaderCheck.cSurfaceDistortionFragmentMask);
+		Test.Assert(check.Programs[0].VertexMask == ShaderCheck.cSurfaceForwardVertexMask);
+		Test.Assert(check.Programs[0].Text.Contains("#include \"surface/forward_distortion.hlsli\""));
+		Test.Assert(check.Programs[0].Text.Contains("#define SURFACE_HAS_DISTORTION_STRENGTH 1"));
+		Test.Assert(check.Programs[1].Text.Contains("#include \"surface/depth.hlsli\""));
+		Test.Assert(check.Programs[1].FragmentMask == ShaderCheck.cSurfaceDepthFragmentMask);
 	}
 
 	[Test]

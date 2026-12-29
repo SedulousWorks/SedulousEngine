@@ -120,6 +120,34 @@ class MaterialFactoryTests
 		}
 	}
 
+	/// A Distortion material draws with a distortion surface and builds; one on another shader, or
+	/// another blend on a distortion surface, would draw an offset as a colour or a colour as an
+	/// offset, and is refused.
+	[Test]
+	public static void ADistortionMaterialAndItsShaderMustAgree()
+	{
+		let fixture = scope MaterialFixture("scratch_material_distortion");
+		let shimmerId = fixture.CookShader("shimmer", false, false, true);
+		let litId = fixture.CookShader("lit");
+		Guid Cook(StringView name, Guid shaderId, BlendMode blend)
+		{
+			let source = CustomSource(name);
+			defer delete source;
+			source.ShaderId = shaderId;
+			source.BlendMode = blend;
+			return fixture.CookMaterial(name, source);
+		}
+		let agreedId = Cook("agreed", shimmerId, .Distortion);
+		let notASurfaceId = Cook("not_a_surface", litId, .Distortion);
+		let notABlendId = Cook("not_a_blend", shimmerId, .AlphaBlend);
+
+		let drawn = fixture.Manager.Bind<Material>(agreedId).Get;
+		Test.Assert(drawn != null);
+		Test.Assert(drawn.Pipeline.BlendMode == .Distortion);
+		Test.Assert(fixture.Manager.Bind<Material>(notASurfaceId).Get == null, "a Distortion blend on a lit shader");
+		Test.Assert(fixture.Manager.Bind<Material>(notABlendId).Get == null, "a distortion surface blended as colour");
+	}
+
 	/// A shader id that resolves to nothing falls back to the name rather than failing: a
 	/// material whose shader is not cooked yet still describes itself.
 	[Test]

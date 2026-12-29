@@ -161,7 +161,13 @@ class ShaderEditorPage : CodeAssetPage
 		}
 		if (check.IsOk)
 		{
-			mKind.Set((check.Surface == .Lit) ? "Lit surface shader" : ((check.Surface == .Unlit) ? "Unlit surface shader" : "Low-level shader"));
+			switch (check.Surface)
+			{
+			case .Lit: mKind.Set("Lit surface shader");
+			case .Unlit: mKind.Set("Unlit surface shader");
+			case .Distortion: mKind.Set("Distortion surface shader");
+			default: mKind.Set("Low-level shader");
+			}
 			mProperties = check.Block.Properties.Count;
 			mCompiled = true;
 			UpdatePreview(check);

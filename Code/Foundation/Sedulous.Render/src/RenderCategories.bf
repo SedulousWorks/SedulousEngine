@@ -36,8 +36,8 @@ static class RenderCategories
 	/// cut-out, or for an opaque material whose shader moves its vertices (it draws its depth
 	/// with a program of its own, Material.DepthShaderName, compiled apart from its forward one:
 	/// the forward pass's equal test against the camera depth prepass would flicker where they
-	/// differ, so it stays out of the prepass, as a fading mesh does); Transparent for a blend;
-	/// else Opaque.
+	/// differ, so it stays out of the prepass, as a fading mesh does); Distortion for a material
+	/// that moves the picture behind it; Transparent for another blend; else Opaque.
 	public static uint16 CategoryForMaterial(Material material)
 	{
 		if (material == null)
@@ -46,6 +46,7 @@ static class RenderCategories
 		{
 		case .Opaque: return material.DepthShaderName.IsEmpty ? Opaque : Masked;
 		case .Masked: return Masked;
+		case .Distortion: return Distortion;
 		default: return Transparent;
 		}
 	}

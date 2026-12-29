@@ -33,8 +33,8 @@ class ShaderAssetBuilder : IAssetBuilder
 	/// lattices declare NO_MOTION (a view nothing reads motion vectors in skips them). 7: a
 	/// properties block expands to its material table form too, and a surface shader's forward
 	/// lattices declare MATERIAL_TABLE (materials that differ only by constants draw together). 8:
-	/// and so do its depth program's.
-	public int32 Version => 8;
+	/// and so do its depth program's. 9: the product records a distortion surface.
+	public int32 Version => 9;
 
 	/// `dataRoot`: the engine's data root, whose shader library (`Shaders/`) is on every custom
 	/// shader's include path. Empty: includes resolve nowhere.
@@ -92,6 +92,7 @@ class ShaderAssetBuilder : IAssetBuilder
 				program.Text, program.FragmentEntryPoint, program.FragmentMask);
 		}
 		cooked.DepthProgramsAlways = check.HasVertex; // it moves its vertices in every pass
+		cooked.DistortionSurface = check.Surface == .Distortion;
 		cooked.SetProperties(check.Block);
 		return context.Output.WriteObject(cooked);
 	}

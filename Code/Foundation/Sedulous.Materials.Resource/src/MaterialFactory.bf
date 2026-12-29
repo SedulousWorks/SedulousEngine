@@ -70,8 +70,26 @@ class MaterialFactory : IResourceFactory
 		// shader system serving the effects' tables (a custom shader's own, else the host's).
 		ShaderSystem effectSystem = null;
 		ShaderFlags vertexVariants = .None;
+		bool distortionSurface = false;
 		let shaderName = ResolveShaderName(manager, source, depthName, pickName, ref effectSystem, ref vertexVariants,
-			.. scope .());
+			ref distortionSurface, .. scope .());
+
+		// A distortion material draws an offset, which only a distortion surface writes, and such a
+		// surface draws nothing else: a pair that disagrees would draw a colour as an offset, or an
+		// offset as a colour.
+		let distortion = source.BlendMode == .Distortion;
+		if (distortion != distortionSurface)
+		{
+			if (distortion)
+				GlobalLog(.Error,
+					"Materials: material '{}' has the Distortion blend but its shader '{}' is not a distortion surface (// surface: distortion)",
+					source.Name, shaderName);
+			else
+				GlobalLog(.Error,
+					"Materials: material '{}' draws with the distortion surface '{}' but its blend is not Distortion",
+					source.Name, shaderName);
+			return null;
+		}
 		if ((effectSystem == null) && (mSystem != null) && !shaderName.IsEmpty)
 		{
 			effectSystem = mSystem;
@@ -89,10 +107,11 @@ class MaterialFactory : IResourceFactory
 	}
 
 	/// The cooked shader's name, or the builtin named directly when there is no resource to
-	/// point at; and the shader's own depth and pick programs, where the material needs them.
+	/// point at; the shader's own depth and pick programs, where the material needs them; and
+	/// whether the shader is a distortion surface.
 	private static void ResolveShaderName(ResourceManager manager, MaterialSource source,
 		String outDepthName, String outPickName, ref ShaderSystem effectSystem, ref ShaderFlags vertexVariants,
-		String outName)
+		ref bool distortionSurface, String outName)
 	{
 		if (source.ShaderId != Guid())
 		{
@@ -107,6 +126,7 @@ class MaterialFactory : IResourceFactory
 				outPickName.Set(shader.Get.PickProgram(masked));
 				effectSystem = shader.Get.System;
 				vertexVariants = shader.Get.VertexVariants;
+				distortionSurface = shader.Get.IsDistortionSurface;
 			}
 		}
 

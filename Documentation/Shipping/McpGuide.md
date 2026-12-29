@@ -503,11 +503,15 @@ script by its path (`script_validate` has nothing to check: the class is compile
 classes are built into the editor, so a changed class needs the editor rebuilt.
 
 **Shaders**: a custom shader is one `.hlsl` with a `properties` block declaring its materials'
-parameters, in one of two kinds. A SURFACE shader (a `// surface: lit` or `// surface: unlit`
-line) holds `void Surface(SurfaceInput input, inout SurfaceOutput surface)` and optionally
+parameters, in one of two kinds. A SURFACE shader (a `// surface: lit`, `// surface: unlit` or
+`// surface: distortion` line) holds `void Surface(SurfaceInput input, inout SurfaceOutput surface)` and optionally
 `void Vertex(inout VertexInput v)` (world space; its shadows, depth and picking follow); the
 engine wraps it in its forward, depth and pick programs and every variant, so it writes no
-variants lines. A LOW-LEVEL shader is the whole program, `VSMain` and `PSMain` with its own
+variants lines. A distortion surface draws no colour: its `Surface()` sets `surface.distortion`,
+how far to move the picture behind it in world units along its tangent and bitangent (times a
+`float DistortionStrength` property when it declares one), and only a material with the
+Distortion blend draws with it; a material and shader that disagree are refused when the material
+loads. A LOW-LEVEL shader is the whole program, `VSMain` and `PSMain` with its own
 variants lines and the forward contract (`forward_vs.hlsli`, `lighting.hlsli`,
 `forward_ps.hlsli`). Declaring `MATERIAL_TABLE` in both stages' variants, with
 `LOAD_MATERIAL(input.materialRow);` first in `PSMain`, lets meshes whose materials differ only by

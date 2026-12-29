@@ -30,6 +30,8 @@ struct SurfaceOutput {
     float  roughness;
     float  occlusion;   // 1 = none
     float3 emissive;    // light the surface gives off, unlit, in addition (HDR)
+    float2 distortion;  // a distortion surface's: how far the picture behind moves, in world
+                        // units along the tangent and the bitangent; nothing by default
 };
 
 SurfaceOutput DefaultSurfaceOutput() {
@@ -41,6 +43,7 @@ SurfaceOutput DefaultSurfaceOutput() {
     s.roughness = 0.5;
     s.occlusion = 1.0;
     s.emissive  = float3(0.0, 0.0, 0.0);
+    s.distortion = float2(0.0, 0.0);
     return s;
 }
 

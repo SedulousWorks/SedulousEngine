@@ -594,6 +594,39 @@ class ParticleEffectRefTests
 		Test.Assert((batch.SubmeshMaterialCount == 2) && (batch.SubmeshMaterials[1] === second));
 	}
 
+	/// A mesh particle's material decides its category as a mesh's does: a distortion material
+	/// draws in the distortion pass.
+	[Test]
+	public static void AMeshParticleWithADistortionMaterialDrawsInTheDistortionCategory()
+	{
+		ParticleResources.RegisterAll();
+
+		let scene = scope Scene();
+		let manager = scene.AddSystem<ParticleEffectComponentManager>();
+
+		let resource = scope ParticleEffectResource();
+		let system = resource.Effect.AddSystem(4);
+		system.RenderMode = .Mesh;
+		system.AddInitializer<LifetimeInitializer>().Lifetime = .(5.0f, 5.0f);
+		system.Emitter.Mode = .Burst;
+		system.Emitter.BurstCount = 1;
+
+		let cube = Sedulous.Geometry.Primitives.Cube();
+		defer delete cube;
+		let shimmer = scope Sedulous.Materials.Material();
+		shimmer.Pipeline.BlendMode = .Distortion;
+		let component = manager.Add(scene.CreateEntity("Shimmer"));
+		component.EffectAsset.SetDirect(resource);
+		component.Mesh.SetDirect(cube);
+		component.Material.SetDirect(shimmer);
+		scene.Update(0.016f);
+
+		let snapshot = scope ExtractedScene();
+		manager.ExtractRenderData(snapshot);
+		Test.Assert(snapshot.Size == 1);
+		Test.Assert(snapshot.Items[0].Category == RenderCategories.Distortion);
+	}
+
 	/// A mesh particle scales by its size with separate axes: X across and through the mesh, Y up
 	/// it, times the mesh scale.
 	[Test]

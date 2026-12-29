@@ -17,6 +17,7 @@ class ShaderResource
 	private String mDepthName = new String() ~ delete _;
 	private String mPickName = new String() ~ delete _;
 	private bool mDepthProgramsAlways = false;
+	private bool mDistortionSurface = false;
 
 	/// The system is BORROWED and must outlive this.
 	public void Initialize(ShaderSystem system, StringView name)
@@ -32,6 +33,11 @@ class ShaderResource
 	/// gives the material the effect's group).
 	public ShaderFlags VertexVariants => mVertexVariants;
 	public void SetVertexVariants(ShaderFlags mask) => mVertexVariants = mask;
+
+	/// Whether the shader is a distortion surface, which only a Distortion blend material may draw
+	/// with, and which such a material needs.
+	public bool IsDistortionSurface => mDistortionSurface;
+	public void SetDistortionSurface(bool distortion) => mDistortionSurface = distortion;
 
 	/// The shader system the shader lives in (borrowed; null for a handle never initialised):
 	/// where the effects' tables are served.

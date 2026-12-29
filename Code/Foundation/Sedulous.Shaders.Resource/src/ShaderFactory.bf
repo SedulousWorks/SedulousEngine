@@ -65,6 +65,7 @@ class ShaderFactory : IResourceFactory
 		product.SetDepthPrograms(source.HasProgram(ShaderSource.cDepthProgramSuffix),
 			source.HasProgram(ShaderSource.cPickProgramSuffix), source.DepthProgramsAlways);
 		product.SetVertexVariants((ShaderFlags)source.VertexVariantMask);
+		product.SetDistortionSurface(source.DistortionSurface);
 		return product;
 	}
 }

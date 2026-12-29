@@ -180,6 +180,37 @@ class ShaderAssetCookTests
 		Test.Assert(source.UniformSize == 32);
 	}
 
+	/// A distortion surface's product says it is one, which is what its materials are checked
+	/// against; any other shader's does not.
+	[Test]
+	public static void ADistortionSurfacesProductSaysItIsOne()
+	{
+		if (!HaveCompiler()) { Console.WriteLine("SKIP: no DXC runtime"); return; }
+		let dataRoot = FindDataRoot(.. scope String());
+		Test.Assert(!dataRoot.IsEmpty);
+		Fresh();
+		defer Clean();
+		{
+			let cooked = Cook("""
+				// surface: distortion
+				void Surface(SurfaceInput input, inout SurfaceOutput surface) {
+				    surface.distortion = float2(1.0, 0.0);
+				}
+				""", dataRoot, let shimmer);
+			Test.Assert(cooked case .Ok);
+			Test.Assert(shimmer != null);
+			defer delete shimmer;
+			Test.Assert(shimmer.DistortionSurface);
+			Test.Assert(shimmer.FragmentVariantMask == (uint32)ShaderCheck.cSurfaceDistortionFragmentMask);
+		}
+		Clean();
+		Fresh();
+		Test.Assert(Cook(cGood, default, let other) case .Ok);
+		Test.Assert(other != null);
+		defer delete other;
+		Test.Assert(!other.DistortionSurface);
+	}
+
 	[Test]
 	public static void ACompileErrorFailsTheCookWithTheFileAndTheAuthorsLine()
 	{

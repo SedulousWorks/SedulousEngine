@@ -27,10 +27,22 @@ static class ShaderValidateTool
 		let library = new String(shaderLibrary);
 		server.RegisterTool("shader_validate",
 			"""
-			CHECK a custom shader's .hlsl source without saving: the exact check the shader cook runs (its properties block expanded; a surface shader, `// surface: lit` or `unlit`, assembled into its forward, depth and pick programs; a low-level shader's #ifdef flags declared on its // variants(vertex): or // variants(fragment): lines; every program's every variant compiled against the engine's shader library). Returns errors with file, line and column (an error under one flag says so), the kind (lit, unlit or lowLevel) and whether it has a Vertex(), and on success the parsed properties (name, type, default, range) and the main program's variant flags. Use as the loop while writing a shader, BEFORE cooking it.
+			CHECK a custom shader's .hlsl source without saving: the exact check the shader cook runs (its properties block expanded; a surface shader, `// surface: lit`, `unlit` or `distortion`, assembled into its forward, depth and pick programs; a low-level shader's #ifdef flags declared on its // variants(vertex): or // variants(fragment): lines; every program's every variant compiled against the engine's shader library). Returns errors with file, line and column (an error under one flag says so), the kind (lit, unlit, distortion or lowLevel) and whether it has a Vertex(), and on success the parsed properties (name, type, default, range) and the main program's variant flags. Use as the loop while writing a shader, BEFORE cooking it.
 			""",
 			schema.Build(), .ReadOnly,
 			new (arguments, outResult, outError) => Validate(arguments, library, outResult, outError), library);
+	}
+
+	/// What shader_validate calls a shader's kind.
+	private static StringView SurfaceKindName(SurfaceModel model)
+	{
+		switch (model)
+		{
+		case .Lit: return "lit";
+		case .Unlit: return "unlit";
+		case .Distortion: return "distortion";
+		case .None: return "lowLevel";
+		}
 	}
 
 	private static bool Validate(JsonValue arguments, StringView library, JsonValue outResult, String outError)
@@ -89,7 +101,7 @@ static class ShaderValidateTool
 			properties.Add(entry);
 		}
 		outResult.Set("properties", properties);
-		outResult.Set("kind", JsonValue.MakeString((check.Surface == .Lit) ? "lit" : ((check.Surface == .Unlit) ? "unlit" : "lowLevel")));
+		outResult.Set("kind", JsonValue.MakeString(SurfaceKindName(check.Surface)));
 		outResult.Set("hasVertex", JsonValue.MakeBool(check.HasVertex));
 		outResult.Set("vertexVariants", FlagNames(check.VertexMask));
 		outResult.Set("fragmentVariants", FlagNames(check.FragmentMask));
