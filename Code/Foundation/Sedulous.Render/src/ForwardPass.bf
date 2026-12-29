@@ -245,6 +245,57 @@ class ForwardPass
 			});
 	}
 
+	/// The format of the offset image a distortion draws into: in red and green how far to move
+	/// the picture, in the image's own texture coordinates, added together; in alpha the depth of
+	/// the nearest surface that distorts there, kept by a Max blend (reverse Z, so the larger is
+	/// nearer), which the apply tests the scene against. Blue is unused. A distortion draw blends
+	/// with BlendState.AdditiveMaxAlpha and writes its own depth into alpha.
+	public const TextureFormat cDistortionOffsetFormat = .RGBA16Float;
+
+	/// Whether the view draws anything that distorts.
+	public static bool HasDistortion(RenderView view)
+	{
+		for (let item in view.DrawList)
+		{
+			if (CategoryRegistry.Instance.Affinity(item.Data.Category) == .Distortion)
+				return true;
+		}
+		return false;
+	}
+
+	/// The distortion draws: each writes how far to move the picture behind it into a fresh
+	/// offset image, cleared to no offset, the depth read only so a distortion behind a wall
+	/// writes nothing. Answers the image, or an invalid handle when the view has no distortion
+	/// draw, in which case nothing is declared at all: no image, no pass.
+	public RGHandle DeclareDistortion(RenderView view, RendererRegistry registry, RenderGraph graph,
+		uint32 frameIndex, uint32 viewIndex, RGHandle depth, Float4x4 drawViewProj,
+		Float4x4 prevViewProj)
+	{
+		if ((view.Width == 0) || (view.Height == 0) || !HasDistortion(view))
+			return .Invalid;
+
+		let offsets = graph.CreateTransient("distortion.offsets",
+			.(cDistortionOffsetFormat, view.Width, view.Height));
+		graph.AddRenderPass("distortion", scope (builder) =>
+			{
+				builder.SetColorTarget(0, offsets, .Clear, .Store, .(0, 0, 0, 0));
+				builder.SetReadOnlyDepthTarget(depth);
+				builder.SetViewport(view.ViewportX, view.ViewportY, view.ViewportWidth,
+					view.ViewportHeight);
+				builder.NeverCull();
+
+				// The depth is a read only target here, as in the transparent pass, so a soft
+				// particle that distorts fades against it there too.
+				builder.SetBundleExecute(new (encoder, bundles) =>
+					{
+						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex,
+							cDistortionOffsetFormat, drawViewProj, prevViewProj, .(0, 0), .(0, 0),
+							.Distortion, .(), .(), .(), bundles, graph.GetTextureView(depth), false, 0, 0);
+					});
+			});
+		return offsets;
+	}
+
 	/// Whether an item draws in this pass: its category's, and, for a view drawing from a mesh
 	/// scene, not one of the meshes the scene's batches draw.
 	private static bool InPass(RenderData data, PassAffinity passAffinity, MeshScene meshScene)

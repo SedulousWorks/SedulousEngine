@@ -35,6 +35,11 @@ class CategoryRegistryTests
 		Test.Assert(registry.Affinity(RenderCategories.Sky) == .None);
 
 		Test.Assert(registry.Affinity(RenderCategories.WorldUI) == .PostTonemap);
+
+		// Distortion is drawn back to front, as the blended work is, into a pass of its own.
+		Test.Assert(registry.Name(RenderCategories.Distortion) == "Distortion");
+		Test.Assert(registry.Sort(RenderCategories.Distortion) == .BackToFront);
+		Test.Assert(registry.Affinity(RenderCategories.Distortion) == .Distortion);
 	}
 
 	/// An extension registers a category of its own without editing anything here.

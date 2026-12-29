@@ -400,4 +400,135 @@ class RenderPostChainTests
 		Test.Assert(Downs(4) == 4, "Low");
 		Test.Assert(Downs(12) == 7, "never past the pass's own");
 	}
+
+	/// Records the colour format its distortion draws were asked for, drawing nothing.
+	private class OffsetRecorder : Renderer
+	{
+		private static uint16[1] sCategories = .(RenderCategories.Distortion);
+
+		public bool Resolved = false;
+		public TextureFormat ColorFormat = .Undefined;
+
+		public override Span<uint16> SupportedCategories => .(&sCategories[0], 1);
+
+		public override void Resolve(RenderRecordContext context, Span<DrawItem> items,
+			List<ResolvedDraw> outDraws)
+		{
+			Resolved = true;
+			ColorFormat = context.ColorFormat;
+		}
+	}
+
+	/// The index of the first pass of that name in the frame's graph, or -1.
+	private static int PassIndex(RenderFrame frame, StringView name)
+	{
+		var index = 0;
+		for (let pass in frame.Graph.Passes)
+		{
+			if (pass.Name == name)
+				return index;
+			index++;
+		}
+		return -1;
+	}
+
+	/// A frame with a mesh renderer, the offset recorder, a tone map and, when asked, the
+	/// distortion pass, drawing one cube and, when asked, a distortion item. What the passes
+	/// draw is the backend probes' to answer; these read the graph.
+	private static void RenderDistortionFrame(RenderFrameFixture fixture, OffsetRecorder offsets,
+		bool withDistortionPass, bool withDistortionItem, delegate void(RenderFrame) check)
+	{
+		let meshRenderer = scope MeshRenderer(fixture.Device, fixture.Shaders, fixture.PsoCache,
+			fixture.Materials, 2);
+		Test.Assert(meshRenderer.Initialize() case .Ok);
+		let registry = scope RendererRegistry();
+		registry.Register(meshRenderer);
+		registry.Register(offsets);
+
+		let tonemap = scope TonemapPass(fixture.Device, fixture.Shaders, 2);
+		Test.Assert(tonemap.Initialize() case .Ok);
+		let frame = scope RenderFrame(fixture.Device, registry, 2, null, tonemap);
+		let distortion = scope DistortionPass(fixture.Device, fixture.Shaders, 2);
+		if (withDistortionPass)
+		{
+			Test.Assert(distortion.Initialize() case .Ok);
+			frame.SetDistortion(distortion);
+		}
+
+		let cube = Primitives.Cube(1.0f);
+		defer delete cube;
+		let material = MakeLitMaterial();
+		defer delete material;
+		let scene = scope ExtractedScene();
+		AddCube(scene, cube, material);
+		if (withDistortionItem)
+		{
+			let item = scene.Add<RenderData>();
+			item.Category = RenderCategories.Distortion;
+			item.RendererId = offsets.RendererId;
+			item.WorldRadius = 1.0f;
+		}
+
+		frame.Begin(fixture.Encoder, 0);
+		frame.AddView(scene, RenderFrameFixture.LookingAtTheOrigin(), .(), fixture.ColorView,
+			.BGRA8Unorm, 128, 128);
+		frame.End();
+		check(frame);
+	}
+
+	/// A view with nothing that distorts declares no distortion at all.
+	[Test]
+	public static void AViewWithNothingThatDistortsDeclaresNoDistortion()
+	{
+		let fixture = scope RenderFrameFixture(128, 128);
+		if (!fixture.Ready)
+			return;
+		let offsets = scope OffsetRecorder();
+		RenderDistortionFrame(fixture, offsets, true, false, scope (frame) =>
+			{
+				Test.Assert(PassIndex(frame, "transparent") >= 0);
+				Test.Assert(PassIndex(frame, "distortion") == -1);
+				Test.Assert(PassIndex(frame, "distortion.apply") == -1);
+			});
+		Test.Assert(!offsets.Resolved);
+	}
+
+	/// A distortion draw is declared between the blended work and the tone map, and handed the
+	/// offset image's format.
+	[Test]
+	public static void ADistortionDrawIsDeclaredBetweenTheBlendedWorkAndTheToneMap()
+	{
+		let fixture = scope RenderFrameFixture(128, 128);
+		if (!fixture.Ready)
+			return;
+		let offsets = scope OffsetRecorder();
+		RenderDistortionFrame(fixture, offsets, true, true, scope (frame) =>
+			{
+				let transparent = PassIndex(frame, "transparent");
+				let distortion = PassIndex(frame, "distortion");
+				let apply = PassIndex(frame, "distortion.apply");
+				let tonemap = PassIndex(frame, "tonemap");
+				Test.Assert(transparent >= 0);
+				Test.Assert(distortion > transparent, scope $"distortion {distortion}, transparent {transparent}");
+				Test.Assert(apply > distortion, scope $"apply {apply}, distortion {distortion}");
+				Test.Assert(tonemap > apply, scope $"tonemap {tonemap}, apply {apply}");
+			});
+		Test.Assert(offsets.Resolved);
+		Test.Assert(offsets.ColorFormat == ForwardPass.cDistortionOffsetFormat);
+	}
+
+	/// Without the apply pass a distortion draw is left out.
+	[Test]
+	public static void WithoutTheApplyPassADistortionDrawIsLeftOut()
+	{
+		let fixture = scope RenderFrameFixture(128, 128);
+		if (!fixture.Ready)
+			return;
+		let offsets = scope OffsetRecorder();
+		RenderDistortionFrame(fixture, offsets, false, true, scope (frame) =>
+			{
+				Test.Assert(PassIndex(frame, "distortion") == -1);
+			});
+		Test.Assert(!offsets.Resolved);
+	}
 }

@@ -31,6 +31,7 @@ class CategoryRegistry
 		Register("GUI", .BackToFront, .Blended);
 		Register("Particle", .BackToFront, .Blended);
 		Register("WorldUI", .BackToFront, .PostTonemap);
+		Register("Distortion", .BackToFront, .Distortion);
 	}
 
 	/// The ONE registry.

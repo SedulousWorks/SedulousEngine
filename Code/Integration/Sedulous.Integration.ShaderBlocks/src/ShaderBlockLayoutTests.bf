@@ -383,6 +383,10 @@ class ShaderBlockLayoutTests
 		.("EdgeThresholdMin", offsetof(FxaaPush, EdgeThresholdMin)),
 		.("LinearInput", offsetof(FxaaPush, LinearInput)));
 
+	private static FieldRow[?] sDistortionApplyPush = .(
+		.("ViewportMin", offsetof(DistortionApplyPush, ViewportMin)),
+		.("ViewportMax", offsetof(DistortionApplyPush, ViewportMax)));
+
 	private static FieldRow[?] sExposurePush = .(
 		.("UvScale", offsetof(ExposurePush, UvScale)),
 		.("UvOffset", offsetof(ExposurePush, UvOffset)),
@@ -620,6 +624,7 @@ class ShaderBlockLayoutTests
 		Check("ssr_resolve", .Fragment, .None, "type.ConstantBuffer.SsrResolvePush", sSsrResolvePush);
 		Check("tonemap", .Fragment, .None, "type.ConstantBuffer.TonemapPush", sTonemapPush);
 		Check("fxaa", .Fragment, .None, "type.ConstantBuffer.FxaaPush", sFxaaPush);
+		Check("distortion_apply", .Fragment, .None, "type.ConstantBuffer.DistortionApplyPush", sDistortionApplyPush);
 		Check("exposure_measure", .Fragment, .None, "type.ConstantBuffer.ExposurePush", sExposurePush);
 		Check("debug_blit", .Fragment, .None, "type.ConstantBuffer.DebugBlitPush", sDebugBlitPush);
 		Check("debug_geom", .Vertex, .None, "type.ConstantBuffer.GeomPush", sDebugGeomPush);

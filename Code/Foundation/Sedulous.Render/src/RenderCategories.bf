@@ -25,8 +25,10 @@ static class RenderCategories
 	/// After tone mapping and depth tested, which is what a world space panel needs to keep
 	/// its authored colours and still be occluded.
 	public const uint16 WorldUI = 9;
+	/// Writes screen offsets rather than colour, sorted back to front like the blended work.
+	public const uint16 Distortion = 10;
 
-	public const uint16 BuiltinCount = 10;
+	public const uint16 BuiltinCount = 11;
 	/// The registry's table size, with room for extensions.
 	public const uint16 MaxCategories = 64;
 

@@ -34,6 +34,7 @@ class RenderFrame
 	private ExposurePass mExposurePass = null;
 	private DebugBlitPass mDebugBlit = null;
 	private DecalPass mDecalPass = null;
+	private DistortionPass mDistortion = null;
 	private SsrPass mSsr = null;
 	private SsgiPass mSsgi = null;
 	private MsaaResolvePass mMsaaResolve = null;
@@ -239,6 +240,9 @@ class RenderFrame
 	public void SetSceneOverlays(List<ISceneOverlay> overlays) => mSceneOverlays = overlays;
 
 	public void SetDecal(DecalPass pass) => mDecalPass = pass;
+	/// The pass that bends the lit image by the view's distortion draws, borrowed; null leaves
+	/// those draws out.
+	public void SetDistortion(DistortionPass pass) => mDistortion = pass;
 	public void SetSsr(SsrPass pass) => mSsr = pass;
 	public void SetSsgi(SsgiPass pass) => mSsgi = pass;
 
@@ -2217,6 +2221,18 @@ class RenderFrame
 				postDepth, mTonemap.HdrFormat, unjitteredViewProj, prevViewProj, jitter,
 				prevJitter, cluster, shadow, ibl, probeRange.Base, probeRange.Count);
 
+			// The distortion AFTER the blended work, which it bends with everything behind it, and
+			// before bloom and the tone map, which then see the bent picture. Nothing is declared
+			// when the view has nothing that distorts.
+			if (mDistortion != null)
+			{
+				let offsets = mPass.DeclareDistortion(view, mRegistry, mGraph, mFrameIndex, viewIndex,
+					postDepth, unjitteredViewProj, prevViewProj);
+				sceneColor = mDistortion.DeclareApply(mGraph, sceneColor, offsets, postDepth, view.Width,
+					view.Height, view.ViewportX, view.ViewportY, view.ViewportWidth, view.ViewportHeight,
+					mFrameIndex, viewIndex);
+			}
+
 			var bloomHandle = RGHandle.Invalid;
 			if ((mBloom != null) && post.BloomEnabled && (post.BloomIntensity > 0.0f))
 				bloomHandle = mBloom.DeclareBloom(mGraph, sceneColor, view.Width, view.Height,
@@ -2294,7 +2310,9 @@ class RenderFrame
 		}
 		else
 		{
-			// No tone map: the forward writes the final target directly.
+			// No tone map: the forward writes the final target directly. This path is the fallback
+			// for a tone map that failed to start, and it draws no distortion: the bend reads the
+			// image it would write, which here is the target itself.
 			mPass.DeclarePass(view, mRegistry, mGraph, mFrameIndex, viewIndex, colorHandle, depth,
 				clearColor, view.TargetFormat, normalTarget, velocityTarget, materialTarget,
 				albedoTarget, prevViewProj, jitter, prevJitter, cluster, shadow, ibl, .Load, .(),

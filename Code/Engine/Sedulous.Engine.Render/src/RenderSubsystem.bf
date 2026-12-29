@@ -67,6 +67,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 	private FxaaPass mFxaaPass = null ~ delete _;
 	private DebugBlitPass mDebugBlitPass = null ~ delete _;
 	private DecalPass mDecalPass = null ~ delete _;
+	private DistortionPass mDistortionPass = null ~ delete _;
 	private DebugDrawPass mDebugPass = null ~ delete _;
 	private ExposurePass mExposurePass = null ~ delete _;
 
@@ -928,6 +929,11 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		if (mDecalPass.Initialize() case .Err)
 			DeleteAndNullify!(mDecalPass);
 
+		// Bends the lit image by what distorts in a view. Optional.
+		mDistortionPass = new DistortionPass(mDevice, mShaders, mFramesInFlight);
+		if (mDistortionPass.Initialize() case .Err)
+			DeleteAndNullify!(mDistortionPass);
+
 		mDebugPass = new DebugDrawPass(mDevice, mShaders, mFramesInFlight);
 		if (mDebugPass.Initialize() case .Err)
 			DeleteAndNullify!(mDebugPass);
@@ -1007,6 +1013,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		DeleteAndNullify!(mSsgiPass);
 		DeleteAndNullify!(mFxaaPass);
 		DeleteAndNullify!(mDecalPass);
+		DeleteAndNullify!(mDistortionPass);
 		DeleteAndNullify!(mDebugPass);
 		DeleteAndNullify!(mDebugBlitPass);
 		DeleteAndNullify!(mProbeSystem);
@@ -1078,6 +1085,7 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		mFrame.SetDebug(mDebugPass, mDebugGlobal, mDebugScreen);
 		mFrame.SetSceneOverlays(mSceneOverlays.LiveItems);
 		mFrame.SetDecal(mDecalPass);
+		mFrame.SetDistortion(mDistortionPass);
 		mFrame.SetSsr(mSsrPass);
 		mFrame.SetSsgi(mSsgiPass);
 		mFrame.SetSsrParams(mSsrEnabled, mSsrParams);
