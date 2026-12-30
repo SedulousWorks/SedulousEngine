@@ -502,6 +502,14 @@ class ShaderBlockLayoutTests
 		.("Radius", offsetof(Sedulous.VG.Renderer.VGBlurUniforms, Radius)),
 		.("Unused", offsetof(Sedulous.VG.Renderer.VGBlurUniforms, Unused)));
 
+	private static FieldRow[?] sVGColor = .(
+		.("Red", offsetof(Sedulous.VG.Renderer.VGColorUniforms, Red)),
+		.("Green", offsetof(Sedulous.VG.Renderer.VGColorUniforms, Green)),
+		.("Blue", offsetof(Sedulous.VG.Renderer.VGColorUniforms, Blue)),
+		.("BlendSpace", offsetof(Sedulous.VG.Renderer.VGColorUniforms, BlendSpace)),
+		.("Pad", offsetof(Sedulous.VG.Renderer.VGColorUniforms, Pad)),
+		.("Unused", offsetof(Sedulous.VG.Renderer.VGColorUniforms, Unused)));
+
 	/// The engine's shaders and the official plugins' cooked once to SPIR-V, as the engine cook
 	/// does; null without DXC.
 	private static CookedShaderPack CookCorpus(ShaderCompiler compiler)
@@ -651,6 +659,7 @@ class ShaderBlockLayoutTests
 		Check("terrain_pick", .Vertex, .None, "type.TerrainChunk", sTerrainChunk);
 		Check("vg", .Vertex, .None, "type.VGUniforms", sVGUniforms);
 		Check("vg_blur", .Fragment, .None, "type.VGBlur", sVGBlur);
+		Check("vg_color", .Fragment, .None, "type.VGColor", sVGColor);
 
 		// The multiply trail's pixel shader has no block to check; it cooks.
 		Test.Assert(pack.Find("particletrail_multiply", .Fragment, .None, .SpirV) case .Ok);

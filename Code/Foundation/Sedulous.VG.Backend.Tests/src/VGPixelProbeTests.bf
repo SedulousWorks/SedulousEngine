@@ -655,21 +655,31 @@ class VGPixelProbeTests
 		Test.Assert(Math.Abs((int)image.At(60, 50)[0] - outside) <= 2, scope $"{detail}: and symmetric");
 	}
 
-	/// Colour filters at a layer's composite, in an Encoded canvas (byte values as authored): a
-	/// red square greyed by saturation 0 reads its luma, 0.2126 of 255; a white one at brightness
-	/// 0.5 reads half; saturation 2 leaves red red (it cannot be more vivid); a plain layer is
-	/// untouched.
+	/// Colour filters on a layer, CSS's matrices on byte values as authored, so an Encoded and a
+	/// Linear canvas read the same: a red square greyed reads its luma, 0.2126 of 255; a white one
+	/// at brightness 0.5 reads half; saturate(2) leaves red red (it cannot be more vivid);
+	/// hue-rotate(180deg) turns red to 0.426 cyan (CSS's matrix, its red row below 0 clamped);
+	/// invert turns blue yellow; a plain layer is untouched.
 	[Test]
-	public static void ALayersCompositeFiltersItsColourBySaturationAndBrightness()
+	public static void ALayersColourFilterAppliesCSSsMatricesInEitherBlendSpace()
 	{
 		for (let kind in scope ProbeBackend[](.Vulkan, .WebGpu, .Dx12))
 		{
-			LayerFiltersOn(kind, 1);
-			LayerFiltersOn(kind, 4);
+			LayerFiltersOn(kind, 1, .Encoded);
+			LayerFiltersOn(kind, 4, .Encoded);
+			LayerFiltersOn(kind, 1, .Linear);
 		}
 	}
 
-	private static void LayerFiltersOn(ProbeBackend kind, uint32 sampleCount)
+	/// A 20 pixel square of `fill` in a layer of its own, filtered by `color`.
+	private static void FilteredSquare(VGContext context, float x, float y, VGColorMatrix color, Color fill)
+	{
+		context.PushLayer(1.0f, .Normal, 0.0f, color);
+		context.FillRect(.(x, y, 20, 20), fill);
+		context.PopLayer();
+	}
+
+	private static void LayerFiltersOn(ProbeBackend kind, uint32 sampleCount, VGBlendSpace blendSpace)
 	{
 		let fixture = scope VGProbeFixture(kind);
 		if (!fixture.Ready)
@@ -677,31 +687,31 @@ class VGPixelProbeTests
 
 		let image = VGSceneRenderer.RenderScene(fixture, scope (context) =>
 			{
-				context.PushLayer(1.0f, .Normal, 0.0f, 0.0f, 1.0f);
-				context.FillRect(.(8, 8, 20, 20), ByteColor(255, 0, 0));
-				context.PopLayer();
-				context.PushLayer(1.0f, .Normal, 0.0f, 1.0f, 0.5f);
-				context.FillRect(.(40, 8, 20, 20), ByteColor(255, 255, 255));
-				context.PopLayer();
-				context.PushLayer(1.0f, .Normal, 0.0f, 2.0f, 1.0f);
-				context.FillRect(.(72, 8, 20, 20), ByteColor(255, 0, 0));
-				context.PopLayer();
-				context.PushLayer(1.0f);
-				context.FillRect(.(104, 8, 20, 20), ByteColor(0, 128, 255));
-				context.PopLayer();
-			}, sampleCount, .Encoded);
+				FilteredSquare(context, 8, 8, VGColorMatrix.Grayscale(1.0f), ByteColor(255, 0, 0));
+				FilteredSquare(context, 40, 8, VGColorMatrix.Brightness(0.5f), ByteColor(255, 255, 255));
+				FilteredSquare(context, 72, 8, VGColorMatrix.Saturate(2.0f), ByteColor(255, 0, 0));
+				FilteredSquare(context, 104, 8, .(), ByteColor(0, 128, 255));
+				FilteredSquare(context, 8, 40, VGColorMatrix.HueRotate(180.0f), ByteColor(255, 0, 0));
+				FilteredSquare(context, 40, 40, VGColorMatrix.Invert(1.0f), ByteColor(0, 0, 255));
+			}, sampleCount, blendSpace);
 		defer delete image;
 		Test.Assert((image != null) && image.Valid, "the scene rendered");
 
-		let name = scope $"{kind} x{sampleCount}";
-		let grey = image.At(18, 18);
-		let greyText = scope $"{name}: grey {grey[0]},{grey[1]},{grey[2]}";
-		Test.Assert(Math.Abs((int)grey[0] - 54) <= 2, greyText);
-		Test.Assert(Math.Abs((int)grey[1] - 54) <= 2, greyText);
-		Test.Assert(Math.Abs((int)grey[2] - 54) <= 2, greyText);
-		Test.Assert(Math.Abs((int)image.At(50, 18)[0] - 128) <= 2, scope $"{name}: dimmed to half");
-		Test.Assert((image.At(82, 18)[0] >= 253) && (image.At(82, 18)[1] <= 2), scope $"{name}: vivid red stays red");
-		Test.Assert((Math.Abs((int)image.At(114, 18)[1] - 128) <= 2) && (image.At(114, 18)[2] >= 253), scope $"{name}: a plain layer, untouched");
+		let name = scope $"{kind} x{sampleCount} {blendSpace}";
+		void Near(uint32 x, uint32 y, int r, int g, int b)
+		{
+			let p = image.At(x, y);
+			let text = scope $"{name} at {x},{y}: read {p[0]},{p[1]},{p[2]} wanted {r},{g},{b}";
+			Test.Assert(Math.Abs((int)p[0] - r) <= 2, text);
+			Test.Assert(Math.Abs((int)p[1] - g) <= 2, text);
+			Test.Assert(Math.Abs((int)p[2] - b) <= 2, text);
+		}
+		Near(18, 18, 54, 54, 54);
+		Near(50, 18, 128, 128, 128);
+		Near(82, 18, 255, 0, 0);
+		Near(114, 18, 0, 128, 255);
+		Near(18, 50, 0, 109, 109);
+		Near(50, 50, 255, 255, 0);
 	}
 
 	/// A red half and a blue half meet at x = 64; a backdrop blur over the middle of the seam mixes

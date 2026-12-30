@@ -31,6 +31,7 @@ struct VgShaderSet
 	public ShaderModuleHandle Layer = .Invalid;
 	public ShaderModuleHandle BlurVertex = .Invalid;
 	public ShaderModuleHandle BlurFragment = .Invalid;
+	public ShaderModuleHandle ColorFragment = .Invalid;
 
 	public this() {}
 
@@ -62,6 +63,7 @@ class VgShaderLibrary
 		mSet.Layer = mHost.GetVariant("vg_layer", .Fragment, .None);
 		mSet.BlurVertex = mHost.GetVariant("vg_blur", .Vertex, .None);
 		mSet.BlurFragment = mHost.GetVariant("vg_blur", .Fragment, .None);
+		mSet.ColorFragment = mHost.GetVariant("vg_color", .Fragment, .None);
 		return mSet.IsUsable;
 	}
 

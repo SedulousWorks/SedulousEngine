@@ -88,7 +88,7 @@ class GuiOffscreen
 		let shaders = host.mShaders;
 		if (mRenderer.Initialize(device, shaders.Vertex, shaders.Fragment, format, 1, shaders.DistanceField, shaders.GradientRadial,
 			shaders.GradientConic, config, shaders.BoxShadow, shaders.BoxVertex, shaders.BoxFragment, shaders.Layer,
-			shaders.BlurVertex, shaders.BlurFragment) case .Err)
+			shaders.BlurVertex, shaders.BlurFragment, shaders.ColorFragment) case .Err)
 			return;
 		mCanvas = new .(host.mFonts);
 		mCanvas.SetPerPixelGradients((shaders.GradientRadial.IsValid) && (shaders.GradientConic.IsValid));

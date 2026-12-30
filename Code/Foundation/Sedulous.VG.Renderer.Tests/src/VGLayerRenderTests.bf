@@ -94,12 +94,14 @@ class VGLayerRenderTests
 		Test.Assert(onTarget.Skipped == 2);
 	}
 
-	/// The render passes one RenderLayers records for a single layer blurred by a sigma of 3.
-	private static uint64 LayerPasses(RendererFixture fixture, ShaderModuleHandle blurVertex, ShaderModuleHandle blurFragment)
+	/// The render passes one RenderLayers records for a single layer blurred by `blur` (a sigma)
+	/// and filtered by `color`.
+	private static uint64 LayerPasses(RendererFixture fixture, ShaderModuleHandle blurVertex, ShaderModuleHandle blurFragment,
+		float blur = 3.0f, VGColorMatrix? color = null, ShaderModuleHandle colorFragment = .Invalid)
 	{
 		let context = scope VGContext();
 		context.SetLayers(true);
-		context.PushLayer(1.0f, .Normal, 3.0f);
+		context.PushLayer(1.0f, .Normal, blur, color);
 		context.FillRect(.(20, 20, 16, 16), .White);
 		context.PopLayer();
 		let batch = context.GetBatch();
@@ -111,7 +113,7 @@ class VGLayerRenderTests
 		let renderer = scope VGRenderer();
 		Test.Assert(renderer.Initialize(fixture.Device, fixture.VertexShader, fixture.FragmentShader,
 			.BGRA8UnormSrgb, 1, .Invalid, .Invalid, .Invalid, config, .Invalid, .Invalid, .Invalid, fixture.LayerFragmentShader,
-			blurVertex, blurFragment) case .Ok);
+			blurVertex, blurFragment, colorFragment) case .Ok);
 		defer renderer.Dispose();
 		renderer.BeginFrame(0);
 		let slice = renderer.Prepare(batch, 0, 64, 64);
@@ -136,6 +138,23 @@ class VGLayerRenderTests
 		Test.Assert(LayerPasses(fixture, fixture.BlurVertexShader, fixture.BlurFragmentShader) == 3,
 			"the content, across, down");
 		Test.Assert(LayerPasses(fixture, .Invalid, .Invalid) == 1, "the content alone");
+	}
+
+	/// A colour filtered layer runs one colour pass, after its blur; the identity runs none, and
+	/// without the colour shader the layer draws unfiltered.
+	[Test]
+	public static void AColourFilteredLayerRunsOneColourPassAfterItsBlurOrNoneWithoutTheShader()
+	{
+		let fixture = scope RendererFixture(false, true);
+		let blurVertex = fixture.BlurVertexShader;
+		let blurFragment = fixture.BlurFragmentShader;
+		let colorFragment = fixture.ColorFragmentShader;
+		let grey = VGColorMatrix.Grayscale(1.0f);
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, grey, colorFragment) == 2, "the content, the colour");
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 3.0f, grey, colorFragment) == 4,
+			"the content, across, down, the colour");
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, .(), colorFragment) == 1, "the identity costs nothing");
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, grey, .Invalid) == 1, "no shader: drawn unfiltered");
 	}
 
 	/// What one frame draws on the target for a fill and a premultiplied image, with or without

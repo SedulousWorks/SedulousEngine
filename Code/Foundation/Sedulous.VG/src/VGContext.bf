@@ -497,11 +497,12 @@ class VGContext
 	/// Inside, opacity starts again at one and no clip applies; the clips around the layer apply
 	/// to its composite. The transform carries on. `blur` blurs the layer before its composite, a
 	/// Gaussian of that sigma in device pixels, up to MaxLayerBlur. Without SetLayers, or past
-	/// MaxLayers in a batch, an opacity push instead, and no blur. `saturation` (0 grey, 1
-	/// unchanged, above 1 more vivid) and `brightness` (a factor on the colour) filter the layer
-	/// at its composite; without layers they are dropped with it.
+	/// MaxLayers in a batch, an opacity push instead, and no blur. `color` filters the layer
+	/// before its composite (CSS's colour functions, VGColorMatrix); without layers it is dropped
+	/// with it; null is the identity (a struct default parameter would be zeroed, not the
+	/// identity).
 	public void PushLayer(float opacity, VGBlendMode blendMode = .Normal, float blur = 0.0f,
-		float saturation = 1.0f, float brightness = 1.0f)
+		VGColorMatrix? color = null)
 	{
 		if (!mLayersEnabled || !HasLayerRoom())
 		{
@@ -529,8 +530,7 @@ class VGContext
 		layer.Opacity = Clamp(opacity, 0.0f, 1.0f);
 		layer.BlendMode = blendMode;
 		layer.Blur = Clamp(blur, 0.0f, MaxLayerBlur);
-		layer.Saturation = Max(0.0f, saturation);
-		layer.Brightness = Max(0.0f, brightness);
+		layer.Color = color ?? VGColorMatrix();
 		save.Layer = (int32)mBatch.Layers.Count;
 		mBatch.Layers.Add(layer);
 		mCurrentLayer = save.Layer;
@@ -660,10 +660,7 @@ class VGContext
 		Float2[4] corners = .(.(x0, y0), .(x1, y0), .(x1, y1), .(x0, y1));
 		Float2[4] uvs = .(.(0.0f, 0.0f), .(1.0f, 0.0f), .(1.0f, 1.0f), .(0.0f, 1.0f));
 		for (int i < 4)
-		{
-			// The colour filters ride the vertices' effect pair, which no blend space touches.
-			mBatch.Vertices.Add(VGVertex.LayerComposite(corners[i], uvs[i], tint, layer.Saturation, layer.Brightness));
-		}
+			mBatch.Vertices.Add(VGVertex(corners[i], uvs[i], tint));
 		for (let i in scope uint32[](0, 1, 2, 0, 2, 3))
 			mBatch.Indices.Add(vertexBase + i);
 

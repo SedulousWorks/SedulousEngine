@@ -16,9 +16,7 @@ namespace Sedulous.VG;
 /// - the box shadow (BoxShadow, vg_shadow.ps): TexCoord is the rounded box SDF operand q and
 ///   Coverage the corner radius in blur sigma units, negative for an inset shadow;
 /// - a distance-field glyph's effect pass (Glyph, vg_df.ps): Effect is the edge shift and the
-///   ramp width;
-/// - a layer composite (LayerComposite, vg_layer.ps): Effect is the colour filter as offsets
-///   from no filter, (1 - saturation, brightness - 1).
+///   ramp width.
 [CRepr]
 struct VGVertex
 {
@@ -30,10 +28,9 @@ struct VGVertex
 	/// Zero at a transparent fringe, one inside. What makes the edges smooth without
 	/// multisampling. The signed corner radius for a box shadow.
 	public float Coverage = 1.0f;
-	/// Zero but for two pipelines. A distance-field glyph's effect pass (TextEffects), in the
-	/// field's units (0.5 is the edge): X moves the edge outward, Y widens it into a soft ramp;
-	/// either nonzero reads the field's true distance (alpha) instead of the multi-channel
-	/// median. A layer composite: (1 - saturation, brightness - 1).
+	/// Zero but for a distance-field glyph's effect pass (TextEffects), in the field's units
+	/// (0.5 is the edge): X moves the edge outward, Y widens it into a soft ramp; either nonzero
+	/// reads the field's true distance (alpha) instead of the multi-channel median.
 	public Float2 Effect = .Zero;
 
 	/// The stride the renderer's vertex layout declares: 8 + 8 + 16 + 4 + 8.
@@ -75,15 +72,6 @@ struct VGVertex
 	{
 		var vertex = VGVertex(position, uv, color, 1.0f);
 		vertex.Effect = edgeShiftRamp;
-		return vertex;
-	}
-
-	/// A layer composite's vertex (VGDrawMode.Layer): the colour filter rides Effect as offsets
-	/// from no filter, (1 - saturation, brightness - 1), so a plain composite carries zeros.
-	public static VGVertex LayerComposite(Float2 position, Float2 uv, Color tint, float saturation, float brightness)
-	{
-		var vertex = VGVertex(position, uv, tint);
-		vertex.Effect = .(1.0f - saturation, brightness - 1.0f);
 		return vertex;
 	}
 }

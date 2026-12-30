@@ -433,7 +433,7 @@ class GuiHost
 		if (data.Renderer.Initialize(mDevice.Raw, mShaders.Vertex, mShaders.Fragment, data.DrawFormat,
 			(int32)mDevice.FramesInFlight, mShaders.DistanceField, mShaders.GradientRadial, mShaders.GradientConic, config,
 			mShaders.BoxShadow, mShaders.BoxVertex, mShaders.BoxFragment, mShaders.Layer, mShaders.BlurVertex,
-			mShaders.BlurFragment) case .Err)
+			mShaders.BlurFragment, mShaders.ColorFragment) case .Err)
 		{
 			delete data;
 			return;

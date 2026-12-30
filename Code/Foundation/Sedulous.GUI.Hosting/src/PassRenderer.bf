@@ -289,7 +289,8 @@ class GuiPassRenderer
 			config.BlendSpace = view.Encoded ? .Encoded : .Linear;
 			if (made.Renderer.Initialize(mDevice, mShaders.Vertex, mShaders.Fragment, view.Format, (int32)mFramesInFlight,
 				mShaders.DistanceField, mShaders.GradientRadial, mShaders.GradientConic, config, mShaders.BoxShadow,
-				mShaders.BoxVertex, mShaders.BoxFragment, mShaders.Layer, mShaders.BlurVertex, mShaders.BlurFragment) case .Err)
+				mShaders.BoxVertex, mShaders.BoxFragment, mShaders.Layer, mShaders.BlurVertex, mShaders.BlurFragment,
+				mShaders.ColorFragment) case .Err)
 			{
 				delete made;
 				return null;

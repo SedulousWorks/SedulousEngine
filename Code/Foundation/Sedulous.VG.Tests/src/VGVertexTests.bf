@@ -96,12 +96,5 @@ class VGVertexTests
 		Test.Assert(glyph.TexCoord == Float2(0.1f, 0.2f));
 		Test.Assert(glyph.Coverage == 1.0f);
 		Test.Assert(glyph.Effect == Float2(0.125f, 0.25f));
-
-		// A layer composite: the filter as offsets from none, so a plain composite carries zeros.
-		let plain = VGVertex.LayerComposite(.(0.0f, 0.0f), .(1.0f, 1.0f), .White, 1.0f, 1.0f);
-		Test.Assert(plain.Effect == Float2(0.0f, 0.0f));
-		Test.Assert(plain.Coverage == 1.0f);
-		let filtered = VGVertex.LayerComposite(.(0.0f, 0.0f), .(1.0f, 1.0f), .White, 0.25f, 1.5f);
-		Test.Assert(filtered.Effect == Float2(0.75f, 0.5f));
 	}
 }

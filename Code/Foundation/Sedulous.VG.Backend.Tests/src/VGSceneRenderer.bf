@@ -44,11 +44,12 @@ static class VGSceneRenderer
 		let layerFragment = shaders.GetVariant("vg_layer", .Fragment, .None);
 		let blurVertex = shaders.GetVariant("vg_blur", .Vertex, .None);
 		let blurFragment = shaders.GetVariant("vg_blur", .Fragment, .None);
+		let colorFragment = shaders.GetVariant("vg_color", .Fragment, .None);
 		let shadowFragment = shaders.GetVariant("vg_shadow", .Fragment, .None);
-		// Else boxes would quietly tessellate, layers be opacity pushes and blurred layers stay
-		// sharp, and their probes prove nothing.
+		// Else boxes would quietly tessellate, layers be opacity pushes, blurred layers stay sharp
+		// and colour filters do nothing, and their probes prove nothing.
 		if ((!boxVertex.IsValid) || (!boxFragment.IsValid) || (!layerFragment.IsValid) || (!blurVertex.IsValid)
-			|| (!blurFragment.IsValid) || (!shadowFragment.IsValid))
+			|| (!blurFragment.IsValid) || (!colorFragment.IsValid) || (!shadowFragment.IsValid))
 			return null;
 
 		var targetConfig = VGTargetConfig();
@@ -59,7 +60,7 @@ static class VGSceneRenderer
 		let renderer = scope VGRenderer();
 		if (renderer.Initialize(device, vertex, fragment, drawFormat, 2, distanceField,
 			gradRadial, gradConic, targetConfig, shadowFragment, boxVertex, boxFragment, layerFragment, blurVertex,
-			blurFragment) case .Err)
+			blurFragment, colorFragment) case .Err)
 			return null;
 
 		defer renderer.Dispose();

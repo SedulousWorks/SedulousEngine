@@ -86,6 +86,9 @@ class VGRenderer
 	private RenderPipelineHandle mLayerPipeline;
 	/// The layer blur (vg_blur), nullable: without it a blurred layer composites sharp.
 	private RenderPipelineHandle mBlurPipeline;
+	/// The layer colour filter (vg_color), nullable: without it a filtered layer composites
+	/// unfiltered.
+	private RenderPipelineHandle mColorPipeline;
 	private RenderPipelineHandle mStencilWriteNonZero;
 	private RenderPipelineHandle mStencilWriteEvenOdd;
 	private RenderPipelineHandle mCoverPipeline;
@@ -219,7 +222,8 @@ class VGRenderer
 		ShaderModuleHandle gradConicFragmentShader = .Invalid, VGTargetConfig targetConfig = .(),
 		ShaderModuleHandle boxShadowFragmentShader = .Invalid, ShaderModuleHandle boxVertexShader = .Invalid,
 		ShaderModuleHandle boxFragmentShader = .Invalid, ShaderModuleHandle layerFragmentShader = .Invalid,
-		ShaderModuleHandle blurVertexShader = .Invalid, ShaderModuleHandle blurFragmentShader = .Invalid)
+		ShaderModuleHandle blurVertexShader = .Invalid, ShaderModuleHandle blurFragmentShader = .Invalid,
+		ShaderModuleHandle colorFragmentShader = .Invalid)
 	{
 		mDevice = device;
 		mQueue = device.GetQueue(.Graphics, 0);
@@ -286,7 +290,14 @@ class VGRenderer
 		// The layer blur (a layer's Blur): one axis of a Gaussian over its target.
 		if ((blurVertexShader.IsValid) && (blurFragmentShader.IsValid))
 		{
-			if (!(CreateBlurPipeline(blurVertexShader, blurFragmentShader) case .Ok(out mBlurPipeline)))
+			if (!(CreatePassPipeline(blurVertexShader, blurFragmentShader) case .Ok(out mBlurPipeline)))
+				return .Err(.Unknown);
+		}
+		// The layer colour filter (a layer's Color): its matrix over its target, with the blur's
+		// vertex stage.
+		if ((blurVertexShader.IsValid) && (colorFragmentShader.IsValid))
+		{
+			if (!(CreatePassPipeline(blurVertexShader, colorFragmentShader) case .Ok(out mColorPipeline)))
 				return .Err(.Unknown);
 		}
 
@@ -453,7 +464,10 @@ class VGRenderer
 			layer.Blur = (mBlurPipeline.IsValid) ? source.Blur : 0.0f;
 			layer.BackdropBlur = (mBlurPipeline.IsValid) ? source.BackdropBlur : 0.0f;
 			let blurs = (layer.Blur > 0.0f) || (layer.BackdropBlur > 0.0f);
-			let slots = blurs ? 3u : 1u;
+			// A colour filter takes one more, its matrix.
+			layer.Color = source.Color;
+			layer.Colored = mColorPipeline.IsValid && !source.Color.IsIdentity;
+			let slots = (blurs ? 3u : 1u) + (layer.Colored ? 1u : 0u);
 			let slotsRemaining = (nextUniformSlot + slots) <= (uint32)cMaxUniformSlots;
 			if (!slotsRemaining)
 				LogUniformSlotsExhausted();
@@ -462,6 +476,11 @@ class VGRenderer
 			{
 				layer.UniformOffset = nextUniformSlot * (uint32)cUniformSlotSize;
 				nextUniformSlot++;
+				if (layer.Colored)
+				{
+					layer.ColorUniformOffset = nextUniformSlot * (uint32)cUniformSlotSize;
+					nextUniformSlot++;
+				}
 				if (blurs)
 				{
 					layer.BlurUniformOffset = nextUniformSlot * (uint32)cUniformSlotSize;
@@ -523,6 +542,18 @@ class VGRenderer
 				blur.Step = .(0.0f, 1.0f / (float)layer.TargetHeight); // down
 				WriteBuffer(mUniformBuffers[frameIndex], layer.BlurUniformOffset + (uint32)cUniformSlotSize, &blur,
 					sizeof(VGBlurUniforms));
+			}
+			if (layer.Colored)
+			{
+				var color = VGColorUniforms();
+				for (int c < 4)
+				{
+					color.Red[c] = layer.Color.Rows[0][c];
+					color.Green[c] = layer.Color.Rows[1][c];
+					color.Blue[c] = layer.Color.Rows[2][c];
+				}
+				color.BlendSpace = uniforms.BlendSpace;
+				WriteBuffer(mUniformBuffers[frameIndex], layer.ColorUniformOffset, &color, sizeof(VGColorUniforms));
 			}
 		}
 
@@ -674,7 +705,7 @@ class VGRenderer
 			var layer = ref mLayers[l];
 			if (!layer.Valid)
 				continue;
-			let targetIndex = AcquireLayerTarget(frameIndex, layer.TargetWidth, layer.TargetHeight, false);
+			var targetIndex = AcquireLayerTarget(frameIndex, layer.TargetWidth, layer.TargetHeight, false);
 			if (targetIndex < 0)
 				continue;
 			let target = mLayerTargets[targetIndex];
@@ -721,6 +752,14 @@ class VGRenderer
 				let copy = AcquireLayerTarget(frameIndex, layer.TargetWidth, layer.TargetHeight, true);
 				if ((copy >= 0) && BlurLayer(encoder, frameIndex, layer, targetIndex, copy))
 					layer.BackdropTarget = copy;
+			}
+			// The colour filter last: a blur commutes with it, and the backdrop copy is of what the
+			// layer drew, as a browser's backdrop under a filtered group is.
+			if (layer.Colored)
+			{
+				let colored = AcquireLayerTarget(frameIndex, layer.TargetWidth, layer.TargetHeight, true);
+				if ((colored >= 0) && FilterLayerColor(encoder, layer, targetIndex, colored))
+					targetIndex = colored;
 			}
 			layer.Target = targetIndex;
 			mLastLayerStats.Layers++;
@@ -1820,9 +1859,44 @@ class VGRenderer
 		mLastLayerStats.Drawn++;
 	}
 
-	/// The blur pipeline: no vertex buffer (one triangle from the vertex index), single sampled,
-	/// no stencil, writing what it computes, since the target holds only the layer.
-	private Result<RenderPipelineHandle> CreateBlurPipeline(ShaderModuleHandle vertexShader, ShaderModuleHandle fragmentShader)
+	/// A drawn layer's colour filter: its target through vg_color into `intoIndex`, a plain
+	/// target. False, with nothing done, when the pass cannot begin. Leaves `intoIndex` in
+	/// ShaderRead.
+	private bool FilterLayerColor(ICommandEncoder encoder, PreparedLayer layer, int32 targetIndex, int32 intoIndex)
+	{
+		let target = mLayerTargets[targetIndex];
+		let into = mLayerTargets[intoIndex];
+		encoder.TransitionTexture(into.Color, .Undefined, .RenderTarget);
+		var color = ColorAttachment();
+		color.View = into.ColorView;
+		color.LoadOp = .Clear;
+		color.StoreOp = .Store;
+		color.ClearValue = .(0.0f, 0.0f, 0.0f, 0.0f);
+		var desc = RenderPassDesc();
+		desc.ColorAttachments.Add(color);
+		desc.Label = "VG layer colour";
+		let pass = encoder.BeginRenderPass(desc);
+		if (pass == null)
+		{
+			encoder.TransitionTexture(into.Color, .RenderTarget, .ShaderRead);
+			return false;
+		}
+		pass.SetViewport(0.0f, 0.0f, (float)layer.Width, (float)layer.Height, 0.0f, 1.0f);
+		pass.SetScissor(0, 0, layer.Width, layer.Height);
+		pass.SetPipeline(mColorPipeline);
+		let dynamicOffsets = scope uint32[1](layer.ColorUniformOffset);
+		pass.SetBindGroup(0, target.BindGroup, dynamicOffsets);
+		pass.Draw(3, 1, 0, 0);
+		pass.End();
+		mLastLayerStats.Drawn++;
+		encoder.TransitionTexture(into.Color, .RenderTarget, .ShaderRead);
+		return true;
+	}
+
+	/// A pass over a layer's target (a blur axis, a colour filter): no vertex buffer (one
+	/// triangle from the vertex index), single sampled, no stencil, writing what it computes,
+	/// since the target holds only the layer.
+	private Result<RenderPipelineHandle> CreatePassPipeline(ShaderModuleHandle vertexShader, ShaderModuleHandle fragmentShader)
 	{
 		var colorTarget = ColorTargetState();
 		colorTarget.Format = mTargetFormat;
@@ -1972,6 +2046,12 @@ class VGRenderer
 		public float BackdropBlur = 0.0f;
 		/// Its two passes' slots, across then down.
 		public uint32 BlurUniformOffset = 0;
+		/// The colour filter.
+		public VGColorMatrix Color = .();
+		/// A filter that is not the identity, with a pipeline to run it.
+		public bool Colored = false;
+		/// Its pass's slot.
+		public uint32 ColorUniformOffset = 0;
 		/// Ancestors: parents draw after their children.
 		public int32 Depth = 0;
 		/// Into mLayerTargets, set by RenderLayers.
@@ -2058,6 +2138,7 @@ class VGRenderer
 		DestroyPipeline(ref mBoxPipeline);
 		DestroyPipeline(ref mLayerPipeline);
 		DestroyPipeline(ref mBlurPipeline);
+		DestroyPipeline(ref mColorPipeline);
 		DestroyPipeline(ref mStencilWriteNonZero);
 		DestroyPipeline(ref mStencilWriteEvenOdd);
 		DestroyPipeline(ref mCoverPipeline);

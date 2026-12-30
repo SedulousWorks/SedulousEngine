@@ -26,6 +26,7 @@ class RendererFixture
 	public ShaderModuleHandle LayerFragmentShader;
 	public ShaderModuleHandle BlurVertexShader;
 	public ShaderModuleHandle BlurFragmentShader;
+	public ShaderModuleHandle ColorFragmentShader;
 	public VGRenderer Renderer = new .() ~ delete _;
 
 	public const int32 FrameCount = 2;
@@ -52,6 +53,7 @@ class RendererFixture
 			LayerFragmentShader = CreateModule();
 			BlurVertexShader = CreateModule();
 			BlurFragmentShader = CreateModule();
+			ColorFragmentShader = CreateModule();
 		}
 
 		var config = VGTargetConfig();
@@ -79,6 +81,7 @@ class RendererFixture
 		delete Renderer;
 		Renderer = null;
 
+		DestroyModule(ref ColorFragmentShader);
 		DestroyModule(ref BlurFragmentShader);
 		DestroyModule(ref BlurVertexShader);
 		DestroyModule(ref LayerFragmentShader);
