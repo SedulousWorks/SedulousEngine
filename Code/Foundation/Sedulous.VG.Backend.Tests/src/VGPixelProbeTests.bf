@@ -693,6 +693,15 @@ class VGPixelProbeTests
 				FilteredSquare(context, 104, 8, .(), ByteColor(0, 128, 255));
 				FilteredSquare(context, 8, 40, VGColorMatrix.HueRotate(180.0f), ByteColor(255, 0, 0));
 				FilteredSquare(context, 40, 40, VGColorMatrix.Invert(1.0f), ByteColor(0, 0, 255));
+				// A hard blue drop shadow 12 down and right of a green square, from the inverted
+				// (filtered) picture: the shadow takes the shape after the filter, and its own colour.
+				context.PushLayer(1.0f, .Normal, 0.0f, VGColorMatrix.Invert(1.0f), .(.(12.0f, 12.0f), 0.0f, ByteColor(0, 0, 255)));
+				context.FillRect(.(72, 40, 20, 20), ByteColor(255, 0, 255));
+				context.PopLayer();
+				// A soft white one under a red square: solid in its middle, faded at its edge.
+				context.PushLayer(1.0f, .Normal, 0.0f, .(), .(.(16.0f, 16.0f), 3.0f, ByteColor(255, 255, 255)));
+				context.FillRect(.(8, 72, 24, 24), ByteColor(255, 0, 0));
+				context.PopLayer();
 			}, sampleCount, blendSpace);
 		defer delete image;
 		Test.Assert((image != null) && image.Valid, "the scene rendered");
@@ -712,6 +721,14 @@ class VGPixelProbeTests
 		Near(114, 18, 0, 128, 255);
 		Near(18, 50, 0, 109, 109);
 		Near(50, 50, 255, 255, 0);
+		Near(80, 48, 0, 255, 0); // the square, inverted
+		Near(88, 56, 0, 255, 0); // over its shadow
+		Near(98, 66, 0, 0, 255); // the shadow alone
+		Near(78, 66, 0, 0, 0); // beside both
+		Near(20, 84, 255, 0, 0); // the square over its soft shadow
+		Near(40, 100, 255, 255, 255); // the shadow's middle, past the square
+		let edge = (int)image.At(48, 100)[0]; // its edge, a blur's half
+		Test.Assert((edge > 40) && (edge < 230), scope $"{name}: soft edge {edge}");
 	}
 
 	/// A red half and a blue half meet at x = 64; a backdrop blur over the middle of the seam mixes

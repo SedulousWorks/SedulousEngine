@@ -94,14 +94,15 @@ class VGLayerRenderTests
 		Test.Assert(onTarget.Skipped == 2);
 	}
 
-	/// The render passes one RenderLayers records for a single layer blurred by `blur` (a sigma)
-	/// and filtered by `color`.
+	/// The render passes one RenderLayers records for a single layer blurred by `blur` (a sigma),
+	/// filtered by `color` and shadowed by `shadow`.
 	private static uint64 LayerPasses(RendererFixture fixture, ShaderModuleHandle blurVertex, ShaderModuleHandle blurFragment,
-		float blur = 3.0f, VGColorMatrix? color = null, ShaderModuleHandle colorFragment = .Invalid)
+		float blur = 3.0f, VGColorMatrix? color = null, ShaderModuleHandle colorFragment = .Invalid,
+		VGDropShadow shadow = default)
 	{
 		let context = scope VGContext();
 		context.SetLayers(true);
-		context.PushLayer(1.0f, .Normal, blur, color);
+		context.PushLayer(1.0f, .Normal, blur, color, shadow);
 		context.FillRect(.(20, 20, 16, 16), .White);
 		context.PopLayer();
 		let batch = context.GetBatch();
@@ -155,6 +156,25 @@ class VGLayerRenderTests
 			"the content, across, down, the colour");
 		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, .(), colorFragment) == 1, "the identity costs nothing");
 		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, grey, .Invalid) == 1, "no shader: drawn unfiltered");
+	}
+
+	/// A drop shadow is tinted in a colour pass, then blurred when it blurs, after the layer's own
+	/// filter.
+	[Test]
+	public static void ADropShadowIsTintedInAColourPassAndBlurredWhenItBlurs()
+	{
+		let fixture = scope RendererFixture(false, true);
+		let blurVertex = fixture.BlurVertexShader;
+		let blurFragment = fixture.BlurFragmentShader;
+		let colorFragment = fixture.ColorFragmentShader;
+		var sharp = VGDropShadow(.(3.0f, 3.0f), 0.0f, .Black);
+		var soft = sharp;
+		soft.Blur = 2.0f;
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, .(), colorFragment, sharp) == 2, "the content, the tint");
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, .(), colorFragment, soft) == 4,
+			"the content, the tint, across, down");
+		Test.Assert(LayerPasses(fixture, blurVertex, blurFragment, 0.0f, VGColorMatrix.Grayscale(1.0f), colorFragment, soft) == 5,
+			"the filter before the shadow");
 	}
 
 	/// What one frame draws on the target for a fill and a premultiplied image, with or without

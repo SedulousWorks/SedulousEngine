@@ -38,6 +38,9 @@ struct VGCommand
 	/// A Layer mode composite that samples the layer's blurred copy (VGLayer.BackdropBlur): a
 	/// backdrop blur's shape (VGContext.DrawBackdropBlur).
 	public bool Backdrop = false;
+	/// A Layer mode composite that samples the layer's drop shadow (VGLayer.Shadow), drawn at the
+	/// shadow's offset under the layer's own.
+	public bool Shadow = false;
 
 	public this() {}
 }

@@ -85,6 +85,42 @@ class VGLayerTests
 		Test.Assert(batch.Layers[1].Color.IsIdentity);
 	}
 
+	/// A layer's drop shadow composites under it, moved by its offset, at the layer's opacity
+	/// times its alpha, with three of its sigmas in the layer's bounds.
+	[Test]
+	public static void ALayersDropShadowCompositesUnderItMovedWithItsBlurInTheBounds()
+	{
+		let shadow = VGDropShadow(.(4.0f, 6.0f), 2.0f, .(0.0f, 0.0f, 0.0f, 0.5f));
+		let square = Square(10, 10, 30, 30);
+		defer delete square;
+		let context = scope VGContext();
+		context.SetLayers(true);
+		context.PushLayer(0.8f, .Normal, 0.0f, .(), shadow);
+		context.FillPath(square, Color.Red, .NonZero, false);
+		context.PopLayer();
+		let plain = scope VGContext();
+		plain.SetLayers(true);
+		plain.PushLayer(0.8f);
+		plain.FillPath(square, Color.Red, .NonZero, false);
+		plain.PopLayer();
+
+		let batch = context.GetBatch();
+		Test.Assert(batch.Layers.Count == 1);
+		Test.Assert(batch.Layers[0].Shadow == shadow);
+		Test.Assert(Near(batch.Layers[0].Bounds.X, plain.GetBatch().Layers[0].Bounds.X - 6.0f), "three sigmas of the shadow's blur");
+		Test.Assert(batch.Commands.Count == 3, "the square, the shadow, the layer");
+		let under = batch.Commands[1];
+		let over = batch.Commands[2];
+		Test.Assert(under.Shadow && !over.Shadow);
+		Test.Assert((under.CompositeLayer == 0) && (over.CompositeLayer == 0));
+		let underFirst = batch.Vertices[batch.Indices[under.StartIndex]];
+		let overFirst = batch.Vertices[batch.Indices[over.StartIndex]];
+		Test.Assert(Near(underFirst.Position.X, overFirst.Position.X + 4.0f));
+		Test.Assert(Near(underFirst.Position.Y, overFirst.Position.Y + 6.0f));
+		Test.Assert(Near(underFirst.Color.A, 0.4f), "the layer's opacity times the shadow's alpha");
+		Test.Assert(Near(overFirst.Color.A, 0.8f));
+	}
+
 	[Test]
 	public static void InsideALayerNoClipOrOpacityAppliesAroundItTheyApplyToItsComposite()
 	{

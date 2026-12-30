@@ -20,6 +20,8 @@ struct VGLayer
 	public float BackdropBlur = 0.0f;
 	/// The colour filter, applied to the drawn (and blurred) layer before its composite.
 	public VGColorMatrix Color = .();
+	/// Drawn under the layer from its filtered target; the bounds carry the shadow's blur.
+	public VGDropShadow Shadow = .();
 
 	public this() {}
 }

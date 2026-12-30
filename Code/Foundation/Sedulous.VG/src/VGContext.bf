@@ -498,11 +498,12 @@ class VGContext
 	/// to its composite. The transform carries on. `blur` blurs the layer before its composite, a
 	/// Gaussian of that sigma in device pixels, up to MaxLayerBlur. Without SetLayers, or past
 	/// MaxLayers in a batch, an opacity push instead, and no blur. `color` filters the layer
-	/// before its composite (CSS's colour functions, VGColorMatrix); without layers it is dropped
-	/// with it; null is the identity (a struct default parameter would be zeroed, not the
-	/// identity).
+	/// before its composite (CSS's colour functions, VGColorMatrix; null is the identity, as a
+	/// struct default parameter would be zeroed), and `shadow` draws a blurred, tinted copy of the
+	/// result under it (CSS's drop-shadow(), its blur up to MaxLayerBlur); without layers both are
+	/// dropped with it.
 	public void PushLayer(float opacity, VGBlendMode blendMode = .Normal, float blur = 0.0f,
-		VGColorMatrix? color = null)
+		VGColorMatrix? color = null, VGDropShadow shadow = default)
 	{
 		if (!mLayersEnabled || !HasLayerRoom())
 		{
@@ -531,6 +532,8 @@ class VGContext
 		layer.BlendMode = blendMode;
 		layer.Blur = Clamp(blur, 0.0f, MaxLayerBlur);
 		layer.Color = color ?? VGColorMatrix();
+		layer.Shadow = shadow;
+		layer.Shadow.Blur = Clamp(shadow.Blur, 0.0f, MaxLayerBlur);
 		save.Layer = (int32)mBatch.Layers.Count;
 		mBatch.Layers.Add(layer);
 		mCurrentLayer = save.Layer;
@@ -555,8 +558,10 @@ class VGContext
 		defer delete save;
 		let index = save.Layer;
 		let content = LayerContentBounds(index, save.FirstCommand);
-		// A blur spreads three sigmas past what was drawn, and needs that margin transparent.
-		let spread = Ceil(3.0f * mBatch.Layers[index].Blur);
+		// A blur spreads three sigmas past what was drawn, and needs that margin transparent; a
+		// drop shadow's blur spreads the blurred layer further (its offset moves the composite).
+		let drawn = mBatch.Layers[index];
+		let spread = Ceil(3.0f * (drawn.Blur + (drawn.Shadow.IsNone ? 0.0f : drawn.Shadow.Blur)));
 		let bounds = HasClip(content)
 			? Rectangle(content.X - spread, content.Y - spread, content.Width + 2.0f * spread,
 				content.Height + 2.0f * spread)
@@ -573,7 +578,10 @@ class VGContext
 			return; // nothing drawn: nothing to composite
 
 		let layer = mBatch.Layers[index];
-		EmitComposite(index, layer.Opacity * mCurrentState.Opacity, layer.BlendMode, true);
+		let alpha = layer.Opacity * mCurrentState.Opacity;
+		if (!layer.Shadow.IsNone)
+			EmitComposite(index, alpha * layer.Shadow.Color.A, layer.BlendMode, true, layer.Shadow.Offset, true);
+		EmitComposite(index, alpha, layer.BlendMode, true);
 	}
 
 	/// Blurs what is already drawn behind `rect` (rounded by `radii`) by a Gaussian of `sigma`
@@ -646,10 +654,12 @@ class VGContext
 	/// A layer's composite in the current target: a device quad over its bounds, `alpha` its
 	/// opacity, sampling its target (the renderer maps positions to texels). `clipped`: the current
 	/// clips apply, as a pushed layer's do; else none, since drawing moved aside keeps its own.
-	private void EmitComposite(int32 index, float alpha, VGBlendMode blendMode, bool clipped)
+	/// `shadow`: its drop shadow's, the quad moved by `offset`.
+	private void EmitComposite(int32 index, float alpha, VGBlendMode blendMode, bool clipped, Float2 offset = .Zero,
+		bool shadow = false)
 	{
 		let layer = mBatch.Layers[index];
-		let bounds = layer.Bounds;
+		let bounds = Rectangle(layer.Bounds.X + offset.X, layer.Bounds.Y + offset.Y, layer.Bounds.Width, layer.Bounds.Height);
 		let tint = Color(1.0f, 1.0f, 1.0f, alpha);
 		let start = (int32)mBatch.Indices.Count;
 		let vertexBase = (uint32)mBatch.Vertices.Count;
@@ -676,6 +686,7 @@ class VGContext
 		command.DrawMode = .Layer;
 		command.GradientSpread = .Pad;
 		command.CompositeLayer = index;
+		command.Shadow = shadow;
 		mBatch.Commands.Add(command);
 		mCommandStartIndex = (int32)mBatch.Indices.Count;
 	}
