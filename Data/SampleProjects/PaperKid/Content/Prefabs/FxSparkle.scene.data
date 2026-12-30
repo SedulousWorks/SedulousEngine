@@ -52,7 +52,7 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">16394791849041494097</u64>
-					<u32 name="version">1</u32>
+					<u32 name="version">4</u32>
 				</array>
 				<string name="effect">c0314b33-c9fc-1248-9a29-b93e8f2dff8a</string>
 				<string name="mesh">00000000-0000-0000-0000-000000000000</string>
@@ -61,6 +61,9 @@
 				<f32 name="lightIntensity">4</f32>
 				<f32 name="lightRange">4</f32>
 				<bool name="visible">true</bool>
+				<bool name="autoPlay">true</bool>
+				<f32 name="sizeScale">1</f32>
+				<bool name="postTonemap">false</bool>
 			</object>
 		</object>
 	</array>
