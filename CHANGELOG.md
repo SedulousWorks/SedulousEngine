@@ -9,6 +9,12 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- GUI: `filter` takes CSS's colour functions beside `blur()`: `grayscale()`, `sepia()`,
+  `saturate()`, `hue-rotate()`, `invert()`, `brightness()`, `contrast()` and `opacity()`, each a
+  number or percentage (an angle for `hue-rotate()`), in any order and number, and they
+  transition. They apply to the node and its children as one picture, as a blur does. A chain is
+  clamped once at its end, where a browser clamps after each step. `backdrop-filter` still takes
+  `blur()` only.
 - MCP: `pie_run` types text into the focused text field: a timeline entry `{at, text}` sends it as
   text input, as a keyboard types it, so an agent can fill in a name or a code in a playtest.
 - Samples: the Shader Gallery has a twelfth lesson, Cloak, a distortion surface on the knot, in a

@@ -34,19 +34,37 @@ struct ShadowValue : IEquatable<ShadowValue>
 		(a.ShadowColor == o.ShadowColor) && (a.Inset == o.Inset);
 }
 
-/// The filter functions the GUI draws (through VG's layers): a Gaussian blur so far. Others
-/// (brightness, drop-shadow, ...) need a colour pass VG does not have yet, so a list naming one
-/// does not parse.
+/// The filter functions the GUI draws through VG's layers: a Gaussian blur, and CSS's colour
+/// functions, which fold into one colour matrix (VGColorMatrix) and the layer's opacity.
 enum FilterKind : uint8
 {
 	/// Amount: the Gaussian's standard deviation, a length.
 	Blur,
+	/// Number: a factor on the colour.
+	Brightness,
+	/// Number: 0 mid grey, 1 unchanged.
+	Contrast,
+	/// Number: 0 unchanged, 1 grey.
+	Grayscale,
+	/// Number: degrees.
+	HueRotate,
+	/// Number: 0 unchanged, 1 inverted.
+	Invert,
+	/// Number: a factor on the alpha.
+	Opacity,
+	/// Number: 0 grey, 1 unchanged.
+	Saturate,
+	/// Number: 0 unchanged, 1 sepia.
+	Sepia,
 }
 
 struct FilterFunction : IEquatable<FilterFunction>
 {
 	public FilterKind Kind = .Blur;
+	/// Blur's.
 	public LengthValue Amount = .();
+	/// Every other function's.
+	public float Number = 0.0f;
 
 	public this() { }
 
@@ -59,7 +77,18 @@ struct FilterFunction : IEquatable<FilterFunction>
 	public bool Equals(FilterFunction other) => this == other;
 
 	[Commutable]
-	public static bool operator==(FilterFunction a, FilterFunction o) => (a.Kind == o.Kind) && (a.Amount == o.Amount);
+	public static bool operator==(FilterFunction a, FilterFunction o) =>
+		(a.Kind == o.Kind) && (a.Amount == o.Amount) && (a.Number == o.Number);
+
+	/// The function that changes nothing, for a transition to or from a list without it.
+	public static FilterFunction Identity(FilterKind kind)
+	{
+		var f = FilterFunction();
+		f.Kind = kind;
+		let factor = (kind == .Brightness) || (kind == .Contrast) || (kind == .Opacity) || (kind == .Saturate);
+		f.Number = factor ? 1.0f : 0.0f;
+		return f;
+	}
 }
 
 enum TransformKind : uint8
@@ -406,9 +435,61 @@ static
 
 	// === Filters ===
 
-	/// `filter` and `backdrop-filter`: `none` (nothing added), or functions separated by spaces,
-	/// added to `outFilters`: `blur(<length>)` (no length: 0; negative: invalid).
-	public static bool ParseFilters(StringView value, List<FilterFunction> outFilters)
+	/// A colour function by name; false for any other name.
+	private static bool ColorFilterOf(StringView name, out FilterKind kind)
+	{
+		kind = .Blur;
+		if (name == "brightness")
+			kind = .Brightness;
+		else if (name == "contrast")
+			kind = .Contrast;
+		else if (name == "grayscale")
+			kind = .Grayscale;
+		else if (name == "hue-rotate")
+			kind = .HueRotate;
+		else if (name == "invert")
+			kind = .Invert;
+		else if (name == "opacity")
+			kind = .Opacity;
+		else if (name == "saturate")
+			kind = .Saturate;
+		else if (name == "sepia")
+			kind = .Sepia;
+		else
+			return false;
+		return true;
+	}
+
+	/// A colour function's argument: a number or a percentage, never negative; nothing gives 1.
+	/// Those whose amount is a share of an effect stop at 100%, as CSS clamps them.
+	private static float? ParseFilterAmount(StringView arguments, FilterKind kind)
+	{
+		var v = ParseUtil.Trim(arguments);
+		if (v.Length == 0)
+			return 1.0f;
+		var scale = 1.0f;
+		if (v[v.Length - 1] == '%')
+		{
+			v = v.Substring(0, v.Length - 1);
+			scale = 0.01f;
+		}
+		// A plain number only: ParseLength would read past a unit.
+		if ((v.Length == 0) || !(ParseUtil.IsDigit(v[v.Length - 1]) || (v[v.Length - 1] == '.')))
+			return null;
+		let n = ParseLength(v);
+		if (!n.HasValue || (n.Value < 0.0f))
+			return null;
+		let amount = n.Value * scale;
+		let share = (kind == .Grayscale) || (kind == .Invert) || (kind == .Opacity) || (kind == .Sepia);
+		return share ? Math.Min(amount, 1.0f) : amount;
+	}
+
+	/// `filter` (and with `colour` false, `backdrop-filter`, which blurs only): `none` (nothing
+	/// added), or functions separated by spaces, added to `outFilters`. `blur(<length>)`, where a
+	/// missing length means 0 and a negative one or a percentage is invalid; `hue-rotate(<angle>)`,
+	/// 0 when missing; the other colour functions take a number or percentage (ParseFilterAmount).
+	/// An unknown function makes the whole list invalid.
+	public static bool ParseFilters(StringView value, List<FilterFunction> outFilters, bool colour = true)
 	{
 		if (ParseUtil.Trim(value) == "none")
 			return true;
@@ -432,10 +513,27 @@ static
 						return false;
 					f.Amount = amount.Value;
 				}
+				filters.Add(f);
+				continue;
+			}
+			if (!ColorFilterOf(name, out f.Kind) || !colour)
+				return false;
+			if (f.Kind == .HueRotate)
+			{
+				if (ParseUtil.Trim(arguments).Length != 0)
+				{
+					let radians = ParseAngle(arguments);
+					if (!radians.HasValue)
+						return false;
+					f.Number = radians.Value * (180.0f / 3.14159265358979f);
+				}
 			}
 			else
 			{
-				return false;
+				let amount = ParseFilterAmount(arguments, f.Kind);
+				if (!amount.HasValue)
+					return false;
+				f.Number = amount.Value;
 			}
 			filters.Add(f);
 		}

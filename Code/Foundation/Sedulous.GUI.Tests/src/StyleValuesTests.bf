@@ -200,7 +200,7 @@ class StyleValuesTests
 		Test.Assert(ParseStyleValue(.Origin, "right top", v) && (v.OriginX == LengthValue(100.0f, .Percent)) &&
 			(v.OriginY == LengthValue(0.0f, .Percent)));
 		Test.Assert(ParseStyleValue(.Filters, "blur(3px)", v) && (v.Filters.Count == 1) && (v.Filters[0].Amount == LengthValue(3.0f, .Px)));
-		Test.Assert(!ParseStyleValue(.Filters, "brightness(2)", v));
+		Test.Assert(!ParseStyleValue(.Filters, "url(#f)", v));
 	}
 
 	[Test]

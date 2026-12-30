@@ -6,8 +6,8 @@ using Sedulous.GUI;
 
 namespace Sedulous.GUI.Tests;
 
-// Effects through VG: filter and backdrop-filter blurs, mix-blend-mode, group opacity through
-// layers, and overflow clipping to rounded corners; each parsed, applied, animated where it moves,
+// Effects through VG: filter's blur and colour functions, backdrop-filter's blur,
+// mix-blend-mode, group opacity through layers, and overflow clipping to rounded corners; each parsed, applied, animated where it moves,
 // and drawn.
 
 /// A widget that records the text effects its draw sees.
@@ -64,7 +64,7 @@ class EffectsTests
 	}
 
 	[Test]
-	public static void FilterListsParseBlurAndRefuseWhatVgCannotDraw()
+	public static void FilterListsParseBlurAndTheColourFunctionsAndRefuseTheRest()
 	{
 		let parsed = scope List<FilterFunction>();
 		Test.Assert(ParseFilters("blur(4px) blur(3px)", parsed));
@@ -76,8 +76,94 @@ class EffectsTests
 		Test.Assert(ParseFilters("blur()", empty) && Near(empty[0].Amount.Value, 0.0f));
 		Test.Assert(!ParseFilters("blur(-1px)", scope List<FilterFunction>()));
 		Test.Assert(!ParseFilters("blur(10%)", scope List<FilterFunction>()));
-		Test.Assert(!ParseFilters("brightness(2)", scope List<FilterFunction>()));
-		Test.Assert(!ParseFilters("blur(2px) sepia(1)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("drop-shadow(2px 2px red)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("blur(2px) url(#f)", scope List<FilterFunction>()));
+
+		// Numbers and percentages; nothing is 100%, and a share past 100% stops there.
+		Test.Assert(One("grayscale(1)").Kind == .Grayscale);
+		Test.Assert(Near(One("grayscale(50%)").Number, 0.5f));
+		Test.Assert(Near(One("grayscale()").Number, 1.0f));
+		Test.Assert(Near(One("grayscale(250%)").Number, 1.0f));
+		Test.Assert(Near(One("brightness(2)").Number, 2.0f)); // a factor, not a share
+		Test.Assert(Near(One("saturate(300%)").Number, 3.0f));
+		Test.Assert(One("opacity(0.25)").Kind == .Opacity);
+		Test.Assert(Near(One("hue-rotate(90deg)").Number, 90.0f, 1e-3f));
+		Test.Assert(Near(One("hue-rotate(0.5turn)").Number, 180.0f, 1e-3f));
+		Test.Assert(Near(One("hue-rotate(-45deg)").Number, -45.0f, 1e-3f));
+		Test.Assert(Near(One("hue-rotate()").Number, 0.0f));
+		let four = scope List<FilterFunction>();
+		Test.Assert(ParseFilters("blur(2px) sepia(1) contrast(1.2) invert(0)", four) && (four.Count == 4));
+		Test.Assert(!ParseFilters("grayscale(-1)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("brightness(2px)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("hue-rotate(90)", scope List<FilterFunction>())); // an angle needs its unit
+
+		// backdrop-filter blurs only: a colour function there is refused, not quietly dropped.
+		Test.Assert(ParseStyleValue(.BackdropFilters, "blur(4px)", scope StyleValue()));
+		Test.Assert(!ParseStyleValue(.BackdropFilters, "grayscale(1)", scope StyleValue()));
+	}
+
+	/// The one function `text` parses to.
+	private static FilterFunction One(StringView text)
+	{
+		let filters = scope List<FilterFunction>();
+		Test.Assert(ParseFilters(text, filters) && (filters.Count == 1), scope $"{text} parses to one function");
+		return filters.IsEmpty ? FilterFunction() : filters[0];
+	}
+
+	[Test]
+	public static void ColourFiltersInterpolateFromTheirIdentity()
+	{
+		let none = scope StyleValue();
+		let grey = scope StyleValue();
+		let turned = scope StyleValue();
+		Test.Assert(ParseStyleValue(.Filters, "none", none));
+		Test.Assert(ParseStyleValue(.Filters, "grayscale(1) brightness(0.5)", grey));
+		let half = scope StyleValue();
+		InterpolateStyleValue(none, grey, 0.5f, half);
+		Test.Assert(half.Filters.Count == 2);
+		Test.Assert(Near(half.Filters[0].Number, 0.5f)); // from grayscale(0)
+		Test.Assert(Near(half.Filters[1].Number, 0.75f)); // from brightness(1)
+		Test.Assert(ParseStyleValue(.Filters, "hue-rotate(-90deg)", turned));
+		let back = scope StyleValue();
+		InterpolateStyleValue(none, turned, 0.5f, back);
+		Test.Assert(Near(back.Filters[0].Number, -45.0f, 1e-3f)); // may turn back
+		let under = scope StyleValue();
+		InterpolateStyleValue(none, grey, -0.5f, under);
+		Test.Assert(Near(under.Filters[0].Number, 0.0f)); // never below 0
+	}
+
+	[Test]
+	public static void TheColourFunctionsFoldIntoTheBoxsMatrixInOrderOpacityIntoItsOpacity()
+	{
+		let w = Box("card");
+		defer w.ReleaseRef();
+		Apply(w, "card { filter: brightness(0.5) invert(1) opacity(50%) blur(2px) opacity(0.5); }");
+		let area = w.Box;
+		Test.Assert(area.FilterColor == VGColorMatrix.Brightness(0.5f).Then(VGColorMatrix.Invert(1.0f)));
+		Test.Assert(Near(area.FilterOpacity, 0.25f));
+		Test.Assert(Near(area.FilterBlur, 2.0f));
+		Test.Assert(area.NeedsLayer);
+
+		Apply(w, "card { filter: grayscale(0) brightness(1); }"); // all identities
+		Test.Assert(w.Box.FilterColor.IsIdentity);
+		Test.Assert(!w.Box.NeedsLayer);
+		Apply(w, "card { filter: opacity(0.5); }"); // alone, still a layer: the subtree fades as one
+		Test.Assert(w.Box.NeedsLayer);
+	}
+
+	[Test]
+	public static void AColourFilterDrawsTheNodeThroughALayerCarryingItsMatrix()
+	{
+		let card = Box("card");
+		defer card.ReleaseRef();
+		Apply(card, "card { background-color: red; filter: grayscale(100%) opacity(0.5); }");
+		card.Alpha = 0.5f;
+		let canvas = scope VGContext();
+		DrawWith(card, canvas);
+		Test.Assert(canvas.GetBatch().Layers.Count == 1);
+		let layer = canvas.GetBatch().Layers[0];
+		Test.Assert(layer.Color == VGColorMatrix.Grayscale(1.0f));
+		Test.Assert(Near(layer.Opacity, 0.25f)); // the node's alpha times opacity()
 	}
 
 	[Test]

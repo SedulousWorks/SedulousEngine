@@ -930,7 +930,7 @@ class Node : Transformable, IRefCounted, IScriptWeaklyHeld
 			ctx.PopOpacity();
 		}
 		if (layered)
-			ctx.VG.PushLayer(mAlpha, mBox.BlendMode, mBox.FilterBlur * ctx.DeviceScale);
+			ctx.VG.PushLayer(mAlpha * mBox.FilterOpacity, mBox.BlendMode, mBox.FilterBlur * ctx.DeviceScale, mBox.FilterColor);
 		else if (pushedOpacity)
 			ctx.PushOpacity(mAlpha);
 

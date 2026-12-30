@@ -39,6 +39,7 @@ static
 			.Origin,
 			.Layers,
 			.Filters,
+			.BackdropFilters,
 			.TextOutline,
 			.TextGlow:
 			return true;

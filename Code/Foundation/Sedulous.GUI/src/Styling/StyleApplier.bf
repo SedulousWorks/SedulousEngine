@@ -1535,6 +1535,29 @@ internal static class StyleApplierDetail
 		}
 		nodeBox.FilterBlur = BlurOf("filter");
 		nodeBox.BackdropBlur = BlurOf("backdrop-filter");
+		// The colour functions, in their order, as one matrix: a blur commutes with them, so where
+		// it stands in the list does not matter. opacity() is the layer's opacity.
+		nodeBox.FilterColor = .();
+		nodeBox.FilterOpacity = 1.0f;
+		let colorFilters = style.Value("filter");
+		if (colorFilters != null)
+		{
+			for (let f in colorFilters.Filters)
+			{
+				switch (f.Kind)
+				{
+				case .Blur: continue; // FilterBlur, above
+				case .Opacity: nodeBox.FilterOpacity *= f.Number;
+				case .Brightness: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Brightness(f.Number));
+				case .Contrast: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Contrast(f.Number));
+				case .Grayscale: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Grayscale(f.Number));
+				case .HueRotate: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.HueRotate(f.Number));
+				case .Invert: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Invert(f.Number));
+				case .Saturate: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Saturate(f.Number));
+				case .Sepia: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Sepia(f.Number));
+				}
+			}
+		}
 		let blend = style.Value("mix-blend-mode");
 		if (blend != null)
 			nodeBox.BlendMode = BlendModeOf(blend.Keyword);

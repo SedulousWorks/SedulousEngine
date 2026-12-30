@@ -284,8 +284,9 @@ internal static class StyleInterpolationDetail
 		return true;
 	}
 
-	/// Filter lists: the shorter padded with the other's functions at their identity (blur(0)),
-	/// then function by function; lists of different functions switch.
+	/// Filter lists: the shorter padded with the other's functions at their identity (blur(0),
+	/// grayscale(0), brightness(1) and so on), then function by function; lists of different
+	/// functions switch.
 	public static bool MixFilters(List<FilterFunction> a, List<FilterFunction> b, float t, List<FilterFunction> outFilters,
 		StyleInterpolationContext? ctx)
 	{
@@ -293,14 +294,17 @@ internal static class StyleInterpolationDetail
 		outFilters.Clear();
 		for (int i = 0; i < n; i++)
 		{
-			let from = (i < a.Count) ? a[i] : FilterFunction(b[i].Kind, LengthValue());
-			let to = (i < b.Count) ? b[i] : FilterFunction(a[i].Kind, LengthValue());
+			let from = (i < a.Count) ? a[i] : FilterFunction.Identity(b[i].Kind);
+			let to = (i < b.Count) ? b[i] : FilterFunction.Identity(a[i].Kind);
 			if (from.Kind != to.Kind)
 				return false;
 			var mixed = FilterFunction(from.Kind, LengthValue());
 			if (!MixLength(from.Amount, to.Amount, t, out mixed.Amount, ctx))
 				return false;
 			mixed.Amount.Value = Math.Max(0.0f, mixed.Amount.Value); // an overshooting easing
+			mixed.Number = from.Number + (to.Number - from.Number) * t;
+			if (mixed.Kind != .HueRotate) // the one that may turn either way
+				mixed.Number = Math.Max(0.0f, mixed.Number);
 			outFilters.Add(mixed);
 		}
 		return true;

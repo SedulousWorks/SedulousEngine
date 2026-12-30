@@ -93,6 +93,8 @@ enum StyleGrammar : uint8
 	Origin,
 	Layers,
 	Filters,
+	/// A Filters value of blurs only.
+	BackdropFilters,
 	/// `<width> [color]`, a Shadows value (the width as the spread).
 	TextOutline,
 	/// `<radius> [color]`, a Shadows value (the radius as the blur).
@@ -208,7 +210,7 @@ internal static class StylePropertiesDetail
 		.("text-shadow", .Shadows),
 		.("text-outline", .TextOutline),
 		.("text-glow", .TextGlow),
-		.("backdrop-filter", .Filters, "none"),
+		.("backdrop-filter", .BackdropFilters, "none"),
 		.("mix-blend-mode", .Keyword, "normal"),
 		// Layout: the node's box, out of flow, how it lays out its children, and how its
 		// container places it.
@@ -483,9 +485,9 @@ static
 				return true;
 			}
 			return false;
-		case .Filters:
+		case .Filters, .BackdropFilters:
 			let filters = scope List<FilterFunction>();
-			if (ParseFilters(v, filters))
+			if (ParseFilters(v, filters, grammar == .Filters))
 			{
 				outValue.Kind = .Filters;
 				outValue.Filters.Clear();
