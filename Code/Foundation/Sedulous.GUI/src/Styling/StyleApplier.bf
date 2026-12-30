@@ -1136,6 +1136,22 @@ internal static class StyleApplierDetail
 			outGradient.Stops.Add(GradientStop(stop.Position, stop.StopColor));
 	}
 
+	/// A filter function's colour matrix: the identity for those that are not one.
+	public static VGColorMatrix ColorMatrixOf(FilterFunction f)
+	{
+		switch (f.Kind)
+		{
+		case .Brightness: return VGColorMatrix.Brightness(f.Number);
+		case .Contrast: return VGColorMatrix.Contrast(f.Number);
+		case .Grayscale: return VGColorMatrix.Grayscale(f.Number);
+		case .HueRotate: return VGColorMatrix.HueRotate(f.Number);
+		case .Invert: return VGColorMatrix.Invert(f.Number);
+		case .Saturate: return VGColorMatrix.Saturate(f.Number);
+		case .Sepia: return VGColorMatrix.Sepia(f.Number);
+		case .Blur, .Opacity, .DropShadow: return .();
+		}
+	}
+
 	// mix-blend-mode: the blends VG composites (plus-lighter is additive); another is normal.
 	public static VGBlendMode BlendModeOf(StringView keyword)
 	{
@@ -1536,28 +1552,37 @@ internal static class StyleApplierDetail
 		nodeBox.FilterBlur = BlurOf("filter");
 		nodeBox.BackdropBlur = BlurOf("backdrop-filter");
 		// The colour functions, in their order, as one matrix: a blur commutes with them, so where
-		// it stands in the list does not matter. opacity() is the layer's opacity.
+		// it stands in the list does not matter. opacity() is the layer's opacity. The first
+		// drop-shadow() is drawn under the filtered picture; the colour functions after it filter
+		// its colour too, as they filter the shadow in CSS (later drop shadows are not drawn).
 		nodeBox.FilterColor = .();
 		nodeBox.FilterOpacity = 1.0f;
+		nodeBox.FilterShadow = .();
+		var shadowed = false;
+		var afterShadow = VGColorMatrix();
 		let colorFilters = style.Value("filter");
 		if (colorFilters != null)
 		{
 			for (let f in colorFilters.Filters)
 			{
-				switch (f.Kind)
+				if (f.Kind == .Opacity)
+					nodeBox.FilterOpacity *= f.Number;
+				else if ((f.Kind == .DropShadow) && !shadowed)
 				{
-				case .Blur: continue; // FilterBlur, above
-				case .Opacity: nodeBox.FilterOpacity *= f.Number;
-				case .Brightness: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Brightness(f.Number));
-				case .Contrast: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Contrast(f.Number));
-				case .Grayscale: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Grayscale(f.Number));
-				case .HueRotate: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.HueRotate(f.Number));
-				case .Invert: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Invert(f.Number));
-				case .Saturate: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Saturate(f.Number));
-				case .Sepia: nodeBox.FilterColor = nodeBox.FilterColor.Then(VGColorMatrix.Sepia(f.Number));
+					shadowed = true;
+					nodeBox.FilterShadow.Offset = .(ResolveLengthValue(f.Shadow.OffsetX, lengths),
+						ResolveLengthValue(f.Shadow.OffsetY, lengths));
+					nodeBox.FilterShadow.Blur = ResolveLengthValue(f.Shadow.Blur, lengths);
+					nodeBox.FilterShadow.Color = f.Shadow.ShadowColor;
 				}
+				let step = ColorMatrixOf(f);
+				nodeBox.FilterColor = nodeBox.FilterColor.Then(step);
+				if (shadowed)
+					afterShadow = afterShadow.Then(step);
 			}
 		}
+		if (shadowed)
+			nodeBox.FilterShadow.Color = afterShadow.Apply(nodeBox.FilterShadow.Color);
 		let blend = style.Value("mix-blend-mode");
 		if (blend != null)
 			nodeBox.BlendMode = BlendModeOf(blend.Keyword);

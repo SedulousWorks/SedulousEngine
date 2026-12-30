@@ -31,6 +31,13 @@ struct VGColorMatrix : IEquatable<VGColorMatrix>
 
 	public bool IsIdentity => Equals(VGColorMatrix());
 
+	/// `color` through the matrix, clamped, as vg_color.ps does to an unpremultiplied pixel.
+	public Color Apply(Color color)
+	{
+		float Row(int r) => Clamp(Rows[r][0] * color.R + Rows[r][1] * color.G + Rows[r][2] * color.B + Rows[r][3], 0.0f, 1.0f);
+		return .(Row(0), Row(1), Row(2), color.A);
+	}
+
 	/// This step, then `next`: next's matrix times this one.
 	public VGColorMatrix Then(VGColorMatrix next)
 	{

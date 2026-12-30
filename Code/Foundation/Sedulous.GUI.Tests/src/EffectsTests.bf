@@ -76,7 +76,6 @@ class EffectsTests
 		Test.Assert(ParseFilters("blur()", empty) && Near(empty[0].Amount.Value, 0.0f));
 		Test.Assert(!ParseFilters("blur(-1px)", scope List<FilterFunction>()));
 		Test.Assert(!ParseFilters("blur(10%)", scope List<FilterFunction>()));
-		Test.Assert(!ParseFilters("drop-shadow(2px 2px red)", scope List<FilterFunction>()));
 		Test.Assert(!ParseFilters("blur(2px) url(#f)", scope List<FilterFunction>()));
 
 		// Numbers and percentages; nothing is 100%, and a share past 100% stops there.
@@ -100,6 +99,82 @@ class EffectsTests
 		// backdrop-filter blurs only: a colour function there is refused, not quietly dropped.
 		Test.Assert(ParseStyleValue(.BackdropFilters, "blur(4px)", scope StyleValue()));
 		Test.Assert(!ParseStyleValue(.BackdropFilters, "grayscale(1)", scope StyleValue()));
+		Test.Assert(!ParseStyleValue(.BackdropFilters, "drop-shadow(1px 1px red)", scope StyleValue()));
+	}
+
+	[Test]
+	public static void DropShadowParsesAsOneShadowWithoutSpreadOrInset()
+	{
+		let f = One("drop-shadow(2px 3px 4px red)");
+		Test.Assert(f.Kind == .DropShadow);
+		Test.Assert(Near(f.Shadow.OffsetX.Value, 2.0f) && Near(f.Shadow.OffsetY.Value, 3.0f));
+		Test.Assert(Near(f.Shadow.Blur.Value, 4.0f));
+		Test.Assert(Near(f.Shadow.ShadowColor.R, 1.0f));
+		Test.Assert(ParseFilters("drop-shadow(rgba(0,0,0,0.5) 1px 1px)", scope List<FilterFunction>())); // the colour first
+		let two = scope List<FilterFunction>();
+		Test.Assert(ParseFilters("drop-shadow(1px 1px) grayscale(1)", two) && (two.Count == 2));
+		Test.Assert(!ParseFilters("drop-shadow(1px)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("drop-shadow(1px 1px 2px 3px)", scope List<FilterFunction>())); // a spread
+		Test.Assert(!ParseFilters("drop-shadow(inset 1px 1px)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("drop-shadow(1px 1px -2px)", scope List<FilterFunction>()));
+		Test.Assert(!ParseFilters("drop-shadow(1px 1px, 2px 2px)", scope List<FilterFunction>()));
+
+		// From none, a shadow grows from a transparent one in place.
+		let none = scope StyleValue();
+		let shadow = scope StyleValue();
+		Test.Assert(ParseStyleValue(.Filters, "none", none));
+		Test.Assert(ParseStyleValue(.Filters, "drop-shadow(4px 8px 2px black)", shadow));
+		let half = scope StyleValue();
+		InterpolateStyleValue(none, shadow, 0.5f, half);
+		Test.Assert(half.Filters.Count == 1);
+		Test.Assert(Near(half.Filters[0].Shadow.OffsetY.Value, 4.0f));
+		Test.Assert(Near(half.Filters[0].Shadow.Blur.Value, 1.0f));
+		Test.Assert(Near(half.Filters[0].Shadow.ShadowColor.A, 0.5f));
+	}
+
+	[Test]
+	public static void ADropShadowIsTheBoxsAndAColourFunctionAfterItFiltersItsColour()
+	{
+		let w = Box("card");
+		defer w.ReleaseRef();
+		Apply(w, "card { filter: drop-shadow(2px 3px 4px red); }");
+		let shadow = w.Box.FilterShadow;
+		Test.Assert(Near(shadow.Offset.X, 2.0f) && Near(shadow.Offset.Y, 3.0f));
+		Test.Assert(Near(shadow.Blur, 4.0f)); // a standard deviation, as blur()'s
+		Test.Assert(Near(shadow.Color.R, 1.0f));
+		Test.Assert(w.Box.NeedsLayer);
+
+		// Before the shadow, a filter changes the picture the shadow is cut from, not its colour;
+		// after it, the shadow's colour too.
+		Apply(w, "card { filter: invert(1) drop-shadow(1px 1px red); }");
+		Test.Assert(Near(w.Box.FilterShadow.Color.R, 1.0f));
+		Test.Assert(w.Box.FilterColor == VGColorMatrix.Invert(1.0f));
+		Apply(w, "card { filter: drop-shadow(1px 1px red) invert(1); }");
+		Test.Assert(Near(w.Box.FilterShadow.Color.R, 0.0f) && Near(w.Box.FilterShadow.Color.G, 1.0f));
+		Test.Assert(w.Box.FilterColor == VGColorMatrix.Invert(1.0f));
+
+		Apply(w, "card { filter: none; }");
+		Test.Assert(w.Box.FilterShadow.IsNone);
+	}
+
+	[Test]
+	public static void ADropShadowDrawsWithTheLayerInDevicePixelsAndReachesTheNodesInk()
+	{
+		let root = SceneFixtures.NewScene();
+		defer root.ReleaseRef();
+		root.DisplayScale = 2.0f;
+		let card = Box("card");
+		defer card.ReleaseRef();
+		root.AddChild(card);
+		Apply(card, "card { background-color: white; filter: drop-shadow(10px 0 2px black); }");
+		let canvas = scope VGContext();
+		DrawWith(root, canvas);
+		Test.Assert(canvas.GetBatch().Layers.Count == 1);
+		let shadow = canvas.GetBatch().Layers[0].Shadow;
+		Test.Assert(Near(shadow.Offset.X, 20.0f));
+		Test.Assert(Near(shadow.Blur, 4.0f));
+		let ink = card.SubtreeInk;
+		Test.Assert(Near(ink.X + ink.Width, 100.0f + 10.0f + 6.0f), "moved, then three sigmas");
 	}
 
 	/// The one function `text` parses to.

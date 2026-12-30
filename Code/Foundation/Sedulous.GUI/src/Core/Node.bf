@@ -930,7 +930,14 @@ class Node : Transformable, IRefCounted, IScriptWeaklyHeld
 			ctx.PopOpacity();
 		}
 		if (layered)
-			ctx.VG.PushLayer(mAlpha * mBox.FilterOpacity, mBox.BlendMode, mBox.FilterBlur * ctx.DeviceScale, mBox.FilterColor);
+		{
+			// The drop shadow in device pixels, as the blur.
+			var shadow = mBox.FilterShadow;
+			shadow.Offset = .(shadow.Offset.X * ctx.DeviceScale, shadow.Offset.Y * ctx.DeviceScale);
+			shadow.Blur *= ctx.DeviceScale;
+			ctx.VG.PushLayer(mAlpha * mBox.FilterOpacity, mBox.BlendMode, mBox.FilterBlur * ctx.DeviceScale, mBox.FilterColor,
+				shadow);
+		}
 		else if (pushedOpacity)
 			ctx.PushOpacity(mAlpha);
 
@@ -1103,8 +1110,8 @@ class Node : Transformable, IRefCounted, IScriptWeaklyHeld
 	}
 
 	/// What it and its subtree draw, in its own space: its ink and its shown children's (within its
-	/// box when it clips them), grown by its filter's blur. Kept until it or something in it
-	/// invalidates, which reaches every ancestor of what changed.
+	/// box when it clips them), grown by its filter's blur and drop shadow. Kept until it or
+	/// something in it invalidates, which reaches every ancestor of what changed.
 	public Rect SubtreeInk
 	{
 		get
@@ -1133,6 +1140,14 @@ class Node : Transformable, IRefCounted, IScriptWeaklyHeld
 			{
 				let reach = 3.0f * mBox.FilterBlur; // a sigma
 				ink = .(ink.X - reach, ink.Y - reach, ink.Width + 2.0f * reach, ink.Height + 2.0f * reach);
+			}
+			if (!mBox.FilterShadow.IsNone)
+			{
+				// The drop shadow: the picture moved by its offset and spread by its blur.
+				let shadow = mBox.FilterShadow;
+				let reach = 3.0f * shadow.Blur;
+				ink = Rect.Union(ink, .(ink.X + shadow.Offset.X - reach, ink.Y + shadow.Offset.Y - reach,
+					ink.Width + 2.0f * reach, ink.Height + 2.0f * reach));
 			}
 			mSubtreeInk = ink;
 			mSubtreeInkValid = true;

@@ -217,6 +217,8 @@ class NodeBox
 	public VGColorMatrix FilterColor = .();
 	/// filter: opacity(), a factor on the layer's opacity.
 	public float FilterOpacity = 1.0f;
+	/// filter: drop-shadow(), in logical units: drawn under the node's filtered picture.
+	public VGDropShadow FilterShadow = .();
 	/// mix-blend-mode: the node's composite.
 	public VGBlendMode BlendMode = .Normal;
 	/// text-shadow, text-outline, text-glow: drawn under this node's text and its children's
@@ -243,6 +245,7 @@ class NodeBox
 		BackdropBlur = other.BackdropBlur;
 		FilterColor = other.FilterColor;
 		FilterOpacity = other.FilterOpacity;
+		FilterShadow = other.FilterShadow;
 		BlendMode = other.BlendMode;
 		TextEffects = other.TextEffects;
 		TextEffectsSet = other.TextEffectsSet;
@@ -263,6 +266,7 @@ class NodeBox
 		BackdropBlur = 0.0f;
 		FilterColor = .();
 		FilterOpacity = 1.0f;
+		FilterShadow = .();
 		BlendMode = .Normal;
 		TextEffects = .();
 		TextEffectsSet = 0;
@@ -311,7 +315,8 @@ class NodeBox
 
 	/// Whether the node must draw through a layer of its own: a filter or a blend applies to the
 	/// node and its subtree as one picture.
-	public bool NeedsLayer => (FilterBlur > 0.0f) || !FilterColor.IsIdentity || (FilterOpacity < 1.0f) || (BlendMode != .Normal);
+	public bool NeedsLayer => (FilterBlur > 0.0f) || !FilterColor.IsIdentity || (FilterOpacity < 1.0f) || !FilterShadow.IsNone ||
+		(BlendMode != .Normal);
 
 	/// What goes under the content: outer shadows, the backdrop blur, the background colour, the
 	/// layers (the last first), inset shadows, then the border.

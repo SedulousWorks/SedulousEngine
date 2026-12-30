@@ -56,6 +56,8 @@ enum FilterKind : uint8
 	Saturate,
 	/// Number: 0 unchanged, 1 sepia.
 	Sepia,
+	/// Shadow: its offset, its blur (a standard deviation, as blur()'s) and colour.
+	DropShadow,
 }
 
 struct FilterFunction : IEquatable<FilterFunction>
@@ -63,8 +65,10 @@ struct FilterFunction : IEquatable<FilterFunction>
 	public FilterKind Kind = .Blur;
 	/// Blur's.
 	public LengthValue Amount = .();
-	/// Every other function's.
+	/// The colour functions'.
 	public float Number = 0.0f;
+	/// drop-shadow's (no spread, never inset).
+	public ShadowValue Shadow = .();
 
 	public this() { }
 
@@ -78,7 +82,7 @@ struct FilterFunction : IEquatable<FilterFunction>
 
 	[Commutable]
 	public static bool operator==(FilterFunction a, FilterFunction o) =>
-		(a.Kind == o.Kind) && (a.Amount == o.Amount) && (a.Number == o.Number);
+		(a.Kind == o.Kind) && (a.Amount == o.Amount) && (a.Number == o.Number) && (a.Shadow == o.Shadow);
 
 	/// The function that changes nothing, for a transition to or from a list without it.
 	public static FilterFunction Identity(FilterKind kind)
@@ -87,6 +91,7 @@ struct FilterFunction : IEquatable<FilterFunction>
 		f.Kind = kind;
 		let factor = (kind == .Brightness) || (kind == .Contrast) || (kind == .Opacity) || (kind == .Saturate);
 		f.Number = factor ? 1.0f : 0.0f;
+		f.Shadow.ShadowColor = .(0.0f, 0.0f, 0.0f, 0.0f); // drop-shadow's: transparent, no offset
 		return f;
 	}
 }
@@ -487,8 +492,9 @@ static
 	/// `filter` (and with `colour` false, `backdrop-filter`, which blurs only): `none` (nothing
 	/// added), or functions separated by spaces, added to `outFilters`. `blur(<length>)`, where a
 	/// missing length means 0 and a negative one or a percentage is invalid; `hue-rotate(<angle>)`,
-	/// 0 when missing; the other colour functions take a number or percentage (ParseFilterAmount).
-	/// An unknown function makes the whole list invalid.
+	/// 0 when missing; the other colour functions take a number or percentage (ParseFilterAmount);
+	/// `drop-shadow(<x> <y> [blur] [color])`, the colour first or last, read as box-shadow reads one
+	/// shadow but with no spread or inset. An unknown function makes the whole list invalid.
 	public static bool ParseFilters(StringView value, List<FilterFunction> outFilters, bool colour = true)
 	{
 		if (ParseUtil.Trim(value) == "none")
@@ -513,6 +519,20 @@ static
 						return false;
 					f.Amount = amount.Value;
 				}
+				filters.Add(f);
+				continue;
+			}
+			if (name == "drop-shadow")
+			{
+				if (!colour)
+					return false;
+				f.Kind = .DropShadow;
+				let shadows = scope List<ShadowValue>();
+				if (!ParseShadows(arguments, shadows) || (shadows.Count != 1))
+					return false;
+				f.Shadow = shadows[0];
+				if (f.Shadow.Inset || (f.Shadow.Spread.Value != 0.0f))
+					return false;
 				filters.Add(f);
 				continue;
 			}

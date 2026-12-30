@@ -303,6 +303,15 @@ internal static class StyleInterpolationDetail
 				return false;
 			mixed.Amount.Value = Math.Max(0.0f, mixed.Amount.Value); // an overshooting easing
 			mixed.Number = from.Number + (to.Number - from.Number) * t;
+			if (mixed.Kind == .DropShadow)
+			{
+				if (!MixLength(from.Shadow.OffsetX, to.Shadow.OffsetX, t, out mixed.Shadow.OffsetX, ctx) ||
+					!MixLength(from.Shadow.OffsetY, to.Shadow.OffsetY, t, out mixed.Shadow.OffsetY, ctx) ||
+					!MixLength(from.Shadow.Blur, to.Shadow.Blur, t, out mixed.Shadow.Blur, ctx))
+					return false;
+				mixed.Shadow.Blur.Value = Math.Max(0.0f, mixed.Shadow.Blur.Value);
+				mixed.Shadow.ShadowColor = MixColor(from.Shadow.ShadowColor, to.Shadow.ShadowColor, t);
+			}
 			if (mixed.Kind != .HueRotate) // the one that may turn either way
 				mixed.Number = Math.Max(0.0f, mixed.Number);
 			outFilters.Add(mixed);

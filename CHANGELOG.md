@@ -15,6 +15,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
   transition. They apply to the node and its children as one picture, as a blur does. A chain is
   clamped once at its end, where a browser clamps after each step. `backdrop-filter` still takes
   `blur()` only.
+- GUI: `filter` takes `drop-shadow(<x> <y> [blur] [color])`, a shadow in the shape of what the
+  node and its children draw (an icon's glow, a cut-out portrait's shadow), where `box-shadow`
+  shadows the box. Its blur is a standard deviation, as `blur()`'s, and it transitions. Colour
+  functions after it in the list tint the shadow too. One drop shadow is drawn; later ones are
+  ignored.
 - MCP: `pie_run` types text into the focused text field: a timeline entry `{at, text}` sends it as
   text input, as a keyboard types it, so an agent can fill in a name or a code in a playtest.
 - Samples: the Shader Gallery has a twelfth lesson, Cloak, a distortion surface on the knot, in a
