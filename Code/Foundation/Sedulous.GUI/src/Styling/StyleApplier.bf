@@ -1178,33 +1178,6 @@ internal static class StyleApplierDetail
 		return false;
 	}
 
-	// An image's path and, after `#xywh=`, the region of it to draw (a sprite of an atlas, as Media
-	// Fragments write one: `atlas.png#xywh=0,32,16,16`); no region: all of it.
-	public static StringView ImagePath(StringView url, out Rectangle region)
-	{
-		region = .();
-		StringView fragment = "#xywh=";
-		for (int i = 0; i + fragment.Length <= url.Length; i++)
-		{
-			if (url.Substring(i, fragment.Length) != fragment)
-				continue;
-			float[4] v = default;
-			int n = 0;
-			let parts = scope List<StringView>();
-			SplitTopLevel(url.Substring(i + fragment.Length, url.Length - i - fragment.Length), ',', parts);
-			for (let part in parts)
-			{
-				let number = ParseLength(ParseUtil.Trim(part));
-				if (number.HasValue && (n < 4))
-					v[n++] = number.Value;
-			}
-			if (n == 4)
-				region = .(v[0], v[1], v[2], v[3]);
-			return url.Substring(0, i);
-		}
-		return url;
-	}
-
 	// One to four values, as margins take them: top, right, bottom, left.
 	private static void Spread(ref float[4] v, int count)
 	{
@@ -1331,10 +1304,12 @@ internal static class StyleApplierDetail
 		}
 		else
 		{
-			let path = ImagePath(source, let region);
-			outImage.Image = resources.LoadImage(path);
-			if (outImage.Image == null)
+			// A region (`#xywh=`) or a sprite atlas's frame (`{atlas}#name`) is sliced alone; a
+			// trimmed frame is sliced as it was cut.
+			if (!resources.Picture(source, let picture))
 				return;
+			outImage.Image = picture.Sheet;
+			let region = picture.Region;
 			outImage.Source = region;
 			iw = (region.Width > 0.0f) ? region.Width : (float)outImage.Image.Width;
 			ih = (region.Width > 0.0f) ? region.Height : (float)outImage.Image.Height;
@@ -1463,9 +1438,12 @@ internal static class StyleApplierDetail
 						outLayer.Svg = resources.Svg(path);
 					else if (resources != null)
 					{
-						let imagePath = ImagePath(path, let region); // a sprite's region too
-						outLayer.Source = region;
-						outLayer.Image = resources.LoadImage(imagePath);
+						// Also a region or a sprite atlas's frame (drawn as cut, untrimmed).
+						if (resources.Picture(path, let picture))
+						{
+							outLayer.Image = picture.Sheet;
+							outLayer.Source = picture.Region;
+						}
 					}
 					if ((outLayer.Image == null) && (outLayer.Svg == null))
 					{

@@ -9,7 +9,9 @@ namespace Sedulous.GUI;
 // (fill, contain, cover, none, scale-down) sizes it, `object-position` places it (keywords,
 // percentages or pixels, centred by default), and cover clips what overflows. Its picture is a
 // Drawable from code or `src` from markup or a sheet, loaded through the GUI's resource provider
-// when first needed. `image-color` tints it (RmlUi's name), for one that can be tinted. Sized by
+// when first needed. A source may name a part of its image (`atlas.png#xywh=0,0,16,16`), a sheet's
+// sprite (`src: url(star)` in a sheet with an @spritesheet naming it), or a sprite atlas resource's
+// frame or clip (`{atlas}#walk`); a clip plays on the GUI's clock. `image-color` tints it (RmlUi's name), for one that can be tinted. Sized by
 // one axis alone, it keeps its picture's aspect ratio on the other, as an <img> does. (A
 // nine-slice stays with backgrounds.)
 
@@ -55,6 +57,10 @@ class Image : UIWidget
 	private Sedulous.GUI.Drawable mDrawable = null ~ _?.ReleaseRef();
 	private String mSource = new .() ~ delete _;
 	private bool mSourceLoaded = true;
+	/// Counts the pictures it has shown: a clock started for one stops when it is replaced.
+	private uint32 mPictureGeneration = 0;
+	/// A clock advances the picture it shows now.
+	private bool mPlaying = false;
 	private ObjectFit mFit = .Fill;
 	private ObjectPositionAxis mPositionX = .();
 	private ObjectPositionAxis mPositionY = .();
@@ -79,28 +85,39 @@ class Image : UIWidget
 		if (mDrawable != null)
 			mDrawable.ReleaseRef();
 		mDrawable = drawable;
+		PictureChanged();
 		RequestLayout(); // its size follows its picture's
 		Invalidate();
+		Play();
 	}
 
 	/// Borrowed.
 	public Sedulous.GUI.Drawable Drawable => mDrawable;
 
-	/// Its picture by path, loaded through the GUI's resource provider when first needed.
+	/// Its picture by path, loaded through the GUI's resource provider when first needed. A style
+	/// sheet writes it as `url(path)`, which is read as the path.
 	[GuiProperty("src"), Scriptable]
 	public StringView Source
 	{
 		get => mSource;
 		set
 		{
-			if (value == mSource)
+			var path = ParseUtil.Trim(value);
+			if ((path.Length > 5) && (path.Substring(0, 4) == "url(") && (path[path.Length - 1] == ')'))
+			{
+				path = ParseUtil.Trim(path.Substring(4, path.Length - 5));
+				if ((path.Length >= 2) && ((path[0] == '"') || (path[0] == '\'')) && (path[path.Length - 1] == path[0]))
+					path = path.Substring(1, path.Length - 2);
+			}
+			if (path == mSource)
 				return;
-			mSource.Set(value);
+			mSource.Set(scope String(path)); // `value` may be a view of mSource
 			mSourceLoaded = false;
 			if (mDrawable != null)
 			{
 				mDrawable.ReleaseRef();
 				mDrawable = null;
+				PictureChanged();
 			}
 			RequestLayout();
 			Invalidate();
@@ -294,6 +311,7 @@ class Image : UIWidget
 	public override void OnLayout()
 	{
 		LoadSource();
+		Play(); // a picture set before the widget was in a GUI starts once it is
 		base.OnLayout();
 	}
 
@@ -338,6 +356,7 @@ class Image : UIWidget
 		if (mDrawable != null)
 			mDrawable.ReleaseRef();
 		mDrawable = PictureDrawable(resources, mSource); // an SVG drawn as paths
+		PictureChanged();
 		// A picture the resources do not have yet (a texture still loading) is asked for again when
 		// laid out or drawn next: the host lays out again once one arrives.
 		mSourceLoaded = mDrawable != null;
@@ -345,7 +364,37 @@ class Image : UIWidget
 		{
 			RequestLayout(); // its size may follow the picture's
 			Invalidate(); // and a box sized by its style is drawn again, picture and all
+			Play();
 		}
+	}
+
+	/// The picture was replaced: a clock advancing the one before stops.
+	private void PictureChanged()
+	{
+		mPictureGeneration++;
+		mPlaying = false;
+	}
+
+	/// Advances an animated picture on the GUI's clock until it stops or is replaced.
+	private void Play()
+	{
+		if ((mDrawable == null) || mPlaying || !mDrawable.IsAnimated || (ActionManager == null))
+			return;
+		mPlaying = true;
+		let generation = mPictureGeneration;
+		let tick = new TickAction(new (elapsed) =>
+			{
+				if ((generation != mPictureGeneration) || (mDrawable == null))
+					return false; // replaced
+				if (mDrawable.Advance(elapsed))
+					Invalidate();
+				if (mDrawable.IsAnimated)
+					return true;
+				mPlaying = false; // a clip played once has ended
+				return false;
+			});
+		RunAction(tick);
+		tick.ReleaseRef();
 	}
 }
 

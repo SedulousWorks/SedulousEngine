@@ -26,6 +26,13 @@ abstract class Drawable : RefCounted
 	/// Natural size (icons/images); null = no intrinsic size.
 	public virtual Float2? IntrinsicSize => null;
 
+	/// Whether the picture moves on its own (a sprite clip), so its widget advances it each frame
+	/// on the GUI's clock.
+	public virtual bool IsAnimated => false;
+
+	/// Moves an animated picture on by `elapsed`. Returns whether what it shows changed.
+	public virtual bool Advance(TimeSpan elapsed) => false;
+
 	/// Tint / opacity (eepp Drawable color state).
 	public Color Color
 	{

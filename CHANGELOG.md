@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- GUI: an Image draws part of a picture: a region (`src="atlas.png#xywh=0,32,16,16"`), or a
+  sprite of an @spritesheet, which a style sheet names as `src: url(star)`, as a background
+  does.
 - GUI: `filter` takes CSS's colour functions beside `blur()`: `grayscale()`, `sepia()`,
   `saturate()`, `hue-rotate()`, `invert()`, `brightness()`, `contrast()` and `opacity()`, each a
   number or percentage (an angle for `hue-rotate()`), in any order and number, and they

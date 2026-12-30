@@ -107,9 +107,11 @@ static
 	}
 
 	/// A picture by its source, as a resource provider has it: an SvgDrawable for an SVG source
-	/// (IsSvgSource: a .svg path or one written inline), an ImageDrawable otherwise, or for a source
-	/// with no file ending (an id) whichever of the two the provider has, each borrowing the
-	/// provider's picture; null when the provider has none. The caller holds the one reference.
+	/// (IsSvgSource: a .svg path or one written inline), an ImageDrawable otherwise, of the region
+	/// or sprite frame a fragment names (IResourceProvider.Picture), or a SpriteClipDrawable for a
+	/// fragment naming a sprite atlas's clip; for a source with no file ending (an id), whichever of
+	/// the two the provider has, each borrowing the provider's picture. Null when the provider has
+	/// none. The caller holds the one reference.
 	public static Drawable PictureDrawable(IResourceProvider resources, StringView path)
 	{
 		if (IsSvgSource(path))
@@ -118,8 +120,17 @@ static
 				return new SvgDrawable(document);
 			return null;
 		}
-		if (let image = resources.LoadImage(path))
-			return new ImageDrawable(image);
+		if (resources.Picture(path, let sprite))
+			return new ImageDrawable(sprite);
+		SplitImageFragment(path, let file, let fragment);
+		if (fragment.Length != 0)
+		{
+			let clip = new SpriteClipImage();
+			if (resources.LoadSpriteClip(file, fragment, clip) && !clip.Frames.IsEmpty)
+				return new SpriteClipDrawable(clip);
+			delete clip;
+			return null;
+		}
 		// A source with no file ending (a resource id, an engine's "{guid}") says nothing of its
 		// kind: the provider knows, so a vector image named so is asked for as one.
 		if (!HasFileEnding(path))

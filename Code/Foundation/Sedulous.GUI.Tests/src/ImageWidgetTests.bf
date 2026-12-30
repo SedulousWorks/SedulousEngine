@@ -3,6 +3,8 @@ using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.VG;
 using Sedulous.GUI;
+using Sedulous.VG.SVG;
+using System.Collections;
 
 namespace Sedulous.GUI.Tests;
 
@@ -270,5 +272,190 @@ class ImageWidgetTests
 		root.UpdateLayout();
 		Test.Assert(boxed.Drawable != null);
 		Test.Assert(boxed.NeedsRedraw, "drawn again with it");
+	}
+
+	// Sprites: a picture may be a region of its image, a sheet's @spritesheet sprite, or a frame or
+	// a clip of a sprite atlas, which a provider that has atlases resolves.
+
+	/// A root of its own over `resources`, its children placed at the start, held by the caller.
+	private static SceneRoot SpriteScene(SpriteSheets resources)
+	{
+		let root = SceneFixtures.NewScene(200.0f, 200.0f);
+		root.EditLayoutStyle(scope (s) => { s.AlignItems = .Start; });
+		root.Context.ResourceProvider = resources;
+		return root;
+	}
+
+	/// An Image of `source` added to `root` and laid out; the root holds it.
+	private static Sedulous.GUI.Image AddSprite(SceneRoot root, StringView source)
+	{
+		let w = new Sedulous.GUI.Image();
+		w.Source = source;
+		root.AddChild(w);
+		w.ReleaseRef();
+		root.UpdateLayout();
+		return w;
+	}
+
+	/// The x extent of what a canvas drew.
+	private static Float2 DrawnSpan(VGBatch batch)
+	{
+		var span = Float2(1e9f, -1e9f);
+		for (let v in batch.Vertices)
+		{
+			span.X = Math.Min(span.X, v.Position.X);
+			span.Y = Math.Max(span.Y, v.Position.X);
+		}
+		return span;
+	}
+
+	[Test]
+	public static void ASourcesFragmentNamesARegionAndAnInlineSvgHasNone()
+	{
+		SplitImageFragment("atlas.png#xywh=8,0,16,4", let path, let fragment);
+		Test.Assert(path == "atlas.png");
+		Test.Assert(ParseRegionFragment(fragment, let region));
+		Test.Assert(Near(region.X, 8.0f) && Near(region.Height, 4.0f));
+		Test.Assert(!ParseRegionFragment("xywh=1,2,3", ?));
+		Test.Assert(!ParseRegionFragment("xywh=0,0,0,4", ?));
+		Test.Assert(!ParseRegionFragment("walk_0", ?));
+		SplitImageFragment("data:image/svg+xml,<svg fill='#fff'/>", ?, let svgFragment);
+		Test.Assert(svgFragment.Length == 0);
+	}
+
+	[Test]
+	public static void ARegionOfAnImageIsItsPictureSizedAsTheRegion()
+	{
+		let resources = scope SpriteSheets();
+		let root = SpriteScene(resources);
+		defer root.ReleaseRef();
+		let w = AddSprite(root, "atlas.png#xywh=16,0,16,8");
+		Test.Assert(resources.Asked.Back == "atlas.png");
+		Test.Assert(Near(w.Size.X, 16.0f) && Near(w.Size.Y, 8.0f));
+		let picture = w.Drawable as ImageDrawable;
+		Test.Assert(picture != null);
+		Test.Assert(Near(picture.Region.X, 16.0f));
+	}
+
+	[Test]
+	public static void ASheetsSpriteWrittenAsTheSheetsSrcIsItsAtlassRegion()
+	{
+		let resources = scope SpriteSheets();
+		let root = SpriteScene(resources);
+		defer root.ReleaseRef();
+		let w = new Sedulous.GUI.Image();
+		w.AddClass("star");
+		root.AddChild(w);
+		w.ReleaseRef();
+		let styles = scope StyleManager();
+		styles.ResourceProvider = resources;
+		WidgetFixtures.UseSheet(styles, "@spritesheet ui { src: url(theme/atlas.png); star: 32 16 16 16; } .star { src: url(star); }");
+		styles.ApplyTree(root);
+		root.UpdateLayout();
+		let picture = w.Drawable as ImageDrawable;
+		Test.Assert(picture != null);
+		Test.Assert(Near(picture.Region.X, 32.0f) && Near(picture.Region.Y, 16.0f));
+		Test.Assert(resources.Asked.Back == "theme/atlas.png");
+	}
+
+	[Test]
+	public static void ASpriteAtlassTrimmedFrameKeepsItsFramesSizeAndPlacesItsRegionInIt()
+	{
+		let resources = scope SpriteSheets();
+		let root = SpriteScene(resources);
+		defer root.ReleaseRef();
+		let w = AddSprite(root, "{atlas}#hero");
+		Test.Assert(Near(w.Size.X, 32.0f), "the untrimmed frame");
+		w.Size = .(64.0f, 64.0f); // twice the frame
+		let canvas = scope VGContext();
+		let dc = scope DrawContext(canvas);
+		w.Draw(dc);
+		let span = DrawnSpan(canvas.GetBatch());
+		Test.Assert(Near(span.X, 22.0f), "11 in, doubled");
+		Test.Assert(Near(span.Y, 42.0f), "and 10 wide, doubled");
+		Test.Assert(AddSprite(root, "{atlas}#nobody").Drawable == null);
+	}
+
+	[Test]
+	public static void ASpriteAtlassClipPlaysOnTheGuisClockRoundAndRoundOrOnce()
+	{
+		let resources = scope SpriteSheets();
+		let root = SpriteScene(resources);
+		defer root.ReleaseRef();
+		let walk = AddSprite(root, "{atlas}#walk");
+		let clip = walk.Drawable as SpriteClipDrawable;
+		Test.Assert(clip != null);
+		Test.Assert(Near(walk.Size.X, 16.0f));
+		Test.Assert(clip.CurrentFrame == 0);
+		root.Context.Update(SceneFixtures.Seconds(0.15));
+		Test.Assert(clip.CurrentFrame == 1);
+		Test.Assert(walk.NeedsRedraw);
+		root.Context.Update(SceneFixtures.Seconds(0.2)); // 0.35: past the end, round to 0.05
+		Test.Assert(clip.CurrentFrame == 0);
+
+		let wave = AddSprite(root, "{atlas}#wave");
+		let once = wave.Drawable as SpriteClipDrawable;
+		Test.Assert(once != null);
+		root.Context.Update(SceneFixtures.Seconds(0.25));
+		Test.Assert(once.CurrentFrame == 1, "holds the last frame");
+		Test.Assert(!once.IsAnimated);
+		root.Context.Update(SceneFixtures.Seconds(0.25));
+		Test.Assert(once.CurrentFrame == 1);
+		Test.Assert(clip.IsAnimated, "the loop plays on");
+	}
+}
+
+/// A 64 by 32 sheet for any path; an atlas named "{atlas}" with a trimmed frame "hero" (a 10 by 20
+/// region cut from a 32 by 32 frame, 11 in and 6 down) and clips "walk" (three frames, round and
+/// round) and "wave" (two frames, once).
+class SpriteSheets : IResourceProvider
+{
+	public OwnedImageData Sheet ~ delete _;
+	public List<String> Asked = new .() ~ DeleteContainerAndItems!(_);
+
+	public this()
+	{
+		let pixels = new uint8[64 * 32 * 4];
+		defer delete pixels;
+		Sheet = new OwnedImageData(64, 32, .RGBA8, Span<uint8>(pixels));
+	}
+
+	public override ImageData LoadImage(StringView path)
+	{
+		Asked.Add(new String(path));
+		return Sheet;
+	}
+
+	public override bool LoadText(StringView path, String outText) => false;
+
+	public override SVGDocument LoadSvg(StringView path) => null;
+
+	public override bool LoadSprite(StringView atlas, StringView name, out SpriteImage outSprite)
+	{
+		outSprite = .();
+		if ((atlas != "{atlas}") || (name != "hero"))
+			return false;
+		outSprite.Sheet = Sheet;
+		outSprite.Region = .(40.0f, 0.0f, 10.0f, 20.0f);
+		outSprite.FrameSize = .(32.0f, 32.0f);
+		outSprite.FrameOffset = .(11.0f, 6.0f);
+		return true;
+	}
+
+	public override bool LoadSpriteClip(StringView atlas, StringView name, SpriteClipImage outClip)
+	{
+		if (atlas != "{atlas}")
+			return false;
+		let count = (name == "walk") ? 3 : ((name == "wave") ? 2 : 0);
+		for (int i < count)
+		{
+			var frame = SpriteImage();
+			frame.Sheet = Sheet;
+			frame.Region = .((float)i * 16.0f, 0.0f, 16.0f, 16.0f);
+			outClip.Frames.Add(frame);
+		}
+		outClip.SecondsPerFrame = 0.1f;
+		outClip.Loop = name == "walk";
+		return count != 0;
 	}
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Sedulous.Core;
 using Sedulous.Image;
 using Sedulous.VG.SVG;
 using internal Sedulous.GUI;
@@ -14,6 +15,46 @@ namespace Sedulous.GUI;
 // URL (its markup percent-encoded or plain, or base64 after `;base64`): the provider parses it
 // once and keeps it as it keeps a named one, so a box borrows either for as long as the provider
 // lives.
+//
+// A raster source may name a part of its image after a `#`: `atlas.png#xywh=0,32,16,16` (Media
+// Fragments' region, what an @spritesheet's sprite becomes), or `{atlas}#walk_0`, a frame or a
+// clip of a sprite atlas resource, which a provider that has sprite atlases resolves
+// (LoadSprite, LoadSpriteClip).
+
+/// A picture cut from a sheet: the sheet (borrowed), the region of it to draw (empty for all of
+/// it), and, for a trimmed sprite, the untrimmed frame's size and where the region sits in it.
+struct SpriteImage
+{
+	public ImageData Sheet = null;
+	public Rectangle Region = .();
+	/// Zero: the region's size.
+	public Float2 FrameSize = .Zero;
+	/// The region's top-left in the frame.
+	public Float2 FrameOffset = .Zero;
+
+	public this() {}
+
+	/// The picture's natural size: the frame's, else the region's, else the sheet's.
+	public Float2 Size
+	{
+		get
+		{
+			if ((FrameSize.X > 0.0f) && (FrameSize.Y > 0.0f))
+				return FrameSize;
+			if ((Region.Width > 0.0f) && (Region.Height > 0.0f))
+				return .(Region.Width, Region.Height);
+			return (Sheet != null) ? Float2((float)Sheet.Width, (float)Sheet.Height) : .Zero;
+		}
+	}
+}
+
+/// A sprite atlas's clip: its frames in the order they play, each held as long.
+class SpriteClipImage
+{
+	public List<SpriteImage> Frames = new .() ~ delete _;
+	public float SecondsPerFrame = 0.1f;
+	public bool Loop = true;
+}
 
 /// An abstract class, not an interface: it keeps the inline SVGs it has parsed.
 abstract class IResourceProvider
@@ -37,6 +78,33 @@ abstract class IResourceProvider
 	/// provider keeps (parsed once), drawn as paths at whatever size it fills; null if not found.
 	/// Callers ask Svg, which answers an inline one itself.
 	public abstract SVGDocument LoadSvg(StringView path);
+	/// Frame `name` of the sprite atlas `atlas` names, into `outSprite`. False when the provider
+	/// has no sprite atlases (files have none), no such atlas or frame, or the sheet is still
+	/// loading.
+	public virtual bool LoadSprite(StringView atlas, StringView name, out SpriteImage outSprite)
+	{
+		outSprite = .();
+		return false;
+	}
+	/// Clip `name` of the sprite atlas `atlas` names, into `outClip`, as LoadSprite loads a frame.
+	public virtual bool LoadSpriteClip(StringView atlas, StringView name, SpriteClipImage outClip)
+	{
+		return false;
+	}
+
+	/// A raster picture by its source: the whole image, the region a `#xywh=` fragment names, or
+	/// a sprite atlas's frame a `#name` fragment names. False when there is none (yet).
+	public bool Picture(StringView source, out SpriteImage outSprite)
+	{
+		outSprite = .();
+		SplitImageFragment(source, let path, let fragment);
+		if ((fragment.Length == 0) || ParseRegionFragment(fragment, out outSprite.Region))
+		{
+			outSprite.Sheet = LoadImage(path);
+			return outSprite.Sheet != null;
+		}
+		return LoadSprite(path, fragment, out outSprite);
+	}
 
 	/// An SVG picture by its source: one written inline (a data: URL) parsed the first time and
 	/// kept here, any other through LoadSvg. Borrowed; null when there is none (an inline one
@@ -98,6 +166,53 @@ static
 			return true;
 		outText.RemoveToEnd(start);
 		return false;
+	}
+
+	/// Splits a picture's source at its fragment: `atlas.png#xywh=0,0,8,8` into the path and
+	/// `xywh=0,0,8,8`. An inline SVG has none (its markup may hold a `#`).
+	public static void SplitImageFragment(StringView source, out StringView path, out StringView fragment)
+	{
+		path = source;
+		fragment = .();
+		if (IsSvgDataUrl(source))
+			return;
+		for (int i < source.Length)
+		{
+			if (source[i] == '#')
+			{
+				path = source.Substring(0, i);
+				fragment = source.Substring(i + 1);
+				return;
+			}
+		}
+	}
+
+	/// Reads a Media Fragments region, `xywh=x,y,w,h` in pixels. False for any other fragment.
+	public static bool ParseRegionFragment(StringView fragment, out Rectangle region)
+	{
+		region = .();
+		StringView prefix = "xywh=";
+		if ((fragment.Length <= prefix.Length) || (fragment.Substring(0, prefix.Length) != prefix))
+			return false;
+		float[4] v = default;
+		int n = 0;
+		var rest = fragment.Substring(prefix.Length);
+		while (n < 4)
+		{
+			int comma = 0;
+			while ((comma < rest.Length) && (rest[comma] != ','))
+				comma++;
+			if (!(float.Parse(ParseUtil.Trim(rest.Substring(0, comma))) case .Ok(let number)))
+				return false;
+			v[n++] = number;
+			if (comma == rest.Length)
+				break;
+			rest = rest.Substring(comma + 1);
+		}
+		if ((n != 4) || (v[2] <= 0.0f) || (v[3] <= 0.0f))
+			return false;
+		region = .(v[0], v[1], v[2], v[3]);
+		return true;
 	}
 
 	/// Whether a picture's source is an SVG: a path ending in .svg (either case), or one written
