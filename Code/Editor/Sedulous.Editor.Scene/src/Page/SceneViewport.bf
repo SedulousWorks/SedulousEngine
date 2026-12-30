@@ -293,7 +293,8 @@ class SceneViewport
 		cameraOverride.ClearColor = .(clear.R, clear.G, clear.B, clear.A);
 		// The graph imports the colour target and owns its transitions: from the viewport's state
 		// (Undefined right after it is made again) to ShaderRead for the GUI to sample.
-		let target = TargetState(mView.ColorTexture, mView.ColorState, .ShaderRead);
+		var target = TargetState(mView.ColorTexture, mView.ColorState, .ShaderRead);
+		target.AlternateView = mView.ColorAlternateView;
 		render.RenderScene(scene, mView.ColorView, mView.ColorFormat, w, h, .(0, 0, w, h), &cameraOverride, target, post, Key, debugView);
 		mView.ColorState = .ShaderRead;
 		mRenderedThisFrame = true;

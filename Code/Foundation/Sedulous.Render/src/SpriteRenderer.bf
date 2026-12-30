@@ -261,7 +261,8 @@ class SpriteRenderer : Renderer
 				}
 
 				let distorts = head.Category == RenderCategories.Distortion;
-				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive, distorts);
+				let pipeline = EnsurePipeline(context.ColorFormat, head.Additive, distorts,
+					context.EncodedTarget && !distorts);
 				let texture = head.Texture.IsValid ? head.Texture : mWhiteView;
 				let texBindGroup = EnsureTextureBindGroup(texture, head.Sampler);
 				if ((pipeline.IsValid) && (texBindGroup.IsValid))
@@ -350,7 +351,8 @@ class SpriteRenderer : Renderer
 		return bindGroup;
 	}
 
-	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, bool additive, bool distorts)
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, bool additive, bool distorts,
+		bool encoded)
 	{
 		// A distorting sprite has its own pixel shader, which writes an offset rather than a
 		// colour, and its own vertex stage, which hands that shader what it needs.
@@ -361,7 +363,7 @@ class SpriteRenderer : Renderer
 		for (int i < mPipelines.Count)
 		{
 			if ((mPipelines[i].Format == colorFormat) && (mPipelines[i].Additive == additive)
-				&& (mPipelines[i].Distorts == distorts))
+				&& (mPipelines[i].Distorts == distorts) && (mPipelines[i].Encoded == encoded))
 			{
 				index = i;
 				break;
@@ -374,6 +376,7 @@ class SpriteRenderer : Renderer
 			fresh.Format = colorFormat;
 			fresh.Additive = additive;
 			fresh.Distorts = distorts;
+			fresh.Encoded = encoded;
 			mPipelines.Add(fresh);
 			index = mPipelines.Count - 1;
 		}
@@ -390,7 +393,7 @@ class SpriteRenderer : Renderer
 		}
 
 		let vertex = mShaders.GetVariant(shaderName, .Vertex, .None);
-		let fragment = mShaders.GetVariant(shaderName, .Fragment, .None);
+		let fragment = mShaders.GetVariant(shaderName, .Fragment, encoded ? .EncodedOutput : .None);
 		if ((!vertex.IsValid) || (!fragment.IsValid))
 			return .Invalid;
 

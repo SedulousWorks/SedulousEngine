@@ -62,8 +62,9 @@ static class EngineScriptSurfaceTests
 		// speak, the audio plugin's. 147 = + SurfaceHit, what scene.Render.Pick finds. 149 = +
 		// AnimationEffectsComponent and the AnimationEffect rows it lists, the effects clip events play.
 		// 150 = + SpriteAnimatorComponent, which plays a sprite's atlas clips. 152 = + SpriteBlend
-		// and DistortionShape, a sprite's blend and the shape it distorts by.
-		Test.Assert(EngineScriptSurface.TypeCount == 152, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
+		// and DistortionShape, a sprite's blend and the shape it distorts by. 153 = +
+		// PostTonemapBlending, how a camera blends what it draws after the tone map.
+		Test.Assert(EngineScriptSurface.TypeCount == 153, scope $"the runtime surface has {EngineScriptSurface.TypeCount} types");
 	}
 
 	[Test]

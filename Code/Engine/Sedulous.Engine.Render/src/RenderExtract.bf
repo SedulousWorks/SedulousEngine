@@ -687,6 +687,26 @@ static class RenderExtract
 			});
 	}
 
+	/// Whether the view's camera blends what it draws after the tone map on encoded values. A
+	/// host's own camera (`hostCamera`, an editor page's) takes the scene's primary camera's
+	/// choice, so the page shows the blending the game does.
+	public static bool CameraBlendsEncoded(Scene scene, EntityHandle camera, bool hostCamera)
+	{
+		let cameras = scene.GetSystem<CameraComponentManager>();
+		if (cameras == null)
+			return false;
+		var chosen = camera;
+		if (!chosen.IsAssigned && hostCamera)
+		{
+			var ignored = ViewCamera();
+			ExtractPrimaryCamera(scene, ref ignored, null, 0.0f, &chosen);
+		}
+		if (!chosen.IsAssigned)
+			return false;
+		let component = cameras.Get(chosen);
+		return (component != null) && (component.PostTonemapBlending == .Encoded);
+	}
+
 	/// Reads the scene's view camera: the one a claim on the view names (a sequence's camera cut),
 	/// else the primary camera. False when there is none.
 	///

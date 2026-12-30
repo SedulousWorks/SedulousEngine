@@ -20196,7 +20196,7 @@
 			<object name="data">
 				<array name="dataVersions" count="1">
 					<u64 name="type">8056904078410733902</u64>
-					<u32 name="version">3</u32>
+					<u32 name="version">4</u32>
 				</array>
 				<f32 name="fovYRadians">0.9</f32>
 				<f32 name="aspect">1.7777778</f32>
@@ -20213,6 +20213,7 @@
 				<f32 name="orthoHeight">10</f32>
 				<string name="target">00000000-0000-0000-0000-000000000000</string>
 				<u32 name="targetInterval">1</u32>
+				<u8 name="postTonemapBlending">0</u8>
 			</object>
 		</object>
 		<object>

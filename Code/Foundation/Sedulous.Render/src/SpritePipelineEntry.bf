@@ -12,6 +12,8 @@ struct SpritePipelineEntry
 	public bool Additive = false;
 	/// Draws offsets into the view's distortion image rather than colour.
 	public bool Distorts = false;
+	/// Writes encoded colour, for a pass that blends encoded.
+	public bool Encoded = false;
 	/// What the shader's version was when this was built, so a hot reload rebuilds it.
 	public uint64 ShaderVersion = 0;
 

@@ -9,6 +9,11 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Rendering: a camera's Post Tonemap Blending chooses how what it draws after the tone map
+  (sprites and particle effects marked Post Tonemap, and the scene's GUI canvases) blends: in
+  linear light, as before, or Encoded, on the values the screen stores, as a browser composites a
+  page, so half transparent interface art looks as it did in the tool it was painted in. The
+  editor's scene view follows the scene's primary camera.
 - Particles: a particle effect component's Post Tonemap switch draws its billboards and trails
   after the tone map, in their authored colours, sorted with the sprites drawn there, so a board's
   effects stay over pictures that keep their painted colours. They are still hidden behind the

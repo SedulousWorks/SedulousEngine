@@ -38,4 +38,8 @@ enum ShaderFlags : uint32
 	/// their constants are then one draw. A shader declares it in both forward stages; one that
 	/// does not keeps its material's buffer.
 	case MaterialTable = 8192;
+	/// The stage writes its colour encoded (sRGB), for a pass that draws through its target's
+	/// UNORM view and so blends the values the target stores: the post tone map pass of a camera
+	/// that blends encoded (encode_output.hlsli's EncodeOutput).
+	case EncodedOutput = 16384;
 }

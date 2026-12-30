@@ -665,6 +665,12 @@ class ShaderBlockLayoutTests
 		Test.Assert(pack.Find("particletrail_multiply", .Fragment, .None, .SpirV) case .Ok);
 		// Nor has the distorting trail's.
 		Test.Assert(pack.Find("particletrail_distortion", .Fragment, .None, .SpirV) case .Ok);
+		// The premultiplied pixel shaders, and every colour pixel shader drawn after the tone map in
+		// its encoded variant, for a camera that blends encoded.
+		Test.Assert(pack.Find("particle_premultiplied", .Fragment, .None, .SpirV) case .Ok);
+		for (let encoded in StringView[7]("sprite", "particle", "particle_multiply", "particle_premultiplied",
+			"particletrail", "particletrail_multiply", "particletrail_premultiplied"))
+			Test.Assert(pack.Find(encoded, .Fragment, .EncodedOutput, .SpirV) case .Ok, scope $"{encoded} encoded");
 	}
 
 	/// A built-in material's cbuffer Material has no Beef struct: MaterialBuilder lays its uniforms

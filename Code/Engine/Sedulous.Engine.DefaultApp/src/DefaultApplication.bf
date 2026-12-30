@@ -954,7 +954,8 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 	/// frame drawn pre-rotated (`preRotation`) takes it turned onto the backbuffer, `width` x
 	/// `height`.
 	private void RenderInstanceScene(RenderSubsystem render, Scene scene, TextureViewHandle target,
-		uint32 width, uint32 height, TextureFormat colorFormat, Rectangle safe, Float2 window, ContentRotation preRotation)
+		TextureViewHandle alternateTarget, uint32 width, uint32 height, TextureFormat colorFormat, Rectangle safe,
+		Float2 window, ContentRotation preRotation)
 	{
 		let turn = ContentFit.TurnFor(mOrientation, safe.Width, safe.Height);
 		let turned = turn != .None;
@@ -963,9 +964,13 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		let fit = ContentFit(safe, content, HasRenderResolution ? mRenderFit : .Stretch, turn);
 		if (mFittedInput != null)
 			mFittedInput.Fit = fit;
+		// The backbuffer is the host's to transition; its UNORM view is what a camera that blends
+		// encoded draws through.
+		var state = TargetState();
+		state.AlternateView = alternateTarget;
 		if (!HasRenderResolution && !turned && !mInset && (preRotation == .None))
 		{
-			render.RenderScene(scene, target, colorFormat, width, height);
+			render.RenderScene(scene, target, colorFormat, width, height, .(), null, state);
 			return;
 		}
 		// Drawn into the backbuffer: the window's fit, turned with the window when the frame is
@@ -975,7 +980,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 		let dst = drawn.DstRect();
 		let viewport = ViewportRect((int32)dst.X, (int32)dst.Y, (uint32)Math.Max(dst.Width, 1.0f),
 			(uint32)Math.Max(dst.Height, 1.0f));
-		render.RenderScene(scene, target, colorFormat, width, height, viewport, null, .(), null,
+		render.RenderScene(scene, target, colorFormat, width, height, viewport, null, state, null,
 			null, null, SceneSize.FromFit(drawn));
 	}
 
@@ -1044,7 +1049,7 @@ class DefaultApplication : IApplication, ISceneObserver, IPluginDomainObserver
 					return;
 
 				for (let scene in instance.Scenes.ActiveScenes)
-					RenderInstanceScene(render, scene, frame.BackbufferView, frame.Width, frame.Height,
+					RenderInstanceScene(render, scene, frame.BackbufferView, frame.BackbufferAlternateView, frame.Width, frame.Height,
 						colorFormat, safe, window, preRotation);
 			});
 

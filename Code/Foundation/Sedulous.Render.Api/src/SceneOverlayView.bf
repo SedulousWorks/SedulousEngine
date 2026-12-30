@@ -32,6 +32,10 @@ struct SceneOverlayView
 	public uint32 TargetHeight = 0;
 
 	public TextureFormat TargetFormat = .BGRA8Unorm;
+	/// The pass draws through a UNORM view of an sRGB target (TargetFormat is that view's), for a
+	/// camera that blends encoded (ViewSettings.EncodedBlending): overlays keep colours encoded
+	/// and blend them so. False: the target as it is, linear light.
+	public bool EncodedTarget = false;
 
 	/// The pass's depth stencil format, or undefined for a colour only pass. A source may
 	/// record stencil work only when this is set AND matches what its own pipelines were

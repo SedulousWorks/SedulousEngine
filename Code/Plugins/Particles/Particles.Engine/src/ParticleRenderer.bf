@@ -351,7 +351,7 @@ class ParticleRenderer : Renderer
 		if (written == 0)
 			return;
 
-		let pso = EnsurePipeline(context.ColorFormat, head.Blend);
+		let pso = EnsurePipeline(context.ColorFormat, head.Blend, Encodes(context, head.Blend));
 		let texBindGroup = EnsureTextureBindGroup((head.Texture.IsValid) ? head.Texture
 			: mWhiteView);
 		if ((!pso.IsValid) || (!texBindGroup.IsValid))
@@ -390,7 +390,7 @@ class ParticleRenderer : Renderer
 
 		Internal.MemCpy(range.Ptr, batch.Vertices, (int)count * sizeof(TrailVertex));
 
-		let pso = EnsureTrailPipeline(context.ColorFormat, batch.Blend);
+		let pso = EnsureTrailPipeline(context.ColorFormat, batch.Blend, Encodes(context, batch.Blend));
 		let texBindGroup = EnsureTextureBindGroup((batch.Texture.IsValid) ? batch.Texture
 			: mWhiteView);
 		if ((!pso.IsValid) || (!texBindGroup.IsValid))
@@ -508,13 +508,16 @@ class ParticleRenderer : Renderer
 	}
 
 	/// The pixel shader a blend mode draws with: multiply has its own, which leaves the scene alone
-	/// where the particle is clear (the Multiply blend multiplies by whatever it outputs), and
-	/// distortion has its own, which writes an offset rather than a colour.
+	/// where the particle is clear (the Multiply blend multiplies by whatever it outputs),
+	/// distortion has its own, which writes an offset rather than a colour, and premultiplied has
+	/// its own, which encodes the colour rather than the colour times its alpha when the pass
+	/// blends encoded.
 	private static StringView PixelShaderFor(bool trail, ParticleBlendMode mode)
 	{
 		switch (mode)
 		{
 		case .Multiply: return trail ? "particletrail_multiply" : "particle_multiply";
+		case .Premultiplied: return trail ? "particletrail_premultiplied" : "particle_premultiplied";
 		case .Distortion: return trail ? "particletrail_distortion" : "particle_distortion";
 		default: return trail ? "particletrail" : "particle";
 		}
@@ -559,9 +562,14 @@ class ParticleRenderer : Renderer
 		}
 	}
 
-	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode)
+	/// Whether a draw writes encoded colour: in a pass that blends encoded, every mode but
+	/// distortion, whose offsets are not a colour.
+	private static bool Encodes(RenderRecordContext context, ParticleBlendMode mode) =>
+		context.EncodedTarget && (mode != .Distortion);
+
+	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode, bool encoded)
 	{
-		var entry = ref PipelineSlot(mBillboard, colorFormat, mode);
+		var entry = ref PipelineSlot(mBillboard, colorFormat, mode, encoded);
 		let vertexShader = VertexShaderFor(false, mode);
 		let pixelShader = PixelShaderFor(false, mode);
 		// A reload of either stage bumps the version, which is what rebuilds a stale pipeline.
@@ -573,7 +581,7 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant(vertexShader, .Vertex, .None);
-		let ps = mShaders.GetVariant(pixelShader, .Fragment, .None);
+		let ps = mShaders.GetVariant(pixelShader, .Fragment, encoded ? .EncodedOutput : .None);
 		if ((!vs.IsValid) || (!ps.IsValid))
 			return .Invalid;
 
@@ -602,28 +610,30 @@ class ParticleRenderer : Renderer
 		return pso;
 	}
 
-	/// The pipeline slot for a blend mode drawing into a colour format, made empty the first
-	/// time. One per format, not one rebuilt when the format changes: an effect drawn before
+	/// The pipeline slot for a blend mode drawing into a colour format, encoded or not, made empty
+	/// the first time. One per format, not one rebuilt when the format changes: an effect drawn before
 	/// tonemap (the HDR colour) and one after it (the target's) in the same frame each keep
 	/// theirs, and a pipeline an earlier pass recorded is never destroyed under it.
 	private static ref ParticlePipelineEntry PipelineSlot(List<ParticlePipelineEntry> slots, TextureFormat colorFormat,
-		ParticleBlendMode mode)
+		ParticleBlendMode mode, bool encoded)
 	{
 		for (int i < slots.Count)
 		{
-			if ((slots[i].Format == colorFormat) && (slots[i].Mode == mode))
+			if ((slots[i].Format == colorFormat) && (slots[i].Mode == mode) && (slots[i].Encoded == encoded))
 				return ref slots[i];
 		}
 		var fresh = ParticlePipelineEntry();
 		fresh.Format = colorFormat;
 		fresh.Mode = mode;
+		fresh.Encoded = encoded;
 		slots.Add(fresh);
 		return ref slots[slots.Count - 1];
 	}
 
-	private RenderPipelineHandle EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode)
+	private RenderPipelineHandle EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode,
+		bool encoded)
 	{
-		var entry = ref PipelineSlot(mTrail, colorFormat, mode);
+		var entry = ref PipelineSlot(mTrail, colorFormat, mode, encoded);
 		let vertexShader = VertexShaderFor(true, mode);
 		let pixelShader = PixelShaderFor(true, mode);
 		// A reload of either stage rebuilds.
@@ -635,7 +645,7 @@ class ParticleRenderer : Renderer
 			mDevice.DestroyRenderPipeline(ref entry.Pso);
 
 		let vs = mShaders.GetVariant(vertexShader, .Vertex, .None);
-		let ps = mShaders.GetVariant(pixelShader, .Fragment, .None);
+		let ps = mShaders.GetVariant(pixelShader, .Fragment, encoded ? .EncodedOutput : .None);
 		if ((!vs.IsValid) || (!ps.IsValid))
 			return .Invalid;
 

@@ -128,6 +128,7 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		pass.Height = view.ViewportHeight;
 		pass.Format = view.TargetFormat;
 		pass.DepthStencilFormat = view.DepthStencilFormat;
+		pass.Encoded = view.EncodedTarget;
 		pass.FrameIndex = view.FrameIndex;
 		return pass;
 	}
@@ -136,7 +137,7 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 		=> (a.SceneKey == b.SceneKey) && (a.ViewportX == b.ViewportX) && (a.ViewportY == b.ViewportY)
 			&& (a.ViewportWidth == b.ViewportWidth) && (a.ViewportHeight == b.ViewportHeight)
 			&& (a.TargetFormat == b.TargetFormat) && (a.DepthStencilFormat == b.DepthStencilFormat)
-			&& (a.FrameIndex == b.FrameIndex);
+			&& (a.EncodedTarget == b.EncodedTarget) && (a.FrameIndex == b.FrameIndex);
 
 	/// The screen tier, before the pass: the frame's bakes, then the drawn run's tier and the
 	/// shared one recorded, their offscreen layers on the host's encoder.

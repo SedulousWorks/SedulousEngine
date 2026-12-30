@@ -48,6 +48,10 @@ struct RenderRecordContext
 	public uint32 ViewIndex = 0;
 
 	public TextureFormat ColorFormat = .BGRA8Unorm;
+	/// The pass draws through its target's UNORM view, so it blends the values the target stores
+	/// rather than linear ones: a renderer writes its colour encoded (ShaderFlags.EncodedOutput).
+	/// Set for the post tone map pass of a camera that blends encoded.
+	public bool EncodedTarget = false;
 	public TextureFormat DepthFormat = .Depth32Float;
 
 	/// The sample count of the pass being recorded.

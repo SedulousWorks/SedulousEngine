@@ -209,9 +209,13 @@ class ForwardPass
 	/// World space interface, drawn AFTER the tone map into the final image and depth tested
 	/// against the opaque depth: a panel keeps its authored colours, exactly as the screen
 	/// tier's do, yet is still occluded by the scene in front of it. Unlit by design.
+	///
+	/// `encoded` draws through the colour target's UNORM twin view, so the pass blends the values
+	/// the target stores (ViewSettings.EncodedBlending); the renderers then write encoded colour.
+	/// A plain UNORM target stores encoded values already, so its draws write encoded colour too.
 	public void DeclarePostTonemapUI(RenderView view, RendererRegistry registry, RenderGraph graph,
 		uint32 frameIndex, uint32 viewIndex, RGHandle color, RGHandle depth,
-		TextureFormat colorFormat, Float4x4 drawViewProj, Float4x4 prevViewProj)
+		TextureFormat colorFormat, Float4x4 drawViewProj, Float4x4 prevViewProj, bool encoded = false)
 	{
 		if ((view.Width == 0) || (view.Height == 0))
 			return;
@@ -228,9 +232,14 @@ class ForwardPass
 		if (!any)
 			return;
 
+		let twin = TextureFormats.SrgbTwin(colorFormat);
+		let throughTwin = encoded && (twin != .Undefined);
+		let drawFormat = throughTwin ? twin : colorFormat;
+		let encodedOutput = throughTwin
+			|| (!TextureFormats.IsSrgb(colorFormat) && !TextureFormats.IsFloat(colorFormat));
 		graph.AddRenderPass("worldui", scope (builder) =>
 			{
-				builder.SetColorTarget(0, color, .Load, .Store, view.Settings.Clear);
+				builder.SetColorTarget(0, color, .Load, .Store, view.Settings.Clear, .(), throughTwin);
 				builder.SetReadOnlyDepthTarget(depth);
 				builder.SetViewport(view.ViewportX, view.ViewportY, view.ViewportWidth,
 					view.ViewportHeight);
@@ -241,9 +250,9 @@ class ForwardPass
 						// The depth is a read-only target here, as in the transparent pass: its
 						// sampleable view softens the particles drawn after tonemap.
 						let sceneDepth = graph.GetTextureView(depth);
-						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex, colorFormat,
+						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex, drawFormat,
 							drawViewProj, prevViewProj, .(0, 0), .(0, 0), .PostTonemap, .(), .(),
-							.(), bundles, sceneDepth, false, 0, 0);
+							.(), bundles, sceneDepth, false, 0, 0, encodedOutput);
 					});
 			});
 	}
@@ -313,7 +322,7 @@ class ForwardPass
 		Float4x4 drawViewProj, Float4x4 prevViewProj, Float2 jitter, Float2 prevJitter,
 		PassAffinity passAffinity, ClusterBinding cluster, ShadowBinding shadow, IblBinding ibl,
 		List<IRenderBundle> outBundles, TextureViewHandle sceneDepthView, bool probesEnabled,
-		uint32 probeBase, uint32 probeCount)
+		uint32 probeBase, uint32 probeCount, bool encodedTarget = false)
 	{
 		var context = RenderRecordContext.ForCamera(view, mTimeSeconds, mPrevTimeSeconds);
 		// The opaque pass draws jittered, for the temporal resolve; the blended one draws
@@ -338,6 +347,7 @@ class ForwardPass
 		context.FrameIndex = frameIndex;
 		context.ViewIndex = viewIndex;
 		context.ColorFormat = colorFormat;
+		context.EncodedTarget = encodedTarget;
 		context.DepthFormat = mDepthFormat;
 
 		// ONLY the opaque pass renders into the multisampled target, so it and the renderers

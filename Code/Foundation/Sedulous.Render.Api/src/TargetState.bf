@@ -12,6 +12,9 @@ struct TargetState
 	public TextureHandle Texture = .Invalid;
 	public ResourceState CurrentState = .RenderTarget;
 	public ResourceState FinalState = .RenderTarget;
+	/// The target viewed in its sRGB or UNORM twin format, when its owner made one: what a camera
+	/// that blends encoded draws its post tone map pass and scene overlays through.
+	public TextureViewHandle AlternateView = .Invalid;
 
 	public this() {}
 

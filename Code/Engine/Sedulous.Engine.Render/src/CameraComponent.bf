@@ -20,7 +20,7 @@ struct CameraClipPlanes
 ///
 /// These fields are the PROJECTION only: the view transform is the inverse of the entity's
 /// world matrix, so moving the entity moves the camera and nothing here has to say so.
-[SerializableComponent("camera", 3, 1)]
+[SerializableComponent("camera", 4, 1)] // v2: projection, orthoHeight; v3: target; v4: postTonemapBlending
 [DisplayName("Camera")]
 [Category("Rendering")]
 [Scriptable]
@@ -64,6 +64,12 @@ struct CameraComponent : ISerializable, IComponentResources
 	[Description("Render the target every Nth frame (1 = every frame)")]
 	[Range(1.0f, 60.0f, 1.0f)]
 	public uint32 TargetInterval = 1;
+	/// How what this camera draws after the tone map blends: in linear light, or on the stored
+	/// (sRGB encoded) values, as a browser does. A render texture target blends linear.
+	[Scriptable]
+	[DisplayName("Post Tonemap Blending")]
+	[Description("How world interface, sprites and particles drawn after the tone map blend: in linear light, or on encoded values as a browser does")]
+	public PostTonemapBlending PostTonemapBlending = .Linear;
 
 	public this() {}
 
@@ -121,8 +127,8 @@ struct CameraComponent : ISerializable, IComponentResources
 		Sedulous.Core.Serialization.Serialize(ar, ref ClearColor);
 		SerializeValue(ar, "primary", ref Primary);
 		// Version 1 had no projection: a perspective camera, read as one. Version 2 appends the
-		// mode and the orthographic height, version 3 the target; the scene re-saves as the
-		// current version.
+		// mode and the orthographic height, version 3 the target, version 4 the post tone map
+		// blending (older records blend linear); the scene re-saves as the current version.
 		if ((ar.Mode == .Read) && (ar.Version == 1))
 			return;
 		ar.Key("projection");
@@ -132,5 +138,9 @@ struct CameraComponent : ISerializable, IComponentResources
 			return;
 		SerializeValue(ar, "target", ref Target.Id);
 		SerializeValue(ar, "targetInterval", ref TargetInterval);
+		if ((ar.Mode == .Read) && (ar.Version == 3))
+			return;
+		ar.Key("postTonemapBlending");
+		SerializeEnum(ar, ref PostTonemapBlending);
 	}
 }

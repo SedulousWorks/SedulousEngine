@@ -1262,6 +1262,9 @@ class RenderSubsystem : Subsystem, ISceneObserver, ISceneRenderer, IScreenRender
 		settings.TargetTexture = targetState.Texture;
 		settings.TargetCurrentState = targetState.CurrentState;
 		settings.TargetFinalState = targetState.FinalState;
+		settings.TargetAlternateView = targetState.AlternateView;
+		settings.EncodedBlending = RenderExtract.CameraBlendsEncoded(scene, cameraEntity,
+			(cameraOverride != null) && !mRenderingTargets);
 
 		// This view's post processing: a sample's debug panel override once touched, else the
 		// scene's authored settings (the exposure authored in stops resolved to the tonemap's

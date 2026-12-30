@@ -356,7 +356,8 @@ class GameEditorPage : UIEditorPage, IPieInstancePage, IGameRunPage
 		if ((mApp != null) && (mApp.Gui != null))
 			mApp.Gui.RenderTextures(frame.Encoder, (uint32)frame.FrameIndex);
 
-		let targetState = TargetState(mViewport.ColorTexture, mViewport.ColorState, .ShaderRead);
+		var targetState = TargetState(mViewport.ColorTexture, mViewport.ColorState, .ShaderRead);
+		targetState.AlternateView = mViewport.ColorAlternateView;
 		mCaptureX = 0;
 		mCaptureY = 0;
 		mCaptureWidth = w;
