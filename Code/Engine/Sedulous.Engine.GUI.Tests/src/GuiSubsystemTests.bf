@@ -547,6 +547,76 @@ class GuiSubsystemTests
 		engine.Gui.SetScreenResolution(0, 0, .Letterbox);
 	}
 
+	/// With a screen reference the tier lays out as if at it, scaled by how many times it fits the
+	/// target on its tighter axis, the rest of the longer axis widening the layout; a click in the
+	/// window's pixels lands on what was written at the reference. Under a render resolution the
+	/// reference scales against the render resolution instead.
+	[Test]
+	public static void AScreenReferenceScalesTheScreenTierWithTheWindowAndTheClickFollows()
+	{
+		let device = scope NullDevice();
+		let engine = scope GuiTestEngine();
+		engine.Gui.EnsureRenderReady(device, 2);
+		engine.Gui.SetScreenReference(400, 300);
+		let menu = new UIWidget();
+		let play = GuiTestEngine.MakeButton("play", .(20.0f, 20.0f));
+		menu.AddChild(play);
+		play.ReleaseRef(); // the menu holds it
+		Test.Assert(engine.Gui.Screens.Push(menu) != null);
+		menu.ReleaseRef(); // its screen holds it
+		int clicks = 0;
+		play.SetOnClick(new [&clicks] () => { clicks++; });
+
+		var view = ScreenOverlayView();
+		view.Width = 800;
+		view.Height = 600;
+		view.TargetFormat = .RGBA8UnormSrgb;
+		Test.Assert(device.CreateCommandPool(.Graphics) case .Ok(var pool));
+		defer device.DestroyCommandPool(ref pool);
+		Test.Assert(pool.CreateEncoder() case .Ok(var encoder));
+		defer pool.DestroyEncoder(ref encoder);
+		engine.Gui.PrepareOverlay(encoder, view);
+		let root = engine.Gui.ScreenRoot;
+		Test.Assert(Near(root.DisplayScale, 2.0f)); // twice the reference fits
+		Test.Assert(Near(root.Size.X, 400.0f));
+		Test.Assert(Near(root.Size.Y, 300.0f));
+
+		// Play at (40, 25) as written is at (80, 50) in the window.
+		engine.Frame();
+		let mouse = engine.Devices.FakeMouse;
+		mouse.X = 80.0f;
+		mouse.Y = 50.0f;
+		mouse.Written.Add(.(.Down, .Left, .(80.0f, 50.0f)));
+		mouse.Written.Add(.(.Up, .Left, .(80.0f, 50.0f)));
+		engine.Frame();
+		Test.Assert(clicks == 1);
+
+		// A wider window: the height decides, and the width left over widens the layout.
+		view.Width = 1000;
+		engine.Gui.PrepareOverlay(encoder, view);
+		Test.Assert(Near(root.DisplayScale, 2.0f));
+		Test.Assert(Near(root.Size.X, 500.0f));
+		Test.Assert(Near(root.Size.Y, 300.0f));
+
+		// Under a render resolution of 400 x 300 drawn twice over, a 200 x 150 reference fits it
+		// twice: four target pixels to a unit.
+		view.Width = 800;
+		engine.Gui.SetScreenResolution(400, 300, .Letterbox);
+		engine.Gui.SetScreenReference(200, 150);
+		engine.Gui.PrepareOverlay(encoder, view);
+		Test.Assert(Near(root.DisplayScale, 4.0f));
+		Test.Assert(Near(root.Size.X, 200.0f));
+		Test.Assert(Near(root.Size.Y, 150.0f));
+
+		// None: the target's own pixels again.
+		engine.Gui.SetScreenResolution(0, 0, .Letterbox);
+		engine.Gui.SetScreenReference(0, 0);
+		Test.Assert(engine.Gui.ScreenReference.X == 0.0f);
+		engine.Gui.PrepareOverlay(encoder, view);
+		Test.Assert(Near(root.DisplayScale, 1.0f));
+		Test.Assert(Near(root.Size.X, 800.0f));
+	}
+
 	[Test]
 	public static void WithRunScreensOnEachRunHasItsOwnScreenTierDrawnForItsTabAndGoneWithItsRun()
 	{

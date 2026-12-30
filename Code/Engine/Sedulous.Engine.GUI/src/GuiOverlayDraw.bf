@@ -205,7 +205,8 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 	/// else drawn in place): laid out at the game's resolution over its scale and drawn into the
 	/// fitted rectangle, turned with the game's image, or at the target's own size over all of it.
 	/// It is placed in the window's space, where the pointer is, then drawn onto the target turned
-	/// with it when the window draws pre-rotated.
+	/// with it when the window draws pre-rotated. A screen reference scales it further
+	/// (SetScreenReference).
 	private GuiPassRenderer.Prepared PrepareScreenTier(GuiScreenTier tier, ScreenOverlayView view, ICommandEncoder encoder)
 	{
 		let window = view.WindowSize;
@@ -227,10 +228,20 @@ extension GuiSubsystem : ISceneOverlay, IScreenOverlay
 			size = place.DrawSize;
 			scale = place.DpiScale;
 		}
+		scale *= ReferenceScale(mScreenReference, size, scale);
 		if (tier.Root.DisplayScale != scale)
 			tier.Root.DisplayScale = scale;
 		StyleAndLayOut(tier.Root, size);
 		return mRenderState.Renderer.Prepare(tier.Root, pass, encoder);
+	}
+
+	/// How many times `reference` fits a frame of `size` target pixels at `scale` of them per unit:
+	/// the smaller of the two axes, so the reference stays whole on both. One with no reference.
+	private static float ReferenceScale(Float2 reference, Float2 size, float scale)
+	{
+		if ((reference.X <= 0.0f) || (reference.Y <= 0.0f) || (scale <= 0.0f) || (size.X <= 0.0f) || (size.Y <= 0.0f))
+			return 1.0f;
+		return Math.Min(size.X / scale / reference.X, size.Y / scale / reference.Y);
 	}
 
 	// ==================== an editor's preview ====================

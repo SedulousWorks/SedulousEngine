@@ -102,6 +102,8 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	private bool mPumpingInput = false;
 	private List<RunId> mRunsEndedInPump = new .() ~ delete _;
 	private bool mRunScreens = false;
+	/// The size screens are written for; nought: none.
+	private Float2 mScreenReference = .(0, 0);
 	/// The run whose tier the next screen overlay draws under the shared one's, by id; nought for
 	/// none.
 	private RunId mRenderRun = 0;
@@ -308,6 +310,18 @@ class GuiSubsystem : Subsystem, ISceneObserver, IRunListener
 	/// crisp at the target's resolution; nought on either axis: the target's own size.
 	public void SetScreenResolution(uint32 width, uint32 height, FitMode fit) => ApplyResolution(mScreen, width, height, fit);
 	public bool HasScreenResolution => mScreen.HasResolution;
+
+	/// The size the screen tier's screens are written for, every tier's (nought on either axis:
+	/// none). A tier is scaled uniformly by how many times the reference fits its frame (the
+	/// target, or the render resolution where the game has one), so a screen written in px follows
+	/// the window as a reference-resolution canvas does. The frame's extra on its longer side
+	/// widens the layout rather than leaving bars, since nothing lies behind a screen. Text and
+	/// drawables are drawn at the scale, crisp at the target's pixels.
+	public void SetScreenReference(uint32 width, uint32 height)
+	{
+		mScreenReference = ((width > 0) && (height > 0)) ? Float2(width, height) : Float2(0, 0);
+	}
+	public Float2 ScreenReference => mScreenReference;
 
 	/// Whether the back button (KeyCode.Back) was pressed in the last input pump and not handled:
 	/// the GUI did not use it (no popup or dialog closed, no screen's `back` handler took it) and

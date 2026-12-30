@@ -433,6 +433,7 @@ class EditorSession
 		{
 			app.Gui.SetFonts(defaultFont, extras, owners);
 			app.Gui.SetStyleSheets(mProject.Settings.GuiStyleSheetIds);
+			app.Gui.SetScreenReference(mProject.Settings.GuiReferenceWidth, mProject.Settings.GuiReferenceHeight);
 		}
 	}
 

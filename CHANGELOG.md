@@ -9,6 +9,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- GUI: a project's Screen reference width and height lay its screens (the screen GUI, outside
+  any scene) out as if at that size and scale them with the window, as a canvas's reference
+  resolution does, without fixing the render resolution.
 - Rendering: a camera's Post Tonemap Blending chooses how what it draws after the tone map
   (sprites and particle effects marked Post Tonemap, and the scene's GUI canvases) blends: in
   linear light, as before, or Encoded, on the values the screen stores, as a browser composites a

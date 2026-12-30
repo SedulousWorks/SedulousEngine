@@ -136,6 +136,13 @@ class ProjectSettings
 	/// saved before it reads as none.
 	[Appended, Setting("GUI sheets", "GuiStyleSheetAsset", "(none)", "UI")]
 	public List<Guid> GuiStyleSheetIds = new .() ~ delete _;
+	/// The size the game's screens (the screen GUI, outside any scene) are written for: they scale
+	/// with the window as a reference-resolution canvas does, apart from the render resolution.
+	/// Nought on either axis lays them out in the window's own pixels. [Appended].
+	[Appended, Setting("Screen reference width", "UI"), Range(0, 16384, 1)]
+	public uint32 GuiReferenceWidth = 0;
+	[Appended, Setting("Screen reference height", "UI"), Range(0, 16384, 1)]
+	public uint32 GuiReferenceHeight = 0;
 	/// The cooked GUI document the player's boot splash shows through the engine GUI while the
 	/// default scene loads, its progress the GUI's data value `bootProgress` (0 to 1). Nil for
 	/// the engine's own loading screen. [Appended].

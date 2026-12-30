@@ -703,6 +703,45 @@ class ProjectManifestTests
 		}
 	}
 
+	/// The screen reference is appended: a manifest an older engine wrote, without it, reads none
+	/// (screens in the window's own pixels), and one that names a size keeps it.
+	[Test]
+	public static void AnOlderManifestReadsNoScreenReference()
+	{
+		FreshScratch();
+		let fs = scope NativeFileSystem(kScratch);
+		let written = scope ProjectSettings();
+		written.Name.Set("Reference");
+		written.GuiReferenceWidth = 1920;
+		written.GuiReferenceHeight = 1080;
+		Test.Assert(ProjectManifest.Save(fs, written) case .Ok);
+		{
+			let read = scope ProjectSettings();
+			Test.Assert(ProjectManifest.Load(fs, read) case .Ok);
+			Test.Assert((read.GuiReferenceWidth == 1920) && (read.GuiReferenceHeight == 1080));
+		}
+
+		// The same manifest without either element.
+		let path = scope $"{kScratch}/{ProjectLayout.ManifestFile}";
+		let text = scope String();
+		Test.Assert(File.ReadAllText(path, text) case .Ok);
+		for (let key in StringView[2]("guiReferenceWidth", "guiReferenceHeight"))
+		{
+			let start = text.IndexOf(scope $"name=\"{key}\"");
+			Test.Assert(start >= 0, text);
+			let open = text.LastIndexOf('<', start);
+			let end = text.IndexOf('>', text.IndexOf("</", start)) + 1;
+			text.Remove(open, end - open);
+		}
+		Test.Assert(!text.Contains("guiReference"), text);
+		Test.Assert(File.WriteAllText(path, text) case .Ok);
+		{
+			let read = scope ProjectSettings();
+			Test.Assert(ProjectManifest.Load(fs, read) case .Ok, "an older manifest loads");
+			Test.Assert((read.Name == "Reference") && (read.GuiReferenceWidth == 0) && (read.GuiReferenceHeight == 0));
+		}
+	}
+
 	/// A manifest saved before the present mode reads vsync, and one that says otherwise keeps it.
 	[Test]
 	public static void AnOlderManifestReadsVsync()

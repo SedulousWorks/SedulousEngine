@@ -100,7 +100,7 @@ class SettingFieldsTests
 			SettingFields.Key(field, keys);
 		}
 		// The engine stamp, the path mirrors and an older manifest's MSAA count are not settings.
-		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,runBehaviorClass,runBehaviorLanguage,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
+		Test.Assert(keys == "name,defaultSceneId,defaultInputMapId,runBehaviorClass,runBehaviorLanguage,defaultUiFontId,uiFontIds,renderWidth,renderHeight,renderFit,windowWidth,windowHeight,windowMode,windowResizable,presentMode,orientation,guiStyleSheetIds,guiReferenceWidth,guiReferenceHeight,guiLoadingDocumentId,qualityLevelIds,defaultQualityId,mcpFolders", keys);
 
 		SettingKind Kind(StringView name)
 		{

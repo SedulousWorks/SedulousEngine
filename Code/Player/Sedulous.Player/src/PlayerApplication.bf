@@ -527,6 +527,7 @@ class PlayerApplication : DefaultApplication
 		}
 		Gui.SetFonts(defaultFont, others, owners);
 		Gui.SetStyleSheets(mSettings.GuiStyleSheetIds);
+		Gui.SetScreenReference(mSettings.GuiReferenceWidth, mSettings.GuiReferenceHeight);
 	}
 
 	/// Pushes the splash, then loads the scene BEHIND it, with the update driving both.

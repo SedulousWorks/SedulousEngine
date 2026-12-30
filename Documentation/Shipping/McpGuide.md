@@ -242,7 +242,10 @@ settings play reads, keyed by their names: the asset settings (`defaultSceneId`,
 `uiFontIds`, the other fonts
 the game UI loads beside the default, each a family a label picks with
 `font-family="<family>"`, a title face say; `guiStyleSheetIds`, the engine GUI's `.css` sheets in
-order over its built-in theme, each over those before it (its fonts are the UI's), and
+order over its built-in theme, each over those before it (its fonts are the UI's),
+`guiReferenceWidth`/`guiReferenceHeight`, the size the game's screens (the screen GUI, outside
+any scene) are written for, scaled with the window on its tighter axis as a canvas's reference
+resolution is (0 for the window's own pixels), and
 `guiLoadingDocumentId`, a `.xml` document the player's boot splash shows through the engine GUI
 instead of the engine's own (its load progress the GUI's data value `bootProgress`, 0 to 1); the
 display: `renderWidth`/`renderHeight`, the resolution the game draws at, 0 for its output's
