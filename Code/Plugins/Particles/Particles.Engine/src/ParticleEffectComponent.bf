@@ -29,7 +29,7 @@ enum ParticlePlayRequest : uint8
 ///
 /// The instance, the clone and the caches are OWNED BY THE MANAGER, because a component is a
 /// struct in a packed pool and cannot own heap data.
-[SerializableComponent("particle_effect", 3, 1)] // v2: AutoPlay, a v1 record plays; v3: SizeScale
+[SerializableComponent("particle_effect", 4, 1)] // v2: AutoPlay, a v1 record plays; v3: SizeScale; v4: PostTonemap
 [DisplayName("Particle Effect")]
 [Category("Effects")]
 [Scriptable]
@@ -74,6 +74,12 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 
 	[Scriptable]
 	public bool Visible = true;
+	/// Billboards and trails drawn after tonemap, in their authored colours, sorted among the
+	/// Post Tonemap sprites (a board's effects over pictures that keep their painted colours).
+	/// Still hidden behind the scene. Mesh systems keep their material's pass, and a distorting
+	/// system its own.
+	[Scriptable, DisplayName("Post Tonemap"), Description("Draws the billboards and trails after tone mapping, in their authored colours, sorted with the Post Tonemap sprites. Still hidden behind the scene.")]
+	public bool PostTonemap = false;
 
 	/// Emits as soon as the effect attaches. Off, it waits for play: an attack's effect that
 	/// starts idle.
@@ -131,6 +137,8 @@ struct ParticleEffectComponent : ISerializable, IComponentResources
 			SerializeValue(ar, "autoPlay", ref AutoPlay);
 		if ((ar.Mode == .Write) || (ar.Version >= 3)) // older records draw the effect's sizes
 			SerializeValue(ar, "sizeScale", ref SizeScale);
+		if ((ar.Mode == .Write) || (ar.Version >= 4)) // older records draw before tonemap
+			SerializeValue(ar, "postTonemap", ref PostTonemap);
 	}
 
 	/// A fresh instance emits; this stops it when the player asked it to, or when nothing has

@@ -9,6 +9,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Particles: a particle effect component's Post Tonemap switch draws its billboards and trails
+  after the tone map, in their authored colours, sorted with the sprites drawn there, so a board's
+  effects stay over pictures that keep their painted colours. They are still hidden behind the
+  scene and still soft. A distorting system and a mesh system draw where they did.
 - GUI: an Image draws part of a picture: a region (`src="atlas.png#xywh=0,32,16,16"`), or a
   sprite of an @spritesheet, which a style sheet names as `src: url(star)`, as a background
   does.

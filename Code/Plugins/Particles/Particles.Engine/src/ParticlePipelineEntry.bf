@@ -10,6 +10,7 @@ struct ParticlePipelineEntry
 {
 	public RenderPipelineHandle Pso = .Invalid;
 	public TextureFormat Format = .Undefined;
+	public ParticleBlendMode Mode = .Alpha;
 	public uint64 ShaderVersion = 0;
 
 	public this() {}

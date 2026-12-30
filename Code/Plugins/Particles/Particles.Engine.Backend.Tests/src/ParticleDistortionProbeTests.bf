@@ -15,6 +15,10 @@ namespace Particles.Tests;
 /// the red half reads green when the particle moves the picture east by more than the probe's
 /// distance from the split. Only east-west offsets are used, so the answer does not depend on
 /// which way a backend stores its rows. Vulkan.
+///
+/// Also two plain billboards in the same frame, one drawn before tonemap and one after it, each
+/// probed over its own half: the one after keeps its authored colour, and fades into the ground
+/// when it is soft, so it reads the scene's depth.
 class ParticleDistortionProbeTests
 {
 	private const uint32 cSize = 64;
@@ -34,7 +38,13 @@ class ParticleDistortionProbeTests
 		case Ring;
 		/// A ribbon over the probe reading an eastward offset map along its length.
 		case Ribbon;
+		/// Two half-red billboards flat over the ground: one over the probe drawn before tonemap,
+		/// one over its mirror east of the split drawn after it.
+		case Colours;
 	}
+
+	/// The probe's mirror east of the split, on the green half.
+	private const uint32 cEastProbeX = cSize - cProbeX;
 
 	/// A 2 x 2 texture of one colour: red and green as given, blue full with both full, else
 	/// nought, and alpha full. The caller destroys both.
@@ -79,8 +89,9 @@ class ParticleDistortionProbeTests
 	}
 
 	/// Renders the scene twice into a fresh sRGB target and answers the probe pixel's bytes;
-	/// zeros when the box has no Vulkan device.
-	private static uint8[4] Render(Draw drawn)
+	/// zeros when the box has no Vulkan device. `probeX` picks the pixel; `softDistance` softens
+	/// the billboard drawn after tonemap.
+	private static uint8[4] Render(Draw drawn, uint32 probeX = cProbeX, float softDistance = 0.0f)
 	{
 		uint8[4] pixel = .();
 		let fixture = scope ParticleProbeFixture();
@@ -153,6 +164,29 @@ class ParticleDistortionProbeTests
 		// What the render data borrows, held for the frame.
 		var instance = ParticleBillboardInstance();
 		var vertices = TrailVertex[6]();
+		var colours = ParticleBillboardInstance[2]();
+		if (drawn == .Colours)
+		{
+			for (int i < 2)
+			{
+				colours[i].Position = .((i == 0) ? cProbeWorldX : -cProbeWorldX, 1.0f, 0.0f);
+				colours[i].Width = 0.6f;
+				colours[i].Height = 0.6f;
+				colours[i].Mode = 2.0f; // flat on the ground
+				colours[i].SoftDistance = (i == 0) ? 0.0f : softDistance;
+				colours[i].Color = .(0.5f, 0.0f, 0.0f, 1.0f); // linear
+				colours[i].UvRect = .(0.0f, 0.0f, 1.0f, 1.0f);
+				let data = scene.Add<ParticleBillboardRenderData>();
+				data.Category = (i == 0) ? RenderCategories.Transparent : RenderCategories.WorldUI;
+				data.RendererId = particleRenderer.RendererId;
+				data.WorldCenter = colours[i].Position;
+				data.WorldRadius = 1.0f;
+				data.Instances = &colours[i];
+				data.Count = 1;
+				data.Texture = whiteView;
+				data.Blend = .Alpha;
+			}
+		}
 		if (drawn == .Ring)
 		{
 			// Four units across, so the probe, one unit from the centre, sits halfway out.
@@ -250,7 +284,7 @@ class ParticleDistortionProbeTests
 		let image = RhiTestSupport.Readback(device, target, cSize, cSize);
 		defer delete image;
 		Test.Assert(image.Valid);
-		let p = image.At(cProbeX, cSize / 2);
+		let p = image.At(probeX, cSize / 2);
 		for (int c < 4)
 			pixel[c] = p[c];
 		device.WaitIdle();
@@ -285,5 +319,31 @@ class ParticleDistortionProbeTests
 			return;
 		let bent = Render(.Ribbon);
 		Test.Assert((bent[1] > 100) && (bent[0] < 50), scope $"moved east {bent[0]}, {bent[1]}"); // green
+	}
+
+	/// Both billboards in the one frame, so the alpha blend draws into the HDR colour and into the
+	/// target in turn, each with a pipeline of its own.
+	[Test]
+	public static void ABillboardDrawnAfterTonemapKeepsItsColourAndIsStillSoft()
+	{
+		if (!HasVulkan())
+			return;
+		let before = Render(.Colours, cProbeX);
+		let after = Render(.Colours, cEastProbeX);
+		let said = scope $"before tonemap {before[0]}, {before[1]}; after {after[0]}, {after[1]}";
+		// Linear 0.5 is 188 in sRGB, exactly, after tonemap; the tone map moves it before.
+		Test.Assert((after[0] >= 185) && (after[0] <= 191), said);
+		Test.Assert(after[1] < 5, said);
+		Test.Assert(before[0] > 50, said);
+		Test.Assert((before[0] < 180) || (before[0] > 196), said);
+
+		// A unit over the ground with a fade band of four, it lets most of the green through.
+		let soft = Render(.Colours, cEastProbeX, 4.0f);
+		let saidSoft = scope $"soft {soft[0]}, {soft[1]}; after {after[0]}";
+		Test.Assert((int)soft[0] < (int)after[0] - 40, saidSoft);
+		Test.Assert(soft[1] > 60, saidSoft);
+		// Faded by the ground a unit under it, not erased: without the scene's depth the fade reads
+		// the fallback and takes all of it.
+		Test.Assert(soft[0] > 50, saidSoft);
 	}
 }

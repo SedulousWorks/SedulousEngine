@@ -460,7 +460,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 			if (data == null)
 				continue;
 
-			data.Category = CategoryOf(system);
+			data.Category = CategoryOf(system, component.PostTonemap);
 			data.RendererId = mBillboardRendererId;
 			data.Instances = scratch.Ptr;
 			data.Count = (uint32)alive;
@@ -595,9 +595,11 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		}
 	}
 
-	/// A distorting system draws offsets, not colour, in a category of its own.
-	private static uint16 CategoryOf(ParticleSystem system) =>
-		(system.BlendMode == .Distortion) ? RenderCategories.Distortion : RenderCategories.Transparent;
+	/// A distorting system draws offsets, not colour, in a category of its own. Otherwise drawn
+	/// after tonemap means world UI, with the sprites that keep their authored colours.
+	private static uint16 CategoryOf(ParticleSystem system, bool postTonemap) =>
+		(system.BlendMode == .Distortion) ? RenderCategories.Distortion
+			: postTonemap ? RenderCategories.WorldUI : RenderCategories.Transparent;
 
 	private static Distortion DistortionOf(ParticleSystem system)
 	{
@@ -905,7 +907,7 @@ class ParticleEffectComponentManager : ResourceBindingComponentManager<ParticleE
 		if (data == null)
 			return;
 
-		data.Category = CategoryOf(system);
+		data.Category = CategoryOf(system, component.PostTonemap);
 		// The ribbons ride the same renderer id as the billboards; the kind tells them apart.
 		data.RendererId = mBillboardRendererId;
 		data.Vertices = vertices.Ptr;

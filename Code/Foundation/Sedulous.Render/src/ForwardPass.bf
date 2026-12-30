@@ -238,9 +238,12 @@ class ForwardPass
 
 				builder.SetBundleExecute(new (encoder, bundles) =>
 					{
+						// The depth is a read-only target here, as in the transparent pass: its
+						// sampleable view softens the particles drawn after tonemap.
+						let sceneDepth = graph.GetTextureView(depth);
 						ResolveAndEmit(view, registry, encoder, frameIndex, viewIndex, colorFormat,
 							drawViewProj, prevViewProj, .(0, 0), .(0, 0), .PostTonemap, .(), .(),
-							.(), bundles, .Invalid, false, 0, 0);
+							.(), bundles, sceneDepth, false, 0, 0);
 					});
 			});
 	}

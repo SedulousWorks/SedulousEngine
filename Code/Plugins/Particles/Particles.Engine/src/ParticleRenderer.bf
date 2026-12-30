@@ -30,10 +30,6 @@ class ParticleRenderer : Renderer
 	private const uint32 cTrailMaxIndices = 262144;
 	/// The soft dot's edge, in pixels.
 	private const uint32 cDotSize = 64;
-	/// One pipeline per blend mode. The enum carries no count of its own, so this is the
-	/// single place that has to grow when a mode is added.
-	private const int cBlendModeCount = 5;
-
 	private static uint16[2] sCategories = .(RenderCategories.Transparent, RenderCategories.Distortion);
 
 	private IDevice mDevice;
@@ -68,8 +64,10 @@ class ParticleRenderer : Renderer
 	/// This frame's scene depth groups.
 	private List<BindGroupHandle> mDepthGroups = new .() ~ delete _;
 
-	private ParticlePipelineEntry[cBlendModeCount] mBillboard = .();
-	private ParticlePipelineEntry[cBlendModeCount] mTrail = .();
+	/// One per blend mode and colour format (PipelineSlot).
+	private List<ParticlePipelineEntry> mBillboard = new .() ~ delete _;
+	/// The ribbons' pipelines, as mBillboard.
+	private List<ParticlePipelineEntry> mTrail = new .() ~ delete _;
 
 	private TextureFormat mDepthFormat = .Depth32Float;
 
@@ -563,13 +561,12 @@ class ParticleRenderer : Renderer
 
 	private RenderPipelineHandle EnsurePipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
-		var entry = ref mBillboard[(int)mode];
+		var entry = ref PipelineSlot(mBillboard, colorFormat, mode);
 		let vertexShader = VertexShaderFor(false, mode);
 		let pixelShader = PixelShaderFor(false, mode);
 		// A reload of either stage bumps the version, which is what rebuilds a stale pipeline.
 		let shaderVersion = mShaders.Version(vertexShader) + mShaders.Version(pixelShader);
-		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
-			&& (entry.ShaderVersion == shaderVersion))
+		if ((entry.Pso.IsValid) && (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
 		if (entry.Pso.IsValid)
@@ -601,20 +598,37 @@ class ParticleRenderer : Renderer
 			return .Invalid;
 
 		entry.Pso = pso;
-		entry.Format = colorFormat;
 		entry.ShaderVersion = shaderVersion;
 		return pso;
 	}
 
+	/// The pipeline slot for a blend mode drawing into a colour format, made empty the first
+	/// time. One per format, not one rebuilt when the format changes: an effect drawn before
+	/// tonemap (the HDR colour) and one after it (the target's) in the same frame each keep
+	/// theirs, and a pipeline an earlier pass recorded is never destroyed under it.
+	private static ref ParticlePipelineEntry PipelineSlot(List<ParticlePipelineEntry> slots, TextureFormat colorFormat,
+		ParticleBlendMode mode)
+	{
+		for (int i < slots.Count)
+		{
+			if ((slots[i].Format == colorFormat) && (slots[i].Mode == mode))
+				return ref slots[i];
+		}
+		var fresh = ParticlePipelineEntry();
+		fresh.Format = colorFormat;
+		fresh.Mode = mode;
+		slots.Add(fresh);
+		return ref slots[slots.Count - 1];
+	}
+
 	private RenderPipelineHandle EnsureTrailPipeline(TextureFormat colorFormat, ParticleBlendMode mode)
 	{
-		var entry = ref mTrail[(int)mode];
+		var entry = ref PipelineSlot(mTrail, colorFormat, mode);
 		let vertexShader = VertexShaderFor(true, mode);
 		let pixelShader = PixelShaderFor(true, mode);
 		// A reload of either stage rebuilds.
 		let shaderVersion = mShaders.Version(vertexShader) + mShaders.Version(pixelShader);
-		if ((entry.Pso.IsValid) && (entry.Format == colorFormat)
-			&& (entry.ShaderVersion == shaderVersion))
+		if ((entry.Pso.IsValid) && (entry.ShaderVersion == shaderVersion))
 			return entry.Pso;
 
 		if (entry.Pso.IsValid)
@@ -646,7 +660,6 @@ class ParticleRenderer : Renderer
 			return .Invalid;
 
 		entry.Pso = pso;
-		entry.Format = colorFormat;
 		entry.ShaderVersion = shaderVersion;
 		return pso;
 	}
@@ -812,11 +825,13 @@ class ParticleRenderer : Renderer
 			if (mBillboard[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mBillboard[i].Pso);
 		}
+		mBillboard.Clear();
 		for (int i = 0; i < mTrail.Count; i++)
 		{
 			if (mTrail[i].Pso.IsValid)
 				mDevice.DestroyRenderPipeline(ref mTrail[i].Pso);
 		}
+		mTrail.Clear();
 
 		if (mTrailIndexBuffer.IsValid)
 			mDevice.DestroyBuffer(ref mTrailIndexBuffer);
