@@ -2457,8 +2457,23 @@ class RenderFrame
 
 		let overlays = mSceneOverlays;
 
+		// The step before the pass, on the frame's encoder: a source's offscreen layers (the GUI's
+		// filters and blurs) are drawn there, since passes do not nest.
+		let prepare = mGraph.AddCopyPass("scene.overlay.prepare", scope (builder) =>
+			{
+				builder.NeverCull();
+				builder.SetCopyExecute(new (encoder) =>
+					{
+						for (let overlay in overlays)
+							overlay.PrepareOverlay(encoder, overlayView);
+					});
+			});
+
 		mGraph.AddRenderPass("scene.overlay", scope (builder) =>
 			{
+				// Nothing else orders the two: a prepare with no resources would sort to the
+				// frame's start.
+				builder.DependsOn(prepare);
 				builder.SetColorTarget(0, colorHandle, .Load, .Store, .Black);
 				if (depthStencil.IsValid)
 				{
