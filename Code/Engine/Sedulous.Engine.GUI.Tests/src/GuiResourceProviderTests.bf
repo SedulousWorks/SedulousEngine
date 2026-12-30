@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Engine.GUI;
+using Sedulous.GUI;
 using Sedulous.Image;
 
 namespace Sedulous.Engine.GUI.Tests;
@@ -60,6 +61,46 @@ class GuiResourceProviderTests
 		Test.Assert(told[1] == null);
 		Test.Assert(!provider.LoadText(menuPath, text));
 		Test.Assert(provider.LoadImage(mapPath) == null);
+	}
+
+	[Test]
+	public static void TheProviderCutsASpriteAtlassFramesAndClipsFromItsSheetsTexture()
+	{
+		let project = scope GuiTestProject("scratch_engine_gui_atlas");
+		let map = project.Texture("map", 128, 64);
+		let walker = project.Atlas("walker", map);
+		let provider = scope GuiResourceProvider();
+		provider.SetResourceManager(project.Resources);
+		defer provider.SetResourceManager(null); // before the project goes
+		let atlas = GuiTestProject.Braced(walker, .. scope .());
+		let mapPath = GuiTestProject.Braced(map, .. scope .());
+
+		Test.Assert(provider.LoadSprite(atlas, "b", var sprite));
+		Test.Assert(sprite.Sheet === provider.LoadImage(mapPath), "the sheet's own key");
+		Test.Assert((sprite.Region.X == 16.0f) && (sprite.Region.Width == 16.0f));
+		Test.Assert(sprite.FrameSize.X == 0.0f, "untrimmed");
+
+		Test.Assert(provider.LoadSprite(atlas, "trim", out sprite));
+		Test.Assert(sprite.FrameSize.X == 32.0f);
+		Test.Assert((sprite.FrameOffset.X == 11.0f) && (sprite.FrameOffset.Y == 6.0f));
+		Test.Assert(sprite.Size.Y == 32.0f);
+
+		Test.Assert(!provider.LoadSprite(atlas, "turned", ?), "rotated: not drawn");
+		Test.Assert(!provider.LoadSprite(atlas, "nobody", ?));
+		Test.Assert(!provider.LoadSprite(mapPath, "a", ?), "a texture is no atlas");
+		Test.Assert(provider.LoadImage(atlas) == null, "nor an atlas a texture");
+
+		// Through a source, as an Image asks.
+		Test.Assert(provider.Picture(scope $"{atlas}#a", out sprite));
+		Test.Assert(sprite.Region.X == 0.0f);
+
+		let clip = scope SpriteClipImage();
+		Test.Assert(provider.LoadSpriteClip(atlas, "walk", clip));
+		Test.Assert(clip.Frames.Count == 2);
+		Test.Assert(clip.Frames[1].Region.X == 16.0f);
+		Test.Assert(clip.SecondsPerFrame == 0.2f);
+		Test.Assert(!clip.Loop);
+		Test.Assert(!provider.LoadSpriteClip(atlas, "turned", scope SpriteClipImage()), "a frame it cannot draw");
 	}
 
 	[Test]

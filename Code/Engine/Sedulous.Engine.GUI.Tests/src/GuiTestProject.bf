@@ -7,6 +7,8 @@ using Sedulous.Fonts.Resource;
 using Sedulous.GUI.Resources;
 using Sedulous.Resource;
 using Sedulous.RHI.Null;
+using Sedulous.Sprites;
+using Sedulous.Sprites.Resource;
 using Sedulous.Texture.Resource;
 using Sedulous.VFS;
 using Sedulous.VG.Resource;
@@ -14,7 +16,8 @@ using Sedulous.VG.Resource;
 namespace Sedulous.Engine.GUI.Tests;
 
 /// A content database of cooked GUI assets in a scratch folder, and a resource manager over it
-/// with their factories: documents, sheets, vector images, textures (on the Null device) and fonts.
+/// with their factories: documents, sheets, vector images, textures (on the Null device), fonts
+/// and sprite atlases.
 class GuiTestProject
 {
 	private String mFolder = new .() ~ delete _;
@@ -28,6 +31,7 @@ class GuiTestProject
 	private VectorImageFactory mVectors;
 	private TextureFactory mTextures;
 	private FontFactory mFonts;
+	private SpriteAtlasFactory mAtlases;
 	private ResourceManager mResources;
 
 	public ResourceManager Resources => mResources;
@@ -43,6 +47,7 @@ class GuiTestProject
 		VGResources.RegisterAll(mSerializables);
 		TextureResources.RegisterAll(mSerializables);
 		FontResources.RegisterAll(mSerializables);
+		SpriteResources.RegisterAll(mSerializables);
 		mMount = new NativeFileSystem(mFolder);
 		mSerializers = new (stream, mode) => new BinarySerializerContext(stream, mode);
 		mDatabase = new ContentDatabase(mMount, mSerializers, "asset", mSerializables);
@@ -51,12 +56,14 @@ class GuiTestProject
 		mVectors = new VectorImageFactory();
 		mTextures = new TextureFactory(mDevice);
 		mFonts = new FontFactory();
+		mAtlases = new SpriteAtlasFactory();
 		mResources = new ResourceManager(mDatabase);
 		mResources.AddFactory(mDocuments);
 		mResources.AddFactory(mSheets);
 		mResources.AddFactory(mVectors);
 		mResources.AddFactory(mTextures);
 		mResources.AddFactory(mFonts);
+		mResources.AddFactory(mAtlases);
 	}
 
 	public ~this()
@@ -64,6 +71,7 @@ class GuiTestProject
 		// The manager first (it releases its products through the factories and the device),
 		// then what it read through, the device last.
 		delete mResources;
+		delete mAtlases;
 		delete mFonts;
 		delete mTextures;
 		delete mVectors;
@@ -118,6 +126,34 @@ class GuiTestProject
 		record.Width = width;
 		record.Height = height;
 		Test.Assert(instance.WriteObject(record) case .Ok);
+		return instance.Id;
+	}
+
+	/// A sprite atlas on `texture`: frames a and b side by side, a trimmed one (10 by 20 cut from a
+	/// 32 by 32 frame, centred), a rotated one, and clips walk (a, b, once) and turned (a and the
+	/// rotated frame).
+	public Guid Atlas(StringView name, Guid texture)
+	{
+		let instance = mDatabase.RootGroup.CreateInstance(name, "Sedulous.Sprites.Resource.SpriteAtlasSource");
+		let source = scope SpriteAtlasSource();
+		source.Texture.SetId(texture);
+		source.Frames.Add(new SpriteFrame("a", 0, 0, 16, 16, .Zero, 16, 16, false));
+		source.Frames.Add(new SpriteFrame("b", 16, 0, 16, 16, .Zero, 16, 16, false));
+		source.Frames.Add(new SpriteFrame("trim", 32, 0, 10, 20, .Zero, 32, 32, false));
+		source.Frames.Add(new SpriteFrame("turned", 48, 0, 16, 16, .Zero, 16, 16, true));
+		let walk = new SpriteClip();
+		walk.Name.Set("walk");
+		walk.Frames.Add(new .("a"));
+		walk.Frames.Add(new .("b"));
+		walk.SecondsPerFrame = 0.2f;
+		walk.Loop = false;
+		source.Clips.Add(walk);
+		let turned = new SpriteClip();
+		turned.Name.Set("turned");
+		turned.Frames.Add(new .("a"));
+		turned.Frames.Add(new .("turned"));
+		source.Clips.Add(turned);
+		Test.Assert(instance.WriteObject(source) case .Ok);
 		return instance.Id;
 	}
 
