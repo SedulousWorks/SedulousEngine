@@ -135,7 +135,8 @@ class GuiSubsystemTests
 	}
 
 	/// Both tiers drawn, the scene half: the view's scene root, laid out at its viewport, drawn while a
-	/// canvas shows something; another scene's view draws nothing of it.
+	/// canvas shows something; another scene's view draws nothing of it; its layers drawn in the
+	/// prepare step before the view's pass.
 	[Test]
 	public static void TheSceneTierDrawsIntoTheEnginesOverlayPassForItsOwnScenesViewAlone()
 	{
@@ -195,6 +196,39 @@ class GuiSubsystemTests
 		engine.Gui.Render(pass, sceneView);
 		Test.Assert(emptyRoot.ViewportSize == before, "no canvas, no billboard: nothing done");
 		pass.End();
+
+		// A faded group in the scene's GUI: the prepare step draws its layer before the view's
+		// pass, as the screen's does, and the pass then only composites it.
+		badge.Alpha = 0.5f;
+		let mark = new Panel();
+		mark.Size = .(10.0f, 10.0f);
+		let markLook = scope NodeBox();
+		markLook.BackgroundColor = .(1.0f, 1.0f, 1.0f, 1.0f);
+		mark.SetBox(markLook);
+		badge.AddChild(mark);
+		mark.ReleaseRef(); // the badge holds it
+		sceneView.SceneKey = level.Key;
+		Test.Assert(pool.CreateEncoder() case .Ok(var sceneEncoder));
+		defer pool.DestroyEncoder(ref sceneEncoder);
+		let passesBefore = device.Counters().RenderPasses;
+		engine.Gui.PrepareOverlay(sceneEncoder, sceneView);
+		Test.Assert(device.Counters().RenderPasses - passesBefore == 1, "the group's layer");
+		let scenePass = sceneEncoder.BeginRenderPass(.());
+		Test.Assert(scenePass != null);
+		// Changed after the prepare step: what is drawn is what was prepared, not laid out again.
+		mark.Size = .(12.0f, 12.0f);
+		Test.Assert(mark.IsLayoutDirty);
+		let drawsPrepared = device.Counters().Draws;
+		engine.Gui.Render(scenePass, sceneView);
+		Test.Assert(device.Counters().Draws > drawsPrepared);
+		Test.Assert(device.Counters().RenderPasses - passesBefore == 2, "Render opened none");
+		Test.Assert(mark.IsLayoutDirty, "the prepared draw, not one laid out now");
+		// Drawn once, what was prepared is gone: the view drawn again lays out and records in place.
+		let drawsAgain = device.Counters().Draws;
+		engine.Gui.Render(scenePass, sceneView);
+		Test.Assert(device.Counters().Draws > drawsAgain);
+		Test.Assert(!mark.IsLayoutDirty);
+		scenePass.End();
 		engine.Scenes.DestroyScene(empty);
 		engine.Scenes.DestroyScene(level);
 	}

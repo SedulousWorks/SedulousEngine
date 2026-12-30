@@ -659,6 +659,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- GUI: a scene's GUI (a canvas or a billboard) draws its `filter` colour functions, blurs, drop
+  shadows and blend modes; before, it kept only their opacity, where a screen drew them all. A
+  scene overlay now has a step before its view's pass, as a screen overlay has, where offscreen
+  layers are drawn.
 - MCP: `sequence_edit` add_track looks a property track's field up as playback does: a field named
   in another case is corrected and reported, an unknown one is refused with the target's
   animatable fields, and the track's kind is the field's own. Before, such a track was saved and

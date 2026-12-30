@@ -8,7 +8,7 @@ using Sedulous.Scene;
 namespace Sedulous.Engine.GUI;
 
 /// The GUI's GPU side: the VG shaders from the data mount, the pass renderer that draws both
-/// tiers, what PrepareOverlay recorded for the screen tier and for which view, and the textures
+/// tiers, what PrepareOverlay recorded for the screen tier and for each scene view, and the textures
 /// canvases and world panels draw into.
 class GuiRenderState
 {
@@ -28,6 +28,17 @@ class GuiRenderState
 	public bool HasRunScreen = false;
 	public ScreenOverlayView ScreenView = .();
 	public bool ScreenPrepared = false;
+
+	/// What PrepareOverlay recorded for a scene view, until its Render draws it.
+	public struct ScenePrepared
+	{
+		public SceneOverlayView View;
+		public GuiPassRenderer.Prepared Prepared;
+	}
+
+	/// One per scene view prepared this frame: several views' prepare steps may run before any
+	/// of their draws.
+	public List<ScenePrepared> Scenes = new .() ~ delete _;
 	/// The textures canvases and world panels draw into, one per texture root.
 	public List<GuiTextureTarget> Targets = new .() ~ DeleteContainerAndItems!(_);
 
