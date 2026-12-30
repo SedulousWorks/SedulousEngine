@@ -20,6 +20,9 @@ class RecordingEncoder : ICommandEncoder
 	/// When set, a render target moved to shader read is logged here as
 	/// "target->shader-read", beside whatever the passes log. BORROWED.
 	public List<String> Log = null;
+	/// When set, the first colour attachment's view of each render pass begun is noted here
+	/// (Invalid for a pass with none). BORROWED.
+	public List<TextureViewHandle> PassViews = null;
 
 	public void Clear()
 	{
@@ -43,7 +46,12 @@ class RecordingEncoder : ICommandEncoder
 
 	// ---- everything else is a stub: none of it is what these tests are about ----
 
-	public IRenderPassEncoder BeginRenderPass(RenderPassDesc desc) => (Inner != null) ? Inner.BeginRenderPass(desc) : null;
+	public IRenderPassEncoder BeginRenderPass(RenderPassDesc desc)
+	{
+		if (PassViews != null)
+			PassViews.Add((desc.ColorAttachments.Count > 0) ? desc.ColorAttachments[0].View : .Invalid);
+		return (Inner != null) ? Inner.BeginRenderPass(desc) : null;
+	}
 	public IComputePassEncoder BeginComputePass(StringView label) => null;
 	public IRenderBundleEncoder CreateRenderBundleEncoder(RenderBundleDesc desc) => null;
 

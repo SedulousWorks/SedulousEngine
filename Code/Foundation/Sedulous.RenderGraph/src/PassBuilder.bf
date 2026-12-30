@@ -63,10 +63,14 @@ class PassBuilder
 
 	public PassBuilder SetColorTarget(int32 slot, RGHandle handle, LoadOp loadOp = .Clear,
 		StoreOp storeOp = .Store, ClearColor clearValue = .Black,
-		RGSubresourceRange subresource = .())
+		RGSubresourceRange subresource = .(), bool alternateView = false)
 	{
+		// `alternateView` draws through the texture's sRGB or UNORM twin view
+		// (RenderGraph.HasAlternateView says whether it has one): the same bytes, encoded or not
+		// on the way in, so a pass can blend the values a target stores rather than linear ones.
 		var target = RGColorTarget();
 		target.Handle = handle;
+		target.AlternateView = alternateView;
 		target.LoadOp = loadOp;
 		target.StoreOp = storeOp;
 		target.ClearValue = clearValue;

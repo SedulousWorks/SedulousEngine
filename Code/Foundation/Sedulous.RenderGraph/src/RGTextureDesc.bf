@@ -19,6 +19,10 @@ struct RGTextureDesc
 	public uint32 MipLevelCount = 1;
 	public uint32 SampleCount = 1;
 	public TextureUsage Usage = .None;
+	/// The format's sRGB or UNORM twin (TextureFormats.SrgbTwin), when a pass draws into the
+	/// texture through that view as well (PassBuilder.SetColorTarget's alternateView);
+	/// Undefined for none.
+	public TextureFormat AlternateViewFormat = .Undefined;
 
 	public this() {}
 
@@ -69,6 +73,7 @@ struct RGTextureDesc
 		desc.MipLevelCount = MipLevelCount;
 		desc.SampleCount = SampleCount;
 		desc.Usage = Usage;
+		desc.AlternateViewFormat = AlternateViewFormat;
 		desc.Label = label;
 		return desc;
 	}

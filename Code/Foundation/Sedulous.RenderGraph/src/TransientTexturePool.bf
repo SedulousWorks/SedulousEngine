@@ -102,5 +102,6 @@ class TransientTexturePool
 		(a.Dimension == b.Dimension) && (a.Format == b.Format) && (a.Width == b.Width)
 		&& (a.Height == b.Height) && (a.Depth == b.Depth)
 		&& (a.ArrayLayerCount == b.ArrayLayerCount) && (a.MipLevelCount == b.MipLevelCount)
-		&& (a.SampleCount == b.SampleCount) && (a.Usage == b.Usage);
+		&& (a.SampleCount == b.SampleCount) && (a.Usage == b.Usage)
+		&& (a.AlternateViewFormat == b.AlternateViewFormat);
 }
