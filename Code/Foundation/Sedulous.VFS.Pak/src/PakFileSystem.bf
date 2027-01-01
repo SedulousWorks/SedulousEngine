@@ -67,7 +67,8 @@ class PakFileSystem : IFileSystem, IEnumerableFileSystem
 	// ---- IFileSystem ----
 
 	/// A stream over the entry's region of the archive, which THE CALLER OWNS, read as the caller
-	/// reads: a scan that wants an envelope's header pays for the header, not the envelope.
+	/// reads: a scan that wants an envelope's header pays for the header, not the envelope. An
+	/// entry stored as zstd blocks decodes only the blocks a read touches.
 	///
 	/// Each one opens the archive on a handle of its own, so two readers never contend for one
 	/// seek position.
@@ -80,8 +81,16 @@ class PakFileSystem : IFileSystem, IEnumerableFileSystem
 			return null;
 
 		let entry = mEntries[index];
-		if (entry.Compression != cCompressionNone)
-			return null;
+		if (entry.Compression == cCompressionZstdBlocks)
+		{
+			let blocks = new PakBlockStream(mPath, mBase + entry.Offset, entry.StoredSize, entry.OriginalSize);
+			if (!blocks.IsValid)
+			{
+				delete blocks;
+				return null;
+			}
+			return blocks;
+		}
 
 		let stream = new FileRegionStream(mPath, mBase + entry.Offset, entry.StoredSize);
 		if (!stream.IsValid)
@@ -150,7 +159,7 @@ class PakFileSystem : IFileSystem, IEnumerableFileSystem
 		reader.Read(out entryCount);
 		reader.Read(out tocOffset);
 		reader.Read(out tocSize);
-		if (!reader.IsOk || (magic != cPakMagic) || (version != cPakVersion))
+		if (!reader.IsOk || (magic != cPakMagic) || ((version != 1) && (version != cPakVersion)))
 			return;
 
 		// The header is the least trustworthy part of a corrupt file, and everything below
@@ -197,10 +206,13 @@ class PakFileSystem : IFileSystem, IEnumerableFileSystem
 			}
 
 			// An entry's bytes live in the data heap, between the header and the table: a range
-			// outside it would hand a reader the header's or the table's bytes, or nothing.
-			// Only the stored compression exists, so any other marks a corrupt table.
+			// outside it would hand a reader the header's or the table's bytes, or nothing. A stored
+			// entry is its own size; version 1 knows no other compression. A block table is checked
+			// when the entry opens, so loading reads the table of contents alone.
+			let stored = (entry.Compression == cCompressionNone) && (entry.StoredSize == entry.OriginalSize);
+			let blocks = (entry.Compression == cCompressionZstdBlocks) && (version >= 2);
 			if ((entry.Offset < (uint64)cPakHeaderSize) || (entry.Offset > tocOffset) ||
-				(entry.StoredSize > tocOffset - entry.Offset) || (entry.Compression != cCompressionNone))
+				(entry.StoredSize > tocOffset - entry.Offset) || (!stored && !blocks))
 			{
 				delete locator;
 				return;

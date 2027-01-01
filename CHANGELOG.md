@@ -9,6 +9,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Added
 
+- Packaging: a `.pak` stores each entry that shrinks as zstd blocks (Zstandard 1.6.0, vendored),
+  read block by block as a game reads it; older paks still open.
 - GUI: a project's Screen reference width and height lay its screens (the screen GUI, outside
   any scene) out as if at that size and scale them with the window, as a canvas's reference
   resolution does, without fixing the render resolution.

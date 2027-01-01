@@ -417,6 +417,7 @@ class PakTests
 		const int cEntries = 3000;
 		{
 			let builder = scope PakBuilder();
+			builder.CompressionLevel = 0; // stored, as it is a stored entry that opens as a view
 			let name = scope String();
 			let text = scope String();
 			for (int i < cEntries)
@@ -462,4 +463,215 @@ class PakTests
 	}
 
 	private static void PathValid(String outPath) => PathJoin(kScratch, "crafted.pak", outPath);
+
+	/// Bytes that compress: runs of text with a counter in them, so no two blocks are alike.
+	private static void Compressible(int size, List<uint8> outData)
+	{
+		const String cText = "the quick brown fox ";
+		outData.Clear();
+		for (int i < size)
+			outData.Add((uint8)((int)cText[i % 20] + (i / 4096) % 7));
+	}
+
+	/// Bytes that do not: a xorshift's output.
+	private static void Noise(int size, List<uint8> outData)
+	{
+		outData.Clear();
+		uint64 state = 0x9E3779B97F4A7C15;
+		for (int i < size)
+		{
+			state ^= state << 13;
+			state ^= state >> 7;
+			state ^= state << 17;
+			outData.Add((uint8)(state & 0xFF));
+		}
+	}
+
+	private static uint64 U64At(List<uint8> bytes, int at) => *(uint64*)(bytes.Ptr + at);
+
+	/// Where entry `index`'s fixed fields start in the table of contents (its uint64 offset).
+	private static int EntryFields(List<uint8> bytes, int index)
+	{
+		var at = (int)U64At(bytes, 16);
+		for (int i = 0; ; i++)
+		{
+			let length = (int)bytes[at] | ((int)bytes[at + 1] << 8);
+			if (i == index)
+				return at + 2 + length;
+			at += 2 + length + 8 + 8 + 8 + 2;
+		}
+	}
+
+	private static uint16 EntryCompression(List<uint8> bytes, int index)
+	{
+		let at = EntryFields(bytes, index) + 24;
+		return (uint16)((int)bytes[at] | ((int)bytes[at + 1] << 8));
+	}
+
+	private static bool Same(Span<uint8> a, Span<uint8> b) =>
+		(a.Length == b.Length) && (Internal.MemCmp(a.Ptr, b.Ptr, a.Length) == 0);
+
+	[Test]
+	public static void AnEntryThatCompressesIsStoredAsZstdBlocksAndReadsBackWholeAndBySeeking()
+	{
+		FreshScratch();
+		let path = PakPath(.. scope String());
+		let big = Compressible(5 * (int)cPakBlockSize + 1234, .. scope .()); // six blocks, the last short
+		{
+			let builder = scope PakBuilder();
+			builder.Add("big.bin", big);
+			Test.Assert(builder.Write(path) case .Ok);
+		}
+		let file = scope List<uint8>();
+		Test.Assert(ReadFile(path, file) case .Ok);
+		Test.Assert(file.Count < big.Count / 4, scope $"{file.Count} bytes"); // it shrank
+		Test.Assert(EntryCompression(file, 0) == cCompressionZstdBlocks);
+
+		let pak = scope PakFileSystem(path);
+		Test.Assert(pak.IsValid);
+		let stream = pak.Open("big.bin", .Read);
+		Test.Assert(stream != null);
+		defer delete stream;
+		Test.Assert(stream.Size() == big.Count);
+
+		let whole = scope List<uint8>();
+		let raw = whole.GrowUninitialized(big.Count + 16);
+		Test.Assert(stream.Read(.(raw, big.Count + 16)) == big.Count); // and no further
+		Test.Assert(Same(.(raw, big.Count), big));
+
+		// A read that starts in one block and ends in the next, after seeking back.
+		let at = 3 * (int)cPakBlockSize - 100;
+		Test.Assert(stream.Seek(at, .Begin) == at);
+		uint8[300] span = default;
+		Test.Assert(stream.Read(.(&span[0], 300)) == 300);
+		Test.Assert(Same(.(&span[0], 300), .(big.Ptr + at, 300)));
+		Test.Assert(stream.Tell() == at + 300);
+
+		// The tail of the short last block.
+		Test.Assert(stream.Seek(-10, .End) >= 0);
+		uint8[10] tail = default;
+		Test.Assert(stream.Read(.(&tail[0], 10)) == 10);
+		Test.Assert(Same(.(&tail[0], 10), .(big.Ptr + big.Count - 10, 10)));
+		Test.Assert(stream.Seek(1, .End) == -1);
+		Test.Assert(RemoveDirectoryRecursive(kScratch));
+	}
+
+	[Test]
+	public static void AnEntryThatDoesNotShrinkAndEveryEntryAtLevelZeroIsStoredAsItIs()
+	{
+		FreshScratch();
+		let path = PakPath(.. scope String());
+		let noise = Noise(3 * (int)cPakBlockSize, .. scope .());
+		let text = Compressible(2 * (int)cPakBlockSize, .. scope .());
+		{
+			let builder = scope PakBuilder();
+			builder.Add("noise.bin", noise);
+			builder.CompressionLevel = 0;
+			builder.Add("text.bin", text);
+			Test.Assert(builder.Write(path) case .Ok);
+		}
+		let file = scope List<uint8>();
+		Test.Assert(ReadFile(path, file) case .Ok);
+		Test.Assert(EntryCompression(file, 0) == cCompressionNone);
+		Test.Assert(EntryCompression(file, 1) == cCompressionNone);
+
+		let pak = scope PakFileSystem(path);
+		Test.Assert(pak.IsValid);
+		let stream = pak.Open("noise.bin", .Read);
+		Test.Assert(stream != null);
+		defer delete stream;
+		let back = scope List<uint8>();
+		let raw = back.GrowUninitialized(noise.Count);
+		Test.Assert(stream.Read(.(raw, noise.Count)) == noise.Count);
+		Test.Assert(Same(.(raw, noise.Count), noise));
+		Test.Assert(RemoveDirectoryRecursive(kScratch));
+	}
+
+	[Test]
+	public static void AVersionOnePakStillOpens()
+	{
+		FreshScratch();
+		let path = PakPath(.. scope String());
+		{
+			let builder = scope PakBuilder();
+			builder.CompressionLevel = 0; // version 1 stored every entry
+			Add(builder, "a.txt", "alpha");
+			Test.Assert(builder.Write(path) case .Ok);
+		}
+		let bytes = scope List<uint8>();
+		Test.Assert(ReadFile(path, bytes) case .Ok);
+		bytes[4] = 1; // the version, as a version 1 builder wrote it
+		Test.Assert(WriteFile(path, bytes) case .Ok);
+		{
+			let pak = scope PakFileSystem(path);
+			Test.Assert(pak.IsValid);
+			let stream = pak.Open("a.txt", .Read);
+			Test.Assert(stream != null);
+			defer delete stream;
+			let text = ReadAll(stream, .. scope .());
+			Test.Assert(text == "alpha");
+		}
+
+		// Version 1 knows no compression, so an entry that claims one is refused.
+		bytes[EntryFields(bytes, 0) + 24] = (uint8)cCompressionZstdBlocks;
+		Test.Assert(WriteFile(path, bytes) case .Ok);
+		Test.Assert(!(scope PakFileSystem(path)).IsValid);
+		Test.Assert(RemoveDirectoryRecursive(kScratch));
+	}
+
+	/// Whether the pak at `path`, written from `bytes`, opens its one entry and reads back `expected`.
+	/// The table of contents is sound; the entry is what may be broken.
+	private static bool OpensWhole(StringView path, List<uint8> bytes, List<uint8> expected)
+	{
+		Test.Assert(WriteFile(path, bytes) case .Ok);
+		let pak = scope PakFileSystem(path);
+		Test.Assert(pak.IsValid);
+		let stream = pak.Open("big.bin", .Read);
+		if (stream == null)
+			return false;
+		defer delete stream;
+		let whole = scope List<uint8>();
+		let raw = whole.GrowUninitialized(expected.Count);
+		return (stream.Read(.(raw, expected.Count)) == expected.Count) && Same(.(raw, expected.Count), expected);
+	}
+
+	[Test]
+	public static void ACorruptBlockTableOrBlockIsRefusedRatherThanSizedFrom()
+	{
+		FreshScratch();
+		let good = PakPath(.. scope String());
+		let bad = PathValid(.. scope String());
+		let big = Compressible(3 * (int)cPakBlockSize, .. scope .());
+		{
+			let builder = scope PakBuilder();
+			builder.Add("big.bin", big);
+			Test.Assert(builder.Write(good) case .Ok);
+		}
+		let original = scope List<uint8>();
+		Test.Assert(ReadFile(good, original) case .Ok);
+		let entry = (int)U64At(original, EntryFields(original, 0)); // the entry's stored bytes
+		Test.Assert(EntryCompression(original, 0) == cCompressionZstdBlocks);
+
+		let bytes = scope List<uint8>();
+		// A block count that does not match the entry's size.
+		bytes..Clear().AddRange(original);
+		bytes[entry + 4] = 0xFF; // uint32 blockCount at +4
+		bytes[entry + 7] = 0x7F;
+		Test.Assert(!OpensWhole(bad, bytes, big), "a block count that does not match");
+		// A block size that is not a power of two.
+		bytes..Clear().AddRange(original);
+		bytes[entry + 0] = 0x01; // uint32 blockSize at +0
+		Test.Assert(!OpensWhole(bad, bytes, big), "a block size that is not a power of two");
+		// A block that claims more than the entry stores.
+		bytes..Clear().AddRange(original);
+		bytes[entry + 8 + 3] = 0x40; // the first block's stored size, past the entry's end
+		Test.Assert(!OpensWhole(bad, bytes, big), "a block that claims more than the entry stores");
+		// A block whose frame is broken: the first frame, after a table of three sizes.
+		bytes..Clear().AddRange(original);
+		bytes[entry + 8 + 4 * 3] ^= 0xFF; // its magic number
+		Test.Assert(!OpensWhole(bad, bytes, big), "a block whose frame is broken");
+		// The untouched file reads back.
+		Test.Assert(OpensWhole(bad, original, big), "the untouched file");
+		Test.Assert(RemoveDirectoryRecursive(kScratch));
+	}
 }

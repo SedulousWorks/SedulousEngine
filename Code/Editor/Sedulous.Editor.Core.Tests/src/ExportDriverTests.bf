@@ -40,6 +40,37 @@ class HookingPart : PluginPart
 /// engine version warning but exporting, and the names.
 static class ExportDriverTests
 {
+	/// Whether any entry under `folder` of `pak`, read as the pak serves it, holds `needle`.
+	private static bool AnEntryHolds(PakFileSystem pak, StringView folder, StringView needle)
+	{
+		let entries = scope List<DirEntry>();
+		defer { for (var entry in ref entries) entry.Dispose(); }
+		Test.Assert(pak.Enumerate(folder, entries) case .Ok);
+		for (let entry in entries)
+		{
+			let locator = scope String(folder);
+			if (!locator.IsEmpty)
+				locator.Append('/');
+			locator.Append(entry.Name);
+			if (entry.IsDirectory)
+			{
+				if (AnEntryHolds(pak, locator, needle))
+					return true;
+				continue;
+			}
+			let stream = pak.Open(locator, .Read);
+			Test.Assert(stream != null);
+			defer delete stream;
+			let bytes = scope List<uint8>();
+			let size = (int)stream.Size();
+			let raw = bytes.GrowUninitialized(size);
+			Test.Assert(stream.Read(.(raw, size)) == size);
+			if (StringView((char8*)raw, size).Contains(needle))
+				return true;
+		}
+		return false;
+	}
+
 	private static ContentDatabase OpenDistPak(StringView outputDir, PakFileSystem pak, SerializerFactory factory)
 	{
 		Test.Assert(pak.IsValid, "the dist pak opens");
@@ -1303,16 +1334,13 @@ static class ExportDriverTests
 
 		SerializerFactory binary = scope (stream, mode) => new BinarySerializerContext(stream, mode);
 		// Whether the dist's pak holds the shader's HLSL anywhere, in any entry: a reader finds
-		// the stripped copy, but the original product must not ship beside it either.
+		// the stripped copy, but the original product must not ship beside it either. Entries are
+		// read as the pak serves them, since a compressed one does not hold the text as it is.
 		bool PakHasSource(StringView distDir)
 		{
-			let bytes = scope List<uint8>();
-			Test.Assert(ReadFile(PathJoin(distDir, ProjectLayout.DistContentPak, .. scope .()), bytes) case .Ok);
-			let needle = "return Tint;";
-			for (int i = 0; i + needle.Length <= bytes.Count; i++)
-				if (Internal.MemCmp(&bytes[i], needle.Ptr, needle.Length) == 0)
-					return true;
-			return false;
+			let pak = scope PakFileSystem(PathJoin(distDir, ProjectLayout.DistContentPak, .. scope .()));
+			Test.Assert(pak.IsValid);
+			return AnEntryHolds(pak, "", "return Tint;");
 		}
 		Sedulous.Shaders.Resource.ShaderSource ReadGlow(StringView distDir)
 		{
