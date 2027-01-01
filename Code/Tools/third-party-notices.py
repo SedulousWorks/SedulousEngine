@@ -34,6 +34,8 @@ COMPONENTS = [
     ("Recast & Detour", "https://github.com/recastnavigation/recastnavigation", "Zlib",
      ["recastnavigation-Beef/recastnavigation-c/recastnavigation/License.txt"]),
     ("zlib", "https://zlib.net", "Zlib", ["zlib-Beef/zlib/LICENSE"]),
+    ("Zstandard", "https://github.com/facebook/zstd", "BSD-3-Clause (chosen of BSD-3-Clause OR GPL-2.0-only)",
+     ["zstd-Beef/zstd/LICENSE"]),
     ("Mbed TLS (with TF-PSA-Crypto)", "https://github.com/Mbed-TLS/mbedtls", "Apache-2.0 (chosen of Apache-2.0 OR GPL-2.0-or-later)",
      ["mbedtls-Beef/mbedtls/LICENSE"]),
     ("Dear ImGui (with cimgui)", "https://github.com/ocornut/imgui", "MIT", ["cimgui-Beef/cimgui/imgui/LICENSE.txt", "cimgui-Beef/cimgui/LICENSE"]),
