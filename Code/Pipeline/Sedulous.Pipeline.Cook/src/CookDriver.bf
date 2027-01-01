@@ -53,7 +53,7 @@ class CookDriver
 	private delegate bool(Instance instance) mHeldBack ~ delete _;
 	/// SetHeldBackRoots.
 	private List<Guid> mHeldBackRoots = new .() ~ delete _;
-	/// SetRecipeSalt; null: nothing folded. OWNED.
+	/// SetRecipeSalt; null, or a salt of 0: nothing folded. OWNED.
 	private delegate uint64(Instance instance) mRecipeSalt ~ delete _;
 	/// SetCode, OWNED, and each record by its id.
 	private List<CodeRecord> mCode = new .() ~ DeleteContainerAndItems!(_);
@@ -126,7 +126,7 @@ class CookDriver
 	}
 
 	/// A value folded into each record's recipe (a plugin's version, for its content), so a change
-	/// to it cooks the record again. Null (the default) folds nothing. CONSUMED.
+	/// to it cooks the record again. Null (the default), or a salt of 0, folds nothing. CONSUMED.
 	public void SetRecipeSalt(delegate uint64(Instance instance) salt)
 	{
 		delete mRecipeSalt;
@@ -185,15 +185,17 @@ class CookDriver
 	/// gated by the host's records, instead of cooking them again. `targetCache` is the
 	/// target's own cook records mount. The cooker's --target and the web export both drive
 	/// this; `force` re-cooks everything. `code` is the project's code records (SetCode, which
-	/// takes them).
+	/// takes them); `recipeSalt` is the project's recipe salt (SetRecipeSalt, which takes it).
 	public static void CookForTarget(ContentDatabase sourceDb, ContentDatabase targetCookedDb,
 		ContentDatabase hostCookedDb, CookDb hostRecords, BuilderRegistry builders, IFileSystem sources,
 		IFileSystem targetCache, CookTarget target, CookStats outStats, JobSystem jobs = null,
-		bool force = false, CookProgress progress = null, List<CodeRecord> code = null)
+		bool force = false, CookProgress progress = null, List<CodeRecord> code = null,
+		delegate uint64(Instance instance) recipeSalt = null)
 	{
 		let driver = scope CookDriver(sourceDb, targetCookedDb, builders, sources, targetCache, jobs);
 		if (code != null)
 			driver.SetCode(code);
+		driver.SetRecipeSalt(recipeSalt);
 		driver.Target = target;
 		driver.SetCopyForwardSource(hostCookedDb, hostRecords);
 		let plan = scope CookPlan();

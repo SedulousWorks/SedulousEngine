@@ -195,6 +195,7 @@ static class ExportDriver
 		for (let record in code)
 			roots.Add(record.Id);
 		driver.SetCode(code);
+		driver.SetRecipeSalt(project.RecipeSalt());
 		let plan = scope CookPlan();
 		driver.PlanFor(roots, plan, rebuild);
 		outReachable.AddRange(plan.Reachable);
@@ -299,7 +300,8 @@ static class ExportDriver
 			let targetDb = scope ContentDatabase(targetCookedMount, binary, ProjectLayout.CookedAssetExtension);
 			let stats = scope CookStats();
 			CookDriver.CookForTarget(project.SourceDb, targetDb, project.CookedDb, hostRecords, builders,
-				sourcesMount, targetCacheMount, CookTarget.For(targetId), stats, jobs, rebuild, null, project.ListCode(.. scope .()));
+				sourcesMount, targetCacheMount, CookTarget.For(targetId), stats, jobs, rebuild, null, project.ListCode(.. scope .()),
+				project.RecipeSalt());
 			failed += stats.Failed;
 			GlobalLog(.Information, "Export: variant '{}' cooked {}, copied forward {}, failed {}", variant.Key, stats.Cooked, stats.CopiedForward, stats.Failed);
 		}
@@ -506,6 +508,7 @@ static class ExportDriver
 			let jobs = scope JobSystem();
 			let driver = scope CookDriver(project.SourceDb, project.CookedDb, builders, sourcesMount, cacheMount, jobs);
 			driver.SetCode(project.ListCode(.. scope .()));
+			driver.SetRecipeSalt(project.RecipeSalt());
 			let plan = scope CookPlan();
 			driver.Plan(plan, rebuild);
 			let progress = scope CookProgress();

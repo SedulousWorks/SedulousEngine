@@ -101,6 +101,35 @@ class PluginContentTests
 		Test.Assert(project.SourceDb.GetInstance(id) != null);
 	}
 
+	/// The recipe salt every cook of the project is given: a plugin's content is salted with its
+	/// plugin's version, the project's own records with 0, which folds nothing.
+	[Test]
+	public static void TheRecipeSaltSaltsAPluginsContentAndNotTheProjectsOwn()
+	{
+		TestSerializables.RegisterAll();
+		let dir = ScratchDir("scratch_editor_plugin_salt", .. scope .());
+		defer RemoveDirectoryRecursive(dir);
+		Test.Assert(EditorProject.Create(dir, "P") case .Ok);
+		let shade = WritePackageRecord(PathJoin(dir, "Plugins/Lamp", .. scope .()), "Shade", 3);
+		let project = EditorProject.Open(dir);
+		Test.Assert(project != null);
+		defer delete project;
+		project.Settings.EnablePlugin("lamp").Path.Set("Plugins/Lamp");
+		project.RelinkPluginContent(scope ContentChanges());
+		let own = project.SourceDb.RootGroup.CreateInstance("Own", typeof(TestMaterial).GetFullName(.. scope .()));
+		Test.Assert(own != null);
+		let plugin = project.SourceDb.GetInstance(shade);
+		Test.Assert(plugin != null);
+
+		let salt = project.RecipeSalt();
+		defer delete salt;
+		Test.Assert(salt(own) == 0);
+		Test.Assert(salt(plugin) != 0);
+		let again = project.RecipeSalt();
+		defer delete again;
+		Test.Assert(again(plugin) == salt(plugin), "the same for every cook");
+	}
+
 	/// A record of the project's own and a plugin's with one guid: a reference reaches the
 	/// project's, whichever the scan reads first, and the clash is named.
 	[Test]

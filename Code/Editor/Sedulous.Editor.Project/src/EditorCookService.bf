@@ -67,9 +67,6 @@ class EditorCookService
 	private NativeFileSystem mCache = null;
 	private JobSystem mJobs = null;
 	private CookDriver mDriver = null;
-	/// Each linked plugin's recipe salt, by id (its version, and the engine's for an official
-	/// one), read by the plan on the worker and changed only while no cook runs.
-	private Dictionary<String, uint64> mPluginSalts = new .() ~ DeleteDictionaryAndKeys!(_);
 	/// The project's PluginLinksRevision, as last followed.
 	private uint64 mPluginLinksRevision = uint64.MaxValue;
 	private Thread mWorker = null;
@@ -173,16 +170,7 @@ class EditorCookService
 		// thumbnail asks for it) or once it has cooked; and again when its plugin's version changes.
 		mPluginLinksRevision = uint64.MaxValue;
 		FollowPluginLinks();
-		mDriver.SetHeldBack(new (instance) => PluginOfContent(instance.GetPath(.. scope .()), ?));
-		mDriver.SetRecipeSalt(new (instance) =>
-			{
-				if (!PluginOfContent(instance.GetPath(.. scope .()), let plugin))
-					return 0;
-				for (let entry in mPluginSalts)
-					if (entry.key == plugin)
-						return entry.value;
-				return 0;
-			});
+		mDriver.SetHeldBack(new (instance) => EditorProject.PluginOfContent(instance.GetPath(.. scope .()), ?));
 		// Sources/ watched for external edits: a stat sweep, throttled from Update.
 		mWatcher = mSources.ChangeSource;
 		if (mWatcher != null)
@@ -308,20 +296,6 @@ class EditorCookService
 		StartPlan();
 	}
 
-	/// The plugin whose linked content holds the record at `path` (Plugins/<id>/...), into
-	/// `outPlugin`; false for one of the project's own.
-	private static bool PluginOfContent(StringView path, out StringView outPlugin)
-	{
-		outPlugin = default;
-		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
-			return false;
-		let slash = rest.IndexOf('/');
-		if (slash < 0)
-			return false;
-		outPlugin = StringView(rest, 0, slash);
-		return true;
-	}
-
 	/// Takes the project's plugin content links again when they changed: the sources mount's links
 	/// and the plugins' recipe salts. Main thread, while no cook runs.
 	private void FollowPluginLinks()
@@ -331,15 +305,8 @@ class EditorCookService
 		mPluginLinksRevision = mProject.PluginLinksRevision;
 		mSources.UnlinkAll();
 		mProject.LinkSourceFolders(mSources);
-		DeleteDictionaryAndKeys!(mPluginSalts);
-		mPluginSalts = new .();
-		for (let link in mProject.PluginLinks)
-		{
-			let key = scope String(link.Version);
-			if (link.Official)
-				key.AppendF("|{}", EngineVersion.String);
-			mPluginSalts[new .(link.Id)] = HashBytes(key.Ptr, key.Length);
-		}
+		if (mDriver != null)
+			mDriver.SetRecipeSalt(mProject.RecipeSalt());
 	}
 
 	/// Phase 1, the plan on the worker.

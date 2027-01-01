@@ -136,6 +136,7 @@ static class ProjectHealthTool
 		let cacheMount = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		let driver = scope CookDriver(db, project.CookedDb, context.Builders, sourcesMount, cacheMount);
 		driver.SetCode(project.ListCode(.. scope .()));
+		driver.SetRecipeSalt(project.RecipeSalt());
 		let plan = scope CookPlan();
 		driver.Plan(plan, false);
 		int failedCooks = 0;

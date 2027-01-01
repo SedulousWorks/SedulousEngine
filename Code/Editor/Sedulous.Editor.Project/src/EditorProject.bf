@@ -501,6 +501,48 @@ class EditorProject
 	/// the cook's keys) takes them again when it moves.
 	public uint64 PluginLinksRevision => mPluginLinksRevision;
 
+	/// The recipe salt for the plugin content linked now, for CookDriver.SetRecipeSalt: a linked
+	/// plugin's version (with the engine's, for an official one) for a record of its content, 0
+	/// for the project's own. Every cook of the project is given it, the editor's and the tools',
+	/// so each computes the recipe the others do and none cooks again after another. It reads a
+	/// copy taken here, so a cook on another thread may call it while the links change. The
+	/// caller owns the delegate.
+	public delegate uint64(Instance instance) RecipeSalt()
+	{
+		let salts = new Dictionary<String, uint64>();
+		for (let link in mPluginLinks)
+		{
+			let key = scope String(link.Version);
+			if (link.Official)
+				key.AppendF("|{}", EngineVersion.String);
+			if (salts.TryAdd(link.Id, let keyPtr, let valuePtr))
+				*keyPtr = new .(link.Id);
+			*valuePtr = HashBytes(key.Ptr, key.Length);
+		}
+		return new [=salts] (instance) =>
+			{
+				// The path outlives the view into it that names the plugin.
+				let path = instance.GetPath(.. scope .());
+				if (!PluginOfContent(path, let plugin))
+					return 0;
+				return salts.TryGetValueAlt(plugin, let salt) ? salt : 0;
+			} ~ { DeleteDictionaryAndKeys!(salts); };
+	}
+
+	/// The plugin whose linked content holds the record at `path` (Plugins/<id>/...), into
+	/// `outPlugin`; false for one of the project's own.
+	public static bool PluginOfContent(StringView path, out StringView outPlugin)
+	{
+		outPlugin = default;
+		if (!SourcePath.AfterFolder(path, ProjectLayout.PluginContentGroup, let rest))
+			return false;
+		let slash = rest.IndexOf('/');
+		if (slash < 0)
+			return false;
+		outPlugin = StringView(rest, 0, slash);
+		return true;
+	}
+
 	/// Brings the plugin content links in line with the plugins the manifest enables now (one
 	/// turned on links its content, one turned off unlinks it), and the source database with them:
 	/// the records that came and went, into `outChanges`.
