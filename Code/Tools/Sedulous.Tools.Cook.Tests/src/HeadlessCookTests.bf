@@ -9,14 +9,13 @@ using Sedulous.Engine.Project;
 using Sedulous.Editor.Project;
 using Sedulous.Pipeline.Core;
 using Sedulous.Pipeline.Cook;
-using Sedulous.Pipeline.Importer;
 using Sedulous.Pipeline.Registration;
 using Sedulous.Script.Resource;
 
 namespace Sedulous.Tools.Cook.Tests;
 
 /// The cooker's whole path on a real project directory, with the composition root's own
-/// importers and builders: a source file dropped in, the asset cooked, the product read
+/// builders: a script dropped under Code/, cooked as code, the product read
 /// back through the cooked database, and a second plan finding nothing to do. Every host
 /// that cooks runs exactly this; the CLI only parses the flags around it.
 static class HeadlessCookTests
@@ -39,11 +38,12 @@ static class HeadlessCookTests
 		AngelScript.AngelScriptCook.Register(Sedulous.Script.Pipeline.ScriptLanguageCooks.CookSurface);
 		let builders = scope BuilderRegistry();
 		PipelineRegistration.RegisterAllBuilders(builders, FindDataRoot(.. scope .()));
-		let importers = scope ImporterRegistry();
-		PipelineRegistration.RegisterAllImporters(importers);
 
-		// The drop: a script file on disk, taken in by whichever importer claims ".as".
-		let dropped = PathJoin(dir, "Mover.as", .. scope .());
+		// The drop: a script file under the project's Code/, code where it lies with no asset of
+		// its own.
+		let code = project.CodeRoot(.. scope .());
+		Test.Assert(CreateDirectory(code));
+		let dropped = PathJoin(code, "Mover.as", .. scope .());
 		File.WriteAllText(dropped, """
 			class Mover : EntityBehavior
 			{
@@ -52,18 +52,17 @@ static class HeadlessCookTests
 				void onUpdate(float dt) { }
 			}
 			""").IgnoreError();
-		let importer = importers.FindFor("as");
-		Test.Assert(importer != null, "an importer claims .as");
-		let context = scope ImportContext(project.SourcesMount); // a script lands in the project's Code/ folder
-		let imported = importer.Import(dropped, context, project.SourceDb.RootGroup, null, null, null);
-		Test.Assert(imported case .Ok, "imported");
-		let assetId = imported.Value.Id;
+		let records = project.ListCode(.. scope .());
+		defer { ClearAndDeleteItems!(records); }
+		Test.Assert(records.Count == 1, scope $"{records.Count} code records");
+		let assetId = records[0].Id;
 
 		// The cook: the CLI's body, on the project's own mounts.
 		let sources = scope NativeFileSystem(project.SourcesRoot(.. scope .()));
 		project.LinkSourceFolders(sources);
 		let cache = scope NativeFileSystem(project.CacheRoot(.. scope .()));
 		let driver = scope CookDriver(project.SourceDb, project.CookedDb, builders, sources, cache);
+		driver.SetCode(records);
 		let plan = scope CookPlan();
 		driver.Plan(plan);
 		Test.Assert(plan.Dirty.Count == 1, scope $"{plan.Dirty.Count} dirty, {plan.Unbuildable} unbuildable");
@@ -71,7 +70,7 @@ static class HeadlessCookTests
 		driver.Execute(plan, stats);
 		Test.Assert((stats.Cooked == 1) && (stats.Failed == 0), scope $"cooked {stats.Cooked}, failed {stats.Failed}");
 
-		// The product, through the cooked database by the source's id: a BehaviorClass the
+		// The product, through the cooked database by the record's id: a BehaviorClass the
 		// runtime would load.
 		let product = project.CookedDb.ReadObject(assetId);
 		Test.Assert(product != null, "the product is in the cooked database and reads back by its registered type");
