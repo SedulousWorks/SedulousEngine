@@ -399,6 +399,10 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Changed
 
+- Text: a font's size is its em square, as CSS's `font-size` is, so text draws at the size a
+  browser draws it. Text was drawn smaller before, by an amount that depends on the font: about 15
+  percent for Roboto and a third for Oswald. Layouts sized around the smaller text may need their
+  font sizes lowered.
 - Export: a project whose scenes, prefabs or settings name a behavior its code does not provide is
   refused, each one named with where it is and the names closest to it. MCP: `project_health`
   lists them as `missingBehaviors`, and a behavior is no longer counted as a dangling reference.

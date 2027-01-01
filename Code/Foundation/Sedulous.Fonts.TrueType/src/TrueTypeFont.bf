@@ -43,7 +43,9 @@ class TrueTypeFont : IFont
 		if (stb_truetype.stbtt_InitFont(&mFontInfo, mFontData.Ptr, (int32)offset) == 0)
 			return .CorruptedData;
 
-		mScale = stb_truetype.stbtt_ScaleForPixelHeight(&mFontInfo, pixelHeight);
+		// The size is the em square, as CSS's font-size is: ascent plus descent is the font's own
+		// business and runs past the em in most fonts, so scaling that to the size drew text small.
+		mScale = stb_truetype.stbtt_ScaleForMappingEmToPixels(&mFontInfo, pixelHeight);
 
 		int32 ascent = 0, descent = 0, lineGap = 0;
 		stb_truetype.stbtt_GetFontVMetrics(&mFontInfo, &ascent, &descent, &lineGap);

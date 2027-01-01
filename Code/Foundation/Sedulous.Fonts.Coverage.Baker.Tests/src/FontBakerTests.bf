@@ -56,6 +56,9 @@ class FontBakerTests
 		var options = FontLoadOptions.Default();
 		options.AtlasWidth = 256;
 		options.AtlasHeight = 256;
+		// Small enough that the range fits with room: the size is the em, and the capitals of an em
+		// of the default 32 px run out of room in an atlas this size.
+		options.PixelHeight = 24.0f;
 		options.FirstCodepoint = Cp('A');
 		options.LastCodepoint = Cp('Z');
 

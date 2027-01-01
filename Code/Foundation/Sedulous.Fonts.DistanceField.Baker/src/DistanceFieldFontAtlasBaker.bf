@@ -58,7 +58,8 @@ class DistanceFieldFontAtlasBaker : IFontAtlasBaker
 		if (stbtt_InitFont(&info, rawData, stbtt_GetFontOffsetForIndex(rawData, 0)) == 0)
 			return .Err(.InvalidFormat);
 
-		let scale = stbtt_ScaleForPixelHeight(&info, options.PixelHeight);
+		// The em scale, the same as the font's: the atlas's metrics are read back against it.
+		let scale = stbtt_ScaleForMappingEmToPixels(&info, options.PixelHeight);
 
 		let pixelRange = (options.DistanceFieldRange > 0.0f) ? (double)options.DistanceFieldRange : cDefaultPixelRange;
 		let atlas = new DistanceFieldFontAtlas();

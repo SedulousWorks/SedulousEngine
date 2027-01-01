@@ -8,6 +8,7 @@ namespace Sedulous.Fonts;
 /// than a load failure.
 struct FontLoadOptions
 {
+	/// The em square's size, as CSS's font-size.
 	public float PixelHeight = 32.0f;
 	/// Space.
 	public int32 FirstCodepoint = 32;

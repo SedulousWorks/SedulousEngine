@@ -21,6 +21,8 @@ abstract class IFont
 	/// font has none (a hand-built table). Borrowed from the font.
 	public abstract Span<uint8> SourceData { get; }
 	public abstract FontMetrics Metrics { get; }
+	/// The em square's size in pixels, which is what CSS's font-size sizes; a line is taller, by
+	/// the font's ascent, descent and line gap.
 	public abstract float PixelHeight { get; }
 
 	/// The glyph for a codepoint the font does not have is the MISSING glyph, not a

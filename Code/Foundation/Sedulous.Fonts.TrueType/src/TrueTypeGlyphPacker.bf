@@ -20,7 +20,8 @@ static class TrueTypeGlyphPacker
 		if (glyphs.IsEmpty)
 			return true;
 
-		let scale = stb_truetype.stbtt_ScaleForPixelHeight(info, pixelHeight);
+		// The em scale, the same as the font's, so packed glyphs match its metrics.
+		let scale = stb_truetype.stbtt_ScaleForMappingEmToPixels(info, pixelHeight);
 		let hOver = (int32)context.h_oversample;
 		let vOver = (int32)context.v_oversample;
 		let scaleX = scale * (float)hOver;

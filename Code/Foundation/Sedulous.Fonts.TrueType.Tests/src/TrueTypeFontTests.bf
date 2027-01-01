@@ -149,6 +149,23 @@ class TrueTypeFontTests
 		Test.Assert(width > positions[1].X, "the total reaches past the last glyph's start");
 	}
 
+	/// A font's size is its em square, as CSS's font-size is. Roboto, like most fonts, reaches
+	/// past its em, so its ascent to descent is taller than the size; sizing that span to the size
+	/// instead drew text about 15 percent small.
+	[Test]
+	public static void AFontsSizeIsItsEmSquare()
+	{
+		let font = TestFont.Load(32.0f);
+		Test.Assert(font != null);
+		defer delete font;
+
+		let metrics = font.Metrics;
+		let span = metrics.Ascent - metrics.Descent;
+		Test.Assert(span > 34.0f, scope $"ascent to descent {span} at a 32 px em");
+		// Roboto's em is 2048 units.
+		Test.Assert(Math.Abs(metrics.Scale - 32.0f / 2048.0f) < 0.0001f, scope $"scale {metrics.Scale}");
+	}
+
 	/// Two sizes of the same file scale together: the metrics are the font's units times a
 	/// scale, so doubling the size roughly doubles them.
 	[Test]
