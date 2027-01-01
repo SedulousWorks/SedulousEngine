@@ -591,8 +591,15 @@ class ButtonBase : UIWidget
 			using (StyleWriteScope(mTextPart))
 			{
 				mTextPart.SetTextAlignment(TextAlignH, .Middle); // its button's
-				// It takes the space the icon and the indicator leave, its text aligned in it.
-				mTextPart.EditLayoutStyle(scope (s) => { s.Grow = 1.0f; });
+				// It takes the space the icon and the indicator leave, its text aligned in it, and may
+				// be narrower than its text: then the text overflows from where its own alignment
+				// puts it, as a CSS button's text does, rather than the button centring a part wider
+				// than the room and spilling it past the start padding.
+				mTextPart.EditLayoutStyle(scope (s) =>
+					{
+						s.Grow = 1.0f;
+						s.MinWidth = LayoutLength.Px(0.0f);
+					});
 			}
 			ShareTextStyle(mTextPart);
 			AddChildAt(mTextPart, PartIndex + ((mIconPart != null) ? 1 : 0));

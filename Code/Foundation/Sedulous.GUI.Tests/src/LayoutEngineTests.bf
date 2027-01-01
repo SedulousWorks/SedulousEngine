@@ -1165,6 +1165,29 @@ class LayoutEngineTests
 	}
 
 	[Test]
+	public static void AButtonsTextThatDoesNotFitKeepsItsStartAtThePadding()
+	{
+		let font = scope CachedFont(new MockFont(), null); // 6px a byte
+		let bed = scope Bed();
+		let column = PanelBox(bed.Root, scope (s) => { s.AlignItems = .Start; });
+		let button = new Button();
+		defer button.ReleaseRef();
+		button.Font = font;
+		button.Text = "aaaaaaaaaaaaaaaaaaaa"; // 120 wide, in 88 of room
+		button.EditLayoutStyle(scope (s) => { s.Width = LayoutLength.Px(100.0f); });
+		button.Padding = Thickness(12.0f, 0.0f, 0.0f, 0.0f);
+		button.SetTextAlignment(.Start, .Middle);
+		column.AddChild(button);
+		bed.Layout();
+		Test.Assert(button.TextPart != null);
+		// The button centres its content, but the text part fills the room and its own alignment
+		// places the text; centred, the overflow would spill past the start padding as well as the end.
+		Test.Assert(Near(button.TextPart.Position.X, 12.0f), scope $"at {button.TextPart.Position.X}");
+		Test.Assert(Near(button.TextPart.Size.X, 88.0f), scope $"{button.TextPart.Size.X} wide");
+		Test.Assert(Near(button.Size.X, 100.0f));
+	}
+
+	[Test]
 	public static void ARowAlignedByBaselineLinesUpItsItemsTextAndGrowsToHoldThem()
 	{
 		// The mock font's ascent is 10 on a 12 line. A label's baseline is its padding plus the
