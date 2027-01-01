@@ -321,6 +321,31 @@ class WssTests
 	}
 
 	[Test]
+	public static void MadeForAHostThatNeverAnswersItReturnsAtOnceAndTheTimeoutCountsTheConnect()
+	{
+		// TEST-NET-1, reserved for documentation: the connect never settles. The client is made on
+		// the game's thread and must not stand it still.
+		let config = scope WebSocketClientConfig();
+		config.Host.Set("192.0.2.1");
+		config.Port = 9;
+		config.UpgradeTimeoutSeconds = 0.3f;
+		let clock = scope System.Diagnostics.Stopwatch(true);
+		let client = scope WebSocketClientSocket(config);
+		Test.Assert(clock.ElapsedMilliseconds < 250, scope $"took {clock.ElapsedMilliseconds} ms");
+		let datagram = scope List<uint8>();
+		for (int i < 3000)
+		{
+			if (!client.IsOpen)
+				break;
+			client.Receive(let source, datagram);
+			Thread.Sleep(1);
+		}
+		// Given up on: by the upgrade timeout, or at once by a machine with no route there.
+		Test.Assert(!client.IsOpen);
+		Test.Assert(!client.IsConnected);
+	}
+
+	[Test]
 	public static void TheClientSidesParserTakesUnmaskedFramesAndRefusesMaskedOnes()
 	{
 		uint8[2] payload = .(1, 2);

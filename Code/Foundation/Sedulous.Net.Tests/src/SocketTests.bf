@@ -481,4 +481,42 @@ class SocketTests
 		Test.Assert(NetAddress.EndpointPort(from) == b.BoundPort);
 		Test.Assert(got.Count == 1);
 	}
+
+	/// A game dials from its main thread, so a connect that waited for its answer would stand
+	/// the game still; a refusing port answers, in time, with a failure.
+	[Test]
+	public static void AConnectToARefusingPortReturnsAtOnceAndThenFails()
+	{
+		uint16 port = 0;
+		{
+			let closed = scope TcpListener(0, true); // bound, read back and closed again
+			Test.Assert(closed.IsOpen);
+			port = closed.BoundPort;
+		}
+		// A blocking connect waits out the refusal, seconds on Windows.
+		let clock = scope System.Diagnostics.Stopwatch(true);
+		let client = TcpSocket.Connect("127.0.0.1", port);
+		defer delete client;
+		Test.Assert(clock.ElapsedMilliseconds < 250, scope $"took {clock.ElapsedMilliseconds} ms");
+		var status = client.ConnectStatus;
+		for (int i = 0; (i < cPollAttempts) && (status == 0); i++)
+		{
+			Thread.Sleep(1);
+			status = client.ConnectStatus;
+		}
+		Test.Assert(status == -1, scope $"status {status}");
+	}
+
+	[Test]
+	public static void AConnectToAnAddressThatNeverAnswersReturnsAtOnce()
+	{
+		// TEST-NET-1, reserved for documentation: nothing answers it. A blocking connect waits for
+		// the operating system to give up, twenty seconds and more.
+		let clock = scope System.Diagnostics.Stopwatch(true);
+		let client = TcpSocket.Connect("192.0.2.1", 9);
+		defer delete client;
+		Test.Assert(clock.ElapsedMilliseconds < 250, scope $"took {clock.ElapsedMilliseconds} ms");
+		// Still connecting, or refused at once by a machine with no route there; never connected.
+		Test.Assert(client.ConnectStatus != 1);
+	}
 }

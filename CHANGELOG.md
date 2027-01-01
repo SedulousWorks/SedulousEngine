@@ -671,6 +671,9 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Networking: a TCP connect (an HTTP request, a WebSocket client) returns at once and settles
+  while the game runs. It waited for its answer on the calling thread, twenty seconds and more
+  for an address that never answers.
 - GUI: a scene's GUI (a canvas or a billboard) draws its `filter` colour functions, blurs, drop
   shadows and blend modes; before, it kept only their opacity, where a screen drew them all. A
   scene overlay now has a step before its view's pass, as a screen overlay has, where offscreen
