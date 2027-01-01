@@ -52,8 +52,9 @@ class FontAssetBuilder : IAssetBuilder
 	/// (MTSDF), what outlines, glows and soft shadows read. A product schema change bumps this in
 	/// the SAME commit, because the bump IS the migration: it forces every stale cooked font to
 	/// re-cook. Eleven: a distance field bake takes the outline's nonzero fill for its signs, so a
-	/// glyph whose contour crosses itself has no specks.
-	public int32 Version => 11;
+	/// glyph whose contour crosses itself has no specks. Twelve: a font's size is its em square, as
+	/// CSS's font-size is, not its ascent to descent, so every glyph bakes at the new scale.
+	public int32 Version => 12;
 
 	public Result<void, ErrorCode> Build(Asset asset, AssetBuildContext context)
 	{
