@@ -57,8 +57,8 @@ static class EngineSurfaceScriptTests
 		Path.GetAbsolutePath("../../build/engine-script-api-angelscript.txt", Directory.GetCurrentDirectory(.. scope .()), apiPath);
 		File.WriteAllText(apiPath, text).IgnoreError();
 		// One bound type per surface type but one: the facades, the components, the values they
-		// pass, the globals. 151 against EngineScriptSurfaceTests' 152.
-		Test.Assert(api.Count == 151, scope $"{api.Count} bound types");
+		// pass, the globals. 152 against EngineScriptSurfaceTests' 153.
+		Test.Assert(api.Count == 152, scope $"{api.Count} bound types");
 		// Spot checks of the spelling at the engine's scale.
 		var scene = (ScriptApiType)null;
 		for (let t in api)
