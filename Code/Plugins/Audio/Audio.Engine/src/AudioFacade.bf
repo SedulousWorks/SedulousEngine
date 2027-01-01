@@ -122,6 +122,26 @@ class AudioFacade
 	/// and higher), at once or eased there over `seconds`.
 	[Scriptable]
 	public void SetVoicePitch(VoiceHandle voice, float pitch, float seconds = 0.0f) => Engine?.SetVoicePitch(voice, pitch, seconds);
+	/// Moves a voice's playhead to `seconds` into its clip (a cutscene keeping its sound on its
+	/// timeline, a track resumed where it was left).
+	[Scriptable]
+	public void SeekVoice(VoiceHandle voice, float seconds) => Engine?.SeekVoice(voice, seconds);
+	/// Where a voice's playhead is, in seconds into its clip; nought for a voice that is gone.
+	[Scriptable]
+	public float VoicePosition(VoiceHandle voice)
+	{
+		let engine = Engine;
+		if (engine == null)
+			return 0.0f;
+		return engine.GetVoiceStatus(voice, let status) ? status.CursorSeconds : 0.0f;
+	}
+	/// A clip's length in seconds; nought when the id names no clip.
+	[Scriptable]
+	public float ClipDuration(Guid clip)
+	{
+		let resolved = Clip(clip);
+		return (resolved.Get != null) ? resolved.Get.DurationSeconds : 0.0f;
+	}
 
 	/// A fixed bus's volume: the run's own in a run, the engine's outside one.
 	[Scriptable]

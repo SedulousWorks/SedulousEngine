@@ -1159,6 +1159,18 @@ static class EngineSurfaceScriptTests
 					return false;
 				return Audio.IsVoicePlaying(music);
 			}
+			float rewind()
+			{
+				Audio.SetVoicePaused(music, true);
+				Audio.SeekVoice(music, 0.5f);
+				float at = Audio.VoicePosition(music);
+				Audio.SetVoicePaused(music, false);
+				return at;
+			}
+			float noClip()
+			{
+				return Audio.ClipDuration(Guid());
+			}
 			void finish()
 			{
 				Audio.StopVoice(music, 0.2f);
@@ -1207,6 +1219,12 @@ static class EngineSurfaceScriptTests
 		audio.Update(0.25f);
 		Test.Assert(engine.GetVoiceStatus(music, out status));
 		Test.Assert(Math.Abs(status.Pitch - 1.5f) < 1e-4f);
+
+		// A voice's playhead moved and read back; a clip's length, nought for an id that names none.
+		Test.Assert(vm.Call("game", "float rewind()", default, ref r), "ran");
+		Test.Assert(Math.Abs(r.AsFloat - 0.5f) < 0.02f, scope $"at {r.AsFloat} s");
+		Test.Assert(vm.Call("game", "float noClip()", default, ref r), "ran");
+		Test.Assert(r.AsFloat == 0.0f);
 
 		Test.Assert(vm.Call("game", "void finish()", default, ref r), "ran");
 		Test.Assert(!engine.IsPlaying(music), "fading out");
