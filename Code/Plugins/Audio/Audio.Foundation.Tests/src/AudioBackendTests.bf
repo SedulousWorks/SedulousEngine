@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Sedulous.Core;
+using Sedulous.Core.IO;
 using Sedulous.Audio;
 
 namespace Sedulous.Audio.Tests;
@@ -144,6 +145,75 @@ class AudioBackendTests
 			engine.Update(0.1f);
 		Test.Assert(!engine.IsValidHandle(voice));
 		Test.Assert(engine.HasFreeVoice(true));
+	}
+
+	/// A source whose streams refuse a seek to their end or past it, as some containers' decoders
+	/// refuse a seek to a clip's very end: what a seek the decoder cannot take looks like.
+	private class EndRefusingStreamSource : IAudioStreamSource
+	{
+		private IAudioStreamSource mInner ~ delete _;
+
+		/// Takes OWNERSHIP of `inner`.
+		public this(IAudioStreamSource inner)
+		{
+			mInner = inner;
+		}
+
+		public IStream OpenStream()
+		{
+			let inner = mInner.OpenStream();
+			return (inner != null) ? new EndRefusingStream(inner) : null;
+		}
+
+		private class EndRefusingStream : IStream
+		{
+			private IStream mInner ~ delete _;
+
+			public this(IStream inner)
+			{
+				mInner = inner;
+			}
+
+			public override bool IsValid => mInner.IsValid;
+			public override int Read(Span<uint8> destination) => mInner.Read(destination);
+			public override int Write(Span<uint8> source) => mInner.Write(source);
+			public override int64 Seek(int64 offset, SeekOrigin origin)
+			{
+				var target = offset;
+				if (origin == .Current)
+					target += mInner.Tell();
+				else if (origin == .End)
+					target += mInner.Size();
+				return (target >= mInner.Size()) ? -1 : mInner.Seek(target, .Begin);
+			}
+			public override int64 Tell() => mInner.Tell();
+			public override int64 Size() => mInner.Size();
+		}
+	}
+
+	/// A seek the decoder cannot take (some containers refuse one to the clip's very end, or past
+	/// it) left the voice playing silence for ever: the stream never told its reader it ended.
+	[Test]
+	public static void AStreamedClipSoughtWhereItsDecoderCannotSeekEndsThere()
+	{
+		let engine = scope AudioEngine(AudioEngineFixture.HeadlessSettings!());
+		var parameters = AudioPlayParams();
+		parameters.Bus = .Music;
+		parameters.AllowDedupe = false;
+		float[2] seeks = .(0.3f, 5.0f);
+		for (let seconds in seeks)
+		{
+			let clip = MakeStreamClip(0.3f);
+			defer delete clip;
+			clip.StreamSource = new EndRefusingStreamSource(clip.StreamSource);
+			let voice = engine.Play(clip, parameters);
+			Test.Assert(voice.IsValid);
+			engine.Update(0.1f);
+			engine.SeekVoice(voice, seconds);
+			for (int i = 0; (i < 10) && engine.IsValidHandle(voice); i++)
+				engine.Update(0.1f);
+			Test.Assert(!engine.IsValidHandle(voice), scope $"sought to {seconds} s, still playing");
+		}
 	}
 
 	[Test]

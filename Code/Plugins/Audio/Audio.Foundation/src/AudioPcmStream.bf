@@ -53,6 +53,8 @@ class AudioPcmStream : IAudioPcmSource
 	/// The decoder's frame.
 	private uint64 mPosition = 0;
 	private bool mDecoderDone = false;
+	/// The last seek failed: the next block is an empty one marked as the end.
+	private bool mSeekFailed = false;
 
 	// The reader's own, and what it tells.
 	/// Frames read of the current block.
@@ -124,7 +126,13 @@ class AudioPcmStream : IAudioPcmSource
 		{
 			mFillEpoch = epoch;
 			mPosition = Interlocked.Load(ref mSeekFrame, .Relaxed);
-			mDecoderDone = !mDecoder.SeekToFrame(mPosition) && (mPosition != 0);
+			mDecoderDone = false;
+			// A seek the decoder cannot take (to the clip's very end, or past it) ends the clip
+			// there, or wraps to the loop when it loops. It is told with an empty block marked as
+			// the end: without one the reader never learns the clip ended, and the voice plays
+			// silence for ever.
+			mSeekFailed = !mDecoder.SeekToFrame(mPosition) && (mPosition != 0) &&
+				!(Interlocked.Load(ref mLooping, .Relaxed) && Wrap());
 		}
 		while (!mDecoderDone)
 		{
@@ -137,7 +145,14 @@ class AudioPcmStream : IAudioPcmSource
 			let block = &mBlocks[index];
 			let samples = &mSamples[index * (int)cBlockFrames * (int)mChannels];
 			block.StartFrame = mPosition;
-			block.Frames = Decode(samples, out block.End);
+			if (mSeekFailed)
+			{
+				mSeekFailed = false;
+				block.Frames = 0;
+				block.End = true;
+			}
+			else
+				block.Frames = Decode(samples, out block.End);
 			block.Epoch = epoch;
 			mDecoderDone = block.End;
 			Interlocked.Store(ref mWrite, write + 1, .Release);

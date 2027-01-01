@@ -679,6 +679,8 @@ commit that makes it; a release turns Unreleased into its version and date. The 
 
 ### Fixed
 
+- Audio: a streamed clip sought where its decoder cannot seek (past its end) ends there, where
+  its voice played silence for ever.
 - Networking: a TCP connect (an HTTP request, a WebSocket client) returns at once and settles
   while the game runs. It waited for its answer on the calling thread, twenty seconds and more
   for an address that never answers.
