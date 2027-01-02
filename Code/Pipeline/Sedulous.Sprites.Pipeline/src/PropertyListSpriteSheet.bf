@@ -2,15 +2,15 @@ using System;
 using System.Collections;
 using Sedulous.Core;
 using Sedulous.Json;
+using Sedulous.Sprites;
 using Sedulous.Xml;
 
-namespace Sedulous.Sprites;
+namespace Sedulous.Sprites.Pipeline;
 
 /// An XML property list read into JSON values: a dict an object (its keys in the document's
 /// order), an array an array, a string a string, an integer or a real a number, true and false a
 /// bool. A date reads as its text and data as its base64 text, which no reader here needs decoded.
-/// The binary property list is not read: the files this serves (cocos2d sprite sheets and particle
-/// systems) are XML.
+/// The binary property list is not read: the files this serves (sprite sheets) are XML.
 static class PropertyList
 {
 	/// The list's value, the caller's to delete; null for text that is not XML or not a property
@@ -81,9 +81,10 @@ static class PropertyList
 	}
 }
 
-/// A cocos2d sprite sheet as its property list describes it: the texture file it names, the
-/// sheet's size, and its frames ordered by name.
-class CocosSpriteSheet
+/// A sprite sheet as a property list describes it: the texture file it names, the sheet's size,
+/// and its frames ordered by name, in the frame layouts 0 to 3 sprite sheet tools write. A foreign
+/// format, read only by the importer; an atlas asset stores the frames as its own.
+class PropertyListSpriteSheet
 {
 	/// As the list names it, relative to the list's folder; empty when none.
 	public String TextureFileName = new .() ~ delete _;
@@ -105,8 +106,9 @@ class CocosSpriteSheet
 	}
 
 	/// Reads a sheet's property list into this sheet, in any of the four frame layouts (format
-	/// nought to three). InvalidArgument for text that is not a sprite sheet or has a frame without
-	/// its rectangle, and NotSupported for a layout it does not know.
+	/// nought to three). InvalidArgument for text that is not a sprite sheet, a frame without its
+	/// rectangle, or a frame whose name is empty or holds a line break (an asset stores a frame a
+	/// line), and NotSupported for a layout it does not know.
 	public Result<void, ErrorCode> Read(StringView text)
 	{
 		let root = PropertyList.Read(text);
@@ -145,6 +147,12 @@ class CocosSpriteSheet
 		names.Sort(scope (a, b) => StringView.Compare(a, b, false));
 		for (let name in names)
 		{
+			// An asset stores a frame a line, its name last: a name must be there and hold no break.
+			if (name.IsEmpty || name.Contains('\n') || name.Contains('\r'))
+			{
+				ClearAndDeleteItems!(Frames);
+				return .Err(.InvalidArgument);
+			}
 			let entry = frames.Get(name);
 			let frame = new SpriteFrame();
 			frame.Name.Set(name);

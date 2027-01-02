@@ -13,8 +13,8 @@ using static Sedulous.Integration.Mcp.McpCalls;
 
 namespace Sedulous.Integration.Mcp;
 
-/// An agent brings in a cocos2d sprite sheet, reads its frames, authors its clips with
-/// sprite_atlas_edit and cooks it.
+/// An agent brings in a sprite sheet's property list, reads the frames and sheet size the atlas
+/// holds, authors its clips with sprite_atlas_edit and cooks it.
 static class McpSpriteAtlasTests
 {
 	private const String cHeroSheet = """
@@ -83,6 +83,8 @@ static class McpSpriteAtlasTests
 		Test.Assert(read.Get("frames").Count == 3);
 		Test.Assert(!read.Get("texture").IsNull);
 		Test.Assert(read.Get("clips").Count == 0);
+		Test.Assert(read.Get("sheetWidth").AsNumber() == 2.0);
+		Test.Assert(read.Get("sheetHeight").AsNumber() == 2.0);
 
 		// Clips by prefix (ordered by their numbers) and by name, with an event, and the scale.
 		let editArgs = With(Which(guid), "pixelsPerUnit", 16);

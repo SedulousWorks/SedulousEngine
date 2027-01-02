@@ -391,9 +391,10 @@ shader's values in `uniformDefaults` and each effect group (Wind; see **Shaders*
 `effects`: the effect's `name`, its `flag`, its parameters' `propertyNames`, types, offsets and
 sizes, and their `values` bytes. The editor host holds the call while a cook is running and
 requests the cook itself afterwards; the headless host does not, so `asset_cook` next.
-A sprite atlas (type `SpriteAtlasAsset`, `asset_import` of a cocos2d `.plist`, which brings its
-texture in beside it) has tools of its own too, since its frames are in the sheet and only its
-clips are authored: `sprite_atlas_read` gives its `texture`, `pixelsPerUnit`, the sheet's `frames`
+A sprite atlas (type `SpriteAtlasAsset`, `asset_import` of a sprite sheet's `.plist`, which brings
+its texture in beside it) has tools of its own too, since its frames are too many for the property
+page: `sprite_atlas_read` gives its `texture`, `pixelsPerUnit`, `sheetWidth` and `sheetHeight` (0
+when not known), the atlas's `frames`
 (name, rectangle, untrimmed size, trim `offset`, `rotated`; `framePrefix` narrows them) and its
 `clips`. `sprite_atlas_edit` takes `clips`, each a `name` with its `frames` by name or a
 `framePrefix` (every frame starting with it, ordered by the number its name ends in: `run_2` before

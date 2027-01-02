@@ -8,5 +8,3 @@ StartupObject = "Sedulous.Sprites.Program"
 [Dependencies]
 corlib = "*"
 "Sedulous.Core" = "*"
-"Sedulous.Json" = "*"
-"Sedulous.Xml" = "*"

@@ -10,11 +10,11 @@ using Sedulous.Texture.Pipeline;
 
 namespace Sedulous.Sprites.Pipeline;
 
-/// Imports a cocos2d sprite sheet: its property list as a sprite atlas, and the texture the list
-/// names (its own stem's .png when it names none) as a sprite texture beside it, named for the
-/// texture with "_sheet" after. A re-import keeps the atlas's clips and scale. A property list that
-/// is not a sprite sheet (a particle system's) is refused with NotSupported, a sheet whose texture
-/// is missing with NotFound.
+/// Imports a sprite sheet's property list as a sprite atlas holding its frames, and the texture the
+/// list names (its own stem's .png when it names none) as a sprite texture beside it, named for the
+/// texture with "_sheet" after. A re-import replaces the frames and keeps the atlas's clips and
+/// scale, and both guids. A property list that is not a sprite sheet (a particle system's) is
+/// refused with NotSupported, a sheet whose texture is missing with NotFound.
 class SpriteAtlasFileImporter : IFileImporter
 {
 	private const String cAtlasType = "Sedulous.Sprites.Pipeline.SpriteAtlasAsset";
@@ -34,7 +34,7 @@ class SpriteAtlasFileImporter : IFileImporter
 		let text = scope String();
 		if (ReadText(sourcePath, text))
 		{
-			let sheet = scope CocosSpriteSheet();
+			let sheet = scope PropertyListSpriteSheet();
 			if (sheet.Read(text) case .Ok)
 				named.Set(sheet.TextureFileName);
 		}
@@ -52,9 +52,9 @@ class SpriteAtlasFileImporter : IFileImporter
 		let text = scope String();
 		if (!ReadText(sourcePath, text))
 			return .Err(.NotFound);
-		let sheet = scope CocosSpriteSheet();
+		let sheet = scope PropertyListSpriteSheet();
 		if (sheet.Read(text) case .Err(let sheetError))
-			return .Err(CocosSpriteSheet.IsSpriteSheet(text) ? sheetError : .NotSupported);
+			return .Err(PropertyListSpriteSheet.IsSpriteSheet(text) ? sheetError : .NotSupported);
 		let texturePath = TexturePath(sourcePath, sheet.TextureFileName, .. scope .());
 		if (!FileExists(texturePath))
 			return .Err(.NotFound);
@@ -87,7 +87,8 @@ class SpriteAtlasFileImporter : IFileImporter
 			return .Err(atlasClaimError);
 		let atlasInstance = atlasClaim.Value;
 
-		// A re-import keeps what was authored on the atlas: its clips and its scale.
+		// A re-import replaces the frames and keeps what was authored on the atlas: its clips and
+		// its scale.
 		let atlasObject = atlasInstance.ReadObject();
 		defer delete atlasObject;
 		var atlas = atlasObject as SpriteAtlasAsset;
@@ -95,6 +96,7 @@ class SpriteAtlasFileImporter : IFileImporter
 			atlas = scope:: SpriteAtlasAsset();
 		atlas.FileName.Set(atlasFile);
 		atlas.Texture.SetId(textureInstance.Id);
+		atlas.TakeSheet(sheet);
 		if (atlasInstance.WriteObject(atlas) case .Err(let atlasWriteError))
 			return .Err(atlasWriteError);
 		return .Ok(atlasInstance);

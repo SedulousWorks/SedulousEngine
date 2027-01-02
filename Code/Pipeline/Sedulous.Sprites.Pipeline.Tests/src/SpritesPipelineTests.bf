@@ -11,11 +11,14 @@ using Sedulous.Sprites.Pipeline;
 using Sedulous.Sprites.Resource;
 using Sedulous.Texture.Pipeline;
 using Sedulous.VFS;
+using Sedulous.Xml;
+using Sedulous.Xml.Serialization;
 
 namespace Sedulous.Sprites.Pipeline.Tests;
 
-/// A cocos2d sheet brought in with its texture, cooked, and brought in again; a particle system's
-/// list and a sheet without its texture refused.
+/// A sheet's property list brought in with its texture, cooked from the asset alone, and brought
+/// in again; an atlas saved before atlases held their frames; a particle system's list and a sheet
+/// without its texture refused.
 class SpritesPipelineTests
 {
 	private const String cSheet = """
@@ -46,7 +49,7 @@ class SpritesPipelineTests
 	}
 
 	[Test]
-	public static void ASheetImportsWithItsTextureCooksItsFramesAndKeepsItsClipsOnReimport()
+	public static void ASheetImportsItsFramesIntoTheAtlasCooksFromItAndAReimportReplacesOnlyFrames()
 	{
 		Register();
 		let root = "scratch_sprite_atlas_import";
@@ -88,6 +91,11 @@ class SpritesPipelineTests
 		let atlas = atlasObject as SpriteAtlasAsset;
 		Test.Assert(atlas != null);
 		Test.Assert(atlas.FileName.Value == "hero.plist");
+		Test.Assert(atlas.HasOwnFrames);
+		Test.Assert(atlas.Frames.Items.Count == 2);
+		Test.Assert(atlas.Frames.Items[0].Name == "hero_idle_000.png");
+		Test.Assert(atlas.Frames.Items[1].Rotated);
+		Test.Assert((atlas.SheetWidth == 128) && (atlas.SheetHeight == 64));
 
 		let sheetInstance = group.GetInstance("hero_pages_sheet");
 		Test.Assert(sheetInstance != null);
@@ -100,7 +108,7 @@ class SpritesPipelineTests
 		Test.Assert(texture.MagFilter == .Nearest);
 		Test.Assert(!texture.GenerateMipmaps);
 
-		// The cook reads the frames from the copied list.
+		// The cook reads the asset alone: no sources to read from.
 		atlas.PixelsPerUnit = 32.0f;
 		let idle = new SpriteClip();
 		idle.Name.Set("idle");
@@ -114,7 +122,6 @@ class SpritesPipelineTests
 		let output = cooked.RootGroup.CreateInstance("hero", "Sedulous.Sprites.Resource.SpriteAtlasSource");
 		Test.Assert(output != null);
 		let build = scope AssetBuildContext();
-		build.Sources = sourcesMount;
 		build.Output = output;
 		let builder = scope SpriteAtlasAssetBuilder();
 		let warnings = scope List<String>();
@@ -132,7 +139,12 @@ class SpritesPipelineTests
 		Test.Assert((product.Frames.Count == 2) && product.Frames[1].Rotated);
 		Test.Assert((product.Clips.Count == 1) && (product.Clips[0].Name == "idle"));
 
-		// Brought in again over itself: the frames come from the file, the clips and scale stay.
+		// Brought in again from a changed list: the frames are replaced, the clips, scale and guids
+		// stay.
+		let changed = scope String(cSheet);
+		Test.Assert(changed.Contains("hero_idle_001.png"));
+		changed.Replace("hero_idle_001.png", "hero_idle_009.png");
+		WriteText(plist, changed);
 		context.OnConflict = .Replace;
 		Instance again = null;
 		if (importer.Import(plist, context, group, null, null, null) case .Ok(let remade))
@@ -145,15 +157,22 @@ class SpritesPipelineTests
 		Test.Assert((kept.Clips.Count == 1) && (kept.Clips[0].Name == "idle"));
 		Test.Assert(kept.PixelsPerUnit == 32.0f);
 		Test.Assert(kept.Texture.Id == sheetInstance.Id);
+		Test.Assert(kept.Frames.Items.Count == 2);
+		Test.Assert(kept.Frames.Items[1].Name == "hero_idle_009.png");
 
-		// A clip of no frames, twice, and no texture: all three said.
+		// A clip naming a frame the sheet no longer has, a clip of no frames, twice, and no
+		// texture: each said.
 		let empty = new SpriteClip();
 		empty.Name.Set("idle");
 		kept.Clips.Add(empty);
 		kept.Texture.SetId(Guid.Empty);
 		ClearAndDeleteItems!(warnings);
 		builder.Warnings(kept, warnings);
-		Test.Assert(warnings.Count == 3);
+		Test.Assert(warnings.Count == 4);
+		bool lacked = false;
+		for (let warning in warnings)
+			lacked |= warning == "sprite clip 'idle' names frame 'hero_idle_001.png', which the sheet lacks";
+		Test.Assert(lacked);
 	}
 
 	[Test]
@@ -183,5 +202,100 @@ class SpritesPipelineTests
 		Test.Assert(importer.Import(particles, context, database.RootGroup, null, null, null) case .Err(.NotSupported));
 		Test.Assert(importer.Import(lonely, context, database.RootGroup, null, null, null) case .Err(.NotFound));
 		Test.Assert(database.RootGroup.Instances.IsEmpty);
+	}
+
+	private static void AtlasText(SpriteAtlasAsset atlas, String outText)
+	{
+		let writer = scope XmlSerializer();
+		((ISerializable)atlas).Serialize(writer);
+		Test.Assert(writer.IsOk);
+		writer.GetOutput(outText);
+	}
+
+	private static bool ReadAtlas(StringView text, SpriteAtlasAsset outAtlas)
+	{
+		let document = scope XmlDocument();
+		if (document.Parse(text) != .Ok)
+			return false;
+		let reader = scope XmlSerializer(document);
+		((ISerializable)outAtlas).Serialize(reader);
+		return reader.IsOk;
+	}
+
+	[Test]
+	public static void TheAtlasWritesItsFramesOneLineEachAndReadsThemBack()
+	{
+		Register();
+		let atlas = scope SpriteAtlasAsset();
+		atlas.FileName.Set("hero.plist");
+		atlas.Frames.Items.Add(new SpriteFrame("hero idle 0.png", 2, 2, 32, 48, .Zero, 32, 48, false));
+		atlas.SheetWidth = 128;
+		let text = AtlasText(atlas, .. scope .());
+		Test.Assert(text.Contains("<string>2 2 32 48 - hero idle 0.png</string>"), text);
+
+		let read = scope SpriteAtlasAsset();
+		Test.Assert(ReadAtlas(text, read));
+		Test.Assert(read.Frames.Items.Count == 1);
+		Test.Assert(read.Frames.Items[0].Name == "hero idle 0.png");
+		Test.Assert(read.SheetWidth == 128);
+	}
+
+	[Test]
+	public static void AnAtlasSavedBeforeItHeldItsFramesCooksThemInMemoryLeavingItAsItWas()
+	{
+		Register();
+		let root = "scratch_sprite_atlas_unmoved";
+		RemoveDirectoryRecursive(root);
+		defer RemoveDirectoryRecursive(root);
+		let sources = PathJoin(root, "sources", .. scope .());
+		let outRoot = PathJoin(root, "out", .. scope .());
+		CreateDirectory(root);
+		Test.Assert(CreateDirectory(sources));
+		Test.Assert(CreateDirectory(outRoot));
+		WriteText(PathJoin(sources, "hero.plist", .. scope .()), cSheet);
+
+		// The text an atlas was saved as before it held frames: the appended keys taken out.
+		let saved = scope SpriteAtlasAsset();
+		saved.FileName.Set("hero.plist");
+		saved.PixelsPerUnit = 47.5f;
+		let current = AtlasText(saved, .. scope .());
+		let older = scope String();
+		int dropped = 0;
+		for (let line in current.Split('\n'))
+		{
+			if (line.Contains("\"frames\"") || line.Contains("\"sheetWidth\"") || line.Contains("\"sheetHeight\""))
+			{
+				dropped++;
+				continue;
+			}
+			older.Append(line);
+			older.Append('\n');
+		}
+		Test.Assert(dropped == 3, current);
+		let atlas = scope SpriteAtlasAsset();
+		Test.Assert(ReadAtlas(older, atlas), older);
+		Test.Assert(!atlas.HasOwnFrames);
+		Test.Assert(atlas.PixelsPerUnit == 47.5f);
+
+		let sourcesMount = scope NativeFileSystem(sources);
+		let outMount = scope NativeFileSystem(outRoot);
+		SerializerFactory factory = scope (stream, mode) => new BinarySerializerContext(stream, mode);
+		let cooked = scope ContentDatabase(outMount, factory, "rasset");
+		let output = cooked.RootGroup.CreateInstance("hero", "Sedulous.Sprites.Resource.SpriteAtlasSource");
+		Test.Assert(output != null);
+		let build = scope AssetBuildContext();
+		build.Sources = sourcesMount;
+		build.Output = output;
+		Test.Assert(scope SpriteAtlasAssetBuilder().Build(atlas, build) case .Ok);
+		let productObject = output.ReadObject();
+		defer delete productObject;
+		let product = productObject as SpriteAtlasSource;
+		Test.Assert(product != null);
+		Test.Assert(product.Frames.Count == 2);
+		Test.Assert(product.SheetWidth == 128);
+
+		// Read in memory: the asset is as it was.
+		Test.Assert(atlas.Frames.Items.IsEmpty);
+		Test.Assert(!atlas.HasOwnFrames);
 	}
 }

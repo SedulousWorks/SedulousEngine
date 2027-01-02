@@ -11,8 +11,8 @@ namespace Sedulous.Sprites;
 // named run of frames played at a steady rate, once or looping, with events at some of its frames.
 // SpriteClipClock says which frame a clip shows at a time and which events a stretch of play
 // passes, pure, so an animator, an editor's preview and a test agree. SpriteFrameQuad is the quad a
-// frame draws as. CocosSpriteSheet reads a cocos2d sheet's property list (formats 0 to 3), through
-// PropertyList, which reads any XML property list into JSON values.
+// frame draws as. SpriteFrameList is the frames as an asset stores them, one line a frame in text.
+// A foreign sheet format is the pipeline's to read; this library knows only its own.
 
 /// One named picture on a sheet. Its rectangle is where it lies on the sheet in pixels, top left
 /// origin, and its width and height are the picture's own; a rotated frame is stored turned a

@@ -12,7 +12,7 @@ using Sedulous.VFS;
 namespace Sedulous.Editor.Mcp;
 
 /// sprite_atlas_read / sprite_atlas_edit: a sprite atlas for an agent. The read gives the atlas's
-/// texture and scale, the frames its sheet names, and its clips. The edit adds, replaces and removes
+/// texture, scale and sheet size, its frames, and its clips. The edit adds, replaces and removes
 /// clips and sets the scale, then writes the atlas once; a clip naming a frame the sheet does not
 /// have refuses the call and nothing is written.
 static class SpriteAtlasTools
@@ -26,7 +26,7 @@ static class SpriteAtlasTools
 		readSchema.Str("guid", "the atlas's guid (asset_list: type SpriteAtlasAsset)", true);
 		readSchema.Str("framePrefix", "only the frames whose names start with this");
 		server.RegisterTool("sprite_atlas_read",
-			"A sprite atlas (a sprite sheet imported from a cocos2d .plist): its texture, its pixels per unit, its frames (name, rectangle on the sheet, untrimmed size, trim offset, rotated), and its clips (name, frames in order, secondsPerFrame, loop, duration, events at a frame). `framePrefix` lists only the frames starting with it.",
+			"A sprite atlas (a sprite sheet, such as one imported from a property list .plist): its texture, its pixels per unit, the sheet's size (sheetWidth, sheetHeight; 0 when not known), its frames (name, rectangle on the sheet, untrimmed size, trim offset, rotated), and its clips (name, frames in order, secondsPerFrame, loop, duration, events at a frame). `framePrefix` lists only the frames starting with it.",
 			readSchema.Build(), .ReadOnly,
 			new (arguments, outResult, outError) =>
 			{
@@ -68,12 +68,13 @@ static class SpriteAtlasTools
 			});
 	}
 
-	/// The atlas `guid` names, read, and the frames its sheet lists.
+	/// The atlas `guid` names, read, and its frames. An atlas saved before atlases held their frames
+	/// takes them from its file here, so an edit writes them with it.
 	private class Opened
 	{
 		public Instance Target;
 		public SpriteAtlasAsset Atlas ~ delete _;
-		public List<SpriteFrame> Frames = new .() ~ DeleteContainerAndItems!(_);
+		public List<SpriteFrame> Frames => Atlas.Frames.Items;
 	}
 
 	private static bool Open(ProjectSession session, JsonValue arguments, Opened outOpened, String outError)
@@ -101,26 +102,20 @@ static class SpriteAtlasTools
 			return false;
 		}
 		let atlas = outOpened.Atlas;
-		if (atlas.FileName.IsEmpty)
+		if (atlas.HasOwnFrames)
 			return true;
 
 		let sourcesMount = scope NativeFileSystem(session.Project.SourcesRoot(.. scope .()));
 		session.Project.LinkSourceFolders(sourcesMount);
 		let context = scope AssetBuildContext();
 		context.Sources = sourcesMount;
-		let text = scope String();
-		if (AssetSource.ReadText(context, atlas.FileName.Value, text) case .Err)
-		{
-			outError.AppendF("could not read '{}''s sheet {}", instance.Name, atlas.FileName.Value);
-			return false;
-		}
-		let sheet = scope CocosSpriteSheet();
-		if (sheet.Read(text) case .Err)
+		let sheet = scope PropertyListSpriteSheet();
+		if (SpriteAtlasAssetBuilder.ReadSheet(atlas, context, sheet) case .Err)
 		{
 			outError.AppendF("could not read '{}''s sheet {} as a sprite sheet", instance.Name, atlas.FileName.Value);
 			return false;
 		}
-		Swap!(outOpened.Frames, sheet.Frames);
+		atlas.TakeSheet(sheet);
 		return true;
 	}
 
@@ -217,6 +212,8 @@ static class SpriteAtlasTools
 		outResult.Set("sheet", JsonValue.MakeString(atlas.FileName.Value));
 		outResult.Set("texture", (atlas.Texture.Id == Guid.Empty) ? JsonValue.MakeNull() : McpTools.GuidToJson(atlas.Texture.Id));
 		outResult.Set("pixelsPerUnit", JsonValue.MakeNumber(atlas.PixelsPerUnit));
+		outResult.Set("sheetWidth", JsonValue.MakeNumber(atlas.SheetWidth));
+		outResult.Set("sheetHeight", JsonValue.MakeNumber(atlas.SheetHeight));
 		if (frames != null)
 		{
 			let list = JsonValue.MakeArray();
