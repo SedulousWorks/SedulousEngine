@@ -73,6 +73,163 @@ class SpriteFrame
 	}
 }
 
+/// A sheet's frames as an asset stores them. A text format writes every field of an object on a
+/// line of its own, some 450 bytes a frame, and a sheet holds hundreds; so in text each frame is
+/// one line:
+///
+///     x y width height flags [offsetX offsetY sourceWidth sourceHeight] name
+///
+/// `flags` is always there, `-`, `r` (rotated), `t` (trimmed) or `rt`, so no name can read as a
+/// flag. The four trim numbers follow only a `t`. The name is everything after the one space that
+/// follows the last number, spaces at either end kept. A binary format stores the frames' fields
+/// in order, as any list of frames.
+class SpriteFrameList : ISerializable
+{
+	/// OWNED.
+	public List<SpriteFrame> Items = new .() ~ DeleteContainerAndItems!(_);
+
+	/// Whether a frame's trim must be stored: its offset is not nought or its source size is not
+	/// its own, so an offset on a frame of full size is kept too.
+	public static bool IsTrimmed(SpriteFrame frame)
+	{
+		return (frame.Offset.X != 0.0f) || (frame.Offset.Y != 0.0f) || (frame.SourceWidth != frame.Width) ||
+			(frame.SourceHeight != frame.Height);
+	}
+
+	/// One frame's line, appended to `outLine`. A float writes as its shortest text that reads
+	/// back the same: offsets may be fractional.
+	public static void Format(SpriteFrame frame, String outLine)
+	{
+		let trimmed = IsTrimmed(frame);
+		let flags = frame.Rotated ? (trimmed ? "rt" : "r") : (trimmed ? "t" : "-");
+		outLine.AppendF("{} {} {} {} {}", frame.X, frame.Y, frame.Width, frame.Height, flags);
+		if (trimmed)
+			outLine.AppendF(" {} {} {} {}", frame.Offset.X, frame.Offset.Y, frame.SourceWidth, frame.SourceHeight);
+		outLine.Append(' ');
+		outLine.Append(frame.Name);
+	}
+
+	/// Reads one frame's line into `outFrame`; false for one that is not in the form.
+	public static bool TryParse(StringView line, SpriteFrame outFrame)
+	{
+		outFrame.CopyFrom(scope SpriteFrame());
+		int at = 0;
+		StringView flags = default;
+		if (!NextInt(line, ref at, out outFrame.X) || !NextInt(line, ref at, out outFrame.Y) ||
+			!NextInt(line, ref at, out outFrame.Width) || !NextInt(line, ref at, out outFrame.Height) ||
+			!NextWord(line, ref at, out flags))
+			return false;
+		bool trimmed = false;
+		if (flags == "r")
+			outFrame.Rotated = true;
+		else if (flags == "t")
+			trimmed = true;
+		else if (flags == "rt")
+		{
+			outFrame.Rotated = true;
+			trimmed = true;
+		}
+		else if (flags != "-")
+			return false;
+
+		outFrame.SourceWidth = outFrame.Width;
+		outFrame.SourceHeight = outFrame.Height;
+		if (trimmed)
+		{
+			float offsetX = 0.0f;
+			float offsetY = 0.0f;
+			if (!NextFloat(line, ref at, out offsetX) || !NextFloat(line, ref at, out offsetY) ||
+				!NextInt(line, ref at, out outFrame.SourceWidth) || !NextInt(line, ref at, out outFrame.SourceHeight))
+				return false;
+			outFrame.Offset = .(offsetX, offsetY);
+		}
+
+		// The last word ended at a space or at the end; a line with no space there has no name.
+		if (at > line.Length)
+			return false;
+		outFrame.Name.Set(line.Substring(at));
+		return true;
+	}
+
+	public void Serialize(ISerializer ar)
+	{
+		if (!ar.IsText)
+		{
+			SerializeList(ar, Items);
+			return;
+		}
+
+		let reading = ar.Mode == .Read;
+		uint32 count = (uint32)Items.Count;
+		ar.BeginArray(ref count);
+		if (reading)
+		{
+			ClearAndDeleteItems!(Items);
+			if (!ar.IsPayloadOk)
+				count = 0;
+		}
+		let line = scope String();
+		for (uint32 i < count)
+		{
+			line.Clear();
+			if (!reading)
+				Format(Items[i], line);
+			ar.Text(line);
+			if (!reading)
+				continue;
+			if (!ar.IsPayloadOk)
+				break;
+			let frame = new SpriteFrame();
+			if (!TryParse(line, frame))
+			{
+				delete frame;
+				ar.FailPayload(.InvalidArgument);
+				break;
+			}
+			Items.Add(frame);
+		}
+		ar.EndArray();
+	}
+
+	/// The word from `at` to the next space (or the end), and `at` past that space. A word is never
+	/// empty: two spaces in a row are not the form.
+	private static bool NextWord(StringView line, ref int at, out StringView outWord)
+	{
+		outWord = default;
+		if (at >= line.Length)
+			return false;
+		let space = line.IndexOf(' ', at);
+		let end = (space < 0) ? line.Length : space;
+		if (end == at)
+			return false;
+		outWord = StringView(line, at, end - at);
+		at = (space < 0) ? (line.Length + 1) : (space + 1);
+		return true;
+	}
+
+	private static bool NextInt(StringView line, ref int at, out int32 outValue)
+	{
+		outValue = 0;
+		if (!NextWord(line, ref at, let word))
+			return false;
+		if (!(int32.Parse(word) case .Ok(let value)))
+			return false;
+		outValue = value;
+		return true;
+	}
+
+	private static bool NextFloat(StringView line, ref int at, out float outValue)
+	{
+		outValue = 0.0f;
+		if (!NextWord(line, ref at, let word))
+			return false;
+		if (!(float.Parse(word) case .Ok(let value)))
+			return false;
+		outValue = value;
+		return true;
+	}
+}
+
 /// A name a clip raises as it shows one of its frames.
 [Serializable]
 [Reflect(.All)]
